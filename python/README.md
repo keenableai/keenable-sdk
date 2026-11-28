@@ -186,15 +186,17 @@ floats cannot hold most of them exactly: summing a month of `0.004`s as floats
 drifts away from the bill. Add amounts with `money.decimal()` (a
 `decimal.Decimal`) so your total matches the invoice to the nano-dollar.
 
-The SDK reads every shape the API has sent into this one model, so it works
-against older servers too: a usage with `sku`, `amount` and `cost` becomes one
-item priced `cost / amount` with `total` = `cost`, and a fetch whose pages each
-carry their own usage gets a call-level `usage` built from them (items merged
-by SKU and price, the exact sum as `total`, the last page's balance). Without
-a `cost` from such a server, price and total are `"0"`. The old dict-style
-reads (`usage["sku"]`, `usage.get("credits")`) and `Page.usage` still work
-for one release and are deprecated: they warn, and only an older server sends
-those fields.
+The API sends the standard fields (`items`, `total`, `balance`) next to the
+older ones (`sku`, `amount`, `credits`, `paid`, `credits_remaining`, `cost`),
+and the SDK reads either into this one model; `items` and `total` come from the
+standard fields when they are present. A usage with only `sku`, `amount` and
+`cost` becomes one item priced `cost / amount` with `total` = `cost` (`"0"`
+when no `cost` was sent). A fetch has a call-level `usage`; when the API sends
+none, it is built from the pages' (items merged by SKU and price, the exact sum
+as `total`, the last page's balance), and each `Page.usage` is what that page
+cost. The old dict-style reads (`usage["sku"]`, `usage.get("credits")`) still
+work while the API sends those fields, and are deprecated: they warn. Read
+`items`, `total` and `balance` instead.
 
 ```python
 billing = keenable.billing()

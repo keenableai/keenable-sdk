@@ -154,12 +154,12 @@ bodies (not a JSON object is an API error), with these fields:
   Python `decimal.Decimal`, Go `big.Rat`, a JavaScript decimal library or
   integer nano-dollars). It is the first of:
   1. the body's `amount` when it is a string matching
-     `^-?[0-9]+(\.[0-9]{1,9})?$` (ASCII digits, nothing before or after): what
-     the API sends since backend #947;
-  2. the body's `amount_decimal` when it is such a string: what an older server
-     sent next to a number;
-  3. the body's `amount` when it is a finite JSON number (an older server
-     without `amount_decimal`), written in fixed point with nine decimal
+     `^-?[0-9]+(\.[0-9]{1,9})?$` (ASCII digits, nothing before or after). The
+     API sends a number; a string `amount` is accepted too;
+  2. the body's `amount_decimal` when it is such a string: what the API sends
+     next to the number `amount`;
+  3. the body's `amount` when it is a finite JSON number (a server without
+     `amount_decimal`), written in fixed point with nine decimal
      places, correctly rounded, then with trailing zeros and a bare trailing
      point removed, and `-0` written as `0`: `0.004` is `"0.004"`, `100` is
      `"100"`, `0.30000000000000004` is `"0.3"`, `0.0000000004` is `"0"`;
@@ -179,8 +179,9 @@ bodies (not a JSON object is an API error), with these fields:
 
 A paid call reports what it was billed in `usage`: on a search, on a fetch
 (the call), and on an error body of a call that was partly billed. It is null
-unless the body's `usage` is an object. Every SDK reads all three shapes the
-API has sent into one model:
+unless the body's `usage` is an object. The API sends the old fields
+and, alongside them, the standard fields; every SDK reads any of these shapes
+into one model:
 
 - `items`: one `{sku, quantity, price}` per SKU and unit price. `price` is a
   Money (above) for one unit.
@@ -188,17 +189,21 @@ API has sent into one model:
 - `balance`: a Money, the organization's balance after the call, or null when
   the API did not send an object.
 
-The standard object (backend #951) has an `items` list:
-`{"items": [{"sku", "quantity", "price"}], "total", "balance"?}`. Its object
+The standard fields are an `items` list, `total` and `balance`:
+`{"items": [{"sku", "quantity", "price"}], "total", "balance"?}`. The API sends
+them in the same object as the old fields (below), and on its own for a
+POST /v1/fetch call, a billed error body and Time Machine. When `items` is a
+list, the standard fields are used. Its object
 entries are read field by field (others are skipped): `sku` is the string sent
 or `""`, `quantity` a whole number from 0 to 2^53 - 1 (`1.0` counts) or `0`,
 `price` a Money (`{}` when not an object). `total` is a Money, `{}` when not an
 object.
 
-A `usage` whose `items` is not a list is the old shape, which servers before
-#951 send: `{sku, amount, credits, paid, credits_remaining?, cost?, balance?}`
-with Money that is either `{amount: <number>, amount_decimal?, currency}` or,
-after #947, `{amount: "<decimal>", currency}`. It becomes:
+A `usage` whose `items` is not a list has only the old fields, as a server
+without the standard fields sends:
+`{sku, amount, credits, paid, credits_remaining?, cost?, balance?}`, with Money
+`{amount: <number>, amount_decimal?, currency}` (a string `amount` is accepted
+too). The standard fields are built from them:
 
 - one item when `sku` is a string with more than whitespace or `cost` is an
   object: `sku` the string sent or `""`, `quantity` the `amount` read as above,
@@ -207,21 +212,25 @@ after #947, `{amount: "<decimal>", currency}`. It becomes:
   `"0.003333333"`), with the cost's currency. A quantity of 0 gives a price of
   `"0"`. No item when there is neither.
 - `total`: `cost` when it is an object, else `{"amount": "0", "currency":
-  "usd"}`. An older server sends no `cost` on calls it did not charge for
+  "usd"}`. The API sends no `cost` on calls it did not charge for
   money (the free allowance), so 0 is what was charged; the old fields still
   say what was used.
 - `balance`: `balance` when it is an object, else null.
 
-The old fields stay readable, deprecated, for one release: `sku` the string
-sent or `""`, `amount` the whole number sent or `0`, `credits` the finite number
+The old fields stay readable and filled in while the API sends them, and are
+deprecated in favour of `items`, `total` and `balance`: `sku` the string sent
+or `""`, `amount` the whole number sent or `0`, `credits` the finite number
 sent or `0`, `paid` true only when true, `credits_remaining` the finite number
-sent or null. They read so from either shape, so on the standard object they
-are `""`, `0`, `0`, false and null. `cost` is gone: read `total`. Python keeps
-the old dict as sent behind `usage["..."]` and `usage.get(...)`, deprecated.
+sent or null. They are read from the same object whatever else it holds, so
+an object with both the old and the standard fields fills in both; only an
+object with the standard fields alone gives `""`, `0`, `0`, false and null.
+Read the cost from `total`. Python keeps the old dict as sent behind
+`usage["..."]` and `usage.get(...)`, deprecated.
 
-A fetch reports one `usage` for the call. Pages carry none from a server with
-#951; before it, each page carried its own, which stays readable on the page,
-deprecated. When the body's `usage` is not an object, the call's usage is built
+A fetch reports one `usage` for the call, at the top of the body, and each
+page keeps its own `usage` (what that page cost), read as above. When the
+body's `usage` is not an object (a server that bills only per page), the
+call's usage is built
 from the pages' (results in order, each read as above): items are merged in
 order of first appearance by `sku`, price amount and price currency, adding
 their quantities; `total` is the exact sum of the pages' totals, with the

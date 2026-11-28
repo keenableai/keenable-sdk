@@ -121,8 +121,10 @@ Amounts (`Money.amount`) are exact decimal strings in US dollars, such as
 `"0.004"`, never floats: a float cannot hold `0.004` exactly, and the error
 grows as you add up thousands of calls to check a bill. Add them with a
 decimal type: Python `money.decimal()`, Go `money.Rat()`, TypeScript and Rust
-a decimal library or integer nano-dollars. The SDKs read every usage shape the
-API has sent into this one, so the same code works with older servers too.
+a decimal library or integer nano-dollars. The API sends these standard
+fields next to the older `sku`, `amount`, `credits`, `paid` and
+`credits_remaining`, which stay readable and deprecated; the SDKs build the
+standard fields from the older ones when a server sends only those.
 
 ## Monitors
 

@@ -92,10 +92,11 @@ def _decimal_text(value: Any) -> str | None:
 def _money_amount(data: dict[str, Any]) -> str:
     """A Money's amount as an exact decimal string, never through a float.
 
-    The body's ``amount`` when it is a plain decimal string (the API since
-    backend #947), else its ``amount_decimal`` when it is one (an older
-    server), else a finite number ``amount`` written with at most nine decimal
-    places (an older server without ``amount_decimal``), else ``"0"``.
+    The body's ``amount`` when it is a plain decimal string (accepted, though
+    the API sends a number), else its ``amount_decimal`` when it is one (what
+    the API sends next to the number), else a finite number ``amount`` written
+    with at most nine decimal places (a server without ``amount_decimal``),
+    else ``"0"``.
     """
     amount = data.get("amount")
     text = _decimal_text(amount) or _decimal_text(data.get("amount_decimal"))
@@ -700,9 +701,9 @@ class Page:
 
     stale: bool | None = None
     usage: Usage | None = None
-    """Deprecated: what this page cost. Only a server older than the standard
-    usage object bills each page; read :attr:`FetchResponse.usage`, which
-    covers the whole call either way."""
+    """Deprecated: what this page cost, as the API reported it for the page.
+    None when it sent none. Read :attr:`FetchResponse.usage` for the whole
+    call."""
     error: FetchError | None = None
     """Set when this URL failed; the other fields are then empty."""
 
@@ -761,9 +762,10 @@ class FetchResponse:
 
     usage: Usage | None = None
     """What the whole call was billed and, with a key, the balance after it.
-    From an older server, which bills each page on its own, it is built from
-    the pages' usage: items merged by SKU and price, the exact sum as the
-    total, and the last page's balance. None when nothing was billed."""
+    When the API sends no call-level usage (a server that bills only per
+    page), it is built from the pages' usage: items merged by SKU and price,
+    the exact sum as the total, and the last page's balance. None when
+    nothing was billed."""
 
     @classmethod
     def _from_json(
@@ -795,8 +797,9 @@ class Money:
     ``"0.004"``: up to nine decimal places, no trailing zeros, no exponent,
     ``"-"`` when negative (an organization in debt), ``"0"`` for zero. It is a
     string so that amounts add up exactly, for example when checking a bill
-    against usage: add them with :meth:`decimal`, never as floats. From an
-    older server that sends a number, that number written this way."""
+    against usage: add them with :meth:`decimal`, never as floats. The API
+    sends a number with ``amount_decimal`` next to it; this is that exact
+    amount."""
 
     currency: str
     """Lowercase ISO 4217 code, such as ``"usd"``."""
@@ -850,13 +853,16 @@ class Usage:
     the organization's balance after the call.
 
     Amounts are exact decimal strings in US dollars (see :class:`Money`).
-    Every server shape is read into this one model: the standard usage object,
-    and the older ``{sku, amount, credits, paid, cost, balance}`` one, whose
-    ``cost`` becomes :attr:`total` and one item priced ``cost / amount``.
+    The API sends the standard fields (``items``, ``total``, ``balance``) next
+    to the older ``{sku, amount, credits, paid, credits_remaining, cost}``
+    ones; :attr:`items` and :attr:`total` come from the standard fields when
+    they are present. A usage with only the older fields is read into the same
+    model: its ``cost`` becomes :attr:`total` and one item priced
+    ``cost / amount``.
 
     Deprecated: reading the old fields as a dict (``usage["sku"]``,
-    ``usage.get("credits")``) still works for one release and warns. It reads
-    the usage object as the API sent it, so the standard object has none of
+    ``usage.get("credits")``) still works and warns. It reads the usage object
+    as the API sent it, so the old fields are there while the API sends
     them.
     """
 
@@ -884,7 +890,7 @@ class Usage:
                 balance=_optional_money(data.get("balance")),
                 raw=data,
             )
-        # The shape servers sent before the standard object.
+        # Only the older fields: build the standard ones from them.
         cost = _optional_money(data.get("cost"))
         quantity = _count_or_none(data.get("amount")) or 0
         items: list[UsageItem] = []
@@ -908,7 +914,7 @@ class Usage:
 
     @classmethod
     def _from_pages(cls, usages: list[Usage]) -> Usage:
-        """One call's usage from its pages' (an older server bills each page)."""
+        """One call's usage from its pages' (when the API sends no call-level usage)."""
         merged: dict[tuple[str, str, str], UsageItem] = {}
         nanos = 0
         balance: Money | None = None

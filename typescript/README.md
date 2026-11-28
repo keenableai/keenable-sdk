@@ -230,13 +230,15 @@ const nanos = (d: string) => {
 const spent = responses.reduce((sum, r) => sum + nanos(r.usage?.total.amount ?? "0"), 0n);
 ```
 
-The SDK reads this shape from today's servers too. A server before the
-standard usage object sends `{ sku, amount, credits, paid, cost, balance }`
-(each fetched page with its own); the SDK turns it into one item priced at
-`cost / amount`, with `total` = `cost` (`"0"` when the server sent no cost, as
-within the free allowance), and builds a fetch's `usage` from its pages. The
-old fields `sku`, `amount`, `credits`, `paid` and `credits_remaining`, and
-`Page.usage`, stay readable for one release and are deprecated.
+The API sends the standard fields (`items`, `total`, `balance`) next to the
+older `{ sku, amount, credits, paid, credits_remaining, cost }`, and the SDK
+uses the standard fields when they are present. A usage with only the older
+fields becomes one item priced at `cost / amount`, with `total` = `cost` (`"0"`
+when no cost was sent, as within the free allowance). A fetch's `usage` is the
+call's; when the API sends none, it is built from the pages'. The old fields
+`sku`, `amount`, `credits`, `paid` and `credits_remaining` stay filled in while
+the API sends them, and each `Page.usage` is what that page cost; both are
+deprecated in favour of `items`, `total`, `balance` and `FetchResponse.usage`.
 
 ## Tool calling
 

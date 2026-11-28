@@ -84,10 +84,10 @@ pub struct FetchResponse {
     pub results: Vec<Page>,
     /// The API's id for this request. Quote it when reporting a problem.
     pub request_id: Option<String>,
-    /// What the whole call was billed. An older server bills each page on
-    /// its own; then this is built from the pages' usage (items merged by
-    /// SKU and price, totals added exactly, the last balance). `None` when
-    /// the API sent no usage, as on keyless calls.
+    /// What the whole call was billed. When the API sends no call-level
+    /// usage (a server that bills only per page), this is built from the
+    /// pages' usage (items merged by SKU and price, totals added exactly, the
+    /// last balance). `None` when the API sent no usage, as on keyless calls.
     pub usage: Option<Usage>,
     /// The unmodified JSON body.
     #[serde(skip)]
@@ -150,10 +150,12 @@ pub struct AnswerError {
 /// the organization's balance after the call.
 ///
 /// Amounts are [`Money`] with `amount` an exact decimal string, so a bill can
-/// be checked against usage without float error. An older server's usage
-/// (`sku`, `amount`, `cost`) is read into the same shape: one item whose price
-/// is the cost divided by the amount, and the cost as the total (0 when it
-/// sent no cost).
+/// be checked against usage without float error. The API sends the standard
+/// fields (`items`, `total`, `balance`) next to the older ones (`sku`,
+/// `amount`, `credits`, `paid`, `credits_remaining`, `cost`); `items` and
+/// `total` come from the standard fields when present. A usage with only the
+/// older fields is read into the same shape: one item whose price is the cost
+/// divided by the amount, and the cost as the total (0 when it sent no cost).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(from = "Value")]
 #[non_exhaustive]
@@ -165,24 +167,20 @@ pub struct Usage {
     /// An estimate of the organization's balance after this call, in US
     /// dollars. `None` when the API did not send it.
     pub balance: Option<Money>,
-    /// The billed item, from an older server; `""` otherwise.
-    #[deprecated(
-        note = "read `items[..].sku`; servers with the standard usage object do not send it"
-    )]
+    /// The billed item, as the API sent it; `""` when not sent.
+    #[deprecated(note = "read `items[..].sku`")]
     pub sku: String,
-    /// How many were billed, from an older server; 0 otherwise.
-    #[deprecated(
-        note = "read `items[..].quantity`; servers with the standard usage object do not send it"
-    )]
+    /// How many were billed, as the API sent it; 0 when not sent.
+    #[deprecated(note = "read `items[..].quantity`")]
     pub amount: u64,
-    /// The credits spent, from an older server; 0 otherwise.
-    #[deprecated(note = "read `total`; servers with the standard usage object do not send it")]
+    /// The credits spent, as the API sent it; 0 when not sent.
+    #[deprecated(note = "read `total`")]
     pub credits: f64,
-    /// `true` when paid credits were spent, from an older server.
-    #[deprecated(note = "servers with the standard usage object do not send it")]
+    /// `true` when paid credits were spent, as the API sent it.
+    #[deprecated(note = "read `total`")]
     pub paid: bool,
-    /// The credits left, from an older server.
-    #[deprecated(note = "read `balance`; servers with the standard usage object do not send it")]
+    /// The credits left, as the API sent it; `None` when not sent.
+    #[deprecated(note = "read `balance`")]
     pub credits_remaining: Option<f64>,
 }
 
@@ -244,8 +242,9 @@ pub struct Page {
     pub answer_error: Option<AnswerError>,
     /// `true` when an older stored copy was returned because a fresh read failed.
     pub stale: Option<bool>,
-    /// What reading this page cost. Only an older server sends usage per
-    /// page; read [`FetchResponse::usage`], the call's usage, instead.
+    /// What reading this page cost, as the API reported it for the page.
+    /// `None` when it sent none. For the whole call, read
+    /// [`FetchResponse::usage`].
     pub usage: Option<Usage>,
     /// Set when this URL failed; the other fields are then empty.
     pub error: Option<FetchError>,
@@ -576,8 +575,9 @@ pub(crate) fn search_response_from_json(
 }
 
 /// Reads a usage object field by field, so one malformed field does not lose
-/// the others. The standard object has an `items` list; anything else is an
-/// older server's usage, normalised to the same shape.
+/// the others. The older fields are read whatever else the object holds.
+/// With an `items` list, items, total and balance come from the standard
+/// fields; otherwise they are built from the older ones.
 #[allow(deprecated)]
 pub(crate) fn usage_from_json(v: Option<&Value>) -> Option<Usage> {
     let u = v?.as_object()?;
@@ -655,7 +655,7 @@ fn zero_usd() -> Money {
 }
 
 /// The call's usage: the body's when it is an object, else built from the
-/// pages' (an older server bills each page on its own).
+/// pages' (when the API sends no call-level usage).
 pub(crate) fn fetch_usage(data: &Map<String, Value>, pages: &[Page]) -> Option<Usage> {
     if let Some(u) = usage_from_json(data.get("usage")) {
         return Some(u);
@@ -706,7 +706,7 @@ fn nanos(s: &str) -> Option<i128> {
     for b in whole
         .bytes()
         .chain(fraction.bytes())
-        .chain(std::iter::repeat(b'0').take(9 - fraction.len()))
+        .chain(std::iter::repeat_n(b'0', 9 - fraction.len()))
     {
         n = n.checked_mul(10)?.checked_add(i128::from(b - b'0'))?;
     }
@@ -995,8 +995,9 @@ mod tests {
 pub struct Money {
     /// The amount in US dollars as an exact decimal string, such as
     /// `"0.004"`: up to nine decimal places, no trailing zeros, no exponent,
-    /// `-` when negative (an organization in debt), `"0"` for zero. From an
-    /// older server that sent a number, that number written this way.
+    /// `-` when negative (an organization in debt), `"0"` for zero. The API
+    /// sends a number with `amount_decimal` next to it; this is that exact
+    /// amount.
     pub amount: String,
     /// The lowercase ISO 4217 code, such as `"usd"`.
     pub currency: String,
@@ -1091,8 +1092,9 @@ fn is_decimal(s: &str) -> bool {
 }
 
 /// A Money's exact amount: the body's `amount` when it is a plain decimal
-/// string, else its `amount_decimal` when it is one (an older server), else
-/// a finite number written with at most nine decimal places, else `"0"`.
+/// string (accepted, though the API sends a number), else its
+/// `amount_decimal` when it is one (what the API sends next to the number),
+/// else a finite number written with at most nine decimal places, else `"0"`.
 fn exact_amount(m: Option<&Map<String, Value>>) -> String {
     let plain = |key: &str| {
         field(m, key)

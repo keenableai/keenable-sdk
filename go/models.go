@@ -150,10 +150,10 @@ type FetchResponse struct {
 	// problem. Empty when the API sent none.
 	RequestID string `json:"request_id,omitempty"`
 	// Usage is what the whole call was billed and, with a key, the balance
-	// left after it. From an older server that bills each page on its own,
-	// it is built from the pages' usage: their items merged by SKU and price,
-	// the exact sum of their totals, and the last page's balance. Nil when
-	// the API sent none, as on keyless calls.
+	// left after it. When the API sends no call-level usage (a server that
+	// bills only per page), it is built from the pages' usage: their items
+	// merged by SKU and price, the exact sum of their totals, and the last
+	// page's balance. Nil when the API sent none, as on keyless calls.
 	Usage *Usage         `json:"usage,omitempty"`
 	Raw   map[string]any `json:"-"`
 }
@@ -190,14 +190,16 @@ type AnswerError struct {
 // Usage is what a call was billed: one [UsageItem] per SKU and unit price,
 // the Total, and the organization's Balance after the call.
 //
-// Every paid response carries this one shape. Amounts are exact decimal
+// Every paid response is read into this one shape. Amounts are exact decimal
 // strings, so a bill can be checked by adding them with [Money.Rat] (or a
-// decimal library) without float error. An older server's usage
-// ({sku, amount, credits, paid, cost, balance}) is read into the same shape:
-// one item whose Price is the cost divided by the amount (rounded to nine
-// decimal places, halves away from zero, when it does not divide evenly),
-// Total is the cost, and an older response that sent no cost (a call paid
-// from the free allowance) has a Price and Total of "0" in "usd".
+// decimal library) without float error. The API sends the standard fields
+// (items, total, balance) next to the older ones (sku, amount, credits, paid,
+// credits_remaining, cost, balance); Items and Total come from the standard
+// fields when they are present. A usage with only the older fields is read
+// into the same shape: one item whose Price is the cost divided by the amount
+// (rounded to nine decimal places, halves away from zero, when it does not
+// divide evenly), Total is the cost, and a usage that sent no cost (a call
+// paid from the free allowance) has a Price and Total of "0" in "usd".
 type Usage struct {
 	// Items are what was billed, one per SKU and unit price, in the order
 	// first billed. Never nil.
@@ -209,30 +211,27 @@ type Usage struct {
 	// Negative for an organization in debt. Nil when the API did not send it.
 	Balance *Money `json:"balance,omitempty"`
 
-	// SKU is the billed item, as an older server sent it.
+	// SKU is the billed item, as the API sent it. Filled in whenever the API
+	// sends it, next to the standard fields too.
 	//
-	// Deprecated: read Items. Empty from a server that sends the standard
-	// usage object; removed in a future release.
+	// Deprecated: read Items.
 	SKU string `json:"sku"`
-	// Amount is how many units were billed, as an older server sent it.
+	// Amount is how many units were billed, as the API sent it.
 	//
-	// Deprecated: read Items[i].Quantity. 0 from a server that sends the
-	// standard usage object; removed in a future release.
+	// Deprecated: read Items[i].Quantity.
 	Amount int `json:"amount"`
-	// Credits is the credits spent, as an older server sent it.
+	// Credits is the credits spent, as the API sent it.
 	//
-	// Deprecated: read Total. 0 from a server that sends the standard usage
-	// object; removed in a future release.
+	// Deprecated: read Total.
 	Credits float64 `json:"credits"`
-	// Paid is true when paid credits were spent, as an older server sent it.
+	// Paid is true when paid credits were spent, as the API sent it.
 	//
-	// Deprecated: read Total. False from a server that sends the standard
-	// usage object; removed in a future release.
+	// Deprecated: read Total.
 	Paid bool `json:"paid"`
-	// CreditsRemaining is the credits left, as an older server sent it.
+	// CreditsRemaining is the credits left, as the API sent it. Nil when it
+	// sent none.
 	//
-	// Deprecated: read Balance. Nil from a server that sends the standard
-	// usage object; removed in a future release.
+	// Deprecated: read Balance.
 	CreditsRemaining *float64 `json:"credits_remaining,omitempty"`
 }
 
@@ -276,11 +275,10 @@ type Page struct {
 	Structured  map[string]any `json:"structured,omitempty"`
 	AnswerError *AnswerError   `json:"answer_error,omitempty"`
 	Stale       *bool          `json:"stale,omitempty"`
-	// Usage is what this page cost, as an older server reported it per page.
+	// Usage is what this page cost, as the API reported it for the page. Nil
+	// when it sent none. For the whole call, read [FetchResponse.Usage].
 	//
-	// Deprecated: read [FetchResponse.Usage], the usage of the whole call. A
-	// server that sends the standard usage object sends none per page, so
-	// this is nil; removed in a future release.
+	// Deprecated: read [FetchResponse.Usage], the usage of the whole call.
 	Usage *Usage `json:"usage,omitempty"`
 	// Error is set when this URL failed; the other fields are then empty.
 	Error *FetchError `json:"error,omitempty"`
@@ -505,9 +503,10 @@ func searchResponseFromJSON(data map[string]any, query string) *SearchResponse {
 }
 
 // usageFromJSON reads a usage object field by field, so one malformed field
-// does not lose the others. Nil unless the value is an object. A usage with an
-// items list is the standard object; any other is an older server's, read
-// into the same shape.
+// does not lose the others. Nil unless the value is an object. The older
+// fields are read whatever else the object holds. When it has an items list,
+// Items and Total come from the standard fields; otherwise they are built
+// from the older fields.
 func usageFromJSON(v any) *Usage {
 	obj, ok := v.(map[string]any)
 	if !ok {
@@ -558,8 +557,8 @@ func usageFromJSON(v any) *Usage {
 // usageKey is what merges two items: the same SKU at the same price.
 type usageKey struct{ sku, amount, currency string }
 
-// mergePageUsage builds a call's usage from its pages' (an older server bills
-// each page on its own): items merged by SKU and price in order of first
+// mergePageUsage builds a call's usage from its pages' (when the API sends no
+// call-level usage): items merged by SKU and price in order of first
 // appearance, the exact sum of the totals in the first total's currency, and
 // the last balance sent. Nil when no page has usage.
 func mergePageUsage(pages []Page) *Usage {
@@ -760,8 +759,8 @@ type Money struct {
 	// of a cent), no trailing zeros, no exponent, "-" when negative (an
 	// organization in debt), "0" for zero. It is a string so amounts add up
 	// exactly, for example to check a bill against usage: add them with
-	// [Money.Rat], never through float64. From an older server that sent a
-	// number, that number written this way.
+	// [Money.Rat], never through float64. The API sends a number with
+	// amount_decimal next to it; this is that exact amount.
 	Amount string `json:"amount"`
 	// Currency is the lowercase ISO 4217 code, such as "usd".
 	Currency string `json:"currency"`
@@ -851,10 +850,10 @@ func asAmount(v any) float64 {
 
 var decimalPattern = regexp.MustCompile(`^-?[0-9]+(\.[0-9]{1,9})?$`)
 
-// exactAmount is a Money object's amount as an exact decimal string: the
-// amount the API sends as one (since backend #947), else the amount_decimal an
-// older server sent next to a number, else that number written with at most
-// nine decimal places, trailing zeros trimmed, else "0".
+// exactAmount is a Money object's amount as an exact decimal string: a string
+// amount (accepted, though the API sends a number), else the amount_decimal the
+// API sends next to the number, else that number written with at most nine
+// decimal places, trailing zeros trimmed, else "0".
 func exactAmount(m map[string]any) string {
 	if s, ok := m["amount"].(string); ok && decimalPattern.MatchString(s) {
 		return s

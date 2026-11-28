@@ -514,8 +514,8 @@ export class Page {
   readonly answerError?: { code: string; message: string };
   readonly stale?: boolean;
   /**
-   * What this page cost, from an older server that billed each page on its
-   * own; a current server sends none.
+   * What this page cost, as the API reported it for the page. Undefined when
+   * it sent none.
    * @deprecated Read `FetchResponse.usage`, the call's usage.
    */
   readonly usage?: Usage;

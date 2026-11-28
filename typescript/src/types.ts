@@ -42,10 +42,12 @@ export interface UsageItem {
  * Amounts are exact decimal strings in US dollars: add them with a decimal
  * library or as BigInt nano-dollars to check a bill.
  *
- * Read from all three shapes the API has sent. From an older server's
- * `{sku, amount, cost, ...}` the one item's price is `cost / amount` and
- * `total` is `cost`; with no `cost` (a call within the free allowance) both
- * are `"0"` in usd.
+ * The API sends the standard fields (`items`, `total`, `balance`) next to the
+ * older ones (`sku`, `amount`, `credits`, `paid`, `credits_remaining`, `cost`);
+ * `items` and `total` come from the standard fields when present. From a
+ * usage with only the older `{sku, amount, cost, ...}` the one item's price is
+ * `cost / amount` and `total` is `cost`; with no `cost` (a call within the
+ * free allowance) both are `"0"` in usd.
  */
 export interface Usage {
   /** One entry per SKU and unit price, in the order first billed. */
@@ -54,15 +56,15 @@ export interface Usage {
   total: Money;
   /** The organization's balance after the call. Undefined when the API did not say. */
   balance?: Money;
-  /** @deprecated Only older servers send it; read `items[].sku`. `""` when not sent. */
+  /** @deprecated Read `items[].sku`. As the API sent it; `""` when not sent. */
   sku: string;
-  /** @deprecated Only older servers send it; read `items[].quantity`. 0 when not sent. */
+  /** @deprecated Read `items[].quantity`. As the API sent it; 0 when not sent. */
   amount: number;
-  /** @deprecated Only older servers send it; read `total`. 0 when not sent. */
+  /** @deprecated Read `total`. As the API sent it; 0 when not sent. */
   credits: number;
-  /** @deprecated Only older servers send it. False when not sent. */
+  /** @deprecated Read `total`. As the API sent it; false when not sent. */
   paid: boolean;
-  /** @deprecated Only older servers send it; read `balance`. */
+  /** @deprecated Read `balance`. As the API sent it; undefined when not sent. */
   credits_remaining?: number;
 }
 
@@ -243,7 +245,7 @@ export interface Money {
    * nine decimal places, no trailing zeros, no exponent, "-" when negative
    * (an account in debt), "0" for zero. A string so that sums are exact:
    * add amounts with a decimal library or as BigInt nano-dollars, never as
-   * floats. An older server's number is written this way.
+   * floats. The API sends a number with `amount_decimal`; this is that exact amount.
    */
   amount: string;
   /** Lowercase ISO 4217 code, such as "usd". */

@@ -13,10 +13,11 @@ function text(value: unknown): string {
 }
 
 /**
- * A Money as `{amount, currency}`, with `amount` an exact decimal string: the
- * API's string `amount` (backend #947), else an older server's
- * `amount_decimal`, else its number written with at most nine decimals, else
- * "0". Never read through a float when a string was sent.
+ * A Money as `{amount, currency}`, with `amount` an exact decimal string: a
+ * string `amount` (accepted, though the API sends a number), else the
+ * `amount_decimal` the API sends next to the number, else that number written
+ * with at most nine decimals, else "0". Never read through a float when a
+ * string was sent.
  */
 export function toMoney(value: unknown): Money {
   const data = isRecord(value) ? value : {};
@@ -76,11 +77,12 @@ function deprecatedFields(data: Record<string, unknown>) {
 }
 
 /**
- * Reads a usage object into the standard shape. The standard object (backend
- * #951) has an `items` list; anything else is the old shape
- * `{sku, amount, credits, paid, credits_remaining?, cost?, balance?}`, whose
- * one item is priced at `cost / amount` and whose total is `cost` (0 in usd
- * when the server sent no cost). Undefined unless the value is an object.
+ * Reads a usage object into the standard shape. The old fields
+ * `{sku, amount, credits, paid, credits_remaining?}` are read whatever else
+ * the object holds. When it has an `items` list, items, total and balance come
+ * from the standard fields; otherwise they are built from the old ones: one
+ * item priced at `cost / amount` and a total of `cost` (0 in usd when no cost
+ * was sent). Undefined unless the value is an object.
  */
 export function toUsage(value: unknown): Usage | undefined {
   if (!isRecord(value)) return undefined;
@@ -117,7 +119,7 @@ export function toUsage(value: unknown): Usage | undefined {
 
 /**
  * The call's usage for a fetch. The body's own usage when it is an object;
- * else (an older server, which billed each page on its own) the pages' usage
+ * else (a server that bills only per page) the pages' usage
  * merged: items by sku and price, quantities added, totals summed exactly,
  * and the last page balance. Undefined when nothing carried usage.
  */

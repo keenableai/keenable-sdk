@@ -253,14 +253,18 @@ for _, u := range usages {
 fmt.Println(spent.FloatString(9))
 ```
 
-The SDK reads every usage shape the API has sent into this one, so the same
-code works against servers before and after the change. From an older server,
-usage has one item whose price is the cost divided by the amount (rounded to
-nine decimal places when it does not divide evenly), the total is the cost
-(`"0"` when the call was paid from the free allowance and no cost was sent),
-and a fetch's usage is built from its pages' usage. Its old fields (`SKU`,
-`Amount`, `Credits`, `Paid`, `CreditsRemaining`) and `Page.Usage` stay readable
-for now and are deprecated.
+The API sends the standard fields (`items`, `total`, `balance`) next to the
+older ones (`sku`, `amount`, `credits`, `paid`, `credits_remaining`, `cost`),
+and the SDK reads either into this one shape. `Items` and `Total` come from the
+standard fields when they are present. A usage with only the older fields has
+one item whose price is the cost divided by the amount (rounded to nine decimal
+places when it does not divide evenly), and the total is the cost (`"0"` when
+the call was paid from the free allowance and no cost was sent). A fetch's
+usage is the call's; when the API sends none it is built from the pages'. The
+old fields (`SKU`, `Amount`, `Credits`, `Paid`, `CreditsRemaining`) stay filled
+in while the API sends them, and each `Page.Usage` is what that page cost; both
+are deprecated in favour of `Items`, `Total`, `Balance` and
+`FetchResponse.Usage`.
 
 `opts` is a `*RequestOptions` and may be nil.
 

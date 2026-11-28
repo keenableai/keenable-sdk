@@ -214,14 +214,16 @@ after it (`None` when the API did not send it). Amounts are strings, not
 and summing floats drifts away from the bill. Add them with a decimal crate or
 as integer nano-dollars when they must match an invoice.
 
-The SDK reads every server version into this shape. An older server's usage
-(`sku`, `amount`, `cost`, money as numbers) becomes one item whose price is
-the cost divided by the amount (exact, rounded to nine decimals) and a total
-equal to the cost, or 0 when it sent no cost (the free allowance). An older
-fetch reports usage per page; `FetchResponse::usage` is then built from the
-pages. The old fields (`Usage::sku`, `amount`, `credits`, `paid`,
-`credits_remaining`, and `Page::usage`) stay readable for one release and are
-deprecated.
+The API sends the standard fields (`items`, `total`, `balance`) next to the
+older ones (`sku`, `amount`, `credits`, `paid`, `credits_remaining`, `cost`),
+and the SDK uses the standard fields when they are present. A usage with only
+the older fields becomes one item whose price is the cost divided by the
+amount (exact, rounded to nine decimals) and a total equal to the cost, or 0
+when it sent no cost (the free allowance). `FetchResponse::usage` is the
+call's; when the API sends none, it is built from the pages', and each
+`Page::usage` is what that page cost. The old fields (`Usage::sku`, `amount`,
+`credits`, `paid`, `credits_remaining`) stay filled in while the API sends
+them and are deprecated in favour of `items`, `total` and `balance`.
 
 ## Tool calling
 

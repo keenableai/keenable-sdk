@@ -4513,7 +4513,7 @@
       }
     },
     {
-      "name": "string money (backend #947): price is cost divided by amount, exactly",
+      "name": "a string money amount is accepted: price is cost divided by amount, exactly",
       "endpoint": "search",
       "arg": "q",
       "status": 200,
@@ -4735,7 +4735,7 @@
       }
     },
     {
-      "name": "the standard usage object (backend #951)",
+      "name": "the standard usage fields alone",
       "endpoint": "search",
       "arg": "q",
       "status": 200,
@@ -4768,6 +4768,47 @@
           "credits": 0,
           "paid": false,
           "credits_remaining": null
+        },
+        "query": "q",
+        "mode": null,
+        "request_id": null,
+        "results": []
+      }
+    },
+    {
+      "name": "today's additive usage: the old fields with number money and amount_decimal next to items, total and balance; both are read",
+      "endpoint": "search",
+      "arg": "q",
+      "status": 200,
+      "headers": {},
+      "body": "{\"query\":\"q\",\"results\":[],\"usage\":{\"sku\":\"search.pro\",\"amount\":1,\"credits\":1,\"paid\":true,\"credits_remaining\":9996,\"cost\":{\"amount\":0.004,\"amount_decimal\":\"0.004\",\"currency\":\"usd\"},\"balance\":{\"amount\":9.996,\"amount_decimal\":\"9.996\",\"currency\":\"usd\"},\"items\":[{\"sku\":\"search.pro\",\"quantity\":1,\"price\":{\"amount\":0.004,\"amount_decimal\":\"0.004\",\"currency\":\"usd\"}}],\"total\":{\"amount\":0.004,\"amount_decimal\":\"0.004\",\"currency\":\"usd\"}}}",
+      "expect": {
+        "error": null,
+        "warnings": [],
+        "usage": {
+          "items": [
+            {
+              "sku": "search.pro",
+              "quantity": 1,
+              "price": {
+                "amount": "0.004",
+                "currency": "usd"
+              }
+            }
+          ],
+          "total": {
+            "amount": "0.004",
+            "currency": "usd"
+          },
+          "balance": {
+            "amount": "9.996",
+            "currency": "usd"
+          },
+          "sku": "search.pro",
+          "amount": 1,
+          "credits": 1,
+          "paid": true,
+          "credits_remaining": 9996
         },
         "query": "q",
         "mode": null,
@@ -5502,7 +5543,7 @@
       }
     },
     {
-      "name": "string money (backend #947): amount is the exact decimal string sent",
+      "name": "a string money amount is accepted: amount is the exact decimal string sent",
       "keyed": true,
       "status": 200,
       "headers": {},
@@ -5695,7 +5736,7 @@
   ],
   "fetch_usage": [
     {
-      "name": "the standard usage object (backend #951) is the call's; pages carry none",
+      "name": "the call's standard usage alone, with pages that carry no usage",
       "urls": [
         "https://example.com/a",
         "https://example.com/b"
@@ -5823,6 +5864,184 @@
             "credits_remaining": null
           },
           null
+        ]
+      }
+    },
+    {
+      "name": "pages with today's additive usage keep the old fields and the standard fields; the call's usage is built from them",
+      "urls": [
+        "https://example.com/a",
+        "https://example.com/b"
+      ],
+      "status": 200,
+      "headers": {},
+      "body": "{\"results\":[{\"url\":\"https://example.com/a\",\"title\":\"T\",\"content\":\"C\",\"usage\":{\"sku\":\"fetch.live\",\"amount\":1,\"credits\":1,\"paid\":true,\"credits_remaining\":9998,\"cost\":{\"amount\":0.002,\"amount_decimal\":\"0.002\",\"currency\":\"usd\"},\"balance\":{\"amount\":9.998,\"amount_decimal\":\"9.998\",\"currency\":\"usd\"},\"items\":[{\"sku\":\"fetch.live\",\"quantity\":1,\"price\":{\"amount\":0.002,\"amount_decimal\":\"0.002\",\"currency\":\"usd\"}}],\"total\":{\"amount\":0.002,\"amount_decimal\":\"0.002\",\"currency\":\"usd\"}}},{\"url\":\"https://example.com/b\",\"title\":\"T\",\"content\":\"C\",\"usage\":{\"sku\":\"fetch.live\",\"amount\":1,\"credits\":1,\"paid\":true,\"credits_remaining\":9998,\"cost\":{\"amount\":0.002,\"amount_decimal\":\"0.002\",\"currency\":\"usd\"},\"balance\":{\"amount\":9.996,\"amount_decimal\":\"9.996\",\"currency\":\"usd\"},\"items\":[{\"sku\":\"fetch.live\",\"quantity\":1,\"price\":{\"amount\":0.002,\"amount_decimal\":\"0.002\",\"currency\":\"usd\"}}],\"total\":{\"amount\":0.002,\"amount_decimal\":\"0.002\",\"currency\":\"usd\"}}}]}",
+      "expect": {
+        "usage": {
+          "items": [
+            {
+              "sku": "fetch.live",
+              "quantity": 2,
+              "price": {
+                "amount": "0.002",
+                "currency": "usd"
+              }
+            }
+          ],
+          "total": {
+            "amount": "0.004",
+            "currency": "usd"
+          },
+          "balance": {
+            "amount": "9.996",
+            "currency": "usd"
+          },
+          "sku": "",
+          "amount": 0,
+          "credits": 0,
+          "paid": false,
+          "credits_remaining": null
+        },
+        "pages": [
+          {
+            "items": [
+              {
+                "sku": "fetch.live",
+                "quantity": 1,
+                "price": {
+                  "amount": "0.002",
+                  "currency": "usd"
+                }
+              }
+            ],
+            "total": {
+              "amount": "0.002",
+              "currency": "usd"
+            },
+            "balance": {
+              "amount": "9.998",
+              "currency": "usd"
+            },
+            "sku": "fetch.live",
+            "amount": 1,
+            "credits": 1,
+            "paid": true,
+            "credits_remaining": 9998
+          },
+          {
+            "items": [
+              {
+                "sku": "fetch.live",
+                "quantity": 1,
+                "price": {
+                  "amount": "0.002",
+                  "currency": "usd"
+                }
+              }
+            ],
+            "total": {
+              "amount": "0.002",
+              "currency": "usd"
+            },
+            "balance": {
+              "amount": "9.996",
+              "currency": "usd"
+            },
+            "sku": "fetch.live",
+            "amount": 1,
+            "credits": 1,
+            "paid": true,
+            "credits_remaining": 9998
+          }
+        ]
+      }
+    },
+    {
+      "name": "today's additive server: the call's usage is the top-level one; pages keep their own",
+      "urls": [
+        "https://example.com/a",
+        "https://example.com/b"
+      ],
+      "status": 200,
+      "headers": {},
+      "body": "{\"results\":[{\"url\":\"https://example.com/a\",\"title\":\"T\",\"content\":\"C\",\"usage\":{\"sku\":\"fetch.live\",\"amount\":1,\"credits\":1,\"paid\":true,\"credits_remaining\":9998,\"cost\":{\"amount\":0.002,\"amount_decimal\":\"0.002\",\"currency\":\"usd\"},\"balance\":{\"amount\":9.998,\"amount_decimal\":\"9.998\",\"currency\":\"usd\"},\"items\":[{\"sku\":\"fetch.live\",\"quantity\":1,\"price\":{\"amount\":0.002,\"amount_decimal\":\"0.002\",\"currency\":\"usd\"}}],\"total\":{\"amount\":0.002,\"amount_decimal\":\"0.002\",\"currency\":\"usd\"}}},{\"url\":\"https://example.com/b\",\"title\":\"T\",\"content\":\"C\",\"usage\":{\"sku\":\"fetch.live\",\"amount\":1,\"credits\":1,\"paid\":true,\"credits_remaining\":9998,\"cost\":{\"amount\":0.002,\"amount_decimal\":\"0.002\",\"currency\":\"usd\"},\"balance\":{\"amount\":9.996,\"amount_decimal\":\"9.996\",\"currency\":\"usd\"},\"items\":[{\"sku\":\"fetch.live\",\"quantity\":1,\"price\":{\"amount\":0.002,\"amount_decimal\":\"0.002\",\"currency\":\"usd\"}}],\"total\":{\"amount\":0.002,\"amount_decimal\":\"0.002\",\"currency\":\"usd\"}}}],\"usage\":{\"items\":[{\"sku\":\"fetch.live\",\"quantity\":2,\"price\":{\"amount\":0.002,\"amount_decimal\":\"0.002\",\"currency\":\"usd\"}}],\"total\":{\"amount\":0.004,\"amount_decimal\":\"0.004\",\"currency\":\"usd\"},\"balance\":{\"amount\":9.996,\"amount_decimal\":\"9.996\",\"currency\":\"usd\"}}}",
+      "expect": {
+        "usage": {
+          "items": [
+            {
+              "sku": "fetch.live",
+              "quantity": 2,
+              "price": {
+                "amount": "0.002",
+                "currency": "usd"
+              }
+            }
+          ],
+          "total": {
+            "amount": "0.004",
+            "currency": "usd"
+          },
+          "balance": {
+            "amount": "9.996",
+            "currency": "usd"
+          },
+          "sku": "",
+          "amount": 0,
+          "credits": 0,
+          "paid": false,
+          "credits_remaining": null
+        },
+        "pages": [
+          {
+            "items": [
+              {
+                "sku": "fetch.live",
+                "quantity": 1,
+                "price": {
+                  "amount": "0.002",
+                  "currency": "usd"
+                }
+              }
+            ],
+            "total": {
+              "amount": "0.002",
+              "currency": "usd"
+            },
+            "balance": {
+              "amount": "9.998",
+              "currency": "usd"
+            },
+            "sku": "fetch.live",
+            "amount": 1,
+            "credits": 1,
+            "paid": true,
+            "credits_remaining": 9998
+          },
+          {
+            "items": [
+              {
+                "sku": "fetch.live",
+                "quantity": 1,
+                "price": {
+                  "amount": "0.002",
+                  "currency": "usd"
+                }
+              }
+            ],
+            "total": {
+              "amount": "0.002",
+              "currency": "usd"
+            },
+            "balance": {
+              "amount": "9.996",
+              "currency": "usd"
+            },
+            "sku": "fetch.live",
+            "amount": 1,
+            "credits": 1,
+            "paid": true,
+            "credits_remaining": 9998
+          }
         ]
       }
     },
