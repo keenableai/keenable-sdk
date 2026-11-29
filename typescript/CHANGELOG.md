@@ -5,6 +5,10 @@ All notable changes to the `keenable` npm package. Versions follow
 
 ## Unreleased
 
+- **Changed:** `search()`, `fetch()` and `billing()` throw `KeenableInvalidRequestError` for an option they do not have, such as a misspelling (`moderaton`) or an option from a newer SDK, and send nothing. Before, plain JavaScript dropped it without a word. A key set to `undefined` is still ignored. Code that passed extra keys in the options object must remove them.
+- **Changed:** `fetch()` takes 1 to 20 URLs and throws `KeenableInvalidRequestError` for any other count before sending (the API answered 21 or more with a 400). The keyless limit of 10 is still the API's to check.
+- **Added:** `VERSION`, the package version as published to npm, like Python's `keenable.__version__`, Go's `keenable.Version` and Rust's `keenable::VERSION`.
+- **Changed:** the README says the examples need an ES module (top-level `await`) and shows the CommonJS form, and that a key is also needed for monitors and for fetching more than 10 URLs in one call.
 - **Added:** `SearchResponse.usage` and an exported `Usage` type: what the search cost and, with a key, `cost` and `balance` in US dollars. Undefined on keyless calls.
 - **Changed:** the `keenable_search` tool's `moderation` description: supported for a URL query when `exclude_domains` is set.
 - **Added:** `Page.usage.cost` and `Page.usage.balance` (`Money`, US dollars): what the page cost and the organization's balance after it. Each carries `amountDecimal`, the exact decimal string, as in `billing()`: add costs with it rather than with `amount`.
@@ -35,6 +39,8 @@ All notable changes to the `keenable` npm package. Versions follow
 
 ## 0.2.0
 
+_Tagged `ts-v0.2.0` with the package on its GitHub Release, but never published to npm, which went from 0.1.4 to 0.3.0. On npm these changes first shipped in 0.3.0._
+
 - **Added:** Keenable Monitors. `new Keenable().monitors` calls `https://api.keenable.ai/v1/monitors` (or `KEENABLE_API_URL`): `create`, `list`, `listAll` (async iterator), `get`, `update`, `delete`, `pause`, `resume`, `trigger`, `runs`, `run`, `pages`, `deliveries`, `stats` and `bulk`, with typed results (`Monitor`, `MonitorRun`, `MonitorResult`, `MonitorDelivery`, `MonitorStats`, `BulkResult`, `ListPage<T>`). Monitors need an API key: without one a call throws `KeenableAuthError` (`code: "missing_api_key"`) and sends nothing. `create()` sends an `Idempotency-Key` (`idempotencyKey`, or a new UUID per call), so it is retried safely; `update()`, `trigger()` and `bulk()` are retried only on a 429. `bulk()` needs ids or a filter with a status, a name or non-empty metadata. Monitor ids `.` and `..` are refused before sending, since they would change the request's path.
 - **Added:** `verifyWebhook(payload, headers, secret, { toleranceSeconds, now })` checks a Monitors webhook (Standard Webhooks: HMAC-SHA256 through Web Crypto, `whsec_` secret, several signatures, 5-minute tolerance) and resolves to a `WebhookEvent`; a failure rejects with the new `WebhookVerificationError`, also for a timestamp of more than 12 digits, a secret with no key after `whsec_` and a `toleranceSeconds` that is not a positive, finite number.
 - **Changed:** the error contract fixtures follow the backend's current catalog, including the Monitors codes `monitors_not_enabled`, `monitor_limit_reached` (403, `KeenableAuthError`), `monitor_option_not_supported`, `idempotency_conflict` (`KeenableAPIError`) and `monitors_unavailable` (503, retryable).
@@ -57,6 +63,8 @@ All notable changes to the `keenable` npm package. Versions follow
   (`.example.com`). One trailing dot is still fine.
 
 ## 0.1.5
+
+_Tagged `ts-v0.1.5` with the package on its GitHub Release, but never published to npm, which went from 0.1.4 to 0.3.0. On npm these changes first shipped in 0.3.0._
 
 - `search()` accepts `excludeDomains`: a list of hosts to keep out of the
   results. A host also excludes its subdomains; up to 1,000 distinct hosts. Any

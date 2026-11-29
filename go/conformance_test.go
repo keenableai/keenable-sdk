@@ -33,6 +33,11 @@ type conformance struct {
 		URL     string `json:"url"`
 		Allowed bool   `json:"allowed"`
 	} `json:"fetch_url"`
+	FetchCount []struct {
+		Name    string `json:"name"`
+		Count   int    `json:"count"`
+		Allowed bool   `json:"allowed"`
+	} `json:"fetch_count"`
 	BaseURL []struct {
 		Name    string `json:"name"`
 		BaseURL string `json:"base_url"`
@@ -227,6 +232,28 @@ var okBoth = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 func isInvalid(err error) bool {
 	var bad *keenable.InvalidRequestError
 	return errors.As(err, &bad)
+}
+
+func TestConformanceFetchCount(t *testing.T) {
+	for _, tc := range loadConformance(t).FetchCount {
+		t.Run(tc.Name, func(t *testing.T) {
+			urls := make([]string, tc.Count)
+			for i := range urls {
+				urls[i] = fmt.Sprintf("https://example.com/%d", i)
+			}
+			c, n := counted(t, nil, okBoth)
+			_, err := c.Fetch(context.Background(), urls)
+			if tc.Allowed {
+				if err != nil || n.Load() != 1 {
+					t.Fatalf("refused: err=%v requests=%d", err, n.Load())
+				}
+				return
+			}
+			if !isInvalid(err) || n.Load() != 0 {
+				t.Fatalf("allowed: err=%v requests=%d", err, n.Load())
+			}
+		})
+	}
 }
 
 func TestConformanceFetchURL(t *testing.T) {

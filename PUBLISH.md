@@ -19,6 +19,8 @@ Without the script: Actions -> **Cut SDK release** -> Run workflow, then open th
 
 No tokens: the workflows run on the default `GITHUB_TOKEN` and dispatch the publish workflows themselves (see the workflow header). One-time setup, by an owner of the npm package: register the Trusted Publisher (package `keenable`, repo `keenableai/keenable-sdk`, workflow `publish-typescript.yml`, environment `npm`, allowed action `npm publish`; new configurations default to `npm stage publish` only). The manual steps below remain valid as a fallback.
 
+Publish every version you tag. A version that is tagged but missing from a registry leaves a gap users notice (npm has no 0.1.5 or 0.2.0 for that reason), and the changelogs then promise features `pip install` / `npm install` don't give. If a registry job fails, re-run it until the version is live before announcing it or updating the public docs.
+
 ## Python (`keenable` on PyPI)
 
 Trusted Publishing (OIDC), no tokens stored.

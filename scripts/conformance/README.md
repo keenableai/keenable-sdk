@@ -59,6 +59,12 @@ A refused URL raises the invalid-request error and sends nothing. In order:
    library, whose idea of "private" differs by language and version.
 7. Any other hostname is allowed; the API's own guard is the backstop.
 
+## fetch() URL counts (`fetch_count`)
+
+One fetch() takes 1 to 20 URLs. Any other count, including an empty list,
+raises the invalid-request error and sends nothing. The API's lower keyless
+limit (10) depends on the key and the server, so it is left to the API.
+
 ## Base URLs (`base_url`)
 
 Surrounding whitespace and trailing slashes are dropped. The URL must be

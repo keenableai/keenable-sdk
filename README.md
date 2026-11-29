@@ -5,8 +5,9 @@ agents. Search returns ranked pages with their text already extracted, so one
 call gives a model something to reason over; fetch returns any URL as clean
 markdown.
 
-**Keyless by default.** Every call works with no account and no key. An optional
-`KEENABLE_API_KEY` only lifts the hourly rate limit.
+**Keyless by default.** Search, fetch and billing work with no account and no
+key. An optional `KEENABLE_API_KEY` lifts the hourly rate limit, and is needed
+for monitors and for fetching more than 10 URLs in one call (up to 20).
 
 | Language | Package | Source |
 |---|---|---|

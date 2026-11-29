@@ -1,0 +1,13 @@
+{
+  "_comment": "How many URLs one fetch() takes. Each is [count, why]. The SDK sends count distinct public URLs (https://example.com/0, /1, ...). An allowed count is sent to the API; a refused one raises the invalid-request error and sends nothing. The API's own, lower keyless limit (10) is left to the API.",
+  "allowed": [
+    [1, "one URL"],
+    [10, "the keyless limit, which the API enforces"],
+    [20, "the most one call takes"]
+  ],
+  "refused": [
+    [0, "no URL"],
+    [21, "one more than the most"],
+    [100, "far more than the most"]
+  ]
+}

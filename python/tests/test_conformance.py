@@ -158,6 +158,20 @@ async def test_fetch_url(kind: str, case: dict[str, Any], waits: list[float]) ->
         assert outcome.requests == []
 
 
+@pytest.mark.parametrize("kind", CLIENTS)
+@pytest.mark.parametrize("case", cases("fetch_count"))
+async def test_fetch_count(kind: str, case: dict[str, Any], waits: list[float]) -> None:
+    urls = [f"https://example.com/{i}" for i in range(case["count"])]
+    outcome = await run(kind, [PAGE_OK], waits, method="fetch", arg=urls)
+    if case["allowed"]:
+        assert outcome.error is None
+        assert len(outcome.requests) == 1
+        assert json.loads(outcome.requests[0].content)["urls"] == urls
+    else:
+        assert isinstance(outcome.error, KeenableInvalidRequestError)
+        assert outcome.requests == []
+
+
 @pytest.mark.parametrize("cls", [Keenable, AsyncKeenable])
 @pytest.mark.parametrize("case", cases("base_url"))
 def test_base_url(
@@ -440,6 +454,7 @@ def test_the_fixture_has_every_section() -> None:
     sections = set(FIXTURE) - {"_comment"}
     assert sections == {
         "fetch_url",
+        "fetch_count",
         "base_url",
         "retry_after",
         "retry",

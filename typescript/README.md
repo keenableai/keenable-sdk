@@ -4,14 +4,31 @@ Official TypeScript SDK for [Keenable](https://keenable.ai), a web search API
 built for AI agents: ranked results that come back with the page text already
 extracted, plus a fetch endpoint that returns any URL as clean markdown.
 
-**Keyless by default.** Every call works with no account and no key. An optional
-`KEENABLE_API_KEY` only lifts the hourly rate limit.
+**Keyless by default.** Search, fetch and billing work with no account and no
+key. An optional `KEENABLE_API_KEY` lifts the hourly rate limit, and is needed
+for monitors and for fetching more than 10 URLs in one call (up to 20).
 
 ```bash
 npm install keenable
 ```
 
 Node 18 or newer (the SDK uses the built-in `fetch`). No runtime dependencies.
+
+The examples below use top-level `await`, which needs an ES module: set
+`"type": "module"` in your `package.json`, or name the file `.mts` (or `.mjs`).
+In a CommonJS project (`npm init -y` without changes), put the code in an async
+function instead:
+
+```ts
+const { Keenable } = require("keenable");
+
+async function main() {
+  const results = await new Keenable().search("wafer scale engine");
+  for (const result of results) console.log(result.title, result.url);
+}
+
+main();
+```
 
 ## Search
 
@@ -158,8 +175,9 @@ for (const page of response.results) {
 }
 ```
 
-`fetch()` sends one `POST /v1/fetch`. `results[i]` is for `urls[i]`; a URL
-that failed has `error` set instead of throwing. `FetchOptions`, next to the
+`fetch()` sends one `POST /v1/fetch` for 1 to 20 URLs (up to 10 without a
+key); any other count throws `KeenableInvalidRequestError` and sends nothing.
+`results[i]` is for `urls[i]`; a URL that failed has `error` set instead of throwing. `FetchOptions`, next to the
 per-request ones, are sent only when set (the API checks their values):
 
 | Option | What it does |
@@ -436,7 +454,7 @@ cannot leak to another host.
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `KEENABLE_API_KEY` | unset | Lifts the hourly rate limit. Create one at [keenable.ai/console](https://keenable.ai/console) |
+| `KEENABLE_API_KEY` | unset | Lifts the hourly rate limit; needed for monitors and for fetching more than 10 URLs in one call. Create one at [keenable.ai/console](https://keenable.ai/console) |
 | `KEENABLE_API_URL` | `https://api.keenable.ai` | Override the API base URL |
 
 Both can also be passed to the constructor as `apiKey` and `baseUrl`, alongside

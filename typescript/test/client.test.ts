@@ -9,8 +9,14 @@ import {
   FETCH_TOOL,
   runToolCall,
   SEARCH_TOOL,
+  VERSION,
 } from "../src/index.js";
-import type { KeenableOptions } from "../src/index.js";
+import type {
+  FetchOptions,
+  KeenableOptions,
+  RequestOptions,
+  SearchOptions,
+} from "../src/index.js";
 
 // Canonical agent-facing objective description, shared with the Keenable MCP tool and the docs tool definitions.
 const CANONICAL_OBJECTIVE_DESCRIPTION =
@@ -689,5 +695,53 @@ describe("billing", () => {
     const headers = new Headers(seen[1]?.init.headers);
     expect(headers.get("X-Trace")).toBe("t");
     expect(headers.get("X-API-Key")).toBe("sk-test");
+  });
+});
+
+describe("unknown options", () => {
+  it("refuses a misspelled search option, sending nothing", async () => {
+    const { client, seen } = mockClient(() => json(SEARCH_BODY));
+    await expect(
+      client.search("q", { moderaton: "strict" } as unknown as SearchOptions),
+    ).rejects.toThrow(KeenableInvalidRequestError);
+    await expect(
+      client.search("q", { moderaton: "strict" } as unknown as SearchOptions),
+    ).rejects.toThrow(/search\(\) has no option "moderaton"/);
+    expect(seen).toHaveLength(0);
+  });
+
+  it("refuses an unknown fetch or billing option, sending nothing", async () => {
+    const { client, seen } = mockClient(() => json(FETCH_BODY));
+    await expect(
+      client.fetch("https://example.com/", { maxChar: 10 } as unknown as FetchOptions),
+    ).rejects.toThrow(/fetch\(\) has no option "maxChar"/);
+    await expect(client.billing({ live: true } as unknown as RequestOptions)).rejects.toThrow(
+      /billing\(\) has no option "live"/,
+    );
+    expect(seen).toHaveLength(0);
+  });
+
+  it("accepts every documented option, and an unknown key set to undefined", async () => {
+    const { client, seen } = mockClient(() => json(SEARCH_BODY));
+    await client.search("q", {
+      mode: "realtime",
+      site: "example.com",
+      excludeDomains: ["a.com"],
+      publishedAfter: "7d",
+      maxResults: 3,
+      moderation: "strict",
+      maxRetries: 0,
+      timeoutMs: 5_000,
+      headers: { "X-Trace": "t" },
+      signal: new AbortController().signal,
+      typo: undefined,
+    } as SearchOptions);
+    expect(seen).toHaveLength(1);
+  });
+});
+
+describe("VERSION", () => {
+  it("is exported as a version string", () => {
+    expect(VERSION).toMatch(/^\d+\.\d+\.\d+/);
   });
 });

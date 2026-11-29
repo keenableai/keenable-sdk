@@ -312,6 +312,11 @@ def _search_payload(query: str, mode: str | None, **filters: Any) -> dict[str, A
     return payload
 
 
+# The most URLs one fetch() takes. A keyless call takes fewer (10), which the
+# API checks, since it depends on the key and the server.
+_MAX_FETCH_URLS = 20
+
+
 def _fetch_payload(
     urls: str | Iterable[str],
     max_chars: int | None,
@@ -325,6 +330,10 @@ def _fetch_payload(
     targets = _as_list(urls)
     if not isinstance(targets, list):
         targets = [targets]
+    if not 1 <= len(targets) <= _MAX_FETCH_URLS:
+        raise KeenableInvalidRequestError(
+            f"fetch() takes 1 to {_MAX_FETCH_URLS} URLs, got {len(targets)}"
+        )
     for target in targets:
         _reject_private_fetch_target(target)
     payload: dict[str, Any] = {"urls": targets}

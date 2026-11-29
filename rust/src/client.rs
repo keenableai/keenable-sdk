@@ -16,6 +16,10 @@ use crate::models::{
 use crate::retry::{retry_after_header, retry_delay, seconds};
 use crate::{json, types, VERSION};
 
+/// The most URLs one fetch takes. A keyless call takes fewer (10), which the
+/// API checks, since it depends on the key and the server.
+const MAX_FETCH_URLS: usize = 20;
+
 /// The Keenable API used when [`Options::base_url`] and `KEENABLE_API_URL`
 /// are both unset.
 pub const DEFAULT_BASE_URL: &str = "https://api.keenable.ai";
@@ -393,7 +397,8 @@ impl Client {
 
     /// Reads pages as markdown with `POST /v1/fetch`. `results[i]` is for
     /// `urls[i]`: a [`Page`](crate::Page), with `error` set when that URL
-    /// failed. Internal hosts and private addresses are refused here, before
+    /// failed. It takes 1 to 20 URLs (a keyless call: up to 10, which the API
+    /// checks). Internal hosts and private addresses are refused here, before
     /// a request is sent.
     pub async fn fetch<I>(&self, urls: I) -> Result<FetchResponse>
     where
@@ -411,6 +416,12 @@ impl Client {
         I::Item: AsRef<str>,
     {
         let urls: Vec<String> = urls.into_iter().map(|u| u.as_ref().to_string()).collect();
+        if urls.is_empty() || urls.len() > MAX_FETCH_URLS {
+            return Err(Error::invalid(format!(
+                "fetch() takes 1 to {MAX_FETCH_URLS} URLs, got {}",
+                urls.len()
+            )));
+        }
         for url in &urls {
             reject_private_fetch_target(url)?;
         }

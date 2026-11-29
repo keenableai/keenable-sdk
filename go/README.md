@@ -4,8 +4,9 @@ Official Go SDK for [Keenable](https://keenable.ai), a web search API built for
 AI agents: ranked results that come back with the page text already extracted,
 plus a fetch endpoint that returns any URL as clean markdown.
 
-**Keyless by default.** Every call works with no account and no key. An optional
-`KEENABLE_API_KEY` only lifts the hourly rate limit.
+**Keyless by default.** Search, fetch and billing work with no account and no
+key. An optional `KEENABLE_API_KEY` lifts the hourly rate limit, and is needed
+for monitors and for fetching more than 10 URLs in one call (up to 20).
 
 ```bash
 go get github.com/keenableai/keenable-sdk/go@latest
@@ -176,8 +177,9 @@ for _, page := range resp.Results {
 }
 ```
 
-`Fetch` sends one `POST /v1/fetch`. `Results[i]` is for `urls[i]`; a URL that
-failed has `Error` set instead of returning an error. The `FetchOptions`
+`Fetch` sends one `POST /v1/fetch` for 1 to 20 URLs (up to 10 without a key);
+any other count is an `*InvalidRequestError` and sends nothing. `Results[i]` is
+for `urls[i]`; a URL that failed has `Error` set instead of returning an error. The `FetchOptions`
 fields are sent only when set (the API checks their values):
 
 | Field | What it does |
@@ -529,7 +531,7 @@ deprecated parameter it used; it is nil otherwise.
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `KEENABLE_API_KEY` | unset | Lifts the hourly rate limit. Create one at [keenable.ai/console](https://keenable.ai/console) |
+| `KEENABLE_API_KEY` | unset | Lifts the hourly rate limit; needed for monitors and for fetching more than 10 URLs in one call. Create one at [keenable.ai/console](https://keenable.ai/console) |
 | `KEENABLE_API_URL` | `https://api.keenable.ai` | Override the API base URL |
 
 `New(nil)` reads both. `APIKey` and `BaseURL` are pointers so "unset" and

@@ -4,8 +4,9 @@ Official Python SDK for [Keenable](https://keenable.ai), a web search API built
 for AI agents: ranked results that come back with the page text already
 extracted, plus a fetch endpoint that returns any URL as clean markdown.
 
-**Keyless by default.** Every call works with no account and no key. An optional
-`KEENABLE_API_KEY` only lifts the hourly rate limit.
+**Keyless by default.** Search, fetch and billing work with no account and no
+key. An optional `KEENABLE_API_KEY` lifts the hourly rate limit, and is needed
+for monitors and for fetching more than 10 URLs in one call (up to 20).
 
 ```bash
 pip install keenable
@@ -141,8 +142,9 @@ for page in response.results:
     print(page.to_context())  # same citable block shape as search results
 ```
 
-`fetch()` sends one `POST /v1/fetch`. `results[i]` is for `urls[i]`; a URL
-that failed has `error` set instead of raising. Optional arguments, sent only
+`fetch()` sends one `POST /v1/fetch` for 1 to 20 URLs (up to 10 without a
+key); any other count raises `KeenableInvalidRequestError` and sends nothing.
+`results[i]` is for `urls[i]`; a URL that failed has `error` set instead of raising. Optional arguments, sent only
 when set (the API checks their values):
 
 | Option | What it does |
@@ -434,7 +436,7 @@ to another host.
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `KEENABLE_API_KEY` | unset | Lifts the hourly rate limit. Create one at [keenable.ai/console](https://keenable.ai/console) |
+| `KEENABLE_API_KEY` | unset | Lifts the hourly rate limit; needed for monitors and for fetching more than 10 URLs in one call. Create one at [keenable.ai/console](https://keenable.ai/console) |
 | `KEENABLE_API_URL` | `https://api.keenable.ai` | Override the API base URL |
 
 Both can also be passed to the constructor as `api_key` and `base_url`, alongside

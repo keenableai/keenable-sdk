@@ -34,6 +34,7 @@ interface Reply {
 
 interface Fixture {
   fetch_url: { name: string; url: string; allowed: boolean }[];
+  fetch_count: { name: string; count: number; allowed: boolean }[];
   base_url: { name: string; base_url: string; valid: boolean }[];
   retry_after: { now: string; cases: { name: string; value: string; seconds: number | null }[] };
   retry: (Reply & {
@@ -193,6 +194,20 @@ function errorFields(error: KeenableAPIError): Record<string, Json> {
 describe("fetch targets", () => {
   it.each(FIXTURE.fetch_url.map((c) => [c.name, c] as const))("%s", async (_name, c) => {
     const outcome = await call([PAGE_OK], {}, (client) => client.fetch(c.url));
+    if (c.allowed) {
+      expect(outcome.error).toBeUndefined();
+      expect(outcome.requests).toHaveLength(1);
+    } else {
+      expect(outcome.error).toBeInstanceOf(KeenableInvalidRequestError);
+      expect(outcome.requests).toHaveLength(0);
+    }
+  });
+});
+
+describe("fetch URL counts", () => {
+  it.each(FIXTURE.fetch_count.map((c) => [c.name, c] as const))("%s", async (_name, c) => {
+    const urls = Array.from({ length: c.count }, (_, i) => `https://example.com/${i}`);
+    const outcome = await call([PAGE_OK], {}, (client) => client.fetch(urls));
     if (c.allowed) {
       expect(outcome.error).toBeUndefined();
       expect(outcome.requests).toHaveLength(1);

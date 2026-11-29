@@ -39,10 +39,43 @@ import type {
   ToContextOptions,
 } from "./types.js";
 
-// Replaced at build time with the version from package.json, so a release
-// cannot ship a User-Agent that disagrees with the published package.
-declare const __VERSION__: string;
-const VERSION = typeof __VERSION__ === "string" ? __VERSION__ : "0.0.0-dev";
+import { VERSION } from "./version.js";
+
+/** The most URLs one fetch() takes. The API checks the lower keyless limit (10). */
+export const MAX_FETCH_URLS = 20;
+
+const REQUEST_OPTIONS = ["signal", "timeoutMs", "maxRetries", "headers"];
+const SEARCH_OPTIONS: ReadonlySet<string> = new Set([
+  ...REQUEST_OPTIONS,
+  "mode",
+  ...SEARCH_FILTERS.map((filter) => filter.option),
+]);
+const FETCH_OPTIONS: ReadonlySet<string> = new Set([
+  ...REQUEST_OPTIONS,
+  "maxChars",
+  "prompt",
+  "schema",
+  "links",
+  "images",
+  "maxAgeHours",
+]);
+const BILLING_OPTIONS: ReadonlySet<string> = new Set(REQUEST_OPTIONS);
+
+/**
+ * Refuse an option this method does not have, such as a misspelling or an
+ * option from a newer SDK, which would otherwise be dropped without a word in
+ * plain JavaScript. A key set to undefined is ignored, as an unset option.
+ */
+function rejectUnknownOptions(method: string, options: unknown, known: ReadonlySet<string>): void {
+  if (!isRecord(options)) return;
+  for (const [key, value] of Object.entries(options)) {
+    if (value !== undefined && !known.has(key)) {
+      throw new KeenableInvalidRequestError(
+        `${method}() has no option ${JSON.stringify(key)}. Check the spelling, and that this SDK version has it.`,
+      );
+    }
+  }
+}
 
 export const DEFAULT_BASE_URL = "https://api.keenable.ai";
 export const DEFAULT_CONTEXT_MAX_CHARS = 12_000;
@@ -872,6 +905,7 @@ export class Keenable {
     if (typeof query !== "string" || query.trim() === "") {
       throw new KeenableInvalidRequestError("search() needs a non-empty query");
     }
+    rejectUnknownOptions("search", options, SEARCH_OPTIONS);
 
     // An empty string is unset, as Go cannot tell the two apart. A list
     // filter's "" is sent as [""] so the API rejects it (fail closed).
@@ -931,6 +965,12 @@ export class Keenable {
    */
   async fetch(urls: string | string[], options: FetchOptions = {}): Promise<FetchResponse> {
     const targets: unknown[] = Array.isArray(urls) ? urls : [urls];
+    if (targets.length < 1 || targets.length > MAX_FETCH_URLS) {
+      throw new KeenableInvalidRequestError(
+        `fetch() takes 1 to ${MAX_FETCH_URLS} URLs, got ${targets.length}`,
+      );
+    }
+    rejectUnknownOptions("fetch", options, FETCH_OPTIONS);
     targets.forEach(rejectPrivateFetchTarget);
     const content = {
       max_chars: options.maxChars,
@@ -968,6 +1008,7 @@ export class Keenable {
    * `account` is null. Amounts are numbers in US dollars.
    */
   async billing(options: RequestOptions = {}): Promise<Billing> {
+    rejectUnknownOptions("billing", options, BILLING_OPTIONS);
     // The same path with and without a key: billing has no /public variant.
     const { data, requestId } = await this.request("billing", { method: "GET" }, options);
     return {

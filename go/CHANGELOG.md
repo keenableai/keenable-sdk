@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Changed:** `Fetch` and `FetchWithOptions` take 1 to 20 URLs and return an `*InvalidRequestError` for any other count before sending (the API answered 21 or more with a 400). The keyless limit of 10 is still the API's to check. The README says a key is also needed for monitors and for fetching more than 10 URLs in one call.
 - **Added:** `SearchResponse.Usage` (`*Usage`): what the search cost and, with a key, `Cost` and `Balance` in US dollars. Nil on keyless calls.
 - **Changed:** `Usage` is read field by field, so a malformed `cost` or `balance` no longer loses the other fields.
 - **Changed:** the `keenable_search` tool's `moderation` description: supported for a URL query when `exclude_domains` is set.
@@ -52,6 +53,8 @@
   count.
 
 ## 0.1.5
+
+_The Go module has no 0.1.3 or 0.1.4: it went from `go/v0.1.2` to `go/v0.1.5` to line up with the other SDKs._
 
 ## 0.1.2
 

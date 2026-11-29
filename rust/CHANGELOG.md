@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Changed:** `fetch` and `fetch_with` take 1 to 20 URLs and return `Error::InvalidRequest` for any other count before sending (the API answered 21 or more with a 400). The keyless limit of 10 is still the API's to check. The README says a key is also needed for monitors and for fetching more than 10 URLs in one call.
 - **Changed (breaking for Rust 1.80 to 1.84):** the minimum supported Rust version is now 1.85 (`rust-version` in `Cargo.toml`). The lockfile takes `quinn-proto` 0.11.19 for its security fixes, and its dependency `chacha20` 0.10 needs edition 2024 support, which Rust 1.85 added. On an older compiler, `cargo` reports the required version; run `rustup update stable`.
 - **Added:** `SearchResponse::usage` (`Option<Usage>`): what the search cost and, with a key, `cost` and `balance` in US dollars. `None` on keyless calls.
 - **Fixed:** a malformed `cost` or `balance` no longer drops the whole `Usage` of a page; each field is read on its own.

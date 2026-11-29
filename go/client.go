@@ -326,11 +326,16 @@ func requestID(data map[string]any, header string) string {
 }
 
 // Fetch reads pages as markdown with POST /v1/fetch. Results[i] is for
-// urls[i]: a [Page], with Error set when that URL failed. Internal hosts and
+// urls[i]: a [Page], with Error set when that URL failed. It takes 1 to 20
+// URLs (a keyless call: up to 10, which the API checks). Internal hosts and
 // private addresses are refused here, before a request is sent.
 func (c *Client) Fetch(ctx context.Context, urls []string) (*FetchResponse, error) {
 	return c.FetchWithOptions(ctx, urls, nil)
 }
+
+// maxFetchURLs is the most URLs one Fetch takes. A keyless call takes fewer
+// (10), which the API checks, since it depends on the key and the server.
+const maxFetchURLs = 20
 
 // FetchWithOptions is [Client.Fetch] with the options in [FetchOptions] and
 // per-call settings. opts may be nil.
@@ -340,6 +345,9 @@ func (c *Client) FetchWithOptions(ctx context.Context, urls []string, opts *Fetc
 	}
 	if err := requireContext(ctx); err != nil {
 		return nil, err
+	}
+	if len(urls) < 1 || len(urls) > maxFetchURLs {
+		return nil, &InvalidRequestError{msg: fmt.Sprintf("Fetch takes 1 to %d URLs, got %d", maxFetchURLs, len(urls))}
 	}
 	for _, u := range urls {
 		if err := rejectPrivateFetchTarget(u); err != nil {

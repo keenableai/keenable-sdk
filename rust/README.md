@@ -4,8 +4,9 @@ Official Rust SDK for [Keenable](https://keenable.ai), a web search API built
 for AI agents: ranked results that come back with the page text already
 extracted, plus a fetch endpoint that returns any URL as clean markdown.
 
-**Keyless by default.** Every call works with no account and no key. An
-optional `KEENABLE_API_KEY` only lifts the hourly rate limit.
+**Keyless by default.** Search, fetch and billing work with no account and no
+key. An optional `KEENABLE_API_KEY` lifts the hourly rate limit, and is needed
+for monitors and for fetching more than 10 URLs in one call (up to 20).
 
 ```bash
 cargo add keenable
@@ -154,8 +155,9 @@ for page in &response.results {
 }
 ```
 
-`fetch` sends one `POST /v1/fetch`. `results[i]` is for `urls[i]`; a URL that
-failed has `error` set instead of returning `Err`. `FetchOptions` has
+`fetch` sends one `POST /v1/fetch` for 1 to 20 URLs (up to 10 without a key);
+any other count is an `Error::InvalidRequest` and sends nothing. `results[i]` is
+for `urls[i]`; a URL that failed has `error` set instead of returning `Err`. `FetchOptions` has
 `max_chars`, `prompt` (each page's `content` is then only an LLM's answer to
 it), `schema` (each page's answer is in `page.structured`), `links`,
 `images` and `max_age_hours` (`Some(0.0)` reads every page live, `Some(-1.0)`

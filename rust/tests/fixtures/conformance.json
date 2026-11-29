@@ -652,6 +652,38 @@
       "allowed": false
     }
   ],
+  "fetch_count": [
+    {
+      "name": "allowed: one URL: 1",
+      "count": 1,
+      "allowed": true
+    },
+    {
+      "name": "allowed: the keyless limit, which the API enforces: 10",
+      "count": 10,
+      "allowed": true
+    },
+    {
+      "name": "allowed: the most one call takes: 20",
+      "count": 20,
+      "allowed": true
+    },
+    {
+      "name": "refused: no URL: 0",
+      "count": 0,
+      "allowed": false
+    },
+    {
+      "name": "refused: one more than the most: 21",
+      "count": 21,
+      "allowed": false
+    },
+    {
+      "name": "refused: far more than the most: 100",
+      "count": 100,
+      "allowed": false
+    }
+  ],
   "base_url": [
     {
       "name": "valid: the default: \"https://api.keenable.ai\"",

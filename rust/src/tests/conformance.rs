@@ -98,6 +98,35 @@ fn the_fixture_is_the_same_in_every_sdk() {
 }
 
 #[tokio::test]
+async fn fetch_count() {
+    let fixture = fixture();
+    let mut failures = Vec::new();
+    for case in cases(&fixture, "fetch_count") {
+        let server = start(ok_both()).await;
+        let client = keyed(&server);
+        let count = case["count"].as_u64().unwrap();
+        let urls: Vec<String> = (0..count)
+            .map(|i| format!("https://example.com/{i}"))
+            .collect();
+        let got = client.fetch(&urls).await;
+        let ok = if case["allowed"].as_bool().unwrap() {
+            got.is_ok() && server.count() == 1
+        } else {
+            is_invalid(&got) && server.count() == 0
+        };
+        if !ok {
+            failures.push(format!(
+                "{}: {:?} requests={}",
+                name(case),
+                got.err(),
+                server.count()
+            ));
+        }
+    }
+    report("fetch_count", failures);
+}
+
+#[tokio::test]
 async fn fetch_url() {
     let fixture = fixture();
     let mut failures = Vec::new();

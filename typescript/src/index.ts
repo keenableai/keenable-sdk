@@ -22,6 +22,7 @@ export {
   SearchResponse,
 } from "./client.js";
 export type { FetchError, FetchResponse } from "./client.js";
+export { VERSION } from "./version.js";
 export {
   KeenableAPIError,
   KeenableAuthError,
