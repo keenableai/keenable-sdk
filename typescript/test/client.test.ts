@@ -546,6 +546,31 @@ describe("runToolCall", () => {
     expect(out.endsWith("\n\n[2] https://e.com/x - failed: Not found")).toBe(true);
   });
 
+  it("passes the caller's signal to search and fetch", async () => {
+    const { client } = mockClient((_url, init) => slowJson(FETCH_BODY, 100, init.signal));
+    for (const [name, args] of [
+      ["keenable_search", { query: "q" }],
+      ["keenable_fetch", { urls: ["https://example.com"] }],
+    ] as const) {
+      const caller = new AbortController();
+      setTimeout(() => caller.abort(new Error("stopped")), 5);
+      // Bug: runToolCall took no options, so a host's Stop could not reach the request.
+      await expect(
+        runToolCall(client, name, args, { signal: caller.signal, maxRetries: 0 }),
+      ).rejects.toThrow();
+    }
+  });
+
+  it("sends nothing when the signal is already aborted", async () => {
+    const { client, seen } = mockClient(routed);
+    const caller = new AbortController();
+    caller.abort(new Error("gone"));
+    await expect(
+      runToolCall(client, "keenable_fetch", { urls: ["https://example.com"] }, { signal: caller.signal }),
+    ).rejects.toThrow("gone");
+    expect(seen).toHaveLength(0);
+  });
+
   it("lets the fetch tool's max_age_hours be -1", () => {
     const prop = (FETCH_TOOL.function.parameters.properties as Record<string, Record<string, unknown>>)
       .max_age_hours;

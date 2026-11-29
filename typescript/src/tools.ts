@@ -10,7 +10,7 @@ import { DEFAULT_CONTEXT_MAX_CHARS, type FetchError, type Keenable, type Page } 
 import { KeenableAPIError, KeenableInvalidRequestError } from "./errors.js";
 import { type Filter, TOOL_FILTERS, toolProperties } from "./filters.js";
 import { nonEmpty } from "./internal.js";
-import type { FetchOptions, SearchOptions } from "./types.js";
+import type { FetchOptions, RequestOptions, SearchOptions } from "./types.js";
 
 /** An OpenAI-compatible function tool definition. */
 export interface ToolDefinition {
@@ -206,28 +206,35 @@ function pagesContext(pages: Page[], maxChars: unknown): string {
  * return value is ready to attach to a `role: "tool"` message, rendered as the
  * same numbered, citable block for both tools. A URL that failed while others
  * were read becomes an error block; if none was read, its error is thrown.
+ *
+ * `options` carries your transport settings, such as `signal`: abort it to stop
+ * the call and any pending retry when your agent loop stops.
  */
 export async function runToolCall(
   client: Keenable,
   name: string,
   args: string | Record<string, unknown>,
+  options: RequestOptions = {},
 ): Promise<string> {
   const parsed = parseArguments(args);
 
   if (name === "keenable_search") {
     const query = requireString(parsed.query, "keenable_search needs a 'query'");
-    const response = await client.search(query, toolFilterOptions(parsed));
+    const response = await client.search(query, { ...options, ...toolFilterOptions(parsed) });
     return response.toContext();
   }
 
   if (name === "keenable_fetch") {
-    const options: Record<string, unknown> = {};
+    const fetchOptions: Record<string, unknown> = {};
     for (const [wire, option] of FETCH_TOOL_OPTIONS) {
       const value = parsed[wire];
-      if (value !== undefined && value !== null && value !== "") options[option] = value;
+      if (value !== undefined && value !== null && value !== "") fetchOptions[option] = value;
     }
-    const response = await client.fetch(fetchUrls(parsed), options as FetchOptions);
-    return pagesContext(response.results, options.maxChars);
+    const response = await client.fetch(fetchUrls(parsed), {
+      ...options,
+      ...fetchOptions,
+    } as FetchOptions);
+    return pagesContext(response.results, fetchOptions.maxChars);
   }
 
   throw new KeenableInvalidRequestError(`unknown Keenable tool: ${JSON.stringify(name)}`);
