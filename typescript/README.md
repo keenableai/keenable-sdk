@@ -240,6 +240,16 @@ live, -1 only the stored copy), as on the hosted MCP tool. A call without
 that failed while others were read becomes a `[n] <url> - failed: <reason>`
 block; `runToolCall` throws its error only when no URL could be read.
 
+`runToolCall` takes the usual request options as a fourth argument. Pass your
+agent loop's `signal` so a Stop also cancels the tool call that is running:
+
+```ts
+const stop = new AbortController();
+const content = await runToolCall(keenable, call.function.name, call.function.arguments, {
+  signal: stop.signal,
+});
+```
+
 ## Monitors
 
 A search monitor is a standing search: it watches the web for a topic and

@@ -5,6 +5,7 @@ All notable changes to the `keenable` npm package. Versions follow
 
 ## Unreleased
 
+- **Added:** `runToolCall(client, name, args, options?)` takes the usual `RequestOptions` as a fourth argument. Pass `signal` to stop a running tool call, and any retry it has pending, when your agent loop stops; `timeoutMs`, `maxRetries` and `headers` apply to the call as well. The model's arguments still decide the search filters and fetch options.
 - **Added:** `SearchResponse.usage` and an exported `Usage` type: what the search cost and, with a key, `cost` and `balance` in US dollars. Undefined on keyless calls.
 - **Changed:** the `keenable_search` tool's `moderation` description: supported for a URL query when `exclude_domains` is set.
 - **Added:** `Page.usage.cost` and `Page.usage.balance` (`Money`, US dollars): what the page cost and the organization's balance after it. Each carries `amountDecimal`, the exact decimal string, as in `billing()`: add costs with it rather than with `amount`.
