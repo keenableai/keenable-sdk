@@ -245,8 +245,8 @@ if err != nil {
 for _, call := range response.ToolCalls {
 	content, err := keenable.RunToolCall(ctx, client, call.Name, call.Arguments)
 	if err != nil {
-		// One bad URL should not kill the agent loop.
-		content = "Tool call failed: " + err.Error()
+		// One bad URL should not kill the agent loop: tell the model what failed.
+		content = keenable.ToolErrorResult(err)
 	}
 	messages = append(messages, ToolMessage{ID: call.ID, Content: content})
 }
@@ -266,8 +266,28 @@ On fetch the model sets `urls` (1 to 20) and may set `max_chars` (per page),
 `prompt` (applied to every page) and `max_age_hours` (0 reads every page
 live, -1 only the stored copy), as on the hosted MCP tool. A call without
 `urls` is an invalid request. Each page comes back as its own numbered block. A URL
-that failed while others were read becomes a `[n] <url> - failed: <reason>`
-block; `RunToolCall` returns its error only when no URL could be read.
+that failed while others were read becomes a block such as
+`[2] https://e.com/x - failed: The page returned 404. (status: 404, code: page_not_found, retryable: false) Fix: Check the URL, or search for the page.`;
+`RunToolCall` returns its error only when no URL could be read.
+
+`ToolErrorResult(err)` turns that error, or any other, into a JSON tool
+result the model can act on: `error` (a stable code such as
+`rate_limit_per_second`, `invalid_request` or `timeout`), `message`, and when
+set `status`, `retryable`, `retry_after_seconds`, `fix` and `request_id`.
+
+A model with private data in its context could send that data out in a URL it
+asks to fetch. `RunToolCallWith` takes the host's URL policy, asked about each
+URL before anything is sent:
+
+```go
+content, err := keenable.RunToolCallWith(ctx, client, call.Name, call.Arguments, keenable.ToolCallOptions{
+	AllowURL: func(u string) bool { return !strings.Contains(u, "?") },
+})
+```
+
+A refused URL is not fetched and comes back to the model as a failed block
+with code `url_not_allowed`. If every URL is refused, nothing is sent and the
+call returns an `*InvalidRequestError`.
 
 ## Context and timeouts
 

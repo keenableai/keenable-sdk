@@ -1,9 +1,11 @@
 package keenable
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 )
@@ -97,14 +99,33 @@ func newSearchTool() ToolDefinition {
 	}
 }
 
+// ToolCallOptions are the host's settings for [RunToolCallWith].
+type ToolCallOptions struct {
+	// AllowURL is asked about each URL a keenable_fetch call names, before
+	// anything is sent. Return false to refuse it: a refused URL is not
+	// fetched and comes back to the model as a failed block with code
+	// url_not_allowed. Use it to keep a model that has private data in context
+	// from sending that data out in a URL. Nil allows every URL.
+	AllowURL func(url string) bool
+}
+
 // RunToolCall executes one tool call and returns text for a role=tool message.
+// It is [RunToolCallWith] with zero options.
 //
 // arguments may be a JSON string, []byte, json.RawMessage, or map[string]any.
 // Anything else, including invalid JSON, is an [InvalidRequestError].
 // Both tools render the same numbered block, so a model can cite a fetched
 // page the way it cites a search result. A URL that failed while others were
 // read becomes an error block; if none was read, its error is returned.
+// Hand a returned error back to the model with [ToolErrorResult].
 func RunToolCall(ctx context.Context, client *Client, name string, arguments any) (string, error) {
+	return RunToolCallWith(ctx, client, name, arguments, ToolCallOptions{})
+}
+
+// RunToolCallWith is [RunToolCall] with the host's options, such as
+// [ToolCallOptions.AllowURL]. When AllowURL refuses every URL of a
+// keenable_fetch call, it returns an [InvalidRequestError] and sends nothing.
+func RunToolCallWith(ctx context.Context, client *Client, name string, arguments any, opts ToolCallOptions) (string, error) {
 	if client == nil {
 		return "", &InvalidRequestError{msg: "RunToolCall needs a client. Call keenable.New and pass that client."}
 	}
@@ -118,11 +139,11 @@ func RunToolCall(ctx context.Context, client *Client, name string, arguments any
 		if err != nil {
 			return "", err
 		}
-		opts, err := toolSearchOptions(args)
+		searchOpts, err := toolSearchOptions(args)
 		if err != nil {
 			return "", err
 		}
-		resp, err := client.Search(ctx, query, opts)
+		resp, err := client.Search(ctx, query, searchOpts)
 		if err != nil {
 			return "", err
 		}
@@ -132,15 +153,38 @@ func RunToolCall(ctx context.Context, client *Client, name string, arguments any
 		if err != nil {
 			return "", err
 		}
-		opts, err := toolFetchOptions(args)
+		fetchOpts, err := toolFetchOptions(args)
 		if err != nil {
 			return "", err
 		}
-		resp, err := client.FetchWithOptions(ctx, urls, opts)
+		refused := make([]bool, len(urls))
+		send := make([]string, 0, len(urls))
+		for i, u := range urls {
+			if opts.AllowURL != nil && !opts.AllowURL(u) {
+				refused[i] = true
+				continue
+			}
+			send = append(send, u)
+		}
+		if len(send) == 0 {
+			return "", &InvalidRequestError{msg: "keenable_fetch: the host's URL policy does not allow any of these URLs."}
+		}
+		resp, err := client.FetchWithOptions(ctx, send, fetchOpts)
 		if err != nil {
 			return "", err
 		}
-		return pagesContext(resp.Results, opts.MaxChars)
+		pages := make([]*Page, len(urls))
+		next := 0
+		for i := range urls {
+			if refused[i] {
+				continue
+			}
+			if next < len(resp.Results) {
+				pages[i] = &resp.Results[next]
+			}
+			next++
+		}
+		return pagesContext(urls, refused, pages, fetchOpts.MaxChars)
 	default:
 		return "", &InvalidRequestError{msg: fmt.Sprintf("unknown Keenable tool: %q. Use keenable_search or keenable_fetch.", name)}
 	}
@@ -263,40 +307,146 @@ func toolUnset(v any) bool {
 	return v == nil || v == ""
 }
 
-// pagesContext renders each page as a numbered, citable block and a failed
-// URL as an error block; it fails only when no URL could be read.
-func pagesContext(pages []Page, maxChars int) (string, error) {
-	if len(pages) == 0 {
-		return "", &APIError{StatusCode: 200, msg: "the Keenable API returned no result for the URL"}
+// failedBlock is `[n] <url> - failed: <message> (status, code, retryable) Fix: <fix>`,
+// with only the parts that are set.
+func failedBlock(n int, url, message string, status int, code string, retryable *bool, fix string) string {
+	var parts []string
+	if status != 0 {
+		parts = append(parts, fmt.Sprintf("status: %d", status))
 	}
+	if code != "" {
+		parts = append(parts, "code: "+code)
+	}
+	if retryable != nil {
+		parts = append(parts, fmt.Sprintf("retryable: %t", *retryable))
+	}
+	block := fmt.Sprintf("[%d] %s - failed: %s", n, url, message)
+	if len(parts) > 0 {
+		block += " (" + strings.Join(parts, ", ") + ")"
+	}
+	if fix != "" {
+		block += " Fix: " + fix
+	}
+	return block
+}
+
+// pageError is a failed page's error, with the API's message as Body.
+func pageError(e *FetchError) *APIError {
+	return &APIError{
+		StatusCode: e.Status, Body: e.Message, APICode: e.Code, Type: e.Type, Title: e.Error,
+		Fix: e.Fix, Retryable: e.Retryable, msg: cmp.Or(e.Message, e.Error),
+	}
+}
+
+// pagesContext renders each page as a numbered, citable block and a failed or
+// refused URL as an error block; it fails only when no URL could be read.
+// pages[i] is nil for a refused URL, or one the API sent no result for.
+func pagesContext(urls []string, refused []bool, pages []*Page, maxChars int) (string, error) {
 	var firstErr *FetchError
-	failed := 0
-	for i := range pages {
-		if e := pages[i].Error; e != nil {
-			failed++
+	read := 0
+	for _, page := range pages {
+		switch {
+		case page == nil:
+		case page.Error != nil:
 			if firstErr == nil {
-				firstErr = e
+				firstErr = page.Error
 			}
+		default:
+			read++
 		}
 	}
-	if failed == len(pages) {
-		e := firstErr
-		return "", &APIError{StatusCode: e.Status, APICode: e.Code, Type: e.Type, Title: e.Error, Fix: e.Fix, Retryable: e.Retryable, msg: cmp.Or(e.Message, e.Error)}
+	if read == 0 {
+		if firstErr != nil {
+			return "", pageError(firstErr)
+		}
+		return "", &APIError{StatusCode: 200, msg: "the Keenable API returned no result for the URL"}
 	}
 	// The API already cut each page to max_chars; leave room for its header.
 	// Without max_chars, the default budget is split across the pages.
-	ctxOpts := &ContextOptions{MaxChars: max(DefaultContextMaxChars/len(pages), 1_000)}
+	ctxOpts := &ContextOptions{MaxChars: max(DefaultContextMaxChars/len(urls), 1_000)}
 	if maxChars > 0 {
 		ctxOpts.MaxChars = maxChars + 1_000
 	}
-	blocks := make([]string, len(pages))
-	for i := range pages {
-		page := &pages[i]
-		if e := page.Error; e != nil {
-			blocks[i] = fmt.Sprintf("[%d] %s - failed: %s", i+1, page.URL, cmp.Or(e.Message, e.Error, "the page could not be read"))
-			continue
+	notAllowed := false
+	blocks := make([]string, len(urls))
+	for i, page := range pages {
+		switch {
+		case refused[i]:
+			blocks[i] = failedBlock(i+1, urls[i], "the host's URL policy does not allow this URL", 0, "url_not_allowed", &notAllowed, "")
+		case page == nil:
+			blocks[i] = failedBlock(i+1, urls[i], "the Keenable API returned no result for the URL", 0, "", nil, "")
+		case page.Error != nil:
+			e := page.Error
+			blocks[i] = failedBlock(i+1, page.URL, cmp.Or(e.Message, e.Error, "the page could not be read"), e.Status, e.Code, e.Retryable, e.Fix)
+		default:
+			blocks[i] = fmt.Sprintf("[%d]%s", i+1, strings.TrimPrefix(page.ToContext(ctxOpts), "[1]"))
 		}
-		blocks[i] = fmt.Sprintf("[%d]%s", i+1, strings.TrimPrefix(page.ToContext(ctxOpts), "[1]"))
 	}
 	return strings.Join(blocks, "\n\n"), nil
+}
+
+// toolError is the JSON [ToolErrorResult] writes, in the spec's key order.
+type toolError struct {
+	Error             string   `json:"error"`
+	Message           string   `json:"message"`
+	Status            int      `json:"status,omitempty"`
+	Retryable         *bool    `json:"retryable,omitempty"`
+	RetryAfterSeconds *float64 `json:"retry_after_seconds,omitempty"`
+	Fix               string   `json:"fix,omitempty"`
+	RequestID         string   `json:"request_id,omitempty"`
+}
+
+// ToolErrorResult renders an error from [RunToolCall] as the tool result to
+// send back to the model: a JSON object with "error" (a stable code),
+// "message", and, when set, "status", "retryable", "retry_after_seconds",
+// "fix" and "request_id". The model can then retry, change its arguments or
+// try another source.
+//
+// "error" is an API error's APICode, else its Type; "invalid_request" for an
+// [InvalidRequestError]; "timeout" or "connection" for a [ConnectionError];
+// "tool_error" for anything else, such as context.Canceled. Wrapped errors
+// are unwrapped with errors.As.
+func ToolErrorResult(err error) string {
+	var r toolError
+	var (
+		api  *APIError
+		bad  *InvalidRequestError
+		conn *ConnectionError
+	)
+	switch {
+	case errors.As(err, &api) && api != nil:
+		retryable := isRetryable(err)
+		r = toolError{
+			Error:     cmp.Or(api.APICode, api.Type, CodeAPI),
+			Message:   cmp.Or(strings.TrimSpace(api.Body), api.Title, api.msg, api.Error()),
+			Status:    api.StatusCode,
+			Retryable: &retryable,
+			Fix:       api.Fix,
+			RequestID: api.RequestID,
+		}
+		if api.retryAfterSet || api.RetryAfter > 0 {
+			seconds := api.RetryAfter.Seconds()
+			r.RetryAfterSeconds = &seconds
+		}
+	case errors.As(err, &bad) && bad != nil:
+		retryable := false
+		r = toolError{Error: CodeInvalidRequest, Message: bad.msg, Retryable: &retryable}
+	case errors.As(err, &conn) && conn != nil:
+		retryable := isRetryable(err)
+		r = toolError{Error: CodeConnection, Message: conn.msg, Retryable: &retryable}
+		if conn.Timeout() {
+			r.Error = "timeout"
+		}
+	default:
+		r = toolError{Error: "tool_error", Message: "the tool call failed"}
+		if err != nil {
+			r.Message = err.Error()
+		}
+	}
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	// Every field is a string, number or bool, so encoding cannot fail.
+	_ = enc.Encode(r)
+	return strings.TrimSuffix(buf.String(), "\n")
 }

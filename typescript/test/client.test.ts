@@ -6,9 +6,11 @@ import {
   KeenableConnectionError,
   KeenableInvalidRequestError,
   KeenableRateLimitError,
+  KeenableTimeoutError,
   FETCH_TOOL,
   runToolCall,
   SEARCH_TOOL,
+  toolErrorResult,
 } from "../src/index.js";
 import type { KeenableOptions } from "../src/index.js";
 
@@ -543,7 +545,56 @@ describe("runToolCall", () => {
       retrieval: { max_age_hours: 0 },
     });
     expect(out.startsWith("[1] Example Domain (https://example.com/)")).toBe(true);
-    expect(out.endsWith("\n\n[2] https://e.com/x - failed: Not found")).toBe(true);
+    expect(out.endsWith("\n\n[2] https://e.com/x - failed: Not found (status: 404)")).toBe(true);
+  });
+
+  it("passes the caller's signal to search and fetch", async () => {
+    const { client } = mockClient((_url, init) => slowJson(FETCH_BODY, 100, init.signal));
+    for (const [name, args] of [
+      ["keenable_search", { query: "q" }],
+      ["keenable_fetch", { urls: ["https://example.com"] }],
+    ] as const) {
+      const caller = new AbortController();
+      setTimeout(() => caller.abort(new Error("stopped")), 5);
+      // Bug: runToolCall took no options, so a host's Stop could not reach the request.
+      await expect(
+        runToolCall(client, name, args, { signal: caller.signal, maxRetries: 0 }),
+      ).rejects.toThrow();
+    }
+  });
+
+  it("sends nothing when the signal is already aborted", async () => {
+    const { client, seen } = mockClient(routed);
+    const caller = new AbortController();
+    caller.abort(new Error("gone"));
+    await expect(
+      runToolCall(client, "keenable_fetch", { urls: ["https://example.com"] }, { signal: caller.signal }),
+    ).rejects.toThrow("gone");
+    expect(seen).toHaveLength(0);
+  });
+
+  it("tells a missing result apart from a refused URL", async () => {
+    const { client } = mockClient(() => json({ results: [PAGE_BODY] }));
+    const out = await runToolCall(
+      client,
+      "keenable_fetch",
+      { urls: ["https://example.com", "https://e.com/x", "https://e.com/y"] },
+      { allowUrl: (url) => url !== "https://e.com/y" },
+    );
+    expect(out).toContain(
+      "\n\n[2] https://e.com/x - failed: the Keenable API returned no result for the URL\n\n",
+    );
+    expect(out).toMatch(/\n\n\[3\] https:\/\/e\.com\/y - failed: .*code: url_not_allowed/);
+  });
+
+  it("renders any error as a tool result for the model", () => {
+    expect(JSON.parse(toolErrorResult(new KeenableTimeoutError("no answer within 30s")))).toEqual({
+      error: "timeout",
+      message: "no answer within 30s",
+      retryable: true,
+    });
+    expect(JSON.parse(toolErrorResult(new Error("boom")))).toEqual({ error: "tool_error", message: "boom" });
+    expect(JSON.parse(toolErrorResult("plain"))).toEqual({ error: "tool_error", message: "plain" });
   });
 
   it("lets the fetch tool's max_age_hours be -1", () => {

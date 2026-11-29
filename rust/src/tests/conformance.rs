@@ -596,6 +596,107 @@ async fn tool_call() {
 }
 
 #[tokio::test]
+async fn tool_fetch() {
+    let fixture = fixture();
+    let mut failures = Vec::new();
+    for case in cases(&fixture, "tool_fetch") {
+        let body = serde_json::json!({"results": case["results"]}).to_string();
+        let server = start(Script::Replies(vec![Reply::new(200, &body)])).await;
+        let refuse: Vec<String> = case["refuse"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|u| u.as_str().unwrap().to_string())
+            .collect();
+        let opts = crate::ToolCallOptions::default()
+            .allow_url(move |url| !refuse.iter().any(|r| r == url));
+        let got = keyed(&server)
+            .run_tool_call_with(
+                "keenable_fetch",
+                serde_json::json!({"urls": case["urls"]}),
+                &opts,
+            )
+            .await;
+        let mut problems = Vec::new();
+        if case["invalid"].as_bool().unwrap() {
+            if !is_invalid(&got) || server.count() != 0 {
+                problems.push(format!("{got:?}, {} request(s)", server.count()));
+            }
+        } else {
+            match &got {
+                Ok(text) => {
+                    let sent = &only_body(&server)["urls"];
+                    if *sent != case["sent"] {
+                        problems.push(format!("sent {sent}"));
+                    }
+                    let blocks: Vec<&str> = text.split("\n\n").collect();
+                    for want in case["blocks"].as_array().unwrap() {
+                        let want = want.as_str().unwrap();
+                        if !blocks.contains(&want) {
+                            problems.push(format!("no block {want:?} in {text:?}"));
+                        }
+                    }
+                }
+                Err(e) => problems.push(format!("{e:?}")),
+            }
+        }
+        if !problems.is_empty() {
+            failures.push(format!("{}: {}", name(case), problems.join("; ")));
+        }
+    }
+    report("tool_fetch", failures);
+}
+
+#[tokio::test]
+async fn tool_error() {
+    let fixture = fixture();
+    let mut failures = Vec::new();
+    for case in cases(&fixture, "tool_error") {
+        let mut reply = Reply::new(
+            case["status"].as_u64().unwrap_or(200) as u16,
+            case["json"].as_str().unwrap_or(""),
+        );
+        for (k, v) in case["headers"].as_object().into_iter().flatten() {
+            reply = reply.header(k, v.as_str().unwrap());
+        }
+        let server = start(Script::Replies(vec![reply])).await;
+        let client = Client::with_options(Options {
+            api_key: Some("k".into()),
+            base_url: Some(server.base_url.clone()),
+            max_retries: Some(0),
+            ..Default::default()
+        })
+        .unwrap();
+        let got = client
+            .run_tool_call(
+                case["tool"].as_str().unwrap(),
+                case["arguments"].as_str().unwrap(),
+            )
+            .await;
+        let Err(err) = got else {
+            failures.push(format!("{}: no error", name(case)));
+            continue;
+        };
+        let text = crate::tool_error_result(&err);
+        let Ok(Value::Object(mut result)) = serde_json::from_str::<Value>(&text) else {
+            failures.push(format!("{}: not a JSON object: {text}", name(case)));
+            continue;
+        };
+        let want = case["expect"].as_object().unwrap();
+        if !want.contains_key("message") {
+            match result.remove("message") {
+                Some(Value::String(m)) if !m.trim().is_empty() => {}
+                other => failures.push(format!("{}: message {other:?}", name(case))),
+            }
+        }
+        if &result != want {
+            failures.push(format!("{}: got {text}", name(case)));
+        }
+    }
+    report("tool_error", failures);
+}
+
+#[tokio::test]
 async fn fetch_options_do_not_bypass_the_url_refusal() {
     let server = start(ok_both()).await;
     let opts = FetchOptions {

@@ -417,15 +417,11 @@ func backoff(retry int, jitter float64) time.Duration {
 // otherwise 408, 429 and 5xx are retried, and so are network failures and
 // timeouts. A Retry-After over a minute is not waited out.
 func retryDelay(err error, retry int, jitter float64) (time.Duration, bool) {
+	if !isRetryable(err) {
+		return 0, false
+	}
 	var api *APIError
 	if errors.As(err, &api) {
-		retryable := api.StatusCode == 408 || api.StatusCode == 429 || api.StatusCode >= 500
-		if api.Retryable != nil {
-			retryable = *api.Retryable
-		}
-		if !retryable {
-			return 0, false
-		}
 		if api.retryAfterSet {
 			if api.RetryAfter > maxRetryAfterWait {
 				return 0, false
@@ -434,11 +430,23 @@ func retryDelay(err error, retry int, jitter float64) (time.Duration, bool) {
 		}
 		return backoff(retry, jitter), true
 	}
-	var conn *ConnectionError
-	if errors.As(err, &conn) && !conn.redirect {
-		return backoff(retry, jitter), true
+	return backoff(retry, jitter), true
+}
+
+// isRetryable reports whether sending the same request again can succeed. The
+// API's Retryable decides when it sent one; otherwise 408, 429 and 5xx are
+// retryable, and so are network failures and timeouts, but not a refused
+// redirect.
+func isRetryable(err error) bool {
+	var api *APIError
+	if errors.As(err, &api) {
+		if api.Retryable != nil {
+			return *api.Retryable
+		}
+		return api.StatusCode == 408 || api.StatusCode == 429 || api.StatusCode >= 500
 	}
-	return 0, false
+	var conn *ConnectionError
+	return errors.As(err, &conn) && !conn.redirect
 }
 
 // Billing returns the prices and, with an API key, the organization's balance,

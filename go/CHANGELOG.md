@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Added:** `RunToolCallWith(ctx, client, name, arguments, keenable.ToolCallOptions{AllowURL: ...})`. `AllowURL` is the host's URL policy: it is asked about each URL of a `keenable_fetch` call before anything is sent. A refused URL is not sent, keeps its number and comes back as `[n] <url> - failed: the host's URL policy does not allow this URL (code: url_not_allowed, retryable: false)`; when every URL is refused, the call returns an `*InvalidRequestError` and sends nothing. `RunToolCall` is unchanged and allows every URL.
+- **Added:** `ToolErrorResult(err)` renders an error from `RunToolCall` as the JSON tool result to send back to the model: `error` (the API's code, else its type; `invalid_request`, `timeout`, `connection` or `tool_error`), `message`, and when set `status`, `retryable`, `retry_after_seconds`, `fix` and `request_id`. Wrapped errors work.
+- **Changed:** a page of a `keenable_fetch` call that failed while others were read is now `[n] <url> - failed: <message> (status: S, code: C, retryable: true|false) Fix: F`, with only the parts the API sent. When every page failed, the returned `*APIError`'s `Body` is the page's message.
 - **Added:** `SearchResponse.Usage` (`*Usage`): what the search cost and, with a key, `Cost` and `Balance` in US dollars. Nil on keyless calls.
 - **Changed:** `Usage` is read field by field, so a malformed `cost` or `balance` no longer loses the other fields.
 - **Changed:** the `keenable_search` tool's `moderation` description: supported for a URL query when `exclude_domains` is set.
