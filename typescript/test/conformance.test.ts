@@ -17,6 +17,7 @@ import {
   KeenableRateLimitError,
   KeenableTimeoutError,
   runToolCall,
+  toolErrorResult,
   verifyWebhook,
   WebhookVerificationError,
 } from "../src/index.js";
@@ -71,6 +72,24 @@ interface Fixture {
     skip: Record<string, string>;
   }[];
   tool_call: { name: string; arguments: string; sent: Json; invalid: boolean }[];
+  tool_fetch: {
+    name: string;
+    urls: string[];
+    refuse: string[];
+    results: Json[];
+    sent: string[] | null;
+    blocks: string[];
+    invalid: boolean;
+  }[];
+  tool_error: {
+    name: string;
+    status: number | null;
+    headers: Record<string, string>;
+    json: string | null;
+    tool: string;
+    arguments: string;
+    expect: Record<string, Json>;
+  }[];
   deadline: {
     slack: number;
     cases: {
@@ -463,6 +482,42 @@ describe("tool calls", () => {
     } else {
       expect(outcome.error).toBeUndefined();
       expect(JSON.parse(String(outcome.requests[0]?.init.body))).toEqual(c.sent);
+    }
+  });
+});
+
+describe("tool results", () => {
+  it.each(FIXTURE.tool_fetch.map((c) => [c.name, c] as const))("fetch: %s", async (_name, c) => {
+    const reply: Reply = { status: 200, headers: {}, body: JSON.stringify({ results: c.results }) };
+    const outcome = await call([reply], {}, (client) =>
+      runToolCall(client, "keenable_fetch", { urls: c.urls }, {
+        allowUrl: (url) => !c.refuse.includes(url),
+      }),
+    );
+    if (c.invalid) {
+      expect(outcome.error).toBeInstanceOf(KeenableInvalidRequestError);
+      expect(outcome.requests).toHaveLength(0);
+      return;
+    }
+    expect(outcome.error).toBeUndefined();
+    expect(JSON.parse(String(outcome.requests[0]?.init.body)).urls).toEqual(c.sent);
+    const blocks = String(outcome.result).split("\n\n");
+    for (const block of c.blocks) expect(blocks).toContain(block);
+  });
+
+  it.each(FIXTURE.tool_error.map((c) => [c.name, c] as const))("error: %s", async (_name, c) => {
+    const reply: Reply = { status: c.status ?? 200, headers: c.headers, body: c.json ?? "" };
+    const outcome = await call([reply], { maxRetries: 0 }, (client) =>
+      runToolCall(client, c.tool, c.arguments),
+    );
+    expect(outcome.error).toBeDefined();
+    const result = JSON.parse(toolErrorResult(outcome.error)) as Record<string, Json>;
+    if ("message" in c.expect) {
+      expect(result).toEqual(c.expect);
+    } else {
+      const { message, ...rest } = result;
+      expect(typeof message === "string" && message.trim() !== "").toBe(true);
+      expect(rest).toEqual(c.expect);
     }
   });
 });

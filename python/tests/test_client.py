@@ -13,12 +13,15 @@ from keenable import (
     TOOLS,
     AsyncKeenable,
     Keenable,
+    KeenableAPIError,
     KeenableAuthError,
     KeenableInvalidRequestError,
     KeenableRateLimitError,
+    KeenableTimeoutError,
     SearchWarning,
     arun_tool_call,
     run_tool_call,
+    tool_error_result,
 )
 
 SEARCH_BODY: dict[str, Any] = {
@@ -537,7 +540,90 @@ def test_fetch_tool_reads_several_urls_and_keeps_a_failed_one_as_a_block() -> No
         "retrieval": {"max_age_hours": 0},
     }
     assert out.startswith("[1] Example Domain (https://example.com/)")
-    assert out.endswith("\n\n[2] https://e.com/x - failed: Not found")
+    assert out.endswith("\n\n[2] https://e.com/x - failed: Not found (status: 404)")
+
+
+def test_fetch_tool_raises_the_page_error_with_the_apis_message_as_body() -> None:
+    failed = {
+        "url": "https://e.com/x",
+        "error": {
+            "status": 404,
+            "error": "Not found",
+            "code": "page_not_found",
+            "message": "The page returned 404.",
+        },
+    }
+    keenable, _ = _client(_ok({"results": [failed]}))
+    with pytest.raises(KeenableAPIError) as info:
+        run_tool_call(keenable, "keenable_fetch", {"urls": ["https://e.com/x"]})
+    assert info.value.body == "The page returned 404."
+    assert json.loads(tool_error_result(info.value))["message"] == (
+        "The page returned 404."
+    )
+
+
+def test_fetch_tool_does_not_send_a_url_the_host_refuses() -> None:
+    keenable, seen = _client(_ok({"results": [PAGE_BODY]}))
+    asked: list[str] = []
+
+    def allow_url(url: str) -> bool:
+        asked.append(url)
+        return url != "https://secret.example/?token=abc"
+
+    out = run_tool_call(
+        keenable,
+        "keenable_fetch",
+        {"urls": ["https://secret.example/?token=abc", "https://example.com"]},
+        allow_url=allow_url,
+    )
+    assert asked == ["https://secret.example/?token=abc", "https://example.com"]
+    assert json.loads(seen[0].content)["urls"] == ["https://example.com"]
+    blocks = out.split("\n\n[2] ")
+    assert blocks[0] == (
+        "[1] https://secret.example/?token=abc - failed: the host's URL policy "
+        "does not allow this URL (code: url_not_allowed, retryable: false)"
+    )
+    assert blocks[1].startswith("Example Domain (https://example.com/)")
+
+
+def test_fetch_tool_allows_a_url_only_for_exactly_true() -> None:
+    keenable, seen = _client(_ok({"results": [PAGE_BODY]}))
+    truthy: Any = lambda url: 1  # noqa: E731
+    with pytest.raises(KeenableInvalidRequestError):
+        run_tool_call(
+            keenable,
+            "keenable_fetch",
+            {"urls": ["https://example.com"]},
+            allow_url=truthy,
+        )
+    assert seen == []
+
+
+def test_tool_error_result_for_a_timeout() -> None:
+    error = KeenableTimeoutError("the Keenable API did not respond within 5 s")
+    assert json.loads(tool_error_result(error)) == {
+        "error": "timeout",
+        "message": "the Keenable API did not respond within 5 s",
+        "retryable": True,
+    }
+
+
+def test_tool_error_result_for_an_error_that_is_not_keenables() -> None:
+    assert tool_error_result(ValueError("bad value")) == (
+        '{"error":"tool_error","message":"bad value"}'
+    )
+    assert json.loads(tool_error_result(RuntimeError())) == {
+        "error": "tool_error",
+        "message": "RuntimeError",
+    }
+
+
+def test_tool_error_result_keeps_the_key_order_and_unicode() -> None:
+    error = KeenableInvalidRequestError("keenable_fetch needs 'urls' – ä")
+    assert tool_error_result(error) == (
+        '{"error":"invalid_request","message":"keenable_fetch needs \'urls\' – ä",'
+        '"retryable":false}'
+    )
 
 
 @pytest.mark.parametrize("arguments", [123, None, [], b"{}"])

@@ -240,6 +240,43 @@ Arguments JSON
 cannot encode (`NaN`, `Infinity`) are the invalid-request error and send
 nothing.
 
+## Tool results (`tool_fetch`, `tool_error`)
+
+What a model gets back when a tool call fails, so it can decide whether to retry,
+change its arguments or try another source.
+
+A page of a `keenable_fetch` call that failed while others were read is the block
+`[n] <url> - failed: <message>`, where `<message>` is the page error's `message`,
+else its `error`, else `the page could not be read`. Then, when any is set,
+` (status: <status>, code: <code>, retryable: <true|false>)` with only the parts
+that are set, in that order. Then ` Fix: <fix>` when the error has a `fix`.
+
+A URL that was sent but has no entry in the API's `results` is the block
+`[n] <url> - failed: the Keenable API returned no result for the URL`.
+
+`allowUrl` / `allow_url` / `AllowURL` (the host's URL policy) is asked about each
+URL before sending. A refused URL is not sent and keeps its number:
+`[n] <url> - failed: the host's URL policy does not allow this URL (code: url_not_allowed, retryable: false)`.
+When every URL is refused, nothing is sent and the call raises the invalid-request
+error, like a call with no URLs.
+
+The tool error result (`toolErrorResult` / `tool_error_result` / `ToolErrorResult`)
+renders an error raised by a tool call as a JSON object with these keys, in this
+order, leaving out the ones that are unset:
+
+- `error`: for an API error its `code`, else its `type`; `invalid_request` for the
+  invalid-request error; `timeout` for a timeout and `connection` for another
+  connection error, a refused redirect included; `tool_error` for anything else.
+- `message`: for an API error its `body` (the API's own message), else its
+  `error` title, else the error's message; otherwise the error's own message
+  (in Go and Rust, without the ` (<code>)` suffix their error text adds).
+- `status`: an API error's HTTP status.
+- `retryable`: the retry decision's own rule, from the same function the client
+  retries with: an API error's `retryable`, else 408, 429 and 5xx are retryable;
+  a connection error is retryable unless it is a refused redirect; the
+  invalid-request error is not.
+- `retry_after_seconds`, `fix` and `request_id`: an API error's, when set.
+
 ## Webhook verification (`webhook`)
 
 `verify_webhook` (`verifyWebhook`, `VerifyWebhook`) checks a Keenable Monitors

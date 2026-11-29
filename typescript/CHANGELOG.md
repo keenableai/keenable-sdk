@@ -5,6 +5,9 @@ All notable changes to the `keenable` npm package. Versions follow
 
 ## Unreleased
 
+- **Added:** `toolErrorResult(error)` renders an error from `runToolCall` as the tool result to send back to the model: a JSON object with `error` (a stable code), `message`, and when set `status`, `retryable`, `retry_after_seconds`, `fix` and `request_id`. The model can then tell a wait-and-retry from a bad argument or a dead page.
+- **Added:** `allowUrl` on `runToolCall`'s options (new exported type `ToolCallOptions`): the host's URL policy for `keenable_fetch`. A refused URL is not fetched and comes back as a failed block with code `url_not_allowed`; when every URL is refused, nothing is sent and the call throws `KeenableInvalidRequestError`.
+- **Changed:** a failed page in a `keenable_fetch` result keeps its details: `[n] <url> - failed: <message> (status: 404, code: page_not_found, retryable: false) Fix: <fix>`, with only the parts the API sent. When every page fails, the thrown error's `body` is the page's own message.
 - **Added:** `runToolCall(client, name, args, options?)` takes the usual `RequestOptions` as a fourth argument. Pass `signal` to stop a running tool call, and any retry it has pending, when your agent loop stops; `timeoutMs`, `maxRetries` and `headers` apply to the call as well. The model's arguments still decide the search filters and fetch options.
 - **Added:** `SearchResponse.usage` and an exported `Usage` type: what the search cost and, with a key, `cost` and `balance` in US dollars. Undefined on keyless calls.
 - **Changed:** the `keenable_search` tool's `moderation` description: supported for a URL query when `exclude_domains` is set.

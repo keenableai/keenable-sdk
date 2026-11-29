@@ -1,13 +1,17 @@
 //! OpenAI-compatible tool definitions and a runner for the calls a model
 //! makes.
 
+use std::fmt;
+use std::sync::Arc;
+
 use serde::Serialize;
 use serde_json::{json, Map, Value};
 
 use crate::client::{Client, FetchOptions, RequestOptions};
-use crate::error::{ApiError, Error, Result};
+use crate::error::{codes, ApiError, Error, Result};
 use crate::json;
 use crate::models::{ContextOptions, FetchError, Page, DEFAULT_CONTEXT_MAX_CHARS};
+use crate::retry::is_retryable;
 
 /// An OpenAI-compatible function tool. Serialize [`tools`] straight into a
 /// chat completion request that speaks that schema.
@@ -323,8 +327,15 @@ fn tool_fetch_options(args: &Map<String, Value>) -> Result<FetchOptions> {
     Ok(opts)
 }
 
+/// The error for a fetch whose every page failed: the first page's error,
+/// with the API's own `message` as the body.
 fn page_error(e: FetchError) -> Error {
-    let mut err = ApiError::plain(e.status, e.message.unwrap_or(e.error.clone()), None);
+    let mut err = ApiError::plain(
+        e.status,
+        e.message.clone().unwrap_or_else(|| e.error.clone()),
+        None,
+    );
+    err.body = e.message;
     err.code = e.code;
     err.error_type = e.error_type.unwrap_or_default();
     err.error = Some(e.error);
@@ -333,48 +344,176 @@ fn page_error(e: FetchError) -> Error {
     Error::Api(Box::new(err))
 }
 
-/// Each page as a numbered, citable block and a failed URL as an error block;
-/// an error only when no URL could be read.
-fn pages_context(pages: Vec<Page>, max_chars: Option<u32>) -> Result<String> {
-    if pages.is_empty() {
+/// What a failed block says about one URL.
+struct Failure<'a> {
+    message: &'a str,
+    status: Option<u16>,
+    code: Option<&'a str>,
+    retryable: Option<bool>,
+    fix: Option<&'a str>,
+}
+
+/// A URL the host's URL policy refused.
+const MISSING: Failure<'static> = Failure {
+    message: "the Keenable API returned no result for the URL",
+    status: None,
+    code: None,
+    retryable: None,
+    fix: None,
+};
+
+const REFUSED: Failure<'static> = Failure {
+    message: "the host's URL policy does not allow this URL",
+    status: None,
+    code: Some("url_not_allowed"),
+    retryable: Some(false),
+    fix: None,
+};
+
+/// `[n] <url> - failed: <message> (status, code, retryable) Fix: <fix>`, with
+/// only the parts that are set.
+fn failed_block(n: usize, url: &str, f: &Failure<'_>) -> String {
+    let mut parts = Vec::new();
+    if let Some(status) = f.status {
+        parts.push(format!("status: {status}"));
+    }
+    if let Some(code) = f.code.filter(|c| !c.is_empty()) {
+        parts.push(format!("code: {code}"));
+    }
+    if let Some(retryable) = f.retryable {
+        parts.push(format!("retryable: {retryable}"));
+    }
+    let mut block = format!("[{n}] {url} - failed: {}", f.message);
+    if !parts.is_empty() {
+        block.push_str(&format!(" ({})", parts.join(", ")));
+    }
+    if let Some(fix) = f.fix.filter(|f| !f.is_empty()) {
+        block.push_str(&format!(" Fix: {fix}"));
+    }
+    block
+}
+
+fn page_failure(e: &FetchError) -> Failure<'_> {
+    let message = e
+        .message
+        .as_deref()
+        .filter(|m| !m.is_empty())
+        .unwrap_or(&e.error);
+    Failure {
+        message: if message.is_empty() {
+            "the page could not be read"
+        } else {
+            message
+        },
+        // 0 is a page error with no status.
+        status: (e.status != 0).then_some(e.status),
+        code: e.code.as_deref(),
+        retryable: e.retryable,
+        fix: e.fix.as_deref(),
+    }
+}
+
+/// One URL of a `keenable_fetch` call and what became of it.
+enum Fetched {
+    /// The host's URL policy refused it; it was not sent.
+    Refused,
+    /// Sent, but the API returned no result for it.
+    Missing,
+    /// The API's result, which may be a failed page.
+    Page(Box<Page>),
+}
+
+/// Each page as a numbered, citable block and a failed or refused URL as an
+/// error block; an error only when no URL could be read.
+fn pages_context(urls: &[&str], pages: Vec<Fetched>, max_chars: Option<u32>) -> Result<String> {
+    let mut fetched = pages.iter().filter_map(|p| match p {
+        Fetched::Page(page) => Some(page),
+        _ => None,
+    });
+    let Some(first) = fetched.next() else {
         return Err(Error::Api(Box::new(ApiError::plain(
             200,
             "the Keenable API returned no result for the URL".into(),
             None,
         ))));
-    }
-    if pages.iter().all(|p| p.error.is_some()) {
-        let first = pages.into_iter().find_map(|p| p.error);
-        return Err(page_error(first.expect("every page has an error")));
+    };
+    if first.error.is_some() && fetched.all(|p| p.error.is_some()) {
+        return Err(page_error(first.error.clone().expect("checked above")));
     }
     // The API already cut each page to max_chars; leave room for its header.
-    // Without max_chars, the default budget is split across the pages.
+    // Without max_chars, the default budget is split across the URLs.
     let opts = ContextOptions {
-        max_chars: max_chars.map_or((DEFAULT_CONTEXT_MAX_CHARS / pages.len()).max(1_000), |n| {
+        max_chars: max_chars.map_or((DEFAULT_CONTEXT_MAX_CHARS / urls.len()).max(1_000), |n| {
             n as usize + 1_000
         }),
         ..ContextOptions::default()
     };
-    let blocks: Vec<String> = pages
+    let blocks: Vec<String> = urls
         .iter()
+        .zip(&pages)
         .enumerate()
-        .map(|(i, page)| match &page.error {
-            Some(e) => {
-                let message = e.message.as_deref().unwrap_or(&e.error);
-                let message = if message.is_empty() {
-                    "the page could not be read"
-                } else {
-                    message
-                };
-                format!("[{}] {} - failed: {message}", i + 1, page.url)
-            }
-            None => {
-                let block = page.to_context_with(&opts);
-                format!("[{}]{}", i + 1, block.strip_prefix("[1]").unwrap_or(&block))
-            }
+        .map(|(i, (url, fetched))| match fetched {
+            Fetched::Refused => failed_block(i + 1, url, &REFUSED),
+            Fetched::Missing => failed_block(i + 1, url, &MISSING),
+            Fetched::Page(page) => match &page.error {
+                Some(e) => failed_block(i + 1, &page.url, &page_failure(e)),
+                None => {
+                    let block = page.to_context_with(&opts);
+                    format!("[{}]{}", i + 1, block.strip_prefix("[1]").unwrap_or(&block))
+                }
+            },
         })
         .collect();
     Ok(blocks.join("\n\n"))
+}
+
+/// A host's URL policy: `true` lets the URL be fetched.
+type AllowUrl = Arc<dyn Fn(&str) -> bool + Send + Sync>;
+
+/// Options for [`Client::run_tool_call_with`]: per-call transport settings
+/// and the host's URL policy.
+///
+/// ```
+/// let opts = keenable::ToolCallOptions::default()
+///     .allow_url(|url| url.starts_with("https://docs.example.com/"));
+/// # let _ = opts;
+/// ```
+#[derive(Clone, Default)]
+#[non_exhaustive]
+pub struct ToolCallOptions {
+    /// The timeout, retry budget and headers of the search or fetch the call
+    /// makes.
+    pub request: RequestOptions,
+    /// The host's URL policy, asked about each URL a `keenable_fetch` call
+    /// names before anything is sent. A URL it refuses is not fetched and
+    /// comes back to the model as a failed block with code `url_not_allowed`.
+    /// `None` allows every URL.
+    pub allow_url: Option<AllowUrl>,
+}
+
+impl ToolCallOptions {
+    /// Sets the per-call transport settings.
+    pub fn request(mut self, request: RequestOptions) -> Self {
+        self.request = request;
+        self
+    }
+
+    /// Sets the host's URL policy: return `false` to refuse a URL. Use it to
+    /// keep a model that has private data in context from sending it out in a
+    /// URL it fetches.
+    pub fn allow_url(mut self, policy: impl Fn(&str) -> bool + Send + Sync + 'static) -> Self {
+        self.allow_url = Some(Arc::new(policy));
+        self
+    }
+}
+
+impl fmt::Debug for ToolCallOptions {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ToolCallOptions")
+            .field("request", &self.request)
+            .field("allow_url", &self.allow_url.as_ref().map(|_| "<fn>"))
+            .finish()
+    }
 }
 
 impl Client {
@@ -385,8 +524,30 @@ impl Client {
     /// invalid-request error. Both tools render the same numbered block, so a
     /// model can cite a fetched page the way it cites a search result. A URL
     /// that failed while others were read becomes an error block; if none was
-    /// read, its error is returned.
+    /// read, its error is returned. Hand a returned error back to the model
+    /// with [`tool_error_result`].
+    ///
+    /// This is [`Client::run_tool_call_with`] with default options.
     pub async fn run_tool_call(&self, name: &str, arguments: impl ToolArguments) -> Result<String> {
+        self.run_tool_call_with(name, arguments, &ToolCallOptions::default())
+            .await
+    }
+
+    /// [`Client::run_tool_call`] with per-call transport settings and the
+    /// host's URL policy.
+    ///
+    /// `opts.request` reaches the search or fetch the call makes. For
+    /// `keenable_fetch`, `opts.allow_url` is asked about each URL before
+    /// anything is sent: a refused URL is not sent, keeps its number and
+    /// renders as a failed block with code `url_not_allowed`. When every URL
+    /// is refused, nothing is sent and the call returns
+    /// [`Error::InvalidRequest`].
+    pub async fn run_tool_call_with(
+        &self,
+        name: &str,
+        arguments: impl ToolArguments,
+        opts: &ToolCallOptions,
+    ) -> Result<String> {
         let args = arguments.into_arguments()?;
         match name {
             SEARCH_TOOL_NAME => {
@@ -396,21 +557,144 @@ impl Client {
                 )?;
                 let filters = tool_filters(&args)?;
                 let resp = self
-                    .search_payload(query, None, filters, &RequestOptions::default())
+                    .search_payload(query, None, filters, &opts.request)
                     .await?;
                 Ok(resp.to_context())
             }
             FETCH_TOOL_NAME => {
                 let urls = tool_fetch_urls(&args)?;
-                let opts = tool_fetch_options(&args)?;
-                let resp = self.fetch_with(urls, &opts).await?;
-                pages_context(resp.results, opts.max_chars)
+                let mut fetch_opts = tool_fetch_options(&args)?;
+                fetch_opts.request = opts.request.clone();
+                let allowed: Vec<bool> = urls
+                    .iter()
+                    .map(|url| opts.allow_url.as_ref().is_none_or(|allow| allow(url)))
+                    .collect();
+                let send: Vec<&str> = urls
+                    .iter()
+                    .zip(&allowed)
+                    .filter_map(|(url, ok)| ok.then_some(*url))
+                    .collect();
+                if send.is_empty() {
+                    return Err(Error::invalid(
+                        "keenable_fetch: the host's URL policy does not allow any of these URLs. Fetch other URLs.",
+                    ));
+                }
+                let resp = self.fetch_with(send, &fetch_opts).await?;
+                let mut results = resp.results.into_iter();
+                let pages = allowed
+                    .iter()
+                    .map(|&ok| {
+                        if !ok {
+                            Fetched::Refused
+                        } else {
+                            results
+                                .next()
+                                .map_or(Fetched::Missing, |page| Fetched::Page(Box::new(page)))
+                        }
+                    })
+                    .collect();
+                pages_context(&urls, pages, fetch_opts.max_chars)
             }
             other => Err(Error::invalid(format!(
                 "unknown Keenable tool: {other:?}. Use keenable_search or keenable_fetch."
             ))),
         }
     }
+}
+
+/// The JSON object [`tool_error_result`] renders, keys in this order.
+#[derive(Serialize)]
+struct ToolError<'a> {
+    error: &'a str,
+    message: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    status: Option<u16>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    retryable: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    retry_after_seconds: Option<Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    fix: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    request_id: Option<&'a str>,
+}
+
+/// Renders an error from [`Client::run_tool_call`] as the tool result to send
+/// back to the model, so it can retry, change its arguments or try another
+/// source.
+///
+/// The result is a compact JSON object with `error` (a stable code: the API's
+/// `code` or error type, `invalid_request`, `timeout`, `connection`, or
+/// `tool_error` for anything else) and `message`, then, when set, `status`,
+/// `retryable`, `retry_after_seconds`, `fix` and `request_id`.
+///
+/// ```no_run
+/// # async fn run(client: keenable::Client, name: &str, arguments: &str) {
+/// let content = match client.run_tool_call(name, arguments).await {
+///     Ok(text) => text,
+///     Err(err) => keenable::tool_error_result(&err),
+/// };
+/// # let _ = content;
+/// # }
+/// ```
+pub fn tool_error_result(error: &Error) -> String {
+    let out = if let Some(api) = error.api_error() {
+        let status = api.status_code;
+        let code = api
+            .code
+            .as_deref()
+            .filter(|c| !c.is_empty())
+            .or_else(|| Some(api.error_type.as_str()).filter(|t| !t.is_empty()))
+            .unwrap_or(codes::API);
+        let message = [api.body.as_deref(), api.error.as_deref()]
+            .into_iter()
+            .flatten()
+            .map(str::trim)
+            .find(|m| !m.is_empty())
+            .unwrap_or(api.message())
+            .to_string();
+        let retry_after_seconds = api.retry_after.map(|d| {
+            if d.subsec_nanos() == 0 {
+                Value::from(d.as_secs())
+            } else {
+                Value::from(d.as_secs_f64())
+            }
+        });
+        ToolError {
+            error: code,
+            message,
+            status: Some(status),
+            retryable: Some(is_retryable(error)),
+            retry_after_seconds,
+            fix: api.fix.as_deref().filter(|f| !f.is_empty()),
+            request_id: api.request_id.as_deref().filter(|r| !r.is_empty()),
+        }
+    } else {
+        let (code, message, retryable) = match error {
+            Error::InvalidRequest(e) => (codes::INVALID_REQUEST, e.msg.clone(), Some(false)),
+            Error::Connection(e) => (
+                if e.is_timeout() {
+                    "timeout"
+                } else {
+                    codes::CONNECTION
+                },
+                e.msg.clone(),
+                Some(is_retryable(error)),
+            ),
+            // Every API error was handled above.
+            other => ("tool_error", other.to_string(), None),
+        };
+        ToolError {
+            error: code,
+            message,
+            status: None,
+            retryable,
+            retry_after_seconds: None,
+            fix: None,
+            request_id: None,
+        }
+    };
+    serde_json::to_string(&out).expect("strings, numbers and bools always serialize")
 }
 
 /// Runs one tool call with `client`: the same as [`Client::run_tool_call`].

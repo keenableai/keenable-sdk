@@ -6,8 +6,19 @@
  * `chat.completions.create({ tools })` call.
  */
 
-import { DEFAULT_CONTEXT_MAX_CHARS, type FetchError, type Keenable, type Page } from "./client.js";
-import { KeenableAPIError, KeenableInvalidRequestError } from "./errors.js";
+import {
+  DEFAULT_CONTEXT_MAX_CHARS,
+  type FetchError,
+  isRetryable,
+  type Keenable,
+  type Page,
+} from "./client.js";
+import {
+  KeenableAPIError,
+  KeenableConnectionError,
+  KeenableInvalidRequestError,
+  KeenableTimeoutError,
+} from "./errors.js";
 import { type Filter, TOOL_FILTERS, toolProperties } from "./filters.js";
 import { nonEmpty } from "./internal.js";
 import type { FetchOptions, RequestOptions, SearchOptions } from "./types.js";
@@ -169,34 +180,88 @@ function fetchUrls(args: Record<string, unknown>): string[] {
 
 function pageError(e: FetchError): KeenableAPIError {
   const { message, error, status, ...details } = e;
-  return new KeenableAPIError(message ?? error, status, undefined, { error, ...details });
+  return new KeenableAPIError(message ?? error, status, message, { error, ...details });
 }
 
+interface FailedBlock {
+  message: string;
+  status?: number;
+  code?: string;
+  retryable?: boolean;
+  fix?: string;
+}
+
+/** `[n] <url> - failed: <message> (status, code, retryable) Fix: <fix>`. */
+function failedBlock(n: number, url: string, failure: FailedBlock): string {
+  const parts: string[] = [];
+  if (failure.status !== undefined) parts.push(`status: ${failure.status}`);
+  if (failure.code) parts.push(`code: ${failure.code}`);
+  if (failure.retryable !== undefined) parts.push(`retryable: ${failure.retryable}`);
+  let block = `[${n}] ${url} - failed: ${failure.message}`;
+  if (parts.length > 0) block += ` (${parts.join(", ")})`;
+  if (failure.fix) block += ` Fix: ${failure.fix}`;
+  return block;
+}
+
+/** Marks a URL the host's URL policy refused. */
+const REFUSED_URL = Symbol("refused");
+
+const REFUSED: FailedBlock = {
+  message: "the host's URL policy does not allow this URL",
+  code: "url_not_allowed",
+  retryable: false,
+};
+
 /**
- * Each page as a numbered, citable block and a failed URL as an error block;
- * thrown only when no URL could be read.
+ * Each page as a numbered, citable block and a failed or refused URL as an
+ * error block; thrown only when no URL could be read.
  */
-function pagesContext(pages: Page[], maxChars: unknown): string {
-  if (pages.length === 0) {
+function pagesContext(
+  urls: string[],
+  pages: (Page | typeof REFUSED_URL | undefined)[],
+  maxChars: unknown,
+): string {
+  const fetched = pages.filter((page): page is Page => page !== undefined && page !== REFUSED_URL);
+  if (fetched.length === 0) {
     throw new KeenableAPIError("the Keenable API returned no result for the URL", 200);
   }
-  const failed = pages.filter((page) => page.error);
-  if (failed.length === pages.length && failed[0]?.error) throw pageError(failed[0].error);
+  const failed = fetched.filter((page) => page.error);
+  if (failed.length === fetched.length && failed[0]?.error) throw pageError(failed[0].error);
   // The API already cut each page to max_chars; leave room for its header.
   // Without max_chars, the default budget is split across the pages.
   const budget =
     typeof maxChars === "number" && Number.isInteger(maxChars)
       ? maxChars + 1_000
-      : Math.max(Math.floor(DEFAULT_CONTEXT_MAX_CHARS / pages.length), 1_000);
-  return pages
-    .map((page, i) => {
+      : Math.max(Math.floor(DEFAULT_CONTEXT_MAX_CHARS / urls.length), 1_000);
+  return urls
+    .map((url, i) => {
+      const page = pages[i];
+      if (page === REFUSED_URL) return failedBlock(i + 1, url, REFUSED);
+      if (!page) return failedBlock(i + 1, url, { message: "the Keenable API returned no result for the URL" });
       if (!page.error) {
         return `[${i + 1}]${page.toContext({ maxChars: budget }).slice("[1]".length)}`;
       }
-      const message = page.error.message ?? page.error.error ?? "the page could not be read";
-      return `[${i + 1}] ${page.url} - failed: ${message}`;
+      const e = page.error;
+      return failedBlock(i + 1, page.url, {
+        message: e.message ?? e.error ?? "the page could not be read",
+        status: e.status,
+        code: e.code,
+        retryable: e.retryable,
+        fix: e.fix,
+      });
     })
     .join("\n\n");
+}
+
+/** Options for `runToolCall`: transport settings, and the host's URL policy. */
+export interface ToolCallOptions extends RequestOptions {
+  /**
+   * Asked about each URL a `keenable_fetch` call names, before anything is
+   * sent. Return `false` to refuse it: a refused URL is not fetched and comes
+   * back to the model as a failed block with code `url_not_allowed`. Use it to
+   * keep a model that has private data in context from sending it out in a URL.
+   */
+  allowUrl?: (url: string) => boolean;
 }
 
 /**
@@ -206,21 +271,27 @@ function pagesContext(pages: Page[], maxChars: unknown): string {
  * return value is ready to attach to a `role: "tool"` message, rendered as the
  * same numbered, citable block for both tools. A URL that failed while others
  * were read becomes an error block; if none was read, its error is thrown.
+ * Hand a thrown error back to the model with `toolErrorResult`.
  *
  * `options` carries your transport settings, such as `signal`: abort it to stop
- * the call and any pending retry when your agent loop stops.
+ * the call and any pending retry when your agent loop stops. `allowUrl` is the
+ * host's URL policy for `keenable_fetch`.
  */
 export async function runToolCall(
   client: Keenable,
   name: string,
   args: string | Record<string, unknown>,
-  options: RequestOptions = {},
+  options: ToolCallOptions = {},
 ): Promise<string> {
+  const { allowUrl, ...requestOptions } = options;
   const parsed = parseArguments(args);
 
   if (name === "keenable_search") {
     const query = requireString(parsed.query, "keenable_search needs a 'query'");
-    const response = await client.search(query, { ...options, ...toolFilterOptions(parsed) });
+    const response = await client.search(query, {
+      ...requestOptions,
+      ...toolFilterOptions(parsed),
+    });
     return response.toContext();
   }
 
@@ -230,12 +301,61 @@ export async function runToolCall(
       const value = parsed[wire];
       if (value !== undefined && value !== null && value !== "") fetchOptions[option] = value;
     }
-    const response = await client.fetch(fetchUrls(parsed), {
-      ...options,
+    const urls = fetchUrls(parsed);
+    const allowed = urls.map((url) => !allowUrl || allowUrl(url) === true);
+    const send = urls.filter((_, i) => allowed[i]);
+    if (send.length === 0) {
+      throw new KeenableInvalidRequestError(
+        "keenable_fetch: the host's URL policy does not allow any of these URLs",
+      );
+    }
+    const response = await client.fetch(send, {
+      ...requestOptions,
       ...fetchOptions,
     } as FetchOptions);
-    return pagesContext(response.results, fetchOptions.maxChars);
+    let next = 0;
+    const pages = urls.map((_, i) => (allowed[i] ? response.results[next++] : REFUSED_URL));
+    return pagesContext(urls, pages, fetchOptions.maxChars);
   }
 
   throw new KeenableInvalidRequestError(`unknown Keenable tool: ${JSON.stringify(name)}`);
+}
+
+/**
+ * Render an error from `runToolCall` as the tool result to send back to the
+ * model: a JSON object with `error` (a stable code), `message`, and, when set,
+ * `status`, `retryable`, `retry_after_seconds`, `fix` and `request_id`. The
+ * model can then retry, change its arguments or try another source.
+ *
+ * ```ts
+ * try {
+ *   content = await runToolCall(keenable, call.function.name, call.function.arguments);
+ * } catch (error) {
+ *   content = toolErrorResult(error);
+ * }
+ * ```
+ */
+export function toolErrorResult(error: unknown): string {
+  const result: Record<string, unknown> = {};
+  if (error instanceof KeenableAPIError) {
+    result.error = error.code ?? error.type ?? "api_error";
+    result.message = error.body?.trim() || error.error || error.message;
+    result.status = error.statusCode;
+    result.retryable = isRetryable(error);
+    if (error.retryAfterSeconds !== undefined) result.retry_after_seconds = error.retryAfterSeconds;
+    if (error.fix) result.fix = error.fix;
+    if (error.requestId) result.request_id = error.requestId;
+  } else if (error instanceof KeenableInvalidRequestError) {
+    result.error = "invalid_request";
+    result.message = error.message;
+    result.retryable = false;
+  } else if (error instanceof KeenableConnectionError) {
+    result.error = error instanceof KeenableTimeoutError ? "timeout" : "connection";
+    result.message = error.message;
+    result.retryable = isRetryable(error);
+  } else {
+    result.error = "tool_error";
+    result.message = error instanceof Error ? error.message : String(error);
+  }
+  return JSON.stringify(result);
 }

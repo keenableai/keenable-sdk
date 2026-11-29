@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"os"
 	"reflect"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -128,6 +129,24 @@ type conformance struct {
 		Sent      map[string]any `json:"sent"`
 		Invalid   bool           `json:"invalid"`
 	} `json:"tool_call"`
+	ToolFetch []struct {
+		Name    string            `json:"name"`
+		URLs    []string          `json:"urls"`
+		Refuse  []string          `json:"refuse"`
+		Results []json.RawMessage `json:"results"`
+		Sent    []string          `json:"sent"`
+		Blocks  []string          `json:"blocks"`
+		Invalid bool              `json:"invalid"`
+	} `json:"tool_fetch"`
+	ToolError []struct {
+		Name      string            `json:"name"`
+		Status    *int              `json:"status"`
+		Headers   map[string]string `json:"headers"`
+		JSON      *string           `json:"json"`
+		Tool      string            `json:"tool"`
+		Arguments string            `json:"arguments"`
+		Expect    map[string]any    `json:"expect"`
+	} `json:"tool_error"`
 	Deadline struct {
 		Slack float64 `json:"slack"`
 		Cases []struct {
@@ -751,6 +770,83 @@ func TestConformanceToolCall(t *testing.T) {
 			}
 			if !reflect.DeepEqual(sent, tc.Sent) {
 				t.Fatalf("sent %v, want %v", sent, tc.Sent)
+			}
+		})
+	}
+}
+
+func TestConformanceToolFetch(t *testing.T) {
+	for _, tc := range loadConformance(t).ToolFetch {
+		t.Run(tc.Name, func(t *testing.T) {
+			skipKnown(t, tc.Name)
+			body, _ := json.Marshal(map[string]any{"results": tc.Results})
+			key := "k"
+			c, seen := start(t, raw(200, string(body)), &keenable.Options{APIKey: &key})
+			out, err := keenable.RunToolCallWith(context.Background(), c, "keenable_fetch",
+				map[string]any{"urls": tc.URLs}, keenable.ToolCallOptions{
+					AllowURL: func(url string) bool { return !slices.Contains(tc.Refuse, url) },
+				})
+			if tc.Invalid {
+				if !isInvalid(err) || len(*seen) != 0 {
+					t.Fatalf("err=%v requests=%d", err, len(*seen))
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			var sent struct {
+				URLs []string `json:"urls"`
+			}
+			if err := json.Unmarshal(one(t, seen).Body, &sent); err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(sent.URLs, tc.Sent) {
+				t.Fatalf("sent %v, want %v", sent.URLs, tc.Sent)
+			}
+			blocks := strings.Split(out, "\n\n")
+			for _, want := range tc.Blocks {
+				if !slices.Contains(blocks, want) {
+					t.Errorf("no block %q in:\n%s", want, out)
+				}
+			}
+		})
+	}
+}
+
+func TestConformanceToolError(t *testing.T) {
+	for _, tc := range loadConformance(t).ToolError {
+		t.Run(tc.Name, func(t *testing.T) {
+			skipKnown(t, tc.Name)
+			status := 200
+			if tc.Status != nil {
+				status = *tc.Status
+			}
+			body := ""
+			if tc.JSON != nil {
+				body = *tc.JSON
+			}
+			var headers []string
+			for k, v := range tc.Headers {
+				headers = append(headers, k, v)
+			}
+			c, _ := counted(t, nil, raw(status, body, headers...))
+			_, err := keenable.RunToolCall(context.Background(), c, tc.Tool, tc.Arguments)
+			if err == nil {
+				t.Fatal("no error")
+			}
+			var got map[string]any
+			if err := json.Unmarshal([]byte(keenable.ToolErrorResult(err)), &got); err != nil {
+				t.Fatal(err)
+			}
+			if _, ok := tc.Expect["message"]; !ok {
+				if m, _ := got["message"].(string); strings.TrimSpace(m) == "" {
+					t.Errorf("message %v, want a non-empty string", got["message"])
+				}
+				delete(got, "message")
+			}
+			if !reflect.DeepEqual(got, tc.Expect) {
+				t.Fatalf("got %v, want %v", got, tc.Expect)
 			}
 		})
 	}
