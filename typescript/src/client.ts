@@ -752,6 +752,51 @@ function checkHeaders(name: string, headers: Record<string, string>): Record<str
   return headers;
 }
 
+const SESSION_HEADER = "X-Keenable-Session-Id";
+
+/**
+ * The call's options with `sessionId` as the `X-Keenable-Session-Id` header,
+ * replacing one of the same name. The value must be printable ASCII (U+0020
+ * to U+007E), the one range every HTTP client sends the same way; surrounding
+ * spaces are dropped, as the API drops them, and an empty value is unset.
+ */
+function withSessionId(options: RequestOptions & { sessionId?: unknown }): RequestOptions {
+  const sessionId = options.sessionId;
+  if (sessionId === undefined || sessionId === null) return options;
+  if (typeof sessionId !== "string" || !/^[\x20-\x7e]*$/.test(sessionId)) {
+    // The rejected value is not quoted: a BigInt or a circular object cannot
+    // be serialized, and the error must be the SDK's own.
+    const kind = typeof sessionId === "string" ? "a string with other characters" : `a ${typeof sessionId}`;
+    throw new KeenableInvalidRequestError(
+      `sessionId must be a string of printable ASCII characters (U+0020 to U+007E), got ${kind}`,
+    );
+  }
+  // Only spaces can surround a printable ASCII value, so trim() drops just
+  // those, in linear time.
+  const value = sessionId.trim();
+  if (value === "") return options;
+  const headers: Record<string, string> = {};
+  for (const [name, header] of Object.entries(options.headers ?? {})) {
+    // ASCII case folding only, as HTTP compares names: a name that matches
+    // only under Unicode folding (a Kelvin sign for K) stays, for
+    // checkHeaders to refuse.
+    if (!isSessionHeader(name)) headers[name] = header;
+  }
+  headers[SESSION_HEADER] = value;
+  // Read the transport settings rather than spreading options: a spread drops
+  // inherited and non-enumerable properties, such as a getter on a class.
+  return {
+    signal: options.signal,
+    timeoutMs: options.timeoutMs,
+    maxRetries: options.maxRetries,
+    headers,
+  };
+}
+
+function isSessionHeader(name: string): boolean {
+  return /^[\x00-\x7f]*$/.test(name) && name.toLowerCase() === SESSION_HEADER.toLowerCase();
+}
+
 /** The longest delay a JavaScript timer can wait; a longer one fires at once. */
 const MAX_TIMER_MS = 2_147_483_647;
 
@@ -881,6 +926,7 @@ export class Keenable {
     if (typeof query !== "string" || query.trim() === "") {
       throw new KeenableInvalidRequestError("search() needs a non-empty query");
     }
+    const callOptions = withSessionId(options);
 
     // An empty string is unset, as Go cannot tell the two apart. A list
     // filter's "" is sent as [""] so the API rejects it (fail closed). An
@@ -912,7 +958,7 @@ export class Keenable {
       );
     }
 
-    const { data, requestId } = await this.request("search", { method: "POST", body }, options);
+    const { data, requestId } = await this.request("search", { method: "POST", body }, callOptions);
 
     const rawResults = Array.isArray(data.results) ? data.results : [];
     return new SearchResponse({
@@ -940,6 +986,7 @@ export class Keenable {
   async fetch(urls: string | string[], options: FetchOptions = {}): Promise<FetchResponse> {
     const targets: unknown[] = Array.isArray(urls) ? urls : [urls];
     targets.forEach(rejectPrivateFetchTarget);
+    const callOptions = withSessionId(options);
     const content = {
       max_chars: options.maxChars,
       prompt: options.prompt === "" ? undefined : options.prompt,
@@ -958,7 +1005,7 @@ export class Keenable {
         `could not encode the fetch request: ${err instanceof Error ? err.message : String(err)}. Pass JSON-encodable options.`,
       );
     }
-    const { data, requestId } = await this.request("fetch", { method: "POST", body }, options);
+    const { data, requestId } = await this.request("fetch", { method: "POST", body }, callOptions);
     const entries: unknown[] = Array.isArray(data.results) ? data.results : [];
     return {
       results: entries.flatMap((entry, i) =>

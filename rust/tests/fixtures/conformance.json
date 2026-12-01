@@ -5946,6 +5946,387 @@
       "skip": {}
     }
   ],
+  "session_id": [
+    {
+      "name": "search sends it as the header",
+      "endpoint": "search",
+      "keyed": true,
+      "value": "agent-run-42",
+      "headers": {},
+      "default_headers": {},
+      "invalid": false,
+      "header": "agent-run-42",
+      "path": "/v1/search",
+      "skip": {}
+    },
+    {
+      "name": "a keyless search sends it too",
+      "endpoint": "search",
+      "keyed": false,
+      "value": "agent-run-42",
+      "headers": {},
+      "default_headers": {},
+      "invalid": false,
+      "header": "agent-run-42",
+      "path": "/v1/search/public",
+      "skip": {}
+    },
+    {
+      "name": "fetch sends it as the header",
+      "endpoint": "fetch",
+      "keyed": true,
+      "value": "agent-run-42",
+      "headers": {},
+      "default_headers": {},
+      "invalid": false,
+      "header": "agent-run-42",
+      "path": "/v1/fetch",
+      "skip": {}
+    },
+    {
+      "name": "a keyless fetch sends it too",
+      "endpoint": "fetch",
+      "keyed": false,
+      "value": "agent-run-42",
+      "headers": {},
+      "default_headers": {},
+      "invalid": false,
+      "header": "agent-run-42",
+      "path": "/v1/fetch/public",
+      "skip": {}
+    },
+    {
+      "name": "search: unset sends no header",
+      "endpoint": "search",
+      "keyed": true,
+      "value": null,
+      "headers": {},
+      "default_headers": {},
+      "invalid": false,
+      "header": null,
+      "path": "/v1/search",
+      "skip": {}
+    },
+    {
+      "name": "fetch: unset sends no header",
+      "endpoint": "fetch",
+      "keyed": true,
+      "value": null,
+      "headers": {},
+      "default_headers": {},
+      "invalid": false,
+      "header": null,
+      "path": "/v1/fetch",
+      "skip": {}
+    },
+    {
+      "name": "search: empty is unset",
+      "endpoint": "search",
+      "keyed": true,
+      "value": "",
+      "headers": {},
+      "default_headers": {},
+      "invalid": false,
+      "header": null,
+      "path": "/v1/search",
+      "skip": {}
+    },
+    {
+      "name": "fetch: empty is unset",
+      "endpoint": "fetch",
+      "keyed": true,
+      "value": "",
+      "headers": {},
+      "default_headers": {},
+      "invalid": false,
+      "header": null,
+      "path": "/v1/fetch",
+      "skip": {}
+    },
+    {
+      "name": "all spaces is unset",
+      "endpoint": "search",
+      "keyed": true,
+      "value": "   ",
+      "headers": {},
+      "default_headers": {},
+      "invalid": false,
+      "header": null,
+      "path": "/v1/search",
+      "skip": {}
+    },
+    {
+      "name": "surrounding spaces are dropped",
+      "endpoint": "search",
+      "keyed": true,
+      "value": "  run 7  ",
+      "headers": {},
+      "default_headers": {},
+      "invalid": false,
+      "header": "run 7",
+      "path": "/v1/search",
+      "skip": {}
+    },
+    {
+      "name": "punctuation is sent as given",
+      "endpoint": "fetch",
+      "keyed": true,
+      "value": "user:42/run#7?a=b&c=\"d\"",
+      "headers": {},
+      "default_headers": {},
+      "invalid": false,
+      "header": "user:42/run#7?a=b&c=\"d\"",
+      "path": "/v1/fetch",
+      "skip": {}
+    },
+    {
+      "name": "a value over 128 characters is sent whole",
+      "endpoint": "search",
+      "keyed": true,
+      "value": "abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyz",
+      "headers": {},
+      "default_headers": {},
+      "invalid": false,
+      "header": "abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyz",
+      "path": "/v1/search",
+      "skip": {}
+    },
+    {
+      "name": "it replaces an extra header of the same name",
+      "endpoint": "search",
+      "keyed": true,
+      "value": "from-option",
+      "headers": {
+        "x-keenable-session-id": "from-header"
+      },
+      "default_headers": {},
+      "invalid": false,
+      "header": "from-option",
+      "path": "/v1/search",
+      "skip": {}
+    },
+    {
+      "name": "an extra header is sent when it is unset",
+      "endpoint": "fetch",
+      "keyed": true,
+      "value": null,
+      "headers": {
+        "X-Keenable-Session-Id": "from-header"
+      },
+      "default_headers": {},
+      "invalid": false,
+      "header": "from-header",
+      "path": "/v1/fetch",
+      "skip": {}
+    },
+    {
+      "name": "it replaces a default header of the same name",
+      "endpoint": "search",
+      "keyed": true,
+      "value": "from-option",
+      "headers": {},
+      "default_headers": {
+        "x-keenable-session-id": "from-default"
+      },
+      "invalid": false,
+      "header": "from-option",
+      "path": "/v1/search",
+      "skip": {}
+    },
+    {
+      "name": "fetch: it replaces a default header in any letter case",
+      "endpoint": "fetch",
+      "keyed": false,
+      "value": "from-option",
+      "headers": {},
+      "default_headers": {
+        "x-KEENABLE-session-ID": "from-default"
+      },
+      "invalid": false,
+      "header": "from-option",
+      "path": "/v1/fetch/public",
+      "skip": {}
+    },
+    {
+      "name": "a default header is sent when it is unset",
+      "endpoint": "search",
+      "keyed": false,
+      "value": null,
+      "headers": {},
+      "default_headers": {
+        "X-Keenable-Session-Id": "from-default"
+      },
+      "invalid": false,
+      "header": "from-default",
+      "path": "/v1/search/public",
+      "skip": {}
+    },
+    {
+      "name": "fetch: a default header is sent when it is unset",
+      "endpoint": "fetch",
+      "keyed": true,
+      "value": null,
+      "headers": {},
+      "default_headers": {
+        "X-Keenable-Session-Id": "from-default"
+      },
+      "invalid": false,
+      "header": "from-default",
+      "path": "/v1/fetch",
+      "skip": {}
+    },
+    {
+      "name": "a header name matching only under Unicode case folding is refused, not replaced",
+      "endpoint": "search",
+      "keyed": true,
+      "value": "from-option",
+      "headers": {
+        "X-Keenable-Session-Id": "from-header"
+      },
+      "default_headers": {},
+      "invalid": true,
+      "header": null,
+      "path": null,
+      "skip": {}
+    },
+    {
+      "name": "fetch: a header name matching only under Unicode case folding is refused",
+      "endpoint": "fetch",
+      "keyed": false,
+      "value": "from-option",
+      "headers": {
+        "X-Keenable-ſession-Id": "from-header"
+      },
+      "default_headers": {},
+      "invalid": true,
+      "header": null,
+      "path": null,
+      "skip": {}
+    },
+    {
+      "name": "search: CRLF is refused",
+      "endpoint": "search",
+      "keyed": true,
+      "value": "a\r\nX-Evil: 1",
+      "headers": {},
+      "default_headers": {},
+      "invalid": true,
+      "header": null,
+      "path": null,
+      "skip": {}
+    },
+    {
+      "name": "fetch: CRLF is refused",
+      "endpoint": "fetch",
+      "keyed": true,
+      "value": "a\r\nX-Evil: 1",
+      "headers": {},
+      "default_headers": {},
+      "invalid": true,
+      "header": null,
+      "path": null,
+      "skip": {}
+    },
+    {
+      "name": "LF is refused",
+      "endpoint": "search",
+      "keyed": false,
+      "value": "a\nb",
+      "headers": {},
+      "default_headers": {},
+      "invalid": true,
+      "header": null,
+      "path": null,
+      "skip": {}
+    },
+    {
+      "name": "NUL is refused",
+      "endpoint": "search",
+      "keyed": true,
+      "value": "a\u0000b",
+      "headers": {},
+      "default_headers": {},
+      "invalid": true,
+      "header": null,
+      "path": null,
+      "skip": {}
+    },
+    {
+      "name": "a tab is refused",
+      "endpoint": "fetch",
+      "keyed": true,
+      "value": "a\tb",
+      "headers": {},
+      "default_headers": {},
+      "invalid": true,
+      "header": null,
+      "path": null,
+      "skip": {}
+    },
+    {
+      "name": "a surrounding tab is refused, not dropped",
+      "endpoint": "search",
+      "keyed": true,
+      "value": "\trun\t",
+      "headers": {},
+      "default_headers": {},
+      "invalid": true,
+      "header": null,
+      "path": null,
+      "skip": {}
+    },
+    {
+      "name": "DEL is refused",
+      "endpoint": "search",
+      "keyed": true,
+      "value": "ab",
+      "headers": {},
+      "default_headers": {},
+      "invalid": true,
+      "header": null,
+      "path": null,
+      "skip": {}
+    },
+    {
+      "name": "a non-ASCII letter is refused",
+      "endpoint": "search",
+      "keyed": true,
+      "value": "café",
+      "headers": {},
+      "default_headers": {},
+      "invalid": true,
+      "header": null,
+      "path": null,
+      "skip": {}
+    },
+    {
+      "name": "fetch: a non-ASCII letter is refused",
+      "endpoint": "fetch",
+      "keyed": false,
+      "value": "セッション",
+      "headers": {},
+      "default_headers": {},
+      "invalid": true,
+      "header": null,
+      "path": null,
+      "skip": {}
+    },
+    {
+      "name": "a number is refused",
+      "endpoint": "search",
+      "keyed": true,
+      "value": 42,
+      "headers": {},
+      "default_headers": {},
+      "invalid": true,
+      "header": null,
+      "path": null,
+      "skip": {
+        "go": "a string",
+        "rust": "an Option<String>"
+      }
+    }
+  ],
   "tool_call": [
     {
       "name": "a list is sent as given",

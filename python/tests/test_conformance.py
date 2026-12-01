@@ -428,6 +428,41 @@ async def test_search_body(kind: str, case: dict[str, Any], waits: list[float]) 
 
 
 @pytest.mark.parametrize("kind", CLIENTS)
+@pytest.mark.parametrize("case", cases("session_id"))
+async def test_session_id(kind: str, case: dict[str, Any], waits: list[float]) -> None:
+    fetch = case["endpoint"] == "fetch"
+    call: dict[str, Any] = {}
+    if case["value"] is not None:
+        call["session_id"] = case["value"]
+    if case["headers"]:
+        call["extra_headers"] = case["headers"]
+    outcome = await run(
+        kind,
+        [PAGE_OK if fetch else SEARCH_OK],
+        waits,
+        method=case["endpoint"],
+        arg="https://example.com/" if fetch else "q",
+        options={
+            "api_key": "k" if case["keyed"] else "",
+            "default_headers": case["default_headers"],
+        },
+        call=call,
+    )
+    if case["invalid"]:
+        assert isinstance(outcome.error, KeenableInvalidRequestError)
+        assert outcome.requests == []
+        return
+    assert outcome.error is None
+    assert len(outcome.requests) == 1
+    request = outcome.requests[0]
+    assert request.url.path == case["path"]
+    assert request.headers.get_list("X-Keenable-Session-Id") == (
+        [] if case["header"] is None else [case["header"]]
+    )
+    assert "session_id" not in json.loads(request.content)
+
+
+@pytest.mark.parametrize("kind", CLIENTS)
 async def test_a_refused_url_sends_nothing_whatever_the_options(
     kind: str, waits: list[float]
 ) -> None:
@@ -486,6 +521,7 @@ def test_the_fixture_has_every_section() -> None:
         "identity",
         "options",
         "search_body",
+        "session_id",
         "tool_call",
         "deadline",
         "webhook",

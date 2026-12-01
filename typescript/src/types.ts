@@ -127,6 +127,14 @@ export interface SearchOptions extends RequestOptions {
    * be `"pro"` or `"realtime"`; set `mode` explicitly to be sure.
    */
   moderation?: "moderate" | "strict";
+  /**
+   * Your own ID for grouping related requests, such as one agent run's
+   * searches and fetches. Sent as the `X-Keenable-Session-Id` header.
+   * Printable ASCII; surrounding spaces are dropped and an empty value is
+   * unset. The API keeps the first 128 characters. To send it on every call,
+   * put the header in the client's `defaultHeaders`.
+   */
+  sessionId?: string;
 }
 
 /** Optional arguments for `fetch()`. The API checks their values. */
@@ -149,6 +157,14 @@ export interface FetchOptions extends RequestOptions {
    * age, or reads live when there is none.
    */
   maxAgeHours?: number;
+  /**
+   * Your own ID for grouping related requests, such as one agent run's
+   * searches and fetches. Sent as the `X-Keenable-Session-Id` header.
+   * Printable ASCII; surrounding spaces are dropped and an empty value is
+   * unset. The API keeps the first 128 characters. To send it on every call,
+   * put the header in the client's `defaultHeaders`.
+   */
+  sessionId?: string;
 }
 
 /** Options for rendering results into a prompt block. */

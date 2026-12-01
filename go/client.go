@@ -172,6 +172,14 @@ type FetchOptions struct {
 	// Nil means unset: a stored copy of any age, or a live read when there
 	// is none.
 	MaxAgeHours *float64
+	// SessionID is your own ID for grouping related requests, such as one
+	// agent run's searches and fetches. It is sent as the
+	// X-Keenable-Session-Id header, replacing one of that name in Headers.
+	// Printable ASCII only (a control character or a non-ASCII letter is an
+	// [InvalidRequestError]); surrounding spaces are dropped, and empty means
+	// unset. The API keeps the first 128 characters. To send it on every
+	// call, put the header in Options.Headers.
+	SessionID string
 }
 
 // body is the POST /v1/fetch request, unset options and empty groups left out.
@@ -203,6 +211,64 @@ func (o *FetchOptions) body(urls []string) map[string]any {
 		payload["retrieval"] = map[string]any{"max_age_hours": *o.MaxAgeHours}
 	}
 	return payload
+}
+
+// sessionHeader is the header SearchOptions.SessionID and
+// FetchOptions.SessionID are sent in.
+const sessionHeader = "X-Keenable-Session-Id"
+
+// withSessionID returns the call's options with sessionID as the
+// X-Keenable-Session-Id header, replacing one of that name. The value must be
+// printable ASCII (U+0020 to U+007E), the one range every HTTP client sends
+// the same way; surrounding spaces are dropped, as the API drops them, and an
+// empty value is unset.
+func withSessionID(req *RequestOptions, sessionID string) (*RequestOptions, error) {
+	for i := 0; i < len(sessionID); i++ {
+		if sessionID[i] < 0x20 || sessionID[i] > 0x7e {
+			return nil, &InvalidRequestError{msg: fmt.Sprintf("SessionID must be printable ASCII (U+0020 to U+007E), got %q", sessionID)}
+		}
+	}
+	value := strings.Trim(sessionID, " ")
+	if value == "" {
+		return req, nil
+	}
+	out := RequestOptions{}
+	if req != nil {
+		out = *req
+	}
+	headers := make(map[string]string, len(out.Headers)+1)
+	for k, v := range out.Headers {
+		// ASCII case folding only, as HTTP compares names: strings.EqualFold
+		// would also match a Kelvin sign for K, and drop a name checkHeaders
+		// must refuse.
+		if !isSessionHeader(k) {
+			headers[k] = v
+		}
+	}
+	headers[sessionHeader] = value
+	out.Headers = headers
+	return &out, nil
+}
+
+// isSessionHeader reports whether name is X-Keenable-Session-Id in any ASCII
+// letter case.
+func isSessionHeader(name string) bool {
+	if len(name) != len(sessionHeader) {
+		return false
+	}
+	for i := 0; i < len(name); i++ {
+		a, b := name[i], sessionHeader[i]
+		if 'A' <= a && a <= 'Z' {
+			a += 'a' - 'A'
+		}
+		if 'A' <= b && b <= 'Z' {
+			b += 'a' - 'A'
+		}
+		if a != b {
+			return false
+		}
+	}
+	return true
 }
 
 // New builds a client. A nil opts reads the environment and uses the defaults.
@@ -303,7 +369,9 @@ func (c *Client) Search(ctx context.Context, query string, opts *SearchOptions) 
 	}
 	var req *RequestOptions
 	if opts != nil {
-		req = &opts.RequestOptions
+		if req, err = withSessionID(&opts.RequestOptions, opts.SessionID); err != nil {
+			return nil, err
+		}
 	}
 	data, id, err := c.do(ctx, http.MethodPost, "search", body, nil, req)
 	if err != nil {
@@ -349,7 +417,9 @@ func (c *Client) FetchWithOptions(ctx context.Context, urls []string, opts *Fetc
 	}
 	var req *RequestOptions
 	if opts != nil {
-		req = &opts.RequestOptions
+		if req, err = withSessionID(&opts.RequestOptions, opts.SessionID); err != nil {
+			return nil, err
+		}
 	}
 	data, id, err := c.do(ctx, http.MethodPost, "fetch", body, nil, req)
 	if err != nil {

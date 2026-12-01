@@ -52,6 +52,7 @@ results = keenable.search(
 | `mode` | Search mode: `"pro"` does deeper retrieval; `"realtime"` gives the fastest response, for latency-sensitive agent loops. `None`, the default, sends no mode, so your organization's default search mode applies: `"pro"` unless Keenable set another |
 | `disable_cards` | `True` returns ordinary web pages in place of Keenable's cards (results Keenable writes for prices, exchange rates or company facts, whose URLs expire after one day). Default `False`, which is not sent; any other value raises `KeenableInvalidRequestError`. Works in `"pro"` and `"realtime"` modes; with `mode` unset, the organization's default mode must be `"pro"` or `"realtime"`, so set `mode` explicitly to be sure. In the next release after 0.1.3 |
 | `moderation` | Filter unsafe results: `"moderate"` or `"strict"`. `None`, the default, is no moderation and is not sent. Works in `"pro"` and `"realtime"` modes, and not when the query is a URL (the API answers 400). With `mode` unset, the organization's default mode must be `"pro"` or `"realtime"`; set `mode` explicitly to be sure. |
+| `session_id` | Your own ID for grouping related requests, such as one agent run's searches and fetches. Sent as the `X-Keenable-Session-Id` header, never in the body. Printable ASCII; surrounding spaces are dropped, and `None` or `""` is unset. The API keeps the first 128 characters. To send it on every call, put the header in `default_headers` |
 
 ### Excluding domains
 
@@ -153,6 +154,7 @@ when set (the API checks their values):
 | `links` | The most links per page to return, in `page.links` |
 | `images` | The most images per page to return, in `page.images` |
 | `max_age_hours` | Use a stored copy only if younger than this many hours; `0` reads every page live; `-1` reads only the stored copy, never the live page (no stored copy: a 404 error entry) |
+| `session_id` | Your own ID for grouping related requests, such as one agent run's searches and fetches. Sent as the `X-Keenable-Session-Id` header, never in the body. Printable ASCII; surrounding spaces are dropped, and `None` or `""` is unset. The API keeps the first 128 characters. To send it on every call, put the header in `default_headers` |
 
 ## Billing
 

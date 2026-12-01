@@ -70,6 +70,14 @@ type SearchOptions struct {
 	// unset, the organization's default mode must be "pro" or "realtime"; set
 	// Mode explicitly to be sure.
 	Moderation string
+	// SessionID is your own ID for grouping related requests, such as one
+	// agent run's searches and fetches. It is sent as the
+	// X-Keenable-Session-Id header, replacing one of that name in Headers.
+	// Printable ASCII only (a control character or a non-ASCII letter is an
+	// [InvalidRequestError]); surrounding spaces are dropped, and empty means
+	// unset. The API keeps the first 128 characters. To send it on every
+	// call, put the header in Options.Headers.
+	SessionID string
 
 	// excludeDomainsJSON is a tool call's exclude_domains as the model sent
 	// it, which []string cannot always hold; the API judges it.

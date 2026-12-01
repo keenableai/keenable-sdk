@@ -252,6 +252,29 @@ function searchBodies(): Obj[] {
   }));
 }
 
+function sessionIds(): Obj[] {
+  return (load("session-id.json").cases as Obj[]).map((item) => {
+    const name = item.name as string;
+    if (item.endpoint !== "search" && item.endpoint !== "fetch") fail(`session_id ${name}: endpoint must be search or fetch`);
+    if (typeof item.keyed !== "boolean") fail(`session_id ${name}: keyed must be true or false`);
+    const invalid = item.invalid === true;
+    if (invalid === ("header" in item)) fail(`session_id ${name}: give exactly one of "header" and "invalid"`);
+    if (invalid === ("path" in item)) fail(`session_id ${name}: a valid case names its path, an invalid one none`);
+    return {
+      name,
+      endpoint: item.endpoint as string,
+      keyed: item.keyed,
+      value: (item.value as Json | undefined) ?? null,
+      headers: headers(item),
+      default_headers: (item.default_headers as Record<string, string> | undefined) ?? {},
+      invalid,
+      header: (item.header as Json | undefined) ?? null,
+      path: (item.path as Json | undefined) ?? null,
+      skip: (item.skip as Obj | undefined) ?? {},
+    };
+  });
+}
+
 function toolCalls(): Obj[] {
   return (load("tool-call.json").cases as Obj[]).map((item) => {
     const name = item.name as string;
@@ -343,6 +366,7 @@ export function buildConformance(): string {
     identity: identity(),
     options: options(),
     search_body: searchBodies(),
+    session_id: sessionIds(),
     tool_call: toolCalls(),
     deadline: deadline(),
     webhook: webhooks(),

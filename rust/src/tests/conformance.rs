@@ -629,6 +629,81 @@ async fn search_body() {
     report("search_body", failures);
 }
 
+#[tokio::test]
+async fn session_id() {
+    let fixture = fixture();
+    let mut failures = Vec::new();
+    for case in cases(&fixture, "session_id") {
+        if skipped(case).is_some() {
+            continue;
+        }
+        let server = start(ok_both()).await;
+        let keyed_case = case["keyed"].as_bool().unwrap();
+        let client = Client::with_options(Options {
+            api_key: Some(if keyed_case { "k" } else { "" }.into()),
+            base_url: Some(server.base_url.clone()),
+            headers: serde_json::from_value(case["default_headers"].clone()).unwrap(),
+            ..Default::default()
+        })
+        .unwrap();
+        let request = RequestOptions {
+            headers: serde_json::from_value(case["headers"].clone()).unwrap(),
+            ..Default::default()
+        };
+        let session_id = opt_string(&case["value"]);
+        let got = if case["endpoint"] == "fetch" {
+            let opts = FetchOptions {
+                session_id,
+                request,
+                ..Default::default()
+            };
+            client
+                .fetch_with(["https://example.com/"], &opts)
+                .await
+                .map(|_| ())
+        } else {
+            let opts = SearchOptions {
+                session_id,
+                request,
+                ..Default::default()
+            };
+            client.search_with("q", &opts).await.map(|_| ())
+        };
+        let seen = server.requests();
+        let ok = if case["invalid"].as_bool().unwrap() {
+            is_invalid(&got) && seen.is_empty()
+        } else {
+            let sent: Vec<&str> = seen
+                .first()
+                .map(|r| {
+                    r.headers
+                        .iter()
+                        .filter(|(k, _)| k.eq_ignore_ascii_case("x-keenable-session-id"))
+                        .map(|(_, v)| v.as_str())
+                        .collect()
+                })
+                .unwrap_or_default();
+            let want: Vec<&str> = case["header"].as_str().into_iter().collect();
+            got.is_ok()
+                && seen.len() == 1
+                && seen[0].path == case["path"].as_str().unwrap()
+                && sent == want
+                && only_body(&server).get("session_id").is_none()
+        };
+        if !ok {
+            failures.push(format!(
+                "{}: {:?} sent {:?}",
+                name(case),
+                got.err(),
+                seen.iter()
+                    .map(|r| (r.path.clone(), r.headers.clone()))
+                    .collect::<Vec<_>>()
+            ));
+        }
+    }
+    report("session_id", failures);
+}
+
 fn only_body(server: &Server) -> Value {
     let seen = server.requests();
     match seen.as_slice() {

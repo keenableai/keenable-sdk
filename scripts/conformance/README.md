@@ -226,6 +226,28 @@ the authentication error, as for any other call.
   check it, and the API rejects any other value. `""` is unset, as for any
   other string option.
 
+## session_id (`session_id`)
+
+`session_id` on `search()` and `fetch()` (`sessionId`, `SessionID`) is your own
+ID for grouping related requests. It is always sent as the
+`X-Keenable-Session-Id` header and never in the body: `POST /v1/fetch` rejects
+unknown body fields, and the API reads the header on search, fetch and their
+keyless `/public` variants (the header wins over a `session_id` body field or
+query parameter where those exist).
+
+- The value must be printable ASCII (U+0020 to U+007E), the one range every
+  HTTP client sends the same way. A control character (tab included), DEL or a
+  non-ASCII letter is the invalid-request error and sends nothing.
+- Surrounding spaces are dropped, as the API drops them. An empty or all-space
+  value is unset: no header is sent.
+- The SDK does not cut long values; the API keeps the first 128 characters.
+- It replaces a header of the same name, in any ASCII letter case, from the
+  client's default headers or the call's headers. Names are compared with
+  ASCII case folding, as HTTP compares them: a name that matches only under
+  Unicode folding (a Kelvin sign for K) is not replaced, and as an invalid
+  header name it makes the call the invalid-request error. When it is unset, such a header is
+  sent as given, which is how to send one session ID on every call.
+
 ## The whole-attempt deadline (`deadline`)
 
 Each case runs one keyless search, with no retries and the case's timeout,
