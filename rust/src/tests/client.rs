@@ -499,3 +499,54 @@ async fn billing_retries_and_sends_the_call_headers() {
     assert_eq!(seen[1].header("X-Trace"), Some("t"));
     assert_eq!(seen[1].header("X-API-Key"), Some("k"));
 }
+
+#[tokio::test]
+async fn identity_reads_the_key_owner_and_retries() {
+    let server = start(Script::Replies(vec![
+        Reply::new(503, "{}"),
+        Reply::new(
+            200,
+            r#"{"user_id":"u1","email":"ada@example.com","display_name":null,"org_id":"o1","org_name":"Analytical Engines"}"#,
+        )
+        .header("X-Request-Id", "req-9"),
+    ]))
+    .await;
+    let opts = RequestOptions {
+        max_retries: Some(1),
+        headers: [("X-Trace".to_string(), "t".to_string())].into(),
+        ..Default::default()
+    };
+    let identity = keyed(&server).identity_with(&opts).await.unwrap();
+    assert_eq!(identity.user_id, "u1");
+    assert_eq!(identity.email.as_deref(), Some("ada@example.com"));
+    assert_eq!(identity.display_name, None);
+    assert_eq!(identity.org_id, "o1");
+    assert_eq!(identity.org_name.as_deref(), Some("Analytical Engines"));
+    assert_eq!(identity.request_id.as_deref(), Some("req-9"));
+    assert_eq!(crate::test_hooks::take_waits().len(), 1);
+    let seen = server.requests();
+    assert!(seen
+        .iter()
+        .all(|r| r.method == "GET" && r.path == "/v1/auth/user"));
+    assert_eq!(seen[1].header("X-Trace"), Some("t"));
+    assert_eq!(seen[1].header("X-API-Key"), Some("k"));
+}
+
+#[tokio::test]
+async fn identity_without_a_key_sends_nothing() {
+    let server = start(Script::Replies(vec![Reply::new(200, "{}")])).await;
+    let client = crate::Client::with_options(crate::Options {
+        api_key: Some(String::new()),
+        base_url: Some(server.base_url.clone()),
+        ..Default::default()
+    })
+    .unwrap();
+    let got = client.identity().await;
+    let Err(Error::Auth(e)) = got else {
+        panic!("{got:?}")
+    };
+    assert_eq!(e.code.as_deref(), Some("missing_api_key"));
+    let message = Error::Auth(e).to_string();
+    assert!(message.contains("identity() needs an API key"), "{message}");
+    assert_eq!(server.count(), 0);
+}

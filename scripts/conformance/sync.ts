@@ -196,6 +196,34 @@ function billing(): Obj[] {
   });
 }
 
+function identity(): Obj[] {
+  return (load("identity.json").cases as Obj[]).map((item) => {
+    const name = item.name as string;
+    if (typeof item.keyed !== "boolean") fail(`identity ${name}: keyed must be true or false`);
+    const given = item.expect as Obj;
+    if (("error" in given) === ("identity" in given)) fail(`identity ${name}: give exactly one of "error" and "identity"`);
+    if (item.keyed) {
+      if (given.path !== "/v1/auth/user") fail(`identity ${name}: a keyed case sends GET /v1/auth/user`);
+    } else {
+      if (given.path !== null || given.error !== "auth") fail(`identity ${name}: a keyless case sends nothing (path null) and expects "auth"`);
+      if ("json" in item || "body" in item || "status" in item || "headers" in item) fail(`identity ${name}: a keyless case has no reply`);
+    }
+    return {
+      name,
+      keyed: item.keyed,
+      status: (item.status as number | undefined) ?? 200,
+      headers: headers(item),
+      body: item.keyed ? bodyText(item, `identity ${name}`) : null,
+      expect: {
+        path: given.path,
+        error: (given.error as Json | undefined) ?? null,
+        request_id: (given.request_id as Json | undefined) ?? null,
+        identity: (given.identity as Json | undefined) ?? null,
+      },
+    };
+  });
+}
+
 const OPTIONS = new Set(["max_retries", "timeout", "headers", "query", "url", "disable_cards"]);
 
 function options(): Obj[] {
@@ -335,6 +363,7 @@ export function buildConformance(): string {
     errors: errors(),
     responses: responses(),
     billing: billing(),
+    identity: identity(),
     options: options(),
     search_body: searchBodies(),
     session_id: sessionIds(),

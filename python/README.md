@@ -182,6 +182,21 @@ from decimal import Decimal
 total = sum(Decimal(p.unit_price.amount_decimal) for p in billing.prices)
 ```
 
+## Key identity
+
+```python
+me = keenable.identity()
+print(me.org_id, me.org_name, me.email)
+```
+
+`identity()` reads `GET /v1/auth/user`: who the API key belongs to. `org_id`
+is the organization whose balance and rate limit the key uses, `user_id` the
+user who created the key; `email`, `display_name` and `org_name` are `None`
+when the API doesn't have them. It is read-only and free, and it needs an API
+key: without one it raises `KeenableAuthError` (code `missing_api_key`)
+without sending anything. A key the API does not accept raises
+`KeenableAuthError` too, so it is a cheap way to check a key.
+
 ## Tool calling
 
 The SDK ships OpenAI-compatible tool definitions, so any inference API that

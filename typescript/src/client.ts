@@ -28,6 +28,7 @@ import type {
   Billing,
   BillingAccount,
   BillingPrice,
+  Identity,
   Money,
   KeenableOptions,
   FetchOptions,
@@ -63,14 +64,16 @@ const MAX_RETRY_AFTER_WAIT_SECONDS = 60;
 
 // Endpoints are named once; the keyless variant of each is the same path with a
 // `/public` suffix, so a new endpoint is one name rather than two constants.
-// Billing is the one endpoint with a single path for both: the key is optional.
+// Billing has a single path for both: the key is optional. The key's identity
+// (auth/user) takes only a key, so keyless it is never sent.
 // Every endpoint states here whether it has a /public variant, so url() cannot
 // build a keyless path that does not exist.
-type Endpoint = "search" | "fetch" | "billing";
+type Endpoint = "search" | "fetch" | "billing" | "auth/user";
 const HAS_PUBLIC_VARIANT: Readonly<Record<Endpoint, boolean>> = {
   search: true,
   fetch: true,
   billing: false,
+  "auth/user": false,
 };
 
 /** Hosts that must never be fetched, whatever the backend would do. */
@@ -644,6 +647,19 @@ function toBillingAccount(data: Record<string, unknown>): BillingAccount {
   };
 }
 
+/**
+ * The error a call that takes only a key raises without one, before anything
+ * is sent. `what` names the call: "Monitors need", "identity() needs".
+ */
+function missingKey(what: string): KeenableAuthError {
+  return new KeenableAuthError(
+    `Keenable authentication failed (401): ${what} an API key. Pass apiKey or set KEENABLE_API_KEY; create one at https://keenable.ai/console. (code: missing_api_key)`,
+    401,
+    undefined,
+    { code: "missing_api_key", type: "authentication_error", retryable: false },
+  );
+}
+
 /** Wait `ms`, or reject with the signal's reason as soon as it aborts. */
 function sleep(ms: number, signal?: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -839,14 +855,7 @@ export class Keenable {
     call: MonitorCall,
     options: RequestOptions,
   ): Promise<{ data: Record<string, unknown>; requestId?: string }> {
-    if (this.keyless) {
-      throw new KeenableAuthError(
-        "Keenable authentication failed (401): Monitors need an API key. Pass apiKey or set KEENABLE_API_KEY; create one at https://keenable.ai/console. (code: missing_api_key)",
-        401,
-        undefined,
-        { code: "missing_api_key", type: "authentication_error", retryable: false },
-      );
-    }
+    if (this.keyless) throw missingKey("Monitors need");
     const target = new URL(`${this.baseUrl}/v1/${call.path}`);
     for (const [key, value] of Object.entries(call.query ?? {})) {
       target.searchParams.set(key, value);
@@ -1020,6 +1029,29 @@ export class Keenable {
     return {
       prices: objects(data.prices).map(toBillingPrice),
       account: isRecord(data.account) ? toBillingAccount(data.account) : null,
+      requestId,
+      raw: data,
+    };
+  }
+
+  /**
+   * Who the API key belongs to, from `GET /v1/auth/user`: the organization
+   * the key bills to and the user who created it.
+   *
+   * Read-only and free. Needs an API key: without one, nothing is sent and it
+   * rejects with `KeenableAuthError` (code `missing_api_key`). A key the API
+   * does not accept (`invalid_api_key`) or a revoked one
+   * (`credentials_forbidden`) rejects with it too.
+   */
+  async identity(options: RequestOptions = {}): Promise<Identity> {
+    if (this.keyless) throw missingKey("identity() needs");
+    const { data, requestId } = await this.request("auth/user", { method: "GET" }, options);
+    return {
+      userId: text(data.user_id),
+      email: nonEmpty(data.email) ?? null,
+      displayName: nonEmpty(data.display_name) ?? null,
+      orgId: text(data.org_id),
+      orgName: nonEmpty(data.org_name) ?? null,
       requestId,
       raw: data,
     };

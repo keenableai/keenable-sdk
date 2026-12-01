@@ -287,3 +287,23 @@ export interface Billing {
   requestId?: string;
   raw: Record<string, unknown>;
 }
+
+/** What `identity()` returns: who an API key belongs to. */
+export interface Identity {
+  /** The ID of the user who created the key. */
+  userId: string;
+  /** That user's email address, or null when it isn't available. */
+  email: string | null;
+  /** That user's first and last name, or null when neither is set. */
+  displayName: string | null;
+  /**
+   * The organization the key belongs to. Calls made with the key draw on this
+   * organization's balance and rate limit.
+   */
+  orgId: string;
+  /** The organization's name, or null when it isn't available. */
+  orgName: string | null;
+  /** The API's id for this request. Quote it when reporting a problem. */
+  requestId?: string;
+  raw: Record<string, unknown>;
+}

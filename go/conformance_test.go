@@ -107,6 +107,19 @@ type conformance struct {
 			Billing   any     `json:"billing"`
 		} `json:"expect"`
 	} `json:"billing"`
+	Identity []struct {
+		Name    string            `json:"name"`
+		Keyed   bool              `json:"keyed"`
+		Status  int               `json:"status"`
+		Headers map[string]string `json:"headers"`
+		Body    *string           `json:"body"`
+		Expect  struct {
+			Path      *string `json:"path"`
+			Error     *string `json:"error"`
+			RequestID *string `json:"request_id"`
+			Identity  any     `json:"identity"`
+		} `json:"expect"`
+	} `json:"identity"`
 	Options []struct {
 		Name   string            `json:"name"`
 		Option string            `json:"option"`
@@ -582,6 +595,62 @@ func TestConformanceBilling(t *testing.T) {
 			delete(got, "request_id")
 			if !reflect.DeepEqual(got, tc.Expect.Billing) {
 				t.Fatalf("got %s, want %v", encoded, tc.Expect.Billing)
+			}
+		})
+	}
+}
+
+func TestConformanceIdentity(t *testing.T) {
+	for _, tc := range loadConformance(t).Identity {
+		t.Run(tc.Name, func(t *testing.T) {
+			if tc.Expect.Path == nil {
+				c, seen := startKeyless(t, http.NotFoundHandler(), nil)
+				_, err := c.Identity(context.Background(), nil)
+				if len(*seen) != 0 {
+					t.Fatalf("sent %d requests, want none", len(*seen))
+				}
+				assertKind(t, err, deref(tc.Expect.Error))
+				var api *keenable.APIError
+				if !errors.As(err, &api) || api.APICode != "missing_api_key" {
+					t.Fatalf("want APICode missing_api_key, got %v", err)
+				}
+				return
+			}
+			var methods []string
+			reply := raw(tc.Status, deref(tc.Body), headerList(tc.Headers)...)
+			h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				methods = append(methods, r.Method)
+				reply(w, r)
+			})
+			key := "k"
+			c, seen := start(t, h, &keenable.Options{APIKey: &key})
+			resp, err := c.Identity(context.Background(), nil)
+			req := one(t, seen)
+			if methods[0] != http.MethodGet || req.Path != *tc.Expect.Path || len(req.Query) != 0 || len(req.Body) != 0 {
+				t.Fatalf("sent %s %s?%v with %d body bytes, want GET %s", methods[0], req.Path, req.Query, len(req.Body), *tc.Expect.Path)
+			}
+			if got := req.Header.Get("X-API-Key"); got != key {
+				t.Fatalf("X-API-Key %q, want %q", got, key)
+			}
+			if tc.Expect.Error != nil {
+				if err == nil {
+					t.Fatal("want an error")
+				}
+				assertKind(t, err, *tc.Expect.Error)
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if resp.RequestID != deref(tc.Expect.RequestID) {
+				t.Fatalf("request id %q, want %v", resp.RequestID, tc.Expect.RequestID)
+			}
+			encoded, _ := json.Marshal(resp)
+			var got map[string]any
+			_ = json.Unmarshal(encoded, &got)
+			delete(got, "request_id")
+			if !reflect.DeepEqual(got, tc.Expect.Identity) {
+				t.Fatalf("got %s, want %v", encoded, tc.Expect.Identity)
 			}
 		})
 	}

@@ -37,7 +37,7 @@ from .errors import (
     KeenableTimeoutError,
     RateLimitInfo,
 )
-from .models import Billing, FetchResponse, SearchResponse
+from .models import Billing, FetchResponse, Identity, SearchResponse
 from .monitors import AsyncMonitors, Monitors, _Call
 
 __all__ = ["Keenable", "AsyncKeenable", "DEFAULT_MAX_RETRIES"]
@@ -58,6 +58,9 @@ _SEARCH = "search"
 _FETCH = "fetch"
 # Billing is the one endpoint with a single path for both: the key is optional.
 _BILLING = "billing"
+# The key's identity takes only a key: no /public variant, and keyless it is
+# never sent.
+_AUTH_USER = "auth/user"
 # The endpoints with a /public variant; _url adds the suffix to no other.
 _PUBLIC_VARIANT = frozenset({_SEARCH, _FETCH})
 
@@ -1278,11 +1281,12 @@ class _BaseClient:
         suffix = "/public" if keyless else ""
         return f"{self._base_url}/v1/{endpoint}{suffix}"
 
-    def _monitors_url(self, path: str) -> str:
-        """A Monitors URL. Monitors need a key: keyless, nothing is sent."""
+    def _keyed_url(self, path: str, what: str) -> str:
+        """The URL of an endpoint that takes only a key: keyless, nothing is
+        sent and the missing-key error names ``what`` needs the key."""
         if self.keyless:
             raise KeenableAuthError(
-                "Keenable authentication failed (401): Monitors need an API key. "
+                f"Keenable authentication failed (401): {what} an API key. "
                 "Pass api_key or set KEENABLE_API_KEY; create one at "
                 "https://keenable.ai/console. (code: missing_api_key)",
                 401,
@@ -1291,6 +1295,10 @@ class _BaseClient:
                 retryable=False,
             )
         return f"{self._base_url}/v1/{path}"
+
+    def _monitors_url(self, path: str) -> str:
+        """A Monitors URL. Monitors need a key: keyless, nothing is sent."""
+        return self._keyed_url(path, "Monitors need")
 
     def _call_settings(
         self, timeout: float | httpx.Timeout | None, max_retries: int | None
@@ -1657,6 +1665,37 @@ class Keenable(_BaseClient):
         )
         return Billing._from_json(body, request_id)
 
+    def identity(
+        self,
+        *,
+        timeout: float | httpx.Timeout | None = None,
+        max_retries: int | None = None,
+        extra_headers: Mapping[str, str] | None = None,
+    ) -> Identity:
+        """Who the API key belongs to, from ``GET /v1/auth/user``.
+
+        Returns the organization the key bills to and the user who created
+        it. Read-only and free. Needs an API key: without one, nothing is
+        sent and :class:`KeenableAuthError` (code ``missing_api_key``) is
+        raised. A key the API does not accept (``invalid_api_key``) or a
+        revoked one (``credentials_forbidden``) raises it too.
+
+        Args:
+            timeout: Deadline for each attempt of this call, as in
+                :meth:`search`.
+            max_retries: Retry budget for this call, as in :meth:`search`.
+            extra_headers: Headers for this call, over ``default_headers``.
+        """
+        url = self._keyed_url(_AUTH_USER, "identity() needs")
+        body, request_id = self._request(
+            _AUTH_USER,
+            timeout=timeout,
+            max_retries=max_retries,
+            extra_headers=extra_headers,
+            url=url,
+        )
+        return Identity._from_json(body, request_id)
+
 
 class AsyncKeenable(_BaseClient):
     """Asynchronous client for the Keenable web search API.
@@ -1871,3 +1910,21 @@ class AsyncKeenable(_BaseClient):
             extra_headers=extra_headers,
         )
         return Billing._from_json(body, request_id)
+
+    async def identity(
+        self,
+        *,
+        timeout: float | httpx.Timeout | None = None,
+        max_retries: int | None = None,
+        extra_headers: Mapping[str, str] | None = None,
+    ) -> Identity:
+        """Who the API key belongs to. See :meth:`Keenable.identity`."""
+        url = self._keyed_url(_AUTH_USER, "identity() needs")
+        body, request_id = await self._request(
+            _AUTH_USER,
+            timeout=timeout,
+            max_retries=max_retries,
+            extra_headers=extra_headers,
+            url=url,
+        )
+        return Identity._from_json(body, request_id)

@@ -535,6 +535,49 @@ func (c *Client) Billing(ctx context.Context, opts *RequestOptions) (*Billing, e
 	return resp, nil
 }
 
+// Identity returns who the API key belongs to, from GET /v1/auth/user: the
+// organization the key bills to and the user who created it. It is read-only
+// and free. It needs an API key: without one it returns an [AuthError] with
+// APICode "missing_api_key" and sends nothing. A key the API does not accept
+// ("invalid_api_key") or a revoked one ("credentials_forbidden") is an
+// [AuthError] too. opts may be nil.
+func (c *Client) Identity(ctx context.Context, opts *RequestOptions) (*Identity, error) {
+	if err := requireClient(c); err != nil {
+		return nil, err
+	}
+	if err := requireContext(ctx); err != nil {
+		return nil, err
+	}
+	if c.apiKey == "" {
+		return nil, missingAPIKey("identity() needs")
+	}
+	rawURL, err := c.endpointURL("auth/user", nil)
+	if err != nil {
+		return nil, err
+	}
+	data, id, err := c.send(ctx, http.MethodGet, rawURL, nil, opts, nil, true)
+	if err != nil {
+		return nil, err
+	}
+	resp := identityFromJSON(data)
+	resp.RequestID = requestID(data, id)
+	return resp, nil
+}
+
+// missingAPIKey is the error a call that takes only a key returns without
+// one, before anything is sent. what names the call: "Monitors need".
+func missingAPIKey(what string) error {
+	retryable := false
+	return &AuthError{APIError: &APIError{
+		StatusCode: 401,
+		APICode:    "missing_api_key",
+		Type:       TypeAuthenticationError,
+		Retryable:  &retryable,
+		code:       CodeAuth,
+		msg:        "Keenable authentication failed (401): " + what + " an API key. Set Options.APIKey or KEENABLE_API_KEY; create one at https://keenable.ai/console.",
+	}}
+}
+
 // isRateLimited reports a 429: the API refused the request before acting on it.
 func isRateLimited(err error) bool {
 	var api *APIError

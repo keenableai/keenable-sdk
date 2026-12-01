@@ -206,6 +206,21 @@ const nanos = (d: string) => {
 const total = billing.prices.reduce((sum, p) => sum + nanos(p.unitPrice.amountDecimal), 0n);
 ```
 
+## Key identity
+
+```ts
+const me = await keenable.identity();
+console.log(me.orgId, me.orgName, me.email);
+```
+
+`identity()` reads `GET /v1/auth/user`: who the API key belongs to. `orgId` is
+the organization whose balance and rate limit the key uses, `userId` the user
+who created the key; `email`, `displayName` and `orgName` are `null` when the
+API doesn't have them. It is read-only and free, and it needs an API key:
+without one it rejects with `KeenableAuthError` (code `missing_api_key`)
+without sending anything. A key the API does not accept rejects with
+`KeenableAuthError` too, so it is a cheap way to check a key.
+
 ## Tool calling
 
 The SDK ships OpenAI-compatible tool definitions, so any inference API that

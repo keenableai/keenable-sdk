@@ -3,6 +3,7 @@
 ## Unreleased
 
 - **Added:** `SessionID` on `SearchOptions` and `FetchOptions`: your own ID for grouping related requests, such as one agent run's searches and fetches. It is sent as the `X-Keenable-Session-Id` header, keyed or keyless, never in the body, and replaces a header of that name from `Options.Headers` or `RequestOptions.Headers`. Printable ASCII only (U+0020 to U+007E): anything else is an `InvalidRequestError` and sends nothing. Surrounding spaces are dropped and empty means unset. The API keeps the first 128 characters. Put the header in `Options.Headers` to send it on every call.
+- **Added:** `client.Identity(ctx, opts)` reads `GET /v1/auth/user` (read-only, free) as an `*Identity`: who the API key belongs to, with `UserID` and `OrgID` (the organization whose balance and rate limit the key uses), and `Email`, `DisplayName` and `OrgName` (`*string`), each nil when the API doesn't have it. It needs an API key: without one it returns an `*AuthError` with `APICode` `"missing_api_key"` and sends nothing, as Monitors calls do. `opts` (`*RequestOptions`) may be nil.
 - **Added:** `SearchResponse.Usage` (`*Usage`): what the search cost and, with a key, `Cost` and `Balance` in US dollars. Nil on keyless calls.
 - **Changed:** `Usage` is read field by field, so a malformed `cost` or `balance` no longer loses the other fields.
 - **Changed:** the `keenable_search` tool's `moderation` description: supported for a URL query when `exclude_domains` is set.
