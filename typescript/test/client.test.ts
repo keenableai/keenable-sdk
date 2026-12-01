@@ -691,3 +691,44 @@ describe("billing", () => {
     expect(headers.get("X-API-Key")).toBe("sk-test");
   });
 });
+
+describe("identity", () => {
+  it("reads the key's owner from GET /v1/auth/user, retrying like any GET", async () => {
+    let n = 0;
+    const { client, seen } = mockClient(
+      () =>
+        n++ === 0
+          ? json({ error: "busy", retry_after_seconds: 0 }, 503)
+          : json({
+              user_id: "u1",
+              email: "ada@example.com",
+              display_name: null,
+              org_id: "o1",
+              org_name: "Analytical Engines",
+            }),
+      { apiKey: "sk-test" },
+    );
+    const identity = await client.identity({ maxRetries: 1, headers: { "X-Trace": "t" } });
+    expect(identity).toMatchObject({
+      userId: "u1",
+      email: "ada@example.com",
+      displayName: null,
+      orgId: "o1",
+      orgName: "Analytical Engines",
+    });
+    expect(seen.map((s) => new URL(s.url).pathname)).toEqual(["/v1/auth/user", "/v1/auth/user"]);
+    expect(seen[1]?.init.method).toBe("GET");
+    const headers = new Headers(seen[1]?.init.headers);
+    expect(headers.get("X-Trace")).toBe("t");
+    expect(headers.get("X-API-Key")).toBe("sk-test");
+  });
+
+  it("sends nothing without a key", async () => {
+    const { client, seen } = mockClient(() => json({}), { apiKey: "" });
+    const error = await client.identity().catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(KeenableAuthError);
+    expect((error as KeenableAuthError).code).toBe("missing_api_key");
+    expect((error as Error).message).toContain("identity() needs an API key");
+    expect(seen).toHaveLength(0);
+  });
+});

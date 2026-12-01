@@ -20,7 +20,14 @@ import {
   verifyWebhook,
   WebhookVerificationError,
 } from "../src/index.js";
-import type { Billing, KeenableOptions, Money, SearchOptions, SearchResponse } from "../src/index.js";
+import type {
+  Billing,
+  Identity,
+  KeenableOptions,
+  Money,
+  SearchOptions,
+  SearchResponse,
+} from "../src/index.js";
 import { backoffMs, retryAfterHeader } from "../src/client.js";
 import { SEARCH_FILTERS } from "../src/filters.js";
 
@@ -54,6 +61,12 @@ interface Fixture {
     name: string;
     keyed: boolean;
     expect: { path: string; error: string | null; request_id: string | null; billing: Json };
+  })[];
+  identity: (Omit<Reply, "body"> & {
+    body: string | null;
+    name: string;
+    keyed: boolean;
+    expect: { path: string | null; error: string | null; request_id: string | null; identity: Json };
   })[];
   options: {
     name: string;
@@ -386,6 +399,45 @@ describe("billing", () => {
         as_of: b.account.asOf,
       },
     }).toEqual(c.expect.billing);
+  });
+});
+
+describe("identity", () => {
+  it.each(FIXTURE.identity.map((c) => [c.name, c] as const))("%s", async (_name, c) => {
+    const replies: Reply[] = c.body === null ? [] : [{ ...c, body: c.body }];
+    const outcome = await call(replies, { apiKey: c.keyed ? "k" : "", maxRetries: 0 }, (client) =>
+      client.identity(),
+    );
+    if (c.expect.path === null) {
+      expect(outcome.requests).toHaveLength(0);
+      expect(outcome.error).toBeInstanceOf(KINDS[c.expect.error ?? ""]);
+      expect((outcome.error as KeenableAuthError).code).toBe("missing_api_key");
+      return;
+    }
+    expect(outcome.requests).toHaveLength(1);
+    const { url, init } = outcome.requests[0]!;
+    const sent = new URL(url);
+    expect(init.method).toBe("GET");
+    expect(init.body).toBeUndefined();
+    expect(sent.pathname).toBe(c.expect.path);
+    expect(sent.search).toBe("");
+    expect(new Headers(init.headers).get("X-API-Key")).toBe("k");
+    if (c.expect.error !== null) {
+      const kind = KINDS[c.expect.error];
+      if (!kind) throw new Error(`unknown kind ${c.expect.error}`);
+      expect(outcome.error).toBeInstanceOf(kind);
+      return;
+    }
+    expect(outcome.error).toBeUndefined();
+    const id = outcome.result as Identity;
+    expect(id.requestId ?? null).toBe(c.expect.request_id);
+    expect({
+      user_id: id.userId,
+      email: id.email,
+      display_name: id.displayName,
+      org_id: id.orgId,
+      org_name: id.orgName,
+    }).toEqual(c.expect.identity);
   });
 });
 

@@ -232,6 +232,27 @@ fmt.Println(total.FloatString(9))
 
 `opts` is a `*RequestOptions` and may be nil.
 
+## Key identity
+
+```go
+me, err := client.Identity(ctx, nil)
+if err != nil {
+	log.Fatal(err)
+}
+fmt.Println(me.OrgID, me.UserID)
+if me.OrgName != nil { // nil when the API doesn't have it
+	fmt.Println(*me.OrgName)
+}
+```
+
+`Identity` reads `GET /v1/auth/user`: who the API key belongs to. `OrgID` is
+the organization whose balance and rate limit the key uses, `UserID` the user
+who created the key; `Email`, `DisplayName` and `OrgName` are nil when the API
+doesn't have them. It is read-only and free, and it needs an API key: without
+one it returns an `*AuthError` with `APICode` `"missing_api_key"` without
+sending anything. A key the API does not accept is an `*AuthError` too, so it
+is a cheap way to check a key. `opts` is a `*RequestOptions` and may be nil.
+
 ## Tool calling
 
 The SDK ships OpenAI-compatible tool definitions, so any inference API that

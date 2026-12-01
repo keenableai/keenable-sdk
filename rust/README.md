@@ -192,6 +192,21 @@ as an exact decimal string (`"0.004"`); add amounts with it (with a decimal
 crate such as `rust_decimal`, or as integer nano-dollars), not with the
 float, when they must match a bill.
 
+## Key identity
+
+```rust
+let me = client.identity().await?;
+println!("{} {:?} {:?}", me.org_id, me.org_name, me.email);
+```
+
+`identity()` (or `identity_with(&RequestOptions)`) reads `GET /v1/auth/user`:
+who the API key belongs to. `org_id` is the organization whose balance and
+rate limit the key uses, `user_id` the user who created the key; `email`,
+`display_name` and `org_name` are `None` when the API doesn't have them. It is
+read-only and free, and it needs an API key: without one it returns
+`Error::Auth` with code `missing_api_key` without sending anything. A key the
+API does not accept is `Error::Auth` too, so it is a cheap way to check a key.
+
 ## Tool calling
 
 `keenable::tools()` returns OpenAI-compatible definitions for

@@ -5,6 +5,7 @@ All notable changes to the `keenable` Python package. Versions follow
 
 ## Unreleased
 
+- **Added:** `identity()` on `Keenable` and `AsyncKeenable` reads `GET /v1/auth/user` (read-only, free) as an `Identity`: who the API key belongs to, with `user_id` and `org_id` (the organization whose balance and rate limit the key uses), and `email`, `display_name` and `org_name`, each None when the API doesn't have it. It needs an API key: without one it raises `KeenableAuthError` (code `missing_api_key`) and sends nothing, as Monitors calls do. Takes `timeout`, `max_retries` and `extra_headers` like the other calls.
 - **Added:** `SearchResponse.usage`, the dict the API sent: what the search cost and, with a key, `cost` and `balance` in US dollars (read as below). None on keyless calls.
 - **Changed:** the `keenable_search` tool's `moderation` description: supported for a URL query when `exclude_domains` is set.
 - **Added:** `Page.usage` documents `cost` and `balance` (`{"amount": <US dollars>, "amount_decimal": "<the same amount, exact>", "currency": "usd"}`): what the page cost and the organization's balance after it. `usage` stays the dict the API sent, except that `cost` and `balance` are read like `Money` and given as its dict, so `amount_decimal` is filled in from `amount` for an older server, and a `cost` or `balance` that is not an object is left out. Add costs with `Decimal(usage["cost"]["amount_decimal"])` rather than with the float `amount`.
