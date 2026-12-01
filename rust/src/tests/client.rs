@@ -235,6 +235,36 @@ async fn search_sends_moderation_only_when_set() {
 }
 
 #[tokio::test]
+async fn search_sends_no_mode_unless_set() {
+    let server = start(Script::Replies(vec![
+        search_reply(),
+        search_reply(),
+        search_reply(),
+    ]))
+    .await;
+    let client = keyed(&server);
+    client.search("q").await.unwrap();
+    let empty = SearchOptions {
+        mode: Some(String::new()),
+        ..Default::default()
+    };
+    client.search_with("q", &empty).await.unwrap();
+    let pro = SearchOptions {
+        mode: Some("pro".into()),
+        ..Default::default()
+    };
+    client.search_with("q", &pro).await.unwrap();
+    let bodies: Vec<Value> = server
+        .requests()
+        .iter()
+        .map(|r| serde_json::from_slice(&r.body).unwrap())
+        .collect();
+    assert_eq!(bodies[0], json!({"query": "q"}));
+    assert_eq!(bodies[1], json!({"query": "q"}));
+    assert_eq!(bodies[2], json!({"query": "q", "mode": "pro"}));
+}
+
+#[tokio::test]
 async fn search_parses_warnings() {
     let server = start(Script::Replies(vec![
         Reply::new(

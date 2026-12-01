@@ -72,8 +72,10 @@ export interface RequestOptions {
  */
 export interface SearchOptions extends RequestOptions {
   /**
-   * Search mode. `"pro"` (the default) does deeper retrieval. `"realtime"`
-   * gives the fastest response, for latency-sensitive agent loops.
+   * Search mode. `"pro"` does deeper retrieval. `"realtime"` gives the
+   * fastest response, for latency-sensitive agent loops. Unset (the default)
+   * sends no mode, so your organization's default search mode applies:
+   * `"pro"` unless Keenable set another for your organization.
    */
   mode?: "pro" | "realtime";
   /** Restrict results to one domain, e.g. `"arxiv.org"`. */
@@ -112,7 +114,8 @@ export interface SearchOptions extends RequestOptions {
    * `true` returns ordinary web pages in place of Keenable's cards, results
    * Keenable writes for queries such as prices, exchange rates or company facts
    * (their URLs expire after one day). Default `false`. Works in `"pro"` and
-   * `"realtime"` modes.
+   * `"realtime"` modes. With `mode` unset, the organization's default mode must
+   * be `"pro"` or `"realtime"`; set `mode` explicitly to be sure.
    */
   disableCards?: boolean;
   /**
@@ -120,7 +123,8 @@ export interface SearchOptions extends RequestOptions {
    * model judges unsafe at that level, so a search can return fewer results or
    * none. Leave it unset for no moderation. Works in `"pro"` and `"realtime"`
    * modes, and not when the query is a URL or with `queryTime`; the API
-   * rejects it there.
+   * rejects it there. With `mode` unset, the organization's default mode must
+   * be `"pro"` or `"realtime"`; set `mode` explicitly to be sure.
    */
   moderation?: "moderate" | "strict";
 }

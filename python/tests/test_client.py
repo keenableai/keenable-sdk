@@ -114,19 +114,28 @@ def test_search_parses_results_and_prefers_snippet() -> None:
     assert response[0].published_at == "2026-05-31T23:57:19Z"
 
 
-def test_search_sends_filters_and_defaults_to_pro() -> None:
+def test_search_sends_filters_and_no_mode_when_unset() -> None:
     keenable, seen = _client(_ok(SEARCH_BODY))
     keenable.search(
         "wafer scale engine", site="cerebras.ai", published_after="2026-01-01"
     )
 
+    # No mode is sent, so the organization's default search mode applies.
     payload = json.loads(seen[0].content)
     assert payload == {
         "query": "wafer scale engine",
-        "mode": "pro",
         "site": "cerebras.ai",
         "published_after": "2026-01-01",
     }
+
+
+async def test_async_search_sends_mode_only_when_set() -> None:
+    keenable, seen = _aclient(_routed)
+    async with keenable:
+        await keenable.search("q")
+        await keenable.search("q", mode="pro")
+    assert json.loads(seen[0].content) == {"query": "q"}
+    assert json.loads(seen[1].content) == {"query": "q", "mode": "pro"}
 
 
 def test_search_sends_max_results_and_query_time() -> None:
@@ -586,7 +595,7 @@ def test_disable_cards_is_sent_only_as_true() -> None:
     keenable.search("q", disable_cards=False)
     keenable.search("q")
     sent = [json.loads(request.content) for request in seen]
-    assert sent[0] == {"query": "q", "mode": "pro", "disable_cards": True}
+    assert sent[0] == {"query": "q", "disable_cards": True}
     assert "disable_cards" not in sent[1]
     assert "disable_cards" not in sent[2]
 
@@ -617,7 +626,7 @@ def test_search_sends_moderation_only_when_set() -> None:
     keenable.search("q", moderation=None)
     keenable.search("q")
     sent = [json.loads(request.content) for request in seen]
-    assert sent[0] == {"query": "q", "mode": "pro", "moderation": "strict"}
+    assert sent[0] == {"query": "q", "moderation": "strict"}
     assert sent[1] == {"query": "q", "mode": "realtime", "moderation": "moderate"}
     assert "moderation" not in sent[2]
     assert "moderation" not in sent[3]
@@ -629,7 +638,6 @@ async def test_async_search_sends_moderation() -> None:
         await keenable.search("q", moderation="moderate")
     assert json.loads(seen[0].content) == {
         "query": "q",
-        "mode": "pro",
         "moderation": "moderate",
     }
 

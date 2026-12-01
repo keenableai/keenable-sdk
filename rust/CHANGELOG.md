@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Changed (behaviour):** `Client::search`, `Client::search_with` and the `keenable_search` tool no longer send `mode: "pro"` when `SearchOptions::mode` is `None` or empty; they leave `mode` out, so the API applies your organization's default search mode. Calls that set `mode` are unchanged. Calls that did not now follow the organization default, which is `"pro"` unless Keenable set another for your organization, so most results stay the same. `disable_cards` and `moderation` work only in `"pro"` and `"realtime"`; with an unset mode the API checks them against the organization default and answers 400 if it is neither.
 - **Changed (breaking for Rust 1.80 to 1.84):** the minimum supported Rust version is now 1.85 (`rust-version` in `Cargo.toml`). The lockfile takes `quinn-proto` 0.11.19 for its security fixes, and its dependency `chacha20` 0.10 needs edition 2024 support, which Rust 1.85 added. On an older compiler, `cargo` reports the required version; run `rustup update stable`.
 - **Added:** `SearchResponse::usage` (`Option<Usage>`): what the search cost and, with a key, `cost` and `balance` in US dollars. `None` on keyless calls.
 - **Fixed:** a malformed `cost` or `balance` no longer drops the whole `Usage` of a page; each field is read on its own.
