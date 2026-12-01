@@ -1,13 +1,14 @@
 /**
  * One-command SDK release.
  *
- *   node scripts/release.ts <python|typescript|go|rust|all> [patch|minor|major|X.Y.Z] [--yes] [--dry-run]
+ *   node scripts/release.ts [python|typescript|go|rust|all] [patch|minor|major|X.Y.Z] [--yes] [--dry-run]
  *
- * `all` releases the four SDKs together at one shared version (the highest
- * current one, bumped), in one PR.
+ * The SDK defaults to `all`, the bump to `patch`, so `node scripts/release.ts
+ * minor` releases every SDK. `all` releases the four SDKs together at one
+ * shared version (the highest current one, bumped), in one PR.
  *
- * Runs on your own `gh` login, so the release PR is authored by you and the
- * Qodo bridge approves it like any other PR (see
+ * Runs on your own `gh` login, so the release PR is authored by you and
+ * keenable-review approves it like any other PR (see
  * .github/workflows/cut-sdk-release.yml for why the workflow doesn't open it).
  *   1. dispatches "Cut SDK release" on main (bumps the version files and
  *      changelogs on a release/<sdk>-vX.Y.Z branch and runs the tests on it)
@@ -15,6 +16,11 @@
  *      exact commit the tests ran on
  *   3. waits for the tag job and each publish workflow (PyPI / npm + GitHub
  *      Release assets, crates.io) or the go/v<version> tag, and prints where each landed
+ *   4. asks for your one approval: the registry jobs wait on the protected
+ *      pypi / npm / crates-io environments, one run each. Once they all wait,
+ *      it notifies you once and, in a terminal, approves them all on one
+ *      keypress through your gh login; otherwise it opens the run pages.
+ *      --yes never answers this question.
  * Nothing is built or pushed from this machine. Needs Node 22.18+ (it runs this
  * file as TypeScript) and `gh`.
  */
@@ -86,6 +92,17 @@ const log = (m: string) => console.log(`\x1b[1m==>\x1b[0m ${m}`);
 function die(m: string): never {
   console.error(`\x1b[31merror:\x1b[0m ${m}`);
   process.exit(1);
+}
+
+const BUMPS = new Set(["patch", "minor", "major"]);
+const isBump = (a: string) => BUMPS.has(a) || /^\d+\.\d+\.\d+$/.test(a);
+
+/** Target and bump from the positional arguments; either may be left out. */
+export function parseTarget(positional: string[]): { target: string; bump: string } {
+  const [a, b] = positional;
+  if (a === undefined) return { target: "all", bump: "patch" };
+  if (isBump(a) && b === undefined) return { target: "all", bump: a };
+  return { target: a, bump: b ?? "patch" };
 }
 
 /** -1, 0 or 1 comparing two X.Y.Z versions numerically. */
@@ -172,6 +189,109 @@ export function summarizeChecks(all: Check[]): { total: number; pending: number;
   return { total: checks.length, pending, failed };
 }
 
+/** A publish run that waits for a protected environment, and whether you can approve it. */
+export interface Waiting {
+  sdk: Sdk;
+  runId: number;
+  url: string;
+  environments: { id: number; name: string }[];
+  canApprove: boolean;
+}
+
+/**
+ * Whether to ask now. Each registry publish is its own run and reaches its
+ * environment a little apart from the others, so wait until every SDK still
+ * publishing waits (or has finished), up to `graceMs` after the first one
+ * started waiting: then one question covers them all.
+ */
+export function readyToAsk(publishing: Sdk[], waiting: Sdk[], firstWaitAt: number | undefined, now: number, graceMs = 180_000): boolean {
+  if (waiting.length === 0 || firstWaitAt === undefined) return false;
+  return publishing.every((s) => waiting.includes(s)) || now - firstWaitAt >= graceMs;
+}
+
+/** Publish runs of these SDKs that wait for an environment approval. */
+function findWaiting(sdks: Sdk[], next: string): Waiting[] {
+  const out: Waiting[] = [];
+  for (const sdk of sdks) {
+    const cfg = SDKS[sdk];
+    if (!cfg.publish) continue;
+    const raw = ghTry(["run", "list", "--repo", REPO, "--workflow", cfg.publish, "--branch", `${cfg.tag}${next}`, "--json", "databaseId,status,url"]);
+    const runs = raw ? (JSON.parse(raw) as { databaseId: number; status: string; url: string }[]) : [];
+    for (const r of runs.filter((x) => x.status === "waiting")) {
+      const pd = ghTry(["api", `repos/${REPO}/actions/runs/${r.databaseId}/pending_deployments`]);
+      const list = pd ? (JSON.parse(pd) as { environment: { id: number; name: string }; current_user_can_approve: boolean }[]) : [];
+      if (list.length === 0) continue;
+      out.push({
+        sdk,
+        runId: r.databaseId,
+        url: r.url,
+        environments: list.map((d) => d.environment),
+        canApprove: list.every((d) => d.current_user_can_approve),
+      });
+    }
+  }
+  return out;
+}
+
+/** Best effort and never blocking: a browser tab and a macOS notification. */
+function notify(title: string, text: string, urls: string[]): void {
+  if (process.env.RELEASE_NO_OPEN === "1") return;
+  const quiet = { stdio: "ignore" as const };
+  try {
+    if (process.platform === "darwin") {
+      for (const u of urls) execFileSync("open", [u], quiet);
+      // The text goes in as data (argv), never as AppleScript source.
+      execFileSync("osascript", ["-e", "on run argv", "-e", "display notification (item 1 of argv) with title (item 2 of argv)", "-e", "end run", text, title], quiet);
+    } else {
+      for (const u of urls) execFileSync("xdg-open", [u], quiet);
+    }
+  } catch {
+    // nothing to do: the links are printed too
+  }
+}
+
+/** Approves every waiting environment in these runs as you. False if any approval failed. */
+function approve(waiting: Waiting[], next: string): boolean {
+  let ok = true;
+  for (const w of waiting) {
+    const args = ["api", "-X", "POST", `repos/${REPO}/actions/runs/${w.runId}/pending_deployments`, "-f", "state=approved", "-f", `comment=Approved from scripts/release.ts for ${next}`];
+    for (const e of w.environments) args.push("-F", `environment_ids[]=${e.id}`);
+    if (ghTry(args) === undefined) ok = false;
+  }
+  return ok;
+}
+
+/**
+ * Your one approval for the waiting runs: a notification, then in a terminal
+ * one keypress approves all of them through your gh login. Without a terminal,
+ * or when gh can't approve, it opens the run pages to approve there.
+ */
+async function askApproval(waiting: Waiting[], next: string): Promise<void> {
+  const where = waiting.map((w) => `${w.sdk} -> ${w.environments.map((e) => e.name).join(", ")}`).join("; ");
+  const title = `keenable SDKs ${next} wait for your approval`;
+  log(`your approval: ${where}`);
+  for (const w of waiting) console.log(`    ${w.url}`);
+  const interactive = process.stdin.isTTY && waiting.every((w) => w.canApprove);
+  notify(title, where, interactive ? [] : waiting.map((w) => w.url));
+  if (!interactive) {
+    log("approve on the run pages (Review deployments, approve)");
+    return;
+  }
+  const rl = createInterface({ input: process.stdin, output: process.stdout });
+  const ans = await rl.question(`Approve publishing ${next} (${where})? [Y/n] `);
+  rl.close();
+  if (/^n/i.test(ans.trim())) {
+    log("not approved; approve or reject on the run pages above");
+    return;
+  }
+  if (approve(waiting, next)) {
+    log("approved");
+  } else {
+    log("gh could not approve every run; approve on the pages");
+    notify(title, where, waiting.map((w) => w.url));
+  }
+}
+
 type Outcome = { state: "ok"; detail: string } | { state: "failed"; detail: string } | { state: "pending" };
 
 /** Where one SDK's publish stands after the merge. */
@@ -206,11 +326,11 @@ function publishOutcome(sdk: Sdk, next: string, mergedAt: number): Outcome {
 async function main(): Promise<void> {
   const args = process.argv.slice(2);
   const flags = new Set(args.filter((a) => a.startsWith("-")));
-  const [targetArg, bumpArg = "patch"] = args.filter((a) => !a.startsWith("-"));
-  const usage = "usage: node scripts/release.ts <python|typescript|go|rust|all> [patch|minor|major|X.Y.Z] [--yes] [--dry-run]";
-  if (flags.has("--help") || flags.has("-h") || !targetArg) {
+  const { target: targetArg, bump: bumpArg } = parseTarget(args.filter((a) => !a.startsWith("-")));
+  const usage = "usage: node scripts/release.ts [python|typescript|go|rust|all] [patch|minor|major|X.Y.Z] [--yes] [--dry-run]";
+  if (flags.has("--help") || flags.has("-h")) {
     console.log(usage);
-    process.exit(targetArg ? 0 : 1);
+    process.exit(0);
   }
   if (targetArg !== "all" && !(targetArg in SDKS)) die(`sdk must be python, typescript, go, rust or all (got ${targetArg})`);
   const target = targetArg as Target;
@@ -336,6 +456,9 @@ async function main(): Promise<void> {
   log(`waiting for ${sdks.map((s) => `${SDKS[s].tag}${next}`).join(", ")}`);
   const mergedAt = Date.now();
   const done = new Map<Sdk, Outcome>();
+  const asked = new Set<number>(); // run ids already in a question
+  const askedSdks = new Set<Sdk>();
+  let firstWaitAt: number | undefined;
   for (let i = 0; i < 360 && done.size < sdks.length; i++) {
     for (const s of sdks) {
       if (done.has(s)) continue;
@@ -344,6 +467,19 @@ async function main(): Promise<void> {
         done.set(s, o);
         log(`${s}: ${o.state === "ok" ? "" : "FAILED: "}${o.detail}`);
       }
+    }
+    const publishing = sdks.filter((s) => SDKS[s].publish && !done.has(s));
+    const fresh = findWaiting(publishing, next).filter((w) => !asked.has(w.runId));
+    if (fresh.length === 0) firstWaitAt = undefined;
+    else firstWaitAt ??= Date.now();
+    const waitingSdks = fresh.map((w) => w.sdk);
+    // An SDK already asked for that waits again (a re-run) doesn't hold up the others.
+    const stillGoing = publishing.filter((s) => !askedSdks.has(s));
+    if (readyToAsk(stillGoing, waitingSdks, firstWaitAt, Date.now())) {
+      for (const w of fresh) asked.add(w.runId);
+      for (const s of waitingSdks) askedSdks.add(s);
+      await askApproval(fresh, next);
+      firstWaitAt = undefined;
     }
     if (done.size < sdks.length) await sleep(10);
   }
