@@ -20,11 +20,9 @@ run-name: Cut SDK release ${{ inputs.sdk }} ${{ inputs.bump }}
 #        rust        -> GitHub Release rust-v<version> + publish-rust.yml
 #                       (crates.io, Trusted Publishing)
 #
-# Why the workflow doesn't open the PR: main requires an approval, which the
-# Qodo bridge (auto-approve.yml) gives as github-actions[bot]. A PR authored by
-# that same bot could not be approved by it (an author can't approve their own
-# PR), and creating PRs from Actions needs an admin setting. A PR opened by a
-# person is approved by the bridge like any other.
+# Why the workflow doesn't open the PR: main requires an approval, which
+# keenable-review gives to PRs opened by a person, and creating PRs from
+# Actions needs an admin setting. scripts/release.ts opens it as you.
 #
 # Why dispatch: events made with GITHUB_TOKEN (branch and tag pushes, releases)
 # trigger no other workflow, except workflow_dispatch. So the tests on the
@@ -235,7 +233,7 @@ jobs:
             echo "Branch \`$branch\` is pushed and tests are running. The release happens when its PR is merged."
             echo
             echo "1. Open the PR: $pr_url"
-            echo "2. Merge it once checks and the Qodo approval are in. The push to main tags and publishes $SDK $NEXT."
+            echo "2. Merge it once checks and the keenable-review approval are in. The push to main tags and publishes $SDK $NEXT."
             echo
             echo "\`node scripts/release.ts $SDK $NEXT\` does all of this in one command."
           } >> "$GITHUB_STEP_SUMMARY"
