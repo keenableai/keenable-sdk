@@ -5631,8 +5631,7 @@
       "query": "q",
       "options": {},
       "sent": {
-        "query": "q",
-        "mode": "pro"
+        "query": "q"
       },
       "skip": {}
     },
@@ -5677,14 +5676,25 @@
       "skip": {}
     },
     {
-      "name": "an empty mode is pro",
+      "name": "pro mode is sent",
+      "query": "q",
+      "options": {
+        "mode": "pro"
+      },
+      "sent": {
+        "query": "q",
+        "mode": "pro"
+      },
+      "skip": {}
+    },
+    {
+      "name": "an empty mode is not sent",
       "query": "q",
       "options": {
         "mode": ""
       },
       "sent": {
-        "query": "q",
-        "mode": "pro"
+        "query": "q"
       },
       "skip": {}
     },
@@ -5700,8 +5710,7 @@
         "query_time": ""
       },
       "sent": {
-        "query": "q",
-        "mode": "pro"
+        "query": "q"
       },
       "skip": {}
     },
@@ -5713,7 +5722,6 @@
       },
       "sent": {
         "query": "q",
-        "mode": "pro",
         "snippet_max_length": 0
       },
       "skip": {}
@@ -5726,7 +5734,6 @@
       },
       "sent": {
         "query": "q",
-        "mode": "pro",
         "max_results": 0
       },
       "skip": {
@@ -5738,8 +5745,7 @@
       "query": "  spaced query  ",
       "options": {},
       "sent": {
-        "query": "  spaced query  ",
-        "mode": "pro"
+        "query": "  spaced query  "
       },
       "skip": {}
     },
@@ -5754,7 +5760,6 @@
       },
       "sent": {
         "query": "q",
-        "mode": "pro",
         "exclude_domains": [
           "pinterest.com",
           "quora.com"
@@ -5770,7 +5775,6 @@
       },
       "sent": {
         "query": "q",
-        "mode": "pro",
         "exclude_domains": []
       },
       "skip": {}
@@ -5789,7 +5793,6 @@
       },
       "sent": {
         "query": "q",
-        "mode": "pro",
         "exclude_domains": [
           " https://WWW.Spam.com/ ",
           "spam.com",
@@ -5808,7 +5811,6 @@
       },
       "sent": {
         "query": "q",
-        "mode": "pro",
         "exclude_domains": [
           "spam.com"
         ]
@@ -5826,7 +5828,6 @@
       },
       "sent": {
         "query": "q",
-        "mode": "pro",
         "exclude_domains": [
           ""
         ]
@@ -5846,7 +5847,6 @@
       },
       "sent": {
         "query": "q",
-        "mode": "pro",
         "exclude_domains": [
           ""
         ]
@@ -5864,7 +5864,6 @@
       },
       "sent": {
         "query": "q",
-        "mode": "pro",
         "site": "arxiv.org",
         "exclude_domains": [
           "export.arxiv.org"
@@ -5880,7 +5879,6 @@
       },
       "sent": {
         "query": "q",
-        "mode": "pro",
         "disable_cards": true
       },
       "skip": {}
@@ -5892,8 +5890,7 @@
         "disable_cards": false
       },
       "sent": {
-        "query": "q",
-        "mode": "pro"
+        "query": "q"
       },
       "skip": {}
     },
@@ -5919,7 +5916,6 @@
       },
       "sent": {
         "query": "q",
-        "mode": "pro",
         "moderation": "moderate"
       },
       "skip": {}
@@ -5945,8 +5941,7 @@
         "moderation": ""
       },
       "sent": {
-        "query": "q",
-        "mode": "pro"
+        "query": "q"
       },
       "skip": {}
     }
@@ -5957,7 +5952,6 @@
       "arguments": "{\"query\":\"q\",\"exclude_domains\":[\"pinterest.com\",\"quora.com\"]}",
       "sent": {
         "query": "q",
-        "mode": "pro",
         "exclude_domains": [
           "pinterest.com",
           "quora.com"
@@ -5970,7 +5964,6 @@
       "arguments": "{\"query\":\"q\",\"exclude_domains\":[]}",
       "sent": {
         "query": "q",
-        "mode": "pro",
         "exclude_domains": []
       },
       "invalid": false
@@ -5980,7 +5973,6 @@
       "arguments": "{\"query\":\"q\",\"exclude_domains\":\"spam.com\"}",
       "sent": {
         "query": "q",
-        "mode": "pro",
         "exclude_domains": [
           "spam.com"
         ]
@@ -5992,7 +5984,6 @@
       "arguments": "{\"query\":\"q\",\"exclude_domains\":\" a.com,b.com \"}",
       "sent": {
         "query": "q",
-        "mode": "pro",
         "exclude_domains": [
           " a.com,b.com "
         ]
@@ -6004,7 +5995,6 @@
       "arguments": "{\"query\":\"q\",\"exclude_domains\":\"   \"}",
       "sent": {
         "query": "q",
-        "mode": "pro",
         "exclude_domains": [
           "   "
         ]
@@ -6015,8 +6005,7 @@
       "name": "an empty string is unset",
       "arguments": "{\"query\":\"q\",\"exclude_domains\":\"\"}",
       "sent": {
-        "query": "q",
-        "mode": "pro"
+        "query": "q"
       },
       "invalid": false
     },
@@ -6024,8 +6013,7 @@
       "name": "null is unset",
       "arguments": "{\"query\":\"q\",\"exclude_domains\":null}",
       "sent": {
-        "query": "q",
-        "mode": "pro"
+        "query": "q"
       },
       "invalid": false
     },
@@ -6033,8 +6021,7 @@
       "name": "an absent list is unset",
       "arguments": "{\"query\":\"q\"}",
       "sent": {
-        "query": "q",
-        "mode": "pro"
+        "query": "q"
       },
       "invalid": false
     },
@@ -6043,7 +6030,6 @@
       "arguments": "{\"query\":\"q\",\"exclude_domains\":[\"\",\" \"]}",
       "sent": {
         "query": "q",
-        "mode": "pro",
         "exclude_domains": [
           "",
           " "
@@ -6056,7 +6042,6 @@
       "arguments": "{\"query\":\"q\",\"exclude_domains\":[\"a.com\",7]}",
       "sent": {
         "query": "q",
-        "mode": "pro",
         "exclude_domains": [
           "a.com",
           7
@@ -6069,7 +6054,6 @@
       "arguments": "{\"query\":\"q\",\"exclude_domains\":5}",
       "sent": {
         "query": "q",
-        "mode": "pro",
         "exclude_domains": 5
       },
       "invalid": false
@@ -6079,7 +6063,6 @@
       "arguments": "{\"query\":\"q\",\"exclude_domains\":{\"a.com\":true}}",
       "sent": {
         "query": "q",
-        "mode": "pro",
         "exclude_domains": {
           "a.com": true
         }
@@ -6091,7 +6074,6 @@
       "arguments": "{\"query\":\"q\",\"site\":\"arxiv.org\",\"exclude_domains\":[\"export.arxiv.org\"]}",
       "sent": {
         "query": "q",
-        "mode": "pro",
         "site": "arxiv.org",
         "exclude_domains": [
           "export.arxiv.org"
@@ -6116,7 +6098,6 @@
       "arguments": "{\"query\":\"q\",\"disable_cards\":true}",
       "sent": {
         "query": "q",
-        "mode": "pro",
         "disable_cards": true
       },
       "invalid": false
@@ -6125,8 +6106,7 @@
       "name": "disable_cards false is unset",
       "arguments": "{\"query\":\"q\",\"disable_cards\":false}",
       "sent": {
-        "query": "q",
-        "mode": "pro"
+        "query": "q"
       },
       "invalid": false
     },
@@ -6134,8 +6114,7 @@
       "name": "disable_cards null is unset",
       "arguments": "{\"query\":\"q\",\"disable_cards\":null}",
       "sent": {
-        "query": "q",
-        "mode": "pro"
+        "query": "q"
       },
       "invalid": false
     },
@@ -6143,8 +6122,7 @@
       "name": "disable_cards an empty string is unset",
       "arguments": "{\"query\":\"q\",\"disable_cards\":\"\"}",
       "sent": {
-        "query": "q",
-        "mode": "pro"
+        "query": "q"
       },
       "invalid": false
     },
@@ -6165,7 +6143,6 @@
       "arguments": "{\"query\":\"q\",\"site\":\"arxiv.org\",\"disable_cards\":true}",
       "sent": {
         "query": "q",
-        "mode": "pro",
         "site": "arxiv.org",
         "disable_cards": true
       },
@@ -6176,7 +6153,6 @@
       "arguments": "{\"query\":\"q\",\"moderation\":\"strict\"}",
       "sent": {
         "query": "q",
-        "mode": "pro",
         "moderation": "strict"
       },
       "invalid": false
@@ -6186,7 +6162,6 @@
       "arguments": "{\"query\":\"q\",\"moderation\":\"off\"}",
       "sent": {
         "query": "q",
-        "mode": "pro",
         "moderation": "off"
       },
       "invalid": false
@@ -6195,8 +6170,7 @@
       "name": "moderation an empty string is unset",
       "arguments": "{\"query\":\"q\",\"moderation\":\"\"}",
       "sent": {
-        "query": "q",
-        "mode": "pro"
+        "query": "q"
       },
       "invalid": false
     },
@@ -6204,8 +6178,7 @@
       "name": "moderation null is unset",
       "arguments": "{\"query\":\"q\",\"moderation\":null}",
       "sent": {
-        "query": "q",
-        "mode": "pro"
+        "query": "q"
       },
       "invalid": false
     }

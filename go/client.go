@@ -291,13 +291,10 @@ func (c *Client) Search(ctx context.Context, query string, opts *SearchOptions) 
 	if strings.TrimSpace(query) == "" {
 		return nil, &InvalidRequestError{msg: "search() needs a non-empty query. Pass the question as the query argument."}
 	}
-	mode := "pro"
+	payload := map[string]any{"query": query}
+	// An empty Mode is left out so the organization's default search mode applies.
 	if opts != nil && opts.Mode != "" {
-		mode = opts.Mode
-	}
-	payload := map[string]any{
-		"query": query,
-		"mode":  mode,
+		payload["mode"] = opts.Mode
 	}
 	applyFilters(payload, opts)
 	body, err := json.Marshal(payload)

@@ -109,7 +109,7 @@ describe("search", () => {
     expect([...response].map((r) => r.title)).toEqual(["How Cerebras works", "MoE guide"]);
   });
 
-  it("sends filters snake_cased and defaults to pro mode", async () => {
+  it("sends filters snake_cased and no mode when none is set", async () => {
     const { client, seen } = mockClient(() => json(SEARCH_BODY));
     await client.search("wafer scale engine", {
       site: "cerebras.ai",
@@ -119,7 +119,6 @@ describe("search", () => {
 
     expect(JSON.parse(String(seen[0]?.init.body))).toEqual({
       query: "wafer scale engine",
-      mode: "pro",
       site: "cerebras.ai",
       published_after: "2026-01-01",
       snippet_max_length: 200,
@@ -600,8 +599,8 @@ describe("runToolCall", () => {
     await client.search("q", { disableCards: false });
     await client.search("q", { mode: "realtime", disableCards: true });
     const [on, off, realtime] = seen.map((r) => JSON.parse(String(r.init.body)));
-    expect(on).toEqual({ query: "q", mode: "pro", disable_cards: true });
-    expect(off).toEqual({ query: "q", mode: "pro" });
+    expect(on).toEqual({ query: "q", disable_cards: true });
+    expect(off).toEqual({ query: "q" });
     expect(realtime).toEqual({ query: "q", mode: "realtime", disable_cards: true });
   });
 
@@ -632,9 +631,9 @@ describe("runToolCall", () => {
     await client.search("q", { mode: "realtime", moderation: "moderate" });
     await client.search("q", { moderation: undefined });
     const [strict, realtime, unset] = seen.map((r) => JSON.parse(String(r.init.body)));
-    expect(strict).toEqual({ query: "q", mode: "pro", moderation: "strict" });
+    expect(strict).toEqual({ query: "q", moderation: "strict" });
     expect(realtime).toEqual({ query: "q", mode: "realtime", moderation: "moderate" });
-    expect(unset).toEqual({ query: "q", mode: "pro" });
+    expect(unset).toEqual({ query: "q" });
   });
 
   it("passes a tool call's moderation", async () => {

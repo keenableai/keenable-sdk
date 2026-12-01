@@ -208,8 +208,11 @@ the authentication error, as for any other call.
   the invalid-request error, not a retried connection failure. `X-API-Key` is
   ignored: the key always comes from the client.
 - The query is a string with more than whitespace, sent as given. An empty
-  string filter is unset, and an unset mode is `pro`. A mode is sent as given
-  (`pro` or `realtime`); the SDKs do not check it. A list filter
+  string filter is unset. An unset (or empty) mode is not sent, so the API
+  applies the organization's default search mode (`pro` unless Keenable set
+  another). A mode is sent as given (`pro` or `realtime`); the SDKs do not
+  check it, nor whether `disable_cards` or `moderation` suit the mode the API
+  ends up using. A list filter
   (`exclude_domains`) takes any iterable and is sent as a list of the entries
   as given, an empty one as `[]`; a lone string is one entry, and `""` is
   sent as `[""]` so the API rejects it rather than searching unfiltered. A value the

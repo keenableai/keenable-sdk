@@ -284,7 +284,10 @@ def _search_payload(query: str, mode: str | None, **filters: Any) -> dict[str, A
     if not isinstance(query, str) or not query.strip():
         raise KeenableInvalidRequestError("search() needs a non-empty query string")
 
-    payload: dict[str, Any] = {"query": query, "mode": mode or "pro"}
+    payload: dict[str, Any] = {"query": query}
+    # Unset mode is left out so the organization's default search mode applies.
+    if mode:
+        payload["mode"] = mode
     # An empty string is unset, as in Go, which cannot tell the two apart.
     # A list filter's "" is sent as [""] so the API rejects it (fail closed).
     payload.update(
@@ -1464,9 +1467,11 @@ class Keenable(_BaseClient):
             query: What to look for. Describe the ideal page in natural
                 language ("blog post comparing React and Vue performance")
                 rather than typing keywords; the index is semantic.
-            mode: Search mode. ``"pro"`` (the default) does deeper retrieval.
+            mode: Search mode. ``"pro"`` does deeper retrieval.
                 ``"realtime"`` gives the fastest response, for
-                latency-sensitive agent loops.
+                latency-sensitive agent loops. ``None`` (the default) sends
+                no mode, so your organization's default search mode applies:
+                ``"pro"`` unless Keenable set another for your organization.
             site: Restrict results to one domain, e.g. ``"arxiv.org"``.
             exclude_domains: Never return results from these hosts and their
                 subdomains. Any iterable of strings; a lone string is one host.
@@ -1495,13 +1500,17 @@ class Keenable(_BaseClient):
                 Keenable's cards, results Keenable writes for queries such as
                 prices, exchange rates or company facts (their URLs expire
                 after one day). Default ``False``. Works in ``"pro"`` and
-                ``"realtime"`` modes.
+                ``"realtime"`` modes. With ``mode`` unset, the organization's
+                default mode must be ``"pro"`` or ``"realtime"``; set ``mode``
+                explicitly to be sure.
             moderation: Filter unsafe results: ``"moderate"`` or ``"strict"``
                 removes results a safety model judges unsafe at that level,
                 so a search can return fewer results or none. ``None`` (the
                 default) is no moderation. Works in ``"pro"`` and
                 ``"realtime"`` modes, and not when the query is a URL or with
-                ``query_time``; the API rejects it there.
+                ``query_time``; the API rejects it there. With ``mode`` unset,
+                the organization's default mode must be ``"pro"`` or
+                ``"realtime"``; set ``mode`` explicitly to be sure.
             timeout: Deadline in seconds (or an ``httpx.Timeout``) for each
                 attempt of this call. ``None`` keeps the client's timeout.
             max_retries: Retry budget for this call; ``0`` turns retries off.
