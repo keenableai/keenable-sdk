@@ -70,6 +70,18 @@ interface Fixture {
     sent: Json;
     skip: Record<string, string>;
   }[];
+  session_id: {
+    name: string;
+    endpoint: "search" | "fetch";
+    keyed: boolean;
+    value: Json;
+    headers: Record<string, string>;
+    default_headers: Record<string, string>;
+    invalid: boolean;
+    header: string | null;
+    path: string | null;
+    skip: Record<string, string>;
+  }[];
   tool_call: { name: string; arguments: string; sent: Json; invalid: boolean }[];
   deadline: {
     slack: number;
@@ -449,6 +461,30 @@ describe("the fetch body", () => {
     );
     expect(outcome.error).toBeInstanceOf(KeenableInvalidRequestError);
     expect(outcome.requests).toHaveLength(0);
+  });
+});
+
+describe("session_id", () => {
+  const cases = FIXTURE.session_id.filter((c) => !("typescript" in c.skip));
+  it.each(cases.map((c) => [c.name, c] as const))("%s", async (_name, c) => {
+    const options: Record<string, unknown> = {};
+    if (c.value !== null) options.sessionId = c.value;
+    if (Object.keys(c.headers).length > 0) options.headers = c.headers;
+    const fetch = c.endpoint === "fetch";
+    const outcome = await call([fetch ? PAGE_OK : SEARCH_OK], { apiKey: c.keyed ? "k" : "", defaultHeaders: c.default_headers }, (k) =>
+      fetch ? k.fetch("https://example.com/", options) : k.search("q", options as SearchOptions),
+    );
+    if (c.invalid) {
+      expect(outcome.error).toBeInstanceOf(KeenableInvalidRequestError);
+      expect(outcome.requests).toHaveLength(0);
+      return;
+    }
+    expect(outcome.error).toBeUndefined();
+    expect(outcome.requests).toHaveLength(1);
+    const { url, init } = outcome.requests[0]!;
+    expect(new URL(url).pathname).toBe(c.path);
+    expect(new Headers(init.headers).get("X-Keenable-Session-Id")).toBe(c.header);
+    expect(JSON.parse(String(init.body))).not.toHaveProperty("session_id");
   });
 });
 

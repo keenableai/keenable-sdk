@@ -736,6 +736,32 @@ function checkHeaders(name: string, headers: Record<string, string>): Record<str
   return headers;
 }
 
+const SESSION_HEADER = "X-Keenable-Session-Id";
+
+/**
+ * The call's options with `sessionId` as the `X-Keenable-Session-Id` header,
+ * replacing one of the same name. The value must be printable ASCII (U+0020
+ * to U+007E), the one range every HTTP client sends the same way; surrounding
+ * spaces are dropped, as the API drops them, and an empty value is unset.
+ */
+function withSessionId(options: RequestOptions & { sessionId?: unknown }): RequestOptions {
+  const sessionId = options.sessionId;
+  if (sessionId === undefined || sessionId === null) return options;
+  if (typeof sessionId !== "string" || !/^[\x20-\x7e]*$/.test(sessionId)) {
+    throw new KeenableInvalidRequestError(
+      `sessionId must be a string of printable ASCII characters (U+0020 to U+007E), got ${JSON.stringify(sessionId)}`,
+    );
+  }
+  const value = sessionId.replace(/^ +| +$/g, "");
+  if (value === "") return options;
+  const headers: Record<string, string> = {};
+  for (const [name, header] of Object.entries(options.headers ?? {})) {
+    if (name.toLowerCase() !== SESSION_HEADER.toLowerCase()) headers[name] = header;
+  }
+  headers[SESSION_HEADER] = value;
+  return { ...options, headers };
+}
+
 /** The longest delay a JavaScript timer can wait; a longer one fires at once. */
 const MAX_TIMER_MS = 2_147_483_647;
 
@@ -872,6 +898,7 @@ export class Keenable {
     if (typeof query !== "string" || query.trim() === "") {
       throw new KeenableInvalidRequestError("search() needs a non-empty query");
     }
+    const callOptions = withSessionId(options);
 
     // An empty string is unset, as Go cannot tell the two apart. A list
     // filter's "" is sent as [""] so the API rejects it (fail closed).
@@ -904,7 +931,7 @@ export class Keenable {
       );
     }
 
-    const { data, requestId } = await this.request("search", { method: "POST", body }, options);
+    const { data, requestId } = await this.request("search", { method: "POST", body }, callOptions);
 
     const rawResults = Array.isArray(data.results) ? data.results : [];
     return new SearchResponse({
@@ -932,6 +959,7 @@ export class Keenable {
   async fetch(urls: string | string[], options: FetchOptions = {}): Promise<FetchResponse> {
     const targets: unknown[] = Array.isArray(urls) ? urls : [urls];
     targets.forEach(rejectPrivateFetchTarget);
+    const callOptions = withSessionId(options);
     const content = {
       max_chars: options.maxChars,
       prompt: options.prompt === "" ? undefined : options.prompt,
@@ -950,7 +978,7 @@ export class Keenable {
         `could not encode the fetch request: ${err instanceof Error ? err.message : String(err)}. Pass JSON-encodable options.`,
       );
     }
-    const { data, requestId } = await this.request("fetch", { method: "POST", body }, options);
+    const { data, requestId } = await this.request("fetch", { method: "POST", body }, callOptions);
     const entries: unknown[] = Array.isArray(data.results) ? data.results : [];
     return {
       results: entries.flatMap((entry, i) =>

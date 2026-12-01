@@ -104,6 +104,7 @@ for result in &results {
 | `objective` | What the search is for, in two or three sentences (up to 1,000 characters); the ranker scores results for it together with the query (retrieval reads only the query), same price |
 | `disable_cards` | `true` returns ordinary web pages in place of Keenable's cards |
 | `moderation` | Filter unsafe results: `"moderate"` or `"strict"`. `None` is no moderation. Works in `"pro"` and `"realtime"` modes, and not when the query is a URL (the API answers 400) |
+| `session_id` | Your own ID for grouping related requests, such as one agent run's searches and fetches. Sent as the `X-Keenable-Session-Id` header, never in the body. Printable ASCII; surrounding spaces are dropped, and `None` or `""` is unset. The API keeps the first 128 characters. To send it on every call, put the header in `Options::headers` |
 | `request` | This call's timeout, retry budget and headers (`RequestOptions`) |
 
 An empty string is unset and is not sent. When the API rejects an
@@ -160,7 +161,8 @@ failed has `error` set instead of returning `Err`. `FetchOptions` has
 it), `schema` (each page's answer is in `page.structured`), `links`,
 `images` and `max_age_hours` (`Some(0.0)` reads every page live, `Some(-1.0)`
 only the stored copy, never the live page), sent only when set; the API
-checks their values.
+checks their values. `session_id` groups the call with your other requests, as on
+search; it is sent as the `X-Keenable-Session-Id` header.
 
 Internal hosts and private addresses are refused before a request is sent:
 `localhost` and names under `.localhost`, `metadata.google.internal`, and IP

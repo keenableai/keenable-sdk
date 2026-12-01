@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Added:** `session_id: Option<String>` on `SearchOptions` and `FetchOptions`: your own ID for grouping related requests, such as one agent run's searches and fetches. It is sent as the `X-Keenable-Session-Id` header, keyed or keyless, never in the body, and replaces a header of that name from `Options::headers` or `RequestOptions::headers`. Printable ASCII only (U+0020 to U+007E): anything else is an invalid-request error and sends nothing. Surrounding spaces are dropped and `None` or `""` is unset. The API keeps the first 128 characters. Put the header in `Options::headers` to send it on every call. Code that builds these structs with a struct literal and no `..Default::default()` needs the new field.
 - **Changed (breaking for Rust 1.80 to 1.84):** the minimum supported Rust version is now 1.85 (`rust-version` in `Cargo.toml`). The lockfile takes `quinn-proto` 0.11.19 for its security fixes, and its dependency `chacha20` 0.10 needs edition 2024 support, which Rust 1.85 added. On an older compiler, `cargo` reports the required version; run `rustup update stable`.
 - **Added:** `SearchResponse::usage` (`Option<Usage>`): what the search cost and, with a key, `cost` and `balance` in US dollars. `None` on keyless calls.
 - **Fixed:** a malformed `cost` or `balance` no longer drops the whole `Usage` of a page; each field is read on its own.

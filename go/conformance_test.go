@@ -122,6 +122,18 @@ type conformance struct {
 		Sent    map[string]any    `json:"sent"`
 		Skip    map[string]string `json:"skip"`
 	} `json:"search_body"`
+	SessionID []struct {
+		Name     string            `json:"name"`
+		Endpoint string            `json:"endpoint"`
+		Keyed    bool              `json:"keyed"`
+		Value    json.RawMessage   `json:"value"`
+		Headers  map[string]string `json:"headers"`
+		Defaults map[string]string `json:"default_headers"`
+		Invalid  bool              `json:"invalid"`
+		Header   *string           `json:"header"`
+		Path     *string           `json:"path"`
+		Skip     map[string]string `json:"skip"`
+	} `json:"session_id"`
 	ToolCall []struct {
 		Name      string         `json:"name"`
 		Arguments string         `json:"arguments"`
@@ -724,6 +736,66 @@ func TestConformanceSearchBody(t *testing.T) {
 			}
 			if !reflect.DeepEqual(sent, tc.Sent) {
 				t.Fatalf("sent %v, want %v", sent, tc.Sent)
+			}
+		})
+	}
+}
+
+func TestConformanceSessionID(t *testing.T) {
+	for _, tc := range loadConformance(t).SessionID {
+		t.Run(tc.Name, func(t *testing.T) {
+			skipKnown(t, tc.Name)
+			if why, ok := tc.Skip["go"]; ok {
+				t.Skip(why)
+			}
+			var value string
+			if err := json.Unmarshal(tc.Value, &value); err != nil && string(tc.Value) != "null" {
+				t.Fatalf("value %s: %v", tc.Value, err)
+			}
+			var client *keenable.Client
+			var seen *[]captured
+			if tc.Keyed {
+				key := "k"
+				client, seen = start(t, okBoth, &keenable.Options{APIKey: &key, Headers: tc.Defaults})
+			} else {
+				client, seen = startKeyless(t, okBoth, &keenable.Options{Headers: tc.Defaults})
+			}
+			req := keenable.RequestOptions{Headers: tc.Headers}
+			var err error
+			if tc.Endpoint == "fetch" {
+				_, err = client.FetchWithOptions(context.Background(), []string{"https://example.com/"},
+					&keenable.FetchOptions{RequestOptions: req, SessionID: value})
+			} else {
+				_, err = client.Search(context.Background(), "q",
+					&keenable.SearchOptions{RequestOptions: req, SessionID: value})
+			}
+			if tc.Invalid {
+				if !isInvalid(err) || len(*seen) != 0 {
+					t.Fatalf("err=%v requests=%d", err, len(*seen))
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			sent := one(t, seen)
+			if sent.Path != deref(tc.Path) {
+				t.Fatalf("path %q, want %q", sent.Path, deref(tc.Path))
+			}
+			got := sent.Header.Values("X-Keenable-Session-Id")
+			var want []string
+			if tc.Header != nil {
+				want = []string{*tc.Header}
+			}
+			if !reflect.DeepEqual(got, want) {
+				t.Fatalf("X-Keenable-Session-Id %q, want %q", got, want)
+			}
+			var body map[string]any
+			if err := json.Unmarshal(sent.Body, &body); err != nil {
+				t.Fatal(err)
+			}
+			if _, ok := body["session_id"]; ok {
+				t.Fatal("session_id is in the body")
 			}
 		})
 	}

@@ -1,5 +1,6 @@
 //! The client: configuration, the two endpoints, retries and error mapping.
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
@@ -159,6 +160,14 @@ pub struct SearchOptions {
     /// "pro" and "realtime" modes, and not when the query is a URL or with
     /// `query_time`; the API rejects it there.
     pub moderation: Option<String>,
+    /// Your own ID for grouping related requests, such as one agent run's
+    /// searches and fetches. Sent as the `X-Keenable-Session-Id` header,
+    /// replacing one of that name in `request.headers`. Printable ASCII only
+    /// (a control character or a non-ASCII letter is an invalid-request
+    /// error); surrounding spaces are dropped, and `None` or "" is unset. The
+    /// API keeps the first 128 characters. To send it on every call, put the
+    /// header in [`Options::headers`].
+    pub session_id: Option<String>,
     /// This call's timeout, retry budget and headers.
     pub request: RequestOptions,
 }
@@ -184,6 +193,14 @@ pub struct FetchOptions {
     /// `error` set (404). Other negative values are refused with a 400.
     /// `None` uses a stored copy of any age, or reads live when there is none.
     pub max_age_hours: Option<f64>,
+    /// Your own ID for grouping related requests, such as one agent run's
+    /// searches and fetches. Sent as the `X-Keenable-Session-Id` header,
+    /// replacing one of that name in `request.headers`. Printable ASCII only
+    /// (a control character or a non-ASCII letter is an invalid-request
+    /// error); surrounding spaces are dropped, and `None` or "" is unset. The
+    /// API keeps the first 128 characters. To send it on every call, put the
+    /// header in [`Options::headers`].
+    pub session_id: Option<String>,
     /// This call's timeout, retry budget and headers.
     pub request: RequestOptions,
 }
@@ -354,7 +371,8 @@ impl Client {
             payload.insert("disable_cards".into(), Value::Bool(true));
         }
         put(&mut payload, "moderation", &opts.moderation);
-        self.search_payload(query, opts.mode.as_deref(), payload, &opts.request)
+        let request = with_session_id(&opts.request, opts.session_id.as_deref())?;
+        self.search_payload(query, opts.mode.as_deref(), payload, &request)
             .await
     }
 
@@ -414,6 +432,7 @@ impl Client {
         for url in &urls {
             reject_private_fetch_target(url)?;
         }
+        let request = with_session_id(&opts.request, opts.session_id.as_deref())?;
         let mut content = Map::new();
         let options = [
             ("max_chars", opts.max_chars.map(Value::from)),
@@ -452,7 +471,7 @@ impl Client {
                 "fetch",
                 Some(body),
                 Vec::new(),
-                &opts.request,
+                &request,
             )
             .await?;
         let results = match data.get("results") {
@@ -718,6 +737,38 @@ async fn pause(wait: Duration) {
         return;
     }
     tokio::time::sleep(wait).await;
+}
+
+/// The header [`SearchOptions::session_id`] and [`FetchOptions::session_id`]
+/// are sent in.
+const SESSION_HEADER: &str = "X-Keenable-Session-Id";
+
+/// The call's options with `session_id` as the `X-Keenable-Session-Id`
+/// header, replacing one of that name. The value must be printable ASCII
+/// (U+0020 to U+007E), the one range every HTTP client sends the same way;
+/// surrounding spaces are dropped, as the API drops them, and an empty value
+/// is unset.
+fn with_session_id<'a>(
+    request: &'a RequestOptions,
+    session_id: Option<&str>,
+) -> Result<Cow<'a, RequestOptions>> {
+    let Some(session_id) = session_id else {
+        return Ok(Cow::Borrowed(request));
+    };
+    if !session_id.bytes().all(|b| (0x20..=0x7e).contains(&b)) {
+        return Err(Error::invalid(format!(
+            "session_id must be printable ASCII (U+0020 to U+007E), got {session_id:?}"
+        )));
+    }
+    let value = session_id.trim_matches(' ');
+    if value.is_empty() {
+        return Ok(Cow::Borrowed(request));
+    }
+    let mut out = request.clone();
+    out.headers
+        .retain(|name, _| !name.eq_ignore_ascii_case(SESSION_HEADER));
+    out.headers.insert(SESSION_HEADER.into(), value.into());
+    Ok(Cow::Owned(out))
 }
 
 /// Refuses a header the transport would refuse, before anything is sent: a
