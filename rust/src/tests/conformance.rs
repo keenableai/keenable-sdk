@@ -525,6 +525,10 @@ async fn options() {
             }
             "timeout" => {
                 let t = value.as_f64().map(Duration::from_secs_f64);
+                // No retries: a 1 ms deadline can time out after reaching the
+                // server, and a retry would count a second request. This
+                // checks the value is accepted, not the retries.
+                client_opts.max_retries = Some(0);
                 if client_scope {
                     client_opts.timeout = t;
                 } else {
