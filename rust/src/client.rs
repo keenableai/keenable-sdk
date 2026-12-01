@@ -10,11 +10,25 @@ use serde_json::{Map, Value};
 use crate::error::{ApiError, ConnectionError, Error, RateLimitError, RateLimitInfo, Result};
 use crate::guard::{reject_private_fetch_target, resolve_base_url};
 use crate::models::{
-    billing_from_json, non_blank, page_from_json, safe_count, search_response_from_json, Billing,
-    FetchResponse, SearchResponse,
+    billing_from_json, identity_from_json, non_blank, page_from_json, safe_count,
+    search_response_from_json, Billing, FetchResponse, Identity, SearchResponse,
 };
 use crate::retry::{retry_after_header, retry_delay, seconds};
 use crate::{json, types, VERSION};
+
+/// The error a call that takes only a key returns without one, before
+/// anything is sent. `what` names the call: "Monitors need".
+pub(crate) fn missing_api_key(what: &str) -> Error {
+    let mut api = ApiError::plain(
+        401,
+        format!("Keenable authentication failed (401): {what} an API key. Set Options::api_key or KEENABLE_API_KEY; create one at https://keenable.ai/console."),
+        None,
+    );
+    api.code = Some("missing_api_key".into());
+    api.error_type = types::AUTHENTICATION_ERROR.into();
+    api.retryable = Some(false);
+    Error::Auth(Box::new(api))
+}
 
 /// The Keenable API used when [`Options::base_url`] and `KEENABLE_API_URL`
 /// are both unset.
@@ -497,6 +511,29 @@ impl Client {
             .send_url(reqwest::Method::GET, url, None, &HashMap::new(), opts, true)
             .await?;
         Ok(billing_from_json(data, id))
+    }
+
+    /// Who the API key belongs to, from `GET /v1/auth/user`: the
+    /// organization the key bills to and the user who created it. Read-only
+    /// and free. It needs an API key: without one it returns [`Error::Auth`]
+    /// with code `missing_api_key` and sends nothing. A key the API does not
+    /// accept (`invalid_api_key`) or a revoked one (`credentials_forbidden`)
+    /// is [`Error::Auth`] too.
+    pub async fn identity(&self) -> Result<Identity> {
+        self.identity_with(&RequestOptions::default()).await
+    }
+
+    /// [`Client::identity`] with per-call settings.
+    pub async fn identity_with(&self, opts: &RequestOptions) -> Result<Identity> {
+        if self.is_keyless() {
+            return Err(missing_api_key("identity() needs"));
+        }
+        // No /public variant: the endpoint takes only a key.
+        let url = self.endpoint_url("auth/user", &[]);
+        let (data, id) = self
+            .send_url(reqwest::Method::GET, url, None, &HashMap::new(), opts, true)
+            .await?;
+        Ok(identity_from_json(data, id))
     }
 
     /// The endpoint URL: its `/public` variant when keyless and it has one.

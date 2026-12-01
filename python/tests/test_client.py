@@ -755,3 +755,51 @@ def test_billing_retries_and_sends_the_call_headers(
     assert [r.url.path for r in seen] == ["/v1/billing", "/v1/billing"]
     assert seen[-1].headers["X-Trace"] == "t"
     assert seen[-1].headers["X-API-Key"] == "sk-test"
+
+
+def test_identity_reads_the_key_owner(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("keenable.client.time.sleep", lambda _: None)
+    replies = iter(
+        [
+            httpx.Response(503, json={"error": "busy"}),
+            httpx.Response(
+                200,
+                json={
+                    "user_id": "u1",
+                    "email": "ada@example.com",
+                    "display_name": None,
+                    "org_id": "o1",
+                    "org_name": "Analytical Engines",
+                },
+                headers={"X-Request-Id": "req-9"},
+            ),
+        ]
+    )
+    client, seen = _client(lambda _: next(replies), api_key="sk-test")
+    identity = client.identity(max_retries=1, extra_headers={"X-Trace": "t"})
+    assert (identity.user_id, identity.email, identity.display_name) == (
+        "u1",
+        "ada@example.com",
+        None,
+    )
+    assert (identity.org_id, identity.org_name) == ("o1", "Analytical Engines")
+    assert identity.request_id == "req-9"
+    assert [r.url.path for r in seen] == ["/v1/auth/user", "/v1/auth/user"]
+    assert seen[-1].method == "GET"
+    assert seen[-1].headers["X-Trace"] == "t"
+    assert seen[-1].headers["X-API-Key"] == "sk-test"
+
+
+async def test_identity_without_a_key_sends_nothing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("KEENABLE_API_KEY", raising=False)
+    client, seen = _client(lambda _: httpx.Response(200, json={}))
+    with pytest.raises(KeenableAuthError) as raised:
+        client.identity()
+    assert raised.value.code == "missing_api_key"
+    assert "identity() needs an API key" in str(raised.value)
+    aclient, aseen = _aclient(lambda _: httpx.Response(200, json={}))
+    with pytest.raises(KeenableAuthError):
+        await aclient.identity()
+    assert seen == [] and aseen == []

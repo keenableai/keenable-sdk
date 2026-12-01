@@ -172,6 +172,24 @@ bodies (not a JSON object is an API error), with these fields:
 - `prices` keeps its object entries and is empty when not a list.
 - The request id follows the success-body rule above.
 
+## Key identity (`identity`)
+
+`identity()` sends `GET /v1/auth/user` with the key, no body and no query.
+The endpoint takes only an API key, so a client without one sends nothing and
+raises the authentication error with code `missing_api_key`, as the Monitors
+calls do. The body is read like the other success bodies (not a JSON object
+is an API error), with these fields:
+
+- `user_id` and `org_id` are the string sent or `""`.
+- `email`, `display_name` and `org_name` are a string with more than
+  whitespace, kept as sent, else null. The API sends null when it doesn't
+  know them.
+- Other fields are ignored.
+- The request id follows the success-body rule above.
+
+A 401 (`invalid_api_key`) or 403 (`credentials_forbidden`, a revoked key) is
+the authentication error, as for any other call.
+
 ## Arguments (`options`, `search_body`)
 
 - `max_retries` is an integer of 0 or more; unset means the default (client) or

@@ -429,6 +429,74 @@ async fn billing() {
 }
 
 #[tokio::test]
+async fn identity() {
+    let fixture = fixture();
+    let mut failures = Vec::new();
+    for case in cases(&fixture, "identity") {
+        let keyed_case = case["keyed"].as_bool().unwrap();
+        let replies = if case["body"].is_null() {
+            Vec::new()
+        } else {
+            vec![reply_for(case)]
+        };
+        let server = start(Script::Replies(replies)).await;
+        let client = Client::with_options(Options {
+            api_key: Some(if keyed_case { "k" } else { "" }.into()),
+            base_url: Some(server.base_url.clone()),
+            max_retries: Some(0),
+            ..Default::default()
+        })
+        .unwrap();
+        let want = &case["expect"];
+        let result = client.identity().await;
+        let seen = server.requests();
+        let problem = match want["path"].as_str() {
+            None => match (&result, seen.is_empty()) {
+                (Err(e @ Error::Auth(api)), true)
+                    if kind_matches(e, want["error"].as_str().unwrap())
+                        && api.code.as_deref() == Some("missing_api_key") =>
+                {
+                    None
+                }
+                _ => Some(format!("sent {} requests, got {result:?}", seen.len())),
+            },
+            Some(path) => {
+                let sent_ok = seen.len() == 1
+                    && seen[0].method == "GET"
+                    && seen[0].path == path
+                    && seen[0].query.is_empty()
+                    && seen[0].body.is_empty()
+                    && seen[0].header("X-API-Key") == Some("k");
+                if !sent_ok {
+                    Some(format!(
+                        "sent {:?}",
+                        seen.iter()
+                            .map(|r| (r.method.clone(), r.path.clone()))
+                            .collect::<Vec<_>>()
+                    ))
+                } else {
+                    match (result, want["error"].as_str()) {
+                        (Err(e), Some(kind)) => (!kind_matches(&e, kind)).then(|| format!("{e:?}")),
+                        (Ok(identity), None) => {
+                            let mut got = serde_json::to_value(&identity).unwrap();
+                            let request_id = got.as_object_mut().unwrap().remove("request_id");
+                            (got != want["identity"]
+                                || request_id.as_ref() != Some(&want["request_id"]))
+                            .then(|| format!("got {got} with request id {request_id:?}"))
+                        }
+                        (got, _) => Some(format!("{got:?}")),
+                    }
+                }
+            }
+        };
+        if let Some(p) = problem {
+            failures.push(format!("{}: {p}, want {want}", name(case)));
+        }
+    }
+    report("identity", failures);
+}
+
+#[tokio::test]
 async fn options() {
     let fixture = fixture();
     let mut failures = Vec::new();

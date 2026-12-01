@@ -652,6 +652,37 @@ type Billing struct {
 	Raw       map[string]any `json:"-"`
 }
 
+// Identity is what [Client.Identity] returns: who an API key belongs to.
+type Identity struct {
+	// UserID is the ID of the user who created the key.
+	UserID string `json:"user_id"`
+	// Email is that user's email address, or nil when it isn't available.
+	Email *string `json:"email"`
+	// DisplayName is that user's first and last name, or nil when neither is
+	// set.
+	DisplayName *string `json:"display_name"`
+	// OrgID is the organization the key belongs to. Calls made with the key
+	// draw on this organization's balance and rate limit.
+	OrgID string `json:"org_id"`
+	// OrgName is the organization's name, or nil when it isn't available.
+	OrgName *string `json:"org_name"`
+	// RequestID is the API's id for this request. Quote it when reporting a
+	// problem. Empty when the API sent none.
+	RequestID string         `json:"request_id,omitempty"`
+	Raw       map[string]any `json:"-"`
+}
+
+func identityFromJSON(data map[string]any) *Identity {
+	return &Identity{
+		UserID:      asString(data["user_id"]),
+		Email:       nonEmptyString(data["email"]),
+		DisplayName: nonEmptyString(data["display_name"]),
+		OrgID:       asString(data["org_id"]),
+		OrgName:     nonEmptyString(data["org_name"]),
+		Raw:         data,
+	}
+}
+
 func objectOrEmpty(v any) map[string]any {
 	if m, ok := v.(map[string]any); ok {
 		return m

@@ -1,0 +1,31 @@
+{
+  "_comment": "GET /v1/auth/user (retries off) and what identity() returns. keyed says whether the client has an API key. The endpoint takes only a key, so a keyless client sends nothing and raises the authentication error (code missing_api_key): path is then null and the case has no body. Keyed, the path is /v1/auth/user with the key and no body or query. `json` is sent as its JSON text; `body` as is. A body that is not a JSON object is an API error (expect.error is its kind). user_id and org_id are the string sent or \"\"; email, display_name and org_name are a string with more than whitespace, kept as sent, else null. Other fields are ignored. request_id is the body's when such a string, else the trimmed X-Request-Id header, else null.",
+  "cases": [
+    {"name": "keyless: nothing is sent", "keyed": false,
+     "expect": {"path": null, "error": "auth"}},
+    {"name": "every field", "keyed": true, "headers": {"X-Request-Id": " req-1 "},
+     "json": {"user_id": "6f1c2a9e-3b7d-4e1a-9c2f-8d4b5a6e7f10", "email": "ada@example.com", "display_name": "Ada Lovelace", "org_id": "0b9e4d2c-5a7f-4c3e-8b1d-2e6f9a0c4d7b", "org_name": "Analytical Engines"},
+     "expect": {"path": "/v1/auth/user", "request_id": "req-1", "identity": {"user_id": "6f1c2a9e-3b7d-4e1a-9c2f-8d4b5a6e7f10", "email": "ada@example.com", "display_name": "Ada Lovelace", "org_id": "0b9e4d2c-5a7f-4c3e-8b1d-2e6f9a0c4d7b", "org_name": "Analytical Engines"}}},
+    {"name": "nulls the API sends when a name or email is not available", "keyed": true,
+     "json": {"user_id": "u1", "email": null, "display_name": null, "org_id": "o1", "org_name": null},
+     "expect": {"path": "/v1/auth/user", "identity": {"user_id": "u1", "email": null, "display_name": null, "org_id": "o1", "org_name": null}}},
+    {"name": "an empty object", "keyed": true, "json": {},
+     "expect": {"path": "/v1/auth/user", "identity": {"user_id": "", "email": null, "display_name": null, "org_id": "", "org_name": null}}},
+    {"name": "mistyped and blank fields fall back, unknown fields are ignored", "keyed": true,
+     "json": {"user_id": 5, "email": " ", "display_name": ["Ada"], "org_id": null, "org_name": true, "key_id": "k1"},
+     "expect": {"path": "/v1/auth/user", "identity": {"user_id": "", "email": null, "display_name": null, "org_id": "", "org_name": null}}},
+    {"name": "text is kept as sent", "keyed": true,
+     "json": {"user_id": " u1 ", "email": " ada@example.com", "display_name": "Ada ", "org_id": "o1", "org_name": " Engines "},
+     "expect": {"path": "/v1/auth/user", "identity": {"user_id": " u1 ", "email": " ada@example.com", "display_name": "Ada ", "org_id": "o1", "org_name": " Engines "}}},
+    {"name": "the body's request id over the header's", "keyed": true, "headers": {"X-Request-Id": "hdr"}, "json": {"request_id": "body", "user_id": "u1", "org_id": "o1"},
+     "expect": {"path": "/v1/auth/user", "request_id": "body", "identity": {"user_id": "u1", "email": null, "display_name": null, "org_id": "o1", "org_name": null}}},
+    {"name": "an unknown key: 401 invalid_api_key", "keyed": true, "status": 401,
+     "json": {"error": "Invalid API key", "message": "Invalid API key", "type": "authentication_error", "code": "invalid_api_key"},
+     "expect": {"path": "/v1/auth/user", "error": "auth"}},
+    {"name": "a revoked key: 403", "keyed": true, "status": 403,
+     "json": {"error": "Key revoked", "message": "Key revoked", "type": "permission_error", "code": "credentials_forbidden"},
+     "expect": {"path": "/v1/auth/user", "error": "auth"}},
+    {"name": "a JSON array body", "keyed": true, "body": "[]", "expect": {"path": "/v1/auth/user", "error": "api"}},
+    {"name": "a JSON null body", "keyed": true, "body": "null", "expect": {"path": "/v1/auth/user", "error": "api"}}
+  ]
+}
