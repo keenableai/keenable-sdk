@@ -929,11 +929,10 @@ export class Keenable {
     const callOptions = withSessionId(options);
 
     // An empty string is unset, as Go cannot tell the two apart. A list
-    // filter's "" is sent as [""] so the API rejects it (fail closed).
-    const payload: Record<string, unknown> = {
-      query,
-      mode: options.mode || "pro",
-    };
+    // filter's "" is sent as [""] so the API rejects it (fail closed). An
+    // unset mode is left out so the organization's default search mode applies.
+    const payload: Record<string, unknown> = { query };
+    if (options.mode) payload.mode = options.mode;
     for (const filter of SEARCH_FILTERS) {
       const value: unknown = (options as Record<string, unknown>)[filter.option];
       if (value === undefined || value === null) continue;

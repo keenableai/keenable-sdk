@@ -129,9 +129,11 @@ pub struct RequestOptions {
 /// ```
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SearchOptions {
-    /// The search mode: "pro" (the default) does deeper retrieval, and
-    /// "realtime" gives the fastest response, for latency-sensitive agent
-    /// loops. Sent as given.
+    /// The search mode: "pro" does deeper retrieval, and "realtime" gives
+    /// the fastest response, for latency-sensitive agent loops. Sent as
+    /// given. `None` (the default) or an empty string sends no mode, so the
+    /// organization's default search mode applies: "pro" unless Keenable set
+    /// another for the organization.
     pub mode: Option<String>,
     /// Restricts results to one domain, for example "arxiv.org".
     pub site: Option<String>,
@@ -164,15 +166,19 @@ pub struct SearchOptions {
     pub objective: Option<String>,
     /// Returns ordinary web pages in place of Keenable's cards, results
     /// Keenable writes for queries such as prices, exchange rates or company
-    /// facts (their URLs expire after one day). `false`, the API default, is
-    /// not sent.
+    /// facts (their URLs expire after one day). It works in the "pro" and
+    /// "realtime" modes. With `mode` unset, the organization's default mode
+    /// must be "pro" or "realtime"; set `mode` explicitly to be sure. `false`,
+    /// the API default, is not sent.
     pub disable_cards: bool,
     /// Filters unsafe results: "moderate" or "strict" removes results a
     /// safety model judges unsafe at that level, so a search can return fewer
     /// results or none. `None` (or "") is no moderation and is not sent; any
     /// other value is sent as given for the API to judge. It works in the
     /// "pro" and "realtime" modes, and not when the query is a URL or with
-    /// `query_time`; the API rejects it there.
+    /// `query_time`; the API rejects it there. With `mode` unset, the
+    /// organization's default mode must be "pro" or "realtime"; set `mode`
+    /// explicitly to be sure.
     pub moderation: Option<String>,
     /// Your own ID for grouping related requests, such as one agent run's
     /// searches and fetches. Sent as the `X-Keenable-Session-Id` header,
@@ -403,9 +409,11 @@ impl Client {
                 "search() needs a non-empty query. Pass the question as the query argument.",
             ));
         }
-        let mode = mode.filter(|m| !m.is_empty()).unwrap_or("pro");
         payload.insert("query".into(), Value::String(query.to_string()));
-        payload.insert("mode".into(), Value::String(mode.to_string()));
+        // An unset mode is left out so the organization's default search mode applies.
+        if let Some(mode) = mode.filter(|m| !m.is_empty()) {
+            payload.insert("mode".into(), Value::String(mode.to_string()));
+        }
         let body = serde_json::to_vec(&Value::Object(payload)).map_err(|e| {
             Error::invalid(format!(
                 "could not encode the search request: {e}. Pass JSON-encodable arguments."
