@@ -525,6 +525,10 @@ async fn options() {
             }
             "timeout" => {
                 let t = value.as_f64().map(Duration::from_secs_f64);
+                // No retries: a 1 ms deadline can time out after reaching the
+                // server, and a retry would count a second request. This
+                // checks the value is accepted, not the retries.
+                client_opts.max_retries = Some(0);
                 if client_scope {
                     client_opts.timeout = t;
                 } else {
@@ -565,14 +569,10 @@ async fn options() {
         search.request = req;
         let got = client.search_with(&query, &search).await;
         let ok = if valid {
-            // A real socket can outlast a 1 ms deadline: every try may time
-            // out, or the first may and its retry succeed (two requests). The
-            // value was still accepted, which is what this checks.
-            if option == "timeout" {
-                matches!(&got, Err(e) if e.is_timeout()) || (got.is_ok() && server.count() >= 1)
-            } else {
-                got.is_ok() && server.count() == 1
-            }
+            // A real socket can outlast a 1 ms deadline; the value was still
+            // accepted, which is what this checks.
+            (option == "timeout" && matches!(&got, Err(e) if e.is_timeout()))
+                || (got.is_ok() && server.count() == 1)
         } else {
             is_invalid(&got) && server.count() == 0
         };
