@@ -4841,6 +4841,191 @@
       }
     }
   ],
+  "identity": [
+    {
+      "name": "keyless: nothing is sent",
+      "keyed": false,
+      "status": 200,
+      "headers": {},
+      "body": null,
+      "expect": {
+        "path": null,
+        "error": "auth",
+        "request_id": null,
+        "identity": null
+      }
+    },
+    {
+      "name": "every field",
+      "keyed": true,
+      "status": 200,
+      "headers": {
+        "X-Request-Id": " req-1 "
+      },
+      "body": "{\"user_id\":\"6f1c2a9e-3b7d-4e1a-9c2f-8d4b5a6e7f10\",\"email\":\"ada@example.com\",\"display_name\":\"Ada Lovelace\",\"org_id\":\"0b9e4d2c-5a7f-4c3e-8b1d-2e6f9a0c4d7b\",\"org_name\":\"Analytical Engines\"}",
+      "expect": {
+        "path": "/v1/auth/user",
+        "error": null,
+        "request_id": "req-1",
+        "identity": {
+          "user_id": "6f1c2a9e-3b7d-4e1a-9c2f-8d4b5a6e7f10",
+          "email": "ada@example.com",
+          "display_name": "Ada Lovelace",
+          "org_id": "0b9e4d2c-5a7f-4c3e-8b1d-2e6f9a0c4d7b",
+          "org_name": "Analytical Engines"
+        }
+      }
+    },
+    {
+      "name": "nulls the API sends when a name or email is not available",
+      "keyed": true,
+      "status": 200,
+      "headers": {},
+      "body": "{\"user_id\":\"u1\",\"email\":null,\"display_name\":null,\"org_id\":\"o1\",\"org_name\":null}",
+      "expect": {
+        "path": "/v1/auth/user",
+        "error": null,
+        "request_id": null,
+        "identity": {
+          "user_id": "u1",
+          "email": null,
+          "display_name": null,
+          "org_id": "o1",
+          "org_name": null
+        }
+      }
+    },
+    {
+      "name": "an empty object",
+      "keyed": true,
+      "status": 200,
+      "headers": {},
+      "body": "{}",
+      "expect": {
+        "path": "/v1/auth/user",
+        "error": null,
+        "request_id": null,
+        "identity": {
+          "user_id": "",
+          "email": null,
+          "display_name": null,
+          "org_id": "",
+          "org_name": null
+        }
+      }
+    },
+    {
+      "name": "mistyped and blank fields fall back, unknown fields are ignored",
+      "keyed": true,
+      "status": 200,
+      "headers": {},
+      "body": "{\"user_id\":5,\"email\":\" \",\"display_name\":[\"Ada\"],\"org_id\":null,\"org_name\":true,\"key_id\":\"k1\"}",
+      "expect": {
+        "path": "/v1/auth/user",
+        "error": null,
+        "request_id": null,
+        "identity": {
+          "user_id": "",
+          "email": null,
+          "display_name": null,
+          "org_id": "",
+          "org_name": null
+        }
+      }
+    },
+    {
+      "name": "text is kept as sent",
+      "keyed": true,
+      "status": 200,
+      "headers": {},
+      "body": "{\"user_id\":\" u1 \",\"email\":\" ada@example.com\",\"display_name\":\"Ada \",\"org_id\":\"o1\",\"org_name\":\" Engines \"}",
+      "expect": {
+        "path": "/v1/auth/user",
+        "error": null,
+        "request_id": null,
+        "identity": {
+          "user_id": " u1 ",
+          "email": " ada@example.com",
+          "display_name": "Ada ",
+          "org_id": "o1",
+          "org_name": " Engines "
+        }
+      }
+    },
+    {
+      "name": "the body's request id over the header's",
+      "keyed": true,
+      "status": 200,
+      "headers": {
+        "X-Request-Id": "hdr"
+      },
+      "body": "{\"request_id\":\"body\",\"user_id\":\"u1\",\"org_id\":\"o1\"}",
+      "expect": {
+        "path": "/v1/auth/user",
+        "error": null,
+        "request_id": "body",
+        "identity": {
+          "user_id": "u1",
+          "email": null,
+          "display_name": null,
+          "org_id": "o1",
+          "org_name": null
+        }
+      }
+    },
+    {
+      "name": "an unknown key: 401 invalid_api_key",
+      "keyed": true,
+      "status": 401,
+      "headers": {},
+      "body": "{\"error\":\"Invalid API key\",\"message\":\"Invalid API key\",\"type\":\"authentication_error\",\"code\":\"invalid_api_key\"}",
+      "expect": {
+        "path": "/v1/auth/user",
+        "error": "auth",
+        "request_id": null,
+        "identity": null
+      }
+    },
+    {
+      "name": "a revoked key: 403",
+      "keyed": true,
+      "status": 403,
+      "headers": {},
+      "body": "{\"error\":\"Key revoked\",\"message\":\"Key revoked\",\"type\":\"permission_error\",\"code\":\"credentials_forbidden\"}",
+      "expect": {
+        "path": "/v1/auth/user",
+        "error": "auth",
+        "request_id": null,
+        "identity": null
+      }
+    },
+    {
+      "name": "a JSON array body",
+      "keyed": true,
+      "status": 200,
+      "headers": {},
+      "body": "[]",
+      "expect": {
+        "path": "/v1/auth/user",
+        "error": "api",
+        "request_id": null,
+        "identity": null
+      }
+    },
+    {
+      "name": "a JSON null body",
+      "keyed": true,
+      "status": 200,
+      "headers": {},
+      "body": "null",
+      "expect": {
+        "path": "/v1/auth/user",
+        "error": "api",
+        "request_id": null,
+        "identity": null
+      }
+    }
+  ],
   "options": [
     {
       "name": "max_retries 0",

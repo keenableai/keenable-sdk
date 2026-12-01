@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Added:** `identity()` and `identity_with(&RequestOptions)` read `GET /v1/auth/user` (read-only, free) as an `Identity`: who the API key belongs to, with `user_id` and `org_id` (the organization whose balance and rate limit the key uses), and `email`, `display_name` and `org_name` (`Option<String>`), each `None` when the API doesn't have it. It needs an API key: without one it returns `Error::Auth` with code `missing_api_key` and sends nothing, as Monitors calls do.
 - **Changed (breaking for Rust 1.80 to 1.84):** the minimum supported Rust version is now 1.85 (`rust-version` in `Cargo.toml`). The lockfile takes `quinn-proto` 0.11.19 for its security fixes, and its dependency `chacha20` 0.10 needs edition 2024 support, which Rust 1.85 added. On an older compiler, `cargo` reports the required version; run `rustup update stable`.
 - **Added:** `SearchResponse::usage` (`Option<Usage>`): what the search cost and, with a key, `cost` and `balance` in US dollars. `None` on keyless calls.
 - **Fixed:** a malformed `cost` or `balance` no longer drops the whole `Usage` of a page; each field is read on its own.

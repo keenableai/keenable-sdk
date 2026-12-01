@@ -41,6 +41,7 @@ export type {
   Billing,
   BillingAccount,
   BillingPrice,
+  Identity,
   Money,
   KeenableOptions,
   FetchOptions,

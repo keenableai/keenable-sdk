@@ -341,6 +341,43 @@ async def test_billing(kind: str, case: dict[str, Any], waits: list[float]) -> N
     assert result.request_id == want["request_id"]
 
 
+@pytest.mark.parametrize("kind", CLIENTS)
+@pytest.mark.parametrize("case", cases("identity"))
+async def test_identity(kind: str, case: dict[str, Any], waits: list[float]) -> None:
+    replies = [reply(case)] if case["keyed"] else []
+    outcome = await run(
+        kind,
+        replies,
+        waits,
+        method="identity",
+        arg=NO_ARG,
+        options={"api_key": "k" if case["keyed"] else "", "max_retries": 0},
+    )
+
+    want = case["expect"]
+    if want["path"] is None:
+        assert outcome.requests == []
+        assert type(outcome.error) is KINDS[want["error"]]
+        assert outcome.error.code == "missing_api_key"
+        return
+    assert len(outcome.requests) == 1
+    request = outcome.requests[0]
+    assert request.method == "GET"
+    assert request.url.path == want["path"]
+    assert request.url.query == b""
+    assert request.content == b""
+    assert request.headers.get("X-API-Key") == "k"
+    if want["error"] is not None:
+        assert type(outcome.error) is KINDS[want["error"]]
+        return
+    assert outcome.error is None
+    result = outcome.result
+    got = dataclasses.asdict(result)
+    del got["raw"], got["request_id"]
+    assert got == want["identity"]
+    assert result.request_id == want["request_id"]
+
+
 # --- arguments ---------------------------------------------------------------
 
 _OPTION_NAMES = {
@@ -446,6 +483,7 @@ def test_the_fixture_has_every_section() -> None:
         "errors",
         "responses",
         "billing",
+        "identity",
         "options",
         "search_body",
         "tool_call",
