@@ -748,18 +748,37 @@ function withSessionId(options: RequestOptions & { sessionId?: unknown }): Reque
   const sessionId = options.sessionId;
   if (sessionId === undefined || sessionId === null) return options;
   if (typeof sessionId !== "string" || !/^[\x20-\x7e]*$/.test(sessionId)) {
+    // The rejected value is not quoted: a BigInt or a circular object cannot
+    // be serialized, and the error must be the SDK's own.
+    const kind = typeof sessionId === "string" ? "a string with other characters" : `a ${typeof sessionId}`;
     throw new KeenableInvalidRequestError(
-      `sessionId must be a string of printable ASCII characters (U+0020 to U+007E), got ${JSON.stringify(sessionId)}`,
+      `sessionId must be a string of printable ASCII characters (U+0020 to U+007E), got ${kind}`,
     );
   }
-  const value = sessionId.replace(/^ +| +$/g, "");
+  // Only spaces can surround a printable ASCII value, so trim() drops just
+  // those, in linear time.
+  const value = sessionId.trim();
   if (value === "") return options;
   const headers: Record<string, string> = {};
   for (const [name, header] of Object.entries(options.headers ?? {})) {
-    if (name.toLowerCase() !== SESSION_HEADER.toLowerCase()) headers[name] = header;
+    // ASCII case folding only, as HTTP compares names: a name that matches
+    // only under Unicode folding (a Kelvin sign for K) stays, for
+    // checkHeaders to refuse.
+    if (!isSessionHeader(name)) headers[name] = header;
   }
   headers[SESSION_HEADER] = value;
-  return { ...options, headers };
+  // Read the transport settings rather than spreading options: a spread drops
+  // inherited and non-enumerable properties, such as a getter on a class.
+  return {
+    signal: options.signal,
+    timeoutMs: options.timeoutMs,
+    maxRetries: options.maxRetries,
+    headers,
+  };
+}
+
+function isSessionHeader(name: string): boolean {
+  return /^[\x00-\x7f]*$/.test(name) && name.toLowerCase() === SESSION_HEADER.toLowerCase();
 }
 
 /** The longest delay a JavaScript timer can wait; a longer one fires at once. */

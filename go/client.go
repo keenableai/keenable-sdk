@@ -238,13 +238,37 @@ func withSessionID(req *RequestOptions, sessionID string) (*RequestOptions, erro
 	}
 	headers := make(map[string]string, len(out.Headers)+1)
 	for k, v := range out.Headers {
-		if !strings.EqualFold(k, sessionHeader) {
+		// ASCII case folding only, as HTTP compares names: strings.EqualFold
+		// would also match a Kelvin sign for K, and drop a name checkHeaders
+		// must refuse.
+		if !isSessionHeader(k) {
 			headers[k] = v
 		}
 	}
 	headers[sessionHeader] = value
 	out.Headers = headers
 	return &out, nil
+}
+
+// isSessionHeader reports whether name is X-Keenable-Session-Id in any ASCII
+// letter case.
+func isSessionHeader(name string) bool {
+	if len(name) != len(sessionHeader) {
+		return false
+	}
+	for i := 0; i < len(name); i++ {
+		a, b := name[i], sessionHeader[i]
+		if 'A' <= a && a <= 'Z' {
+			a += 'a' - 'A'
+		}
+		if 'A' <= b && b <= 'Z' {
+			b += 'a' - 'A'
+		}
+		if a != b {
+			return false
+		}
+	}
+	return true
 }
 
 // New builds a client. A nil opts reads the environment and uses the defaults.

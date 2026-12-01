@@ -5996,6 +5996,34 @@
       "skip": {}
     },
     {
+      "name": "a header name matching only under Unicode case folding is refused, not replaced",
+      "endpoint": "search",
+      "keyed": true,
+      "value": "from-option",
+      "headers": {
+        "X-Keenable-Session-Id": "from-header"
+      },
+      "default_headers": {},
+      "invalid": true,
+      "header": null,
+      "path": null,
+      "skip": {}
+    },
+    {
+      "name": "fetch: a header name matching only under Unicode case folding is refused",
+      "endpoint": "fetch",
+      "keyed": false,
+      "value": "from-option",
+      "headers": {
+        "X-Keenable-ſession-Id": "from-header"
+      },
+      "default_headers": {},
+      "invalid": true,
+      "header": null,
+      "path": null,
+      "skip": {}
+    },
+    {
       "name": "search: CRLF is refused",
       "endpoint": "search",
       "keyed": true,

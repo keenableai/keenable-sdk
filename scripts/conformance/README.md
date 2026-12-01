@@ -220,8 +220,11 @@ query parameter where those exist).
 - Surrounding spaces are dropped, as the API drops them. An empty or all-space
   value is unset: no header is sent.
 - The SDK does not cut long values; the API keeps the first 128 characters.
-- It replaces a header of the same name, in any letter case, from the client's
-  default headers or the call's headers. When it is unset, such a header is
+- It replaces a header of the same name, in any ASCII letter case, from the
+  client's default headers or the call's headers. Names are compared with
+  ASCII case folding, as HTTP compares them: a name that matches only under
+  Unicode folding (a Kelvin sign for K) is not replaced, and as an invalid
+  header name it makes the call the invalid-request error. When it is unset, such a header is
   sent as given, which is how to send one session ID on every call.
 
 ## The whole-attempt deadline (`deadline`)

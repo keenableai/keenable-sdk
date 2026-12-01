@@ -378,7 +378,14 @@ def _session_headers(
     headers = {
         name: v
         for name, v in (extra_headers or {}).items()
-        if not (isinstance(name, str) and name.lower() == _SESSION_HEADER.lower())
+        # ASCII case folding only, as HTTP compares names: str.lower() would
+        # also match a Kelvin sign for K, and drop a name the transport check
+        # must refuse.
+        if not (
+            isinstance(name, str)
+            and name.isascii()
+            and name.lower() == _SESSION_HEADER.lower()
+        )
     }
     headers[_SESSION_HEADER] = value
     return headers

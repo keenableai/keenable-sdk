@@ -486,6 +486,44 @@ describe("session_id", () => {
     expect(new Headers(init.headers).get("X-Keenable-Session-Id")).toBe(c.header);
     expect(JSON.parse(String(init.body))).not.toHaveProperty("session_id");
   });
+
+  it.each([
+    ["a BigInt", 42n],
+    ["a circular object", (() => { const o: Record<string, unknown> = {}; o.self = o; return o; })()],
+  ])("%s is the SDK's invalid-request error, not a TypeError", async (_name, value) => {
+    const outcome = await call([SEARCH_OK], { apiKey: "k" }, (k) =>
+      k.search("q", { sessionId: value } as unknown as SearchOptions),
+    );
+    expect(outcome.error).toBeInstanceOf(KeenableInvalidRequestError);
+    expect(outcome.requests).toHaveLength(0);
+  });
+
+  it("keeps inherited transport settings: an already-aborted signal sends nothing", async () => {
+    const controller = new AbortController();
+    controller.abort();
+    class Options {
+      sessionId = "run-42";
+      get signal(): AbortSignal {
+        return controller.signal;
+      }
+    }
+    const outcome = await call([SEARCH_OK], { apiKey: "k" }, (k) =>
+      k.search("q", new Options() as SearchOptions),
+    );
+    expect(outcome.error).toBeDefined();
+    expect(outcome.requests).toHaveLength(0);
+  });
+
+  it("trims a long internal run of spaces in linear time", async () => {
+    const value = `a${" ".repeat(200_000)}b`;
+    const started = Date.now();
+    const outcome = await call([SEARCH_OK], { apiKey: "k" }, (k) =>
+      k.search("q", { sessionId: value }),
+    );
+    expect(Date.now() - started).toBeLessThan(2_000);
+    expect(outcome.error).toBeUndefined();
+    expect(new Headers(outcome.requests[0]!.init.headers).get("X-Keenable-Session-Id")).toBe(value);
+  });
 });
 
 describe("tool calls", () => {
