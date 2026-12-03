@@ -13,6 +13,12 @@ npm install keenable
 
 Node 18 or newer (the SDK uses the built-in `fetch`). No runtime dependencies.
 
+The examples below use ES module `import` and top-level `await`. In a project
+that `npm init` created, add `"type": "module"` to `package.json`, or save the
+file as `.mts`. Otherwise wrap the calls in an `async function main()`. The
+examples are TypeScript, so run them with a runner such as `npx tsx search.mts`,
+or compile them to ES modules first. Node 18 can't run `.ts` or `.mts` files itself.
+
 ## Search
 
 ```ts
