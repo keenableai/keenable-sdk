@@ -162,9 +162,11 @@ from keenable import Keenable, TOOLS, run_tool_call
 keenable = Keenable()
 response = client.chat.completions.create(model=..., messages=messages, tools=TOOLS)
 message = response.choices[0].message
-# Replay the assistant turn that asked for the tools, with request fields only.
-messages.append({"role": "assistant", "content": message.content,
-                 "tool_calls": [c.model_dump() for c in message.tool_calls or []]})
+# Replay the assistant turn with request fields only; tool_calls must not be empty.
+turn = {"role": "assistant", "content": message.content}
+if message.tool_calls:
+    turn["tool_calls"] = [c.model_dump() for c in message.tool_calls]
+messages.append(turn)
 for call in message.tool_calls or []:
     messages.append({"role": "tool", "tool_call_id": call.id,
                      "content": run_tool_call(keenable, call.function.name, call.function.arguments)})
