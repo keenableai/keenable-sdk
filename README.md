@@ -145,9 +145,10 @@ they don't, fetch only the pages worth reading, in one call:
 
 ```python
 results = keenable.search("grid-scale battery storage", max_results=5)
-pages = keenable.fetch([r.url for r in results.results[:3]]).results
-for page in pages:
-    print(page.url, page.error.code if page.error else page.content[:200])
+urls = [r.url for r in results.results[:3]]
+if urls:  # fetch needs at least one URL
+    for page in keenable.fetch(urls).results:
+        print(page.url, page.error.code if page.error else page.content[:200])
 ```
 
 **Let the model call it as a tool.** `TOOLS` holds OpenAI-compatible
@@ -160,7 +161,9 @@ from keenable import Keenable, TOOLS, run_tool_call
 
 keenable = Keenable()
 response = client.chat.completions.create(model=..., messages=messages, tools=TOOLS)
-for call in response.choices[0].message.tool_calls or []:
+message = response.choices[0].message
+messages.append(message.model_dump())  # the assistant turn that holds the tool_calls
+for call in message.tool_calls or []:
     messages.append({"role": "tool", "tool_call_id": call.id,
                      "content": run_tool_call(keenable, call.function.name, call.function.arguments)})
 ```
