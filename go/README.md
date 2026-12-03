@@ -7,6 +7,10 @@ plus a fetch endpoint that returns any URL as clean markdown.
 **Keyless by default.** Every call works with no account and no key. An optional
 `KEENABLE_API_KEY` only lifts the hourly rate limit.
 
+**For agents:** every docs page is listed in
+[docs.keenable.ai/llms.txt](https://docs.keenable.ai/llms.txt), and the SDK
+reference for all four languages is at [docs.keenable.ai/sdks](https://docs.keenable.ai/sdks).
+
 ```bash
 go get github.com/keenableai/keenable-sdk/go@latest
 ```
