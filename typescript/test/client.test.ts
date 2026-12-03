@@ -9,6 +9,7 @@ import {
   FETCH_TOOL,
   runToolCall,
   SEARCH_TOOL,
+  VERSION,
 } from "../src/index.js";
 import type { KeenableOptions } from "../src/index.js";
 
@@ -729,5 +730,12 @@ describe("identity", () => {
     expect((error as KeenableAuthError).code).toBe("missing_api_key");
     expect((error as Error).message).toContain("identity() needs an API key");
     expect(seen).toHaveLength(0);
+  });
+});
+
+describe("VERSION", () => {
+  it("is exported as a non-empty string", () => {
+    expect(typeof VERSION).toBe("string");
+    expect(VERSION.length).toBeGreaterThan(0);
   });
 });
