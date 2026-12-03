@@ -20,6 +20,7 @@ export {
   Keenable,
   Page,
   SearchResponse,
+  VERSION,
 } from "./client.js";
 export type { FetchError, FetchResponse } from "./client.js";
 export {

@@ -43,7 +43,8 @@ import type {
 // Replaced at build time with the version from package.json, so a release
 // cannot ship a User-Agent that disagrees with the published package.
 declare const __VERSION__: string;
-const VERSION = typeof __VERSION__ === "string" ? __VERSION__ : "0.0.0-dev";
+/** The installed SDK version, the same string the `User-Agent` header carries. */
+export const VERSION = typeof __VERSION__ === "string" ? __VERSION__ : "0.0.0-dev";
 
 export const DEFAULT_BASE_URL = "https://api.keenable.ai";
 export const DEFAULT_CONTEXT_MAX_CHARS = 12_000;

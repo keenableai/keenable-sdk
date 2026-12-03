@@ -5,6 +5,8 @@ All notable changes to the `keenable` npm package. Versions follow
 
 ## Unreleased
 
+- **Added:** `VERSION`, the installed SDK version as a string, the same value the `User-Agent` header carries. Python (`__version__`), Go (`Version`) and Rust (`VERSION`) already export it.
+
 ## 0.5.0
 
 - **Added:** `sessionId` on `SearchOptions` and `FetchOptions`: your own ID for grouping related requests, such as one agent run's searches and fetches. It is sent as the `X-Keenable-Session-Id` header, keyed or keyless, never in the body, and replaces a header of that name from `defaultHeaders` or `headers`. Printable ASCII only (U+0020 to U+007E): anything else throws `KeenableInvalidRequestError` and sends nothing. Surrounding spaces are dropped and an empty value is unset. The API keeps the first 128 characters. Put the header in `defaultHeaders` to send it on every call.
