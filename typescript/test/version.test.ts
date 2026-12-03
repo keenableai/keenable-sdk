@@ -1,9 +1,10 @@
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { build } from "tsup";
+import ts from "typescript";
 import { afterAll, describe, expect, it } from "vitest";
 
 const root = resolve(__dirname, "..");
@@ -23,7 +24,6 @@ describe("VERSION", () => {
       entry: [join(root, "src/index.ts")],
       format: ["esm"],
       outDir: out,
-      dts: true,
       sourcemap: false,
       silent: true,
     });
@@ -32,9 +32,26 @@ describe("VERSION", () => {
     };
     expect(built.VERSION).toBe(version);
     expect(built.VERSION).not.toBe("0.0.0-dev");
-    // TypeScript consumers import VERSION from the emitted declarations.
-    expect(readFileSync(join(out, "index.d.ts"), "utf8")).toMatch(
-      /declare const VERSION: string/,
+    // A TypeScript consumer imports VERSION from the emitted declarations. The
+    // build keeps tsup.config.ts's `dts` setting, so this fails if the release
+    // build stops emitting typings.
+    const consumer = join(out, "consumer.ts");
+    writeFileSync(
+      consumer,
+      'import { VERSION } from "./index.js";\nexport const v: string = VERSION;\n',
     );
+    const program = ts.createProgram([consumer], {
+      strict: true,
+      noEmit: true,
+      target: ts.ScriptTarget.ES2022,
+      module: ts.ModuleKind.ESNext,
+      moduleResolution: ts.ModuleResolutionKind.Bundler,
+      skipLibCheck: true,
+      types: [],
+    });
+    const errors = ts
+      .getPreEmitDiagnostics(program)
+      .map((d) => ts.flattenDiagnosticMessageText(d.messageText, "\n"));
+    expect(errors).toEqual([]);
   }, 120_000);
 });
