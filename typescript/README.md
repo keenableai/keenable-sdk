@@ -13,6 +13,10 @@ npm install keenable
 
 Node 18 or newer (the SDK uses the built-in `fetch`). No runtime dependencies.
 
+The examples below use ES module `import` and top-level `await`. In a project
+that `npm init` created, add `"type": "module"` to `package.json`, or save the
+file as `.mts`. Otherwise wrap the calls in an `async function main()`.
+
 ## Search
 
 ```ts
