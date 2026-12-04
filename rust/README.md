@@ -243,7 +243,11 @@ block; `run_tool_call` returns its error only when no URL could be read.
 ## Retries
 
 Connection errors, timeouts, 408, 429 and 5xx are retried, unless the API says
-the error is not retryable. The wait is the API's Retry-After when it sent
+the error is not retryable. Two kinds of error are never retried even when
+marked retryable: a target error other than `target_timeout` (the API has
+already tried the site; a site that is down or answered 429 gains nothing from
+more reads) and a `payment_*` error. The error keeps the API's `retryable`, so
+you can still try again later. The wait is the API's Retry-After when it sent
 one, else exponential backoff from 0.5 s up to 8 s with jitter. A Retry-After
 longer than 60 s (such as the keyless hourly cap) is not waited out: the error
 is returned at once. A redirect is never followed or retried, so the API key

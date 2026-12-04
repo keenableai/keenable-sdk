@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Changed (behaviour):** `search`, `fetch` and the other calls no longer retry a target error other than `target_timeout` (such as `target_unreachable` or the site's own `target_rate_limited`), or a `payment_*` error, even when the API marks it `retryable`. The API has already tried the site before answering, so each SDK retry read the site again, and a site that had just answered 429 was read once more. `ApiError::retryable` still carries the API's value, so you can try again later yourself. Other errors are retried as before.
 ## 0.5.0
 
 - **Added:** `session_id: Option<String>` on `SearchOptions` and `FetchOptions`: your own ID for grouping related requests, such as one agent run's searches and fetches. It is sent as the `X-Keenable-Session-Id` header, keyed or keyless, never in the body, and replaces a header of that name from `Options::headers` or `RequestOptions::headers`. Printable ASCII only (U+0020 to U+007E): anything else is an invalid-request error and sends nothing. Surrounding spaces are dropped and `None` or `""` is unset. The API keeps the first 128 characters. Put the header in `Options::headers` to send it on every call. Code that builds these structs with a struct literal and no `..Default::default()` needs the new field.

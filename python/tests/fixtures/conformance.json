@@ -1504,6 +1504,122 @@
       "kind": null
     },
     {
+      "name": "target_unreachable is not retried though marked retryable",
+      "status": 502,
+      "headers": {},
+      "body": "{\"type\":\"target_error\",\"code\":\"target_unreachable\",\"retryable\":true}",
+      "max_retries": 1,
+      "retried": false,
+      "wait": null,
+      "kind": "api"
+    },
+    {
+      "name": "target_unreachable without a type is not retried",
+      "status": 502,
+      "headers": {},
+      "body": "{\"code\":\"target_unreachable\"}",
+      "max_retries": 1,
+      "retried": false,
+      "wait": null,
+      "kind": "api"
+    },
+    {
+      "name": "a target_error with no code is not retried",
+      "status": 502,
+      "headers": {},
+      "body": "{\"type\":\"target_error\"}",
+      "max_retries": 1,
+      "retried": false,
+      "wait": null,
+      "kind": "api"
+    },
+    {
+      "name": "the site's 429 is not retried, whatever its Retry-After",
+      "status": 429,
+      "headers": {
+        "Retry-After": "2"
+      },
+      "body": "{\"type\":\"target_error\",\"code\":\"target_rate_limited\",\"retryable\":true}",
+      "max_retries": 1,
+      "retried": false,
+      "wait": null,
+      "kind": "rate_limit"
+    },
+    {
+      "name": "target_timeout is retried",
+      "status": 504,
+      "headers": {},
+      "body": "{\"type\":\"target_error\",\"code\":\"target_timeout\",\"retryable\":true}",
+      "max_retries": 1,
+      "retried": true,
+      "wait": "backoff",
+      "kind": null
+    },
+    {
+      "name": "target_timeout waits its Retry-After",
+      "status": 504,
+      "headers": {
+        "Retry-After": "3"
+      },
+      "body": "{\"code\":\"target_timeout\"}",
+      "max_retries": 1,
+      "retried": true,
+      "wait": 3,
+      "kind": null
+    },
+    {
+      "name": "target_timeout marked not retryable is not retried",
+      "status": 504,
+      "headers": {},
+      "body": "{\"type\":\"target_error\",\"code\":\"target_timeout\",\"retryable\":false}",
+      "max_retries": 1,
+      "retried": false,
+      "wait": null,
+      "kind": "api"
+    },
+    {
+      "name": "payment_facilitator_error is not retried though marked retryable",
+      "status": 502,
+      "headers": {
+        "Retry-After": "2"
+      },
+      "body": "{\"type\":\"api_error\",\"code\":\"payment_facilitator_error\",\"retryable\":true}",
+      "max_retries": 1,
+      "retried": false,
+      "wait": null,
+      "kind": "api"
+    },
+    {
+      "name": "payment_verification_unavailable is not retried",
+      "status": 502,
+      "headers": {},
+      "body": "{\"type\":\"api_error\",\"code\":\"payment_verification_unavailable\",\"retryable\":true}",
+      "max_retries": 1,
+      "retried": false,
+      "wait": null,
+      "kind": "api"
+    },
+    {
+      "name": "a payment_ code is not retried on a 503",
+      "status": 503,
+      "headers": {},
+      "body": "{\"code\":\"payment_anything\"}",
+      "max_retries": 1,
+      "retried": false,
+      "wait": null,
+      "kind": "api"
+    },
+    {
+      "name": "another code on a 502 is still retried",
+      "status": 502,
+      "headers": {},
+      "body": "{\"type\":\"api_error\",\"code\":\"search_upstream_error\",\"retryable\":true}",
+      "max_retries": 1,
+      "retried": true,
+      "wait": "backoff",
+      "kind": null
+    },
+    {
       "name": "a non-JSON 500",
       "status": 500,
       "headers": {},

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Changed (behaviour):** `Search`, `Fetch` and the other calls no longer retry a target error other than `target_timeout` (such as `target_unreachable` or the site's own `target_rate_limited`), or a `payment_*` error, even when the API marks it `Retryable`. The API has already tried the site before answering, so each SDK retry read the site again, and a site that had just answered 429 was read once more. `APIError.Retryable` still carries the API's value, so you can try again later yourself. Other errors are retried as before.
 ## 0.5.0
 
 - **Added:** `SessionID` on `SearchOptions` and `FetchOptions`: your own ID for grouping related requests, such as one agent run's searches and fetches. It is sent as the `X-Keenable-Session-Id` header, keyed or keyless, never in the body, and replaces a header of that name from `Options.Headers` or `RequestOptions.Headers`. Printable ASCII only (U+0020 to U+007E): anything else is an `InvalidRequestError` and sends nothing. Surrounding spaces are dropped and empty means unset. The API keeps the first 128 characters. Put the header in `Options.Headers` to send it on every call.
