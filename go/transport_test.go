@@ -59,6 +59,14 @@ func TestEachCatalogCodeIsRetriedAsTheAPISays(t *testing.T) {
 			if tc.Expect.Retryable != nil {
 				retryable = *tc.Expect.Retryable
 			}
+			// Never retried, whatever the API says (conformance rule).
+			code := ""
+			if tc.Expect.Code != nil {
+				code = *tc.Expect.Code
+			}
+			if strings.HasPrefix(code, "payment_") || (tc.Expect.Type == "target_error" && code != "target_timeout") {
+				retryable = false
+			}
 			after := tc.Expect.RetryAfterSeconds
 			if !retryable || (after != nil && *after > 60) {
 				api := apiErrorFrom(t, err)

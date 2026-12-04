@@ -5,6 +5,7 @@ All notable changes to the `keenable` npm package. Versions follow
 
 ## Unreleased
 
+- **Changed (behaviour):** `search()`, `fetch()` and the other calls no longer retry a target error other than `target_timeout` (such as `target_unreachable` or the site's own `target_rate_limited`), or a `payment_*` error, even when the API marks it `retryable`. The API has already tried the site before answering, so each SDK retry read the site again, and a site that had just answered 429 was read once more. `KeenableAPIError.retryable` still carries the API's value, so you can try again later yourself. Other errors are retried as before.
 - **Added:** `VERSION`, the installed SDK version as a string, the same value the `User-Agent` header carries. Python (`__version__`), Go (`Version`) and Rust (`VERSION`) already export it.
 
 ## 0.5.0

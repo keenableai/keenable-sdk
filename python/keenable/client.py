@@ -1130,11 +1130,15 @@ def _backoff(retry: int, jitter: float | None = None) -> float:
 def _retry_delay(error: Exception, retry: int) -> float | None:
     """Seconds to wait before retrying after ``error``, or None not to retry.
 
-    The API's ``retryable`` decides when it sent one; otherwise 408, 429 and
-    5xx are retried, and so are network failures and timeouts. A
-    ``Retry-After`` over a minute is not waited out.
+    A target error other than ``target_timeout`` and a ``payment_*`` error are
+    never retried (see ``_never_retried``). Otherwise the API's ``retryable``
+    decides when it sent one; else 408, 429 and 5xx are retried, and so are
+    network failures and timeouts. A ``Retry-After`` over a minute is not
+    waited out.
     """
     if isinstance(error, KeenableAPIError):
+        if _never_retried(error):
+            return None
         status = error.status_code
         retryable = error.retryable
         if retryable is None:
@@ -1150,6 +1154,20 @@ def _retry_delay(error: Exception, retry: int) -> float | None:
     if isinstance(error, KeenableConnectionError):
         return _backoff(retry)
     return None
+
+
+def _never_retried(error: KeenableAPIError) -> bool:
+    """An error the SDK does not retry, even when the API marks it retryable.
+
+    A target error other than ``target_timeout``: the API has already tried
+    the site, and a site that is down or answered 429 gains nothing from more
+    reads. A ``payment_*`` error: this SDK cannot pay, and an x402 payment may
+    already have settled. The error keeps the API's ``retryable``.
+    """
+    code = error.code or ""
+    if code.startswith("payment_"):
+        return True
+    return error.type == "target_error" and code != "target_timeout"
 
 
 def _rate_limited(error: Exception) -> bool:

@@ -5,6 +5,7 @@ All notable changes to the `keenable` Python package. Versions follow
 
 ## Unreleased
 
+- **Changed (behaviour):** `search()`, `fetch()` and the other calls (sync and async) no longer retry a target error other than `target_timeout` (such as `target_unreachable` or the site's own `target_rate_limited`), or a `payment_*` error, even when the API marks it `retryable`. The API has already tried the site before answering, so each SDK retry read the site again, and a site that had just answered 429 was read once more. `KeenableAPIError.retryable` still carries the API's value, so you can try again later yourself. Other errors are retried as before.
 ## 0.5.0
 
 - **Added:** `session_id` on `search()` and `fetch()` (`Keenable` and `AsyncKeenable`): your own ID for grouping related requests, such as one agent run's searches and fetches. It is sent as the `X-Keenable-Session-Id` header, keyed or keyless, never in the body, and replaces a header of that name from `default_headers` or `extra_headers`. Printable ASCII only (U+0020 to U+007E): anything else raises `KeenableInvalidRequestError` and sends nothing. Surrounding spaces are dropped and an empty value is unset. The API keeps the first 128 characters. Put the header in `default_headers` to send it on every call.
