@@ -451,7 +451,8 @@ async function main(): Promise<void> {
   if (extra.length > 0) die(`PR #${pr} changes more than the release files (${extra.join(", ")}); review it, then merge by hand`);
 
   log(`merging PR #${pr}`);
-  gh(["pr", "merge", pr, "--repo", REPO, "--squash", "--delete-branch", "--match-head-commit", head]);
+  // Release branches are kept for good (see .github/rulesets/keep-release-branches.json).
+  gh(["pr", "merge", pr, "--repo", REPO, "--squash", "--match-head-commit", head]);
 
   log(`waiting for ${sdks.map((s) => `${SDKS[s].tag}${next}`).join(", ")}`);
   const mergedAt = Date.now();

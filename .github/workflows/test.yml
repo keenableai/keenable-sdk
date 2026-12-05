@@ -32,6 +32,21 @@ jobs:
       - name: Conformance cases
         run: node scripts/conformance/sync.ts --check
 
+  # Release branches are kept for good: no script or workflow may delete them,
+  # and a ruleset (.github/rulesets/keep-release-branches.json) must block deletion.
+  release-branches:
+    name: Release branches are kept
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - name: Check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/check-release-branches.ts --live
+
   # Version-independent checks, so they run once rather than once per matrix leg.
   lint:
     name: Lint and type check
