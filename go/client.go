@@ -127,7 +127,8 @@ type Client struct {
 	defaultHeaders map[string]string
 	// Monitors is Keenable Monitors: standing searches that report new results
 	// as they appear. It needs an API key.
-	Monitors *MonitorsService
+	Monitors   *LiveMonitorsService
+	MonitorsV1 *MonitorsService
 }
 
 // RequestOptions are per-call transport settings. Each overrides the client's
@@ -308,7 +309,8 @@ func New(opts *Options) (*Client, error) {
 		maxRetries:     maxRetries,
 		defaultHeaders: headers,
 	}
-	c.Monitors = &MonitorsService{client: c}
+	c.MonitorsV1 = &MonitorsService{client: c}
+	c.Monitors = &LiveMonitorsService{transport: c.MonitorsV1}
 	if opts.HTTPClient != nil {
 		c.http = opts.HTTPClient
 		c.clientTimeout = opts.HTTPClient.Timeout

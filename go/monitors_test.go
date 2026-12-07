@@ -96,7 +96,7 @@ func monitorServer(t *testing.T, key string, replies ...mreply) (*keenable.Clien
 func TestMonitorsCreate(t *testing.T) {
 	c, seen := monitorServer(t, "k", mreply{201, monitorBody})
 	text := true
-	m, err := c.Monitors.Create(context.Background(), &keenable.MonitorCreateParams{
+	m, err := c.MonitorsV1.Create(context.Background(), &keenable.MonitorCreateParams{
 		Search:   keenable.MonitorSearchParams{Query: "new open-weights LLM releases", ExcludeDomains: []string{"x.com"}, ContentText: &text},
 		Name:     "LLM releases",
 		Schedule: &keenable.MonitorScheduleParams{Type: "cron", Value: "0 9 * * 1-5", Timezone: "Europe/Paris"},
@@ -142,7 +142,7 @@ func TestMonitorsCreate(t *testing.T) {
 
 func TestMonitorsCreateRetriesWithTheSameKey(t *testing.T) {
 	c, seen := monitorServer(t, "k", mreply{503, map[string]any{"retry_after_seconds": 0}}, mreply{201, monitorBody})
-	_, err := c.Monitors.Create(context.Background(), &keenable.MonitorCreateParams{
+	_, err := c.MonitorsV1.Create(context.Background(), &keenable.MonitorCreateParams{
 		Search: keenable.MonitorSearchParams{Query: "q"}, IdempotencyKey: "key-1",
 	})
 	if err != nil {
@@ -155,7 +155,7 @@ func TestMonitorsCreateRetriesWithTheSameKey(t *testing.T) {
 
 func TestMonitorsCreateNeedsAQuery(t *testing.T) {
 	c, seen := monitorServer(t, "k", mreply{201, monitorBody})
-	_, err := c.Monitors.Create(context.Background(), &keenable.MonitorCreateParams{})
+	_, err := c.MonitorsV1.Create(context.Background(), &keenable.MonitorCreateParams{})
 	var bad *keenable.InvalidRequestError
 	if !errors.As(err, &bad) || len(*seen) != 0 {
 		t.Fatalf("err %v, %d requests", err, len(*seen))
@@ -165,7 +165,7 @@ func TestMonitorsCreateNeedsAQuery(t *testing.T) {
 func TestMonitorsNeedAKey(t *testing.T) {
 	t.Setenv("KEENABLE_API_KEY", "")
 	c, seen := monitorServer(t, "", mreply{200, monitorBody})
-	_, err := c.Monitors.Get(context.Background(), "mon_1", nil)
+	_, err := c.MonitorsV1.Get(context.Background(), "mon_1", nil)
 	var auth *keenable.AuthError
 	if !errors.As(err, &auth) || auth.APICode != "missing_api_key" || len(*seen) != 0 {
 		t.Fatalf("err %v, %d requests", err, len(*seen))
@@ -182,7 +182,7 @@ func TestMonitorsListAll(t *testing.T) {
 		mreply{200, map[string]any{"data": []any{monitorBody}, "has_more": true, "next_cursor": "c1"}},
 		mreply{200, map[string]any{"data": []any{second}, "has_more": false, "next_cursor": nil}},
 	)
-	it := c.Monitors.ListAll(context.Background(), &keenable.MonitorListParams{
+	it := c.MonitorsV1.ListAll(context.Background(), &keenable.MonitorListParams{
 		Status: "active", Limit: 1, Metadata: map[string]string{"team": "research"},
 	})
 	var ids []string
@@ -206,10 +206,10 @@ func TestMonitorsListAll(t *testing.T) {
 
 func TestMonitorsPathsGetAndDelete(t *testing.T) {
 	c, seen := monitorServer(t, "k", mreply{200, monitorBody})
-	if _, err := c.Monitors.Get(context.Background(), "mon/1", nil); err != nil {
+	if _, err := c.MonitorsV1.Get(context.Background(), "mon/1", nil); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := c.Monitors.Delete(context.Background(), "mon_1", nil); err != nil {
+	if _, err := c.MonitorsV1.Delete(context.Background(), "mon_1", nil); err != nil {
 		t.Fatal(err)
 	}
 	if (*seen)[0].RawPath != "/v1/monitors/mon%2F1" || (*seen)[1].Method != "DELETE" {
@@ -221,18 +221,18 @@ func TestMonitorsUpdatePauseResume(t *testing.T) {
 	c, seen := monitorServer(t, "k", mreply{200, monitorBody})
 	name := "New"
 	ctx := context.Background()
-	if _, err := c.Monitors.Update(ctx, "mon_1", &keenable.MonitorUpdateParams{
+	if _, err := c.MonitorsV1.Update(ctx, "mon_1", &keenable.MonitorUpdateParams{
 		Name: &name, RemoveSchedule: true, Search: &keenable.MonitorSearchParams{MaxResults: 5},
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := c.Monitors.Pause(ctx, "mon_1", nil); err != nil {
+	if _, err := c.MonitorsV1.Pause(ctx, "mon_1", nil); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := c.Monitors.Resume(ctx, "mon_1", nil); err != nil {
+	if _, err := c.MonitorsV1.Resume(ctx, "mon_1", nil); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := c.Monitors.Update(ctx, "mon_1", &keenable.MonitorUpdateParams{Name: &name, RemoveName: true}); err != nil {
+	if _, err := c.MonitorsV1.Update(ctx, "mon_1", &keenable.MonitorUpdateParams{Name: &name, RemoveName: true}); err != nil {
 		t.Fatal(err)
 	}
 	if (*seen)[0].Method != "PATCH" {
@@ -255,13 +255,13 @@ func TestMonitorsUnsafeCallsAreNotRetriedOn5xx(t *testing.T) {
 	c, seen := monitorServer(t, "k", mreply{503, map[string]any{"retry_after_seconds": 0}})
 	ctx := context.Background()
 	name := "x"
-	if _, err := c.Monitors.Update(ctx, "mon_1", &keenable.MonitorUpdateParams{Name: &name}); err == nil {
+	if _, err := c.MonitorsV1.Update(ctx, "mon_1", &keenable.MonitorUpdateParams{Name: &name}); err == nil {
 		t.Fatal("want an error")
 	}
-	if _, err := c.Monitors.Trigger(ctx, "mon_1", nil); err == nil {
+	if _, err := c.MonitorsV1.Trigger(ctx, "mon_1", nil); err == nil {
 		t.Fatal("want an error")
 	}
-	if _, err := c.Monitors.Bulk(ctx, "pause", &keenable.MonitorBulkParams{IDs: []string{"mon_1"}}); err == nil {
+	if _, err := c.MonitorsV1.Bulk(ctx, "pause", &keenable.MonitorBulkParams{IDs: []string{"mon_1"}}); err == nil {
 		t.Fatal("want an error")
 	}
 	if len(*seen) != 3 {
@@ -276,7 +276,7 @@ func TestMonitorsTriggerIsRetriedOn429(t *testing.T) {
 	}
 	queued["status"], queued["results"] = "queued", nil
 	c, seen := monitorServer(t, "k", mreply{429, map[string]any{"retry_after_seconds": 0}}, mreply{200, queued})
-	run, err := c.Monitors.Trigger(context.Background(), "mon_1", nil)
+	run, err := c.MonitorsV1.Trigger(context.Background(), "mon_1", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -308,27 +308,27 @@ func TestMonitorsReads(t *testing.T) {
 		mreply{200, map[string]any{"action": "pause", "affected": 1, "ids": []string{"mon_1"}, "dry_run": true, "has_more": false, "not_found": []string{"mon_x"}}},
 	)
 	ctx := context.Background()
-	runs, err := c.Monitors.Runs(ctx, "mon_1", &keenable.MonitorPageParams{Limit: 5, Cursor: "r0"})
+	runs, err := c.MonitorsV1.Runs(ctx, "mon_1", &keenable.MonitorPageParams{Limit: 5, Cursor: "r0"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	run, err := c.Monitors.Run(ctx, "mon_1", "mrun_1", nil)
+	run, err := c.MonitorsV1.Run(ctx, "mon_1", "mrun_1", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	results, err := c.Monitors.Results(ctx, "mon_1", &keenable.MonitorResultsParams{MinImportance: 4})
+	results, err := c.MonitorsV1.Results(ctx, "mon_1", &keenable.MonitorResultsParams{MinImportance: 4})
 	if err != nil {
 		t.Fatal(err)
 	}
-	deliveries, err := c.Monitors.Deliveries(ctx, "mon_1", nil)
+	deliveries, err := c.MonitorsV1.Deliveries(ctx, "mon_1", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	stats, err := c.Monitors.Stats(ctx, nil)
+	stats, err := c.MonitorsV1.Stats(ctx, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	result, err := c.Monitors.Bulk(ctx, "pause", &keenable.MonitorBulkParams{IDs: []string{"mon_1", "mon_x"}, Filter: &keenable.BulkFilter{Status: "active"}})
+	result, err := c.MonitorsV1.Bulk(ctx, "pause", &keenable.MonitorBulkParams{IDs: []string{"mon_1", "mon_x"}, Filter: &keenable.BulkFilter{Status: "active"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -364,10 +364,10 @@ func TestMonitorsReads(t *testing.T) {
 func TestMonitorsBulkChecksItsArguments(t *testing.T) {
 	c, seen := monitorServer(t, "k", mreply{200, map[string]any{}})
 	ctx := context.Background()
-	if _, err := c.Monitors.Bulk(ctx, "archive", &keenable.MonitorBulkParams{IDs: []string{"mon_1"}}); err == nil {
+	if _, err := c.MonitorsV1.Bulk(ctx, "archive", &keenable.MonitorBulkParams{IDs: []string{"mon_1"}}); err == nil {
 		t.Fatal("want an error")
 	}
-	if _, err := c.Monitors.Bulk(ctx, "pause", nil); err == nil {
+	if _, err := c.MonitorsV1.Bulk(ctx, "pause", nil); err == nil {
 		t.Fatal("want an error")
 	}
 	if len(*seen) != 0 {
@@ -416,10 +416,10 @@ func TestMonitorsDotIDsAreRefused(t *testing.T) {
 	ctx := context.Background()
 	for _, id := range []string{".", ".."} {
 		var bad *keenable.InvalidRequestError
-		if _, err := c.Monitors.Get(ctx, id, nil); !errors.As(err, &bad) {
+		if _, err := c.MonitorsV1.Get(ctx, id, nil); !errors.As(err, &bad) {
 			t.Fatalf("Get(%q) err %v", id, err)
 		}
-		if _, err := c.Monitors.Delete(ctx, id, nil); !errors.As(err, &bad) {
+		if _, err := c.MonitorsV1.Delete(ctx, id, nil); !errors.As(err, &bad) {
 			t.Fatalf("Delete(%q) err %v", id, err)
 		}
 	}
@@ -439,5 +439,17 @@ func TestVerifyWebhookRefusesAnEmptyKeyAndALongTimestamp(t *testing.T) {
 	_, err := keenable.VerifyWebhook([]byte(webhookBody), h, "whsec_a2VlbmFibGUtbW9uaXRvcnMtd2ViaG9vay10ZXN0ISE=", opts)
 	if !errors.As(err, &bad) || !strings.Contains(err.Error(), "not a Unix time") {
 		t.Fatalf("long timestamp: err %v", err)
+	}
+}
+
+func TestLiveDeliveryCursorAndRestore(t *testing.T) {
+	c, seen := monitorServer(t, "key", mreply{200, map[string]any{"data": []map[string]any{{"id": "8", "source": "trigger"}}, "has_more": false}}, mreply{200, map[string]string{"id": "m", "query": "banks"}})
+	page, err := c.Monitors.Deliveries(context.Background(), "m", &keenable.LiveDeliveryParams{After: "7"})
+	if err != nil || len(page.Data) != 1 || *page.Data[0].Source != "trigger" {
+		t.Fatalf("deliveries: %+v %v", page, err)
+	}
+	_, err = c.Monitors.Restore(context.Background(), "m", nil)
+	if err != nil || (*seen)[0].Path != "/v2/monitors/m/deliveries" || (*seen)[0].Query.Get("after") != "7" || (*seen)[1].Path != "/v2/monitors/m/restore" {
+		t.Fatalf("calls: %+v %v", *seen, err)
 	}
 }

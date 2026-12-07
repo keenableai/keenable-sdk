@@ -5,7 +5,7 @@ import { Keenable, verifyWebhook, WebhookVerificationError } from "keenable";
 
 const keenable = new Keenable();
 
-const monitor = await keenable.monitors.create({
+const monitor = await keenable.monitorsV1.create({
   name: "Example pricing",
   type: "page",
   page: {
@@ -18,10 +18,10 @@ const monitor = await keenable.monitors.create({
 console.log(`watching ${monitor.page?.url}, next check ${monitor.nextRunAt}`);
 
 // The first run records the page as it is (the baseline); later runs compare.
-const run = await keenable.monitors.trigger(monitor.id);
+const run = await keenable.monitorsV1.trigger(monitor.id);
 console.log(`run ${run.id} is ${run.status}`);
 
-const runs = await keenable.monitors.runs(monitor.id, { limit: 10 });
+const runs = await keenable.monitorsV1.runs(monitor.id, { limit: 10 });
 for (const past of runs.data) {
   if (past.changes?.notified) {
     console.log(past.changes.summary);
@@ -29,7 +29,7 @@ for (const past of runs.data) {
   }
 }
 
-const versions = await keenable.monitors.versions(monitor.id, { limit: 10 });
+const versions = await keenable.monitorsV1.versions(monitor.id, { limit: 10 });
 for (const version of versions.data) {
   console.log(`v${version.version} ${version.fetchedAt} (${version.source}):`, version.diff?.added ?? []);
 }
@@ -46,4 +46,4 @@ export async function handleWebhook(request: Request, secret: string): Promise<R
   }
 }
 
-await keenable.monitors.delete(monitor.id);
+await keenable.monitorsV1.delete(monitor.id);

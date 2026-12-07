@@ -832,6 +832,7 @@ class _Call:
     json: dict[str, Any] | None = None
     headers: dict[str, str] | None = None
     safe: bool = True
+    version: str = "v1"
 
 
 def _segment(name: str, value: Any) -> str:

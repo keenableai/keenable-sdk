@@ -1,38 +1,19 @@
-"""Watch the web for a topic, read what the monitor found, and verify webhooks.
+"""Create a topic subscription and read deliveries after a saved delivery ID."""
+import os
 
-Run: pip install keenable && KEENABLE_API_KEY=keen_... python monitors.py
-"""
+from keenable import Keenable
 
-from __future__ import annotations
-
-from keenable import Keenable, WebhookVerificationError, verify_webhook
-
-keenable = Keenable()
-
-monitor = keenable.monitors.create(
-    name="Open-weights LLMs",
-    search={"query": "new open-weights LLM releases", "max_results": 20},
-    schedule={"type": "interval", "value": "6h"},
-    metadata={"team": "research"},
-)
-print(f"created {monitor.id}, next run {monitor.next_run_at}")
-
-run = keenable.monitors.trigger(monitor.id)
-print(f"run {run.id} is {run.status}")
-
-for result in keenable.monitors.results(monitor.id, min_importance=4):
-    print(f"[{result.importance}] {result.title}\n    {result.url}\n    {result.summary}")
-
-
-def handle_webhook(raw_body: bytes, headers: dict[str, str], secret: str) -> int:
-    """What a webhook endpoint does with a delivery: verify, then act."""
-    try:
-        event = verify_webhook(raw_body, headers, secret)
-    except WebhookVerificationError:
-        return 400
-    if event.type == "monitor.result.found" and event.data.result:
-        print("new result:", event.data.result.url)
-    return 200
-
-
-keenable.monitors.delete(monitor.id)
+with Keenable() as client:
+    monitor = client.monitors.create(
+        query="New open-weights LLM releases", importance="notable", schedule={"every": "6h"},
+    )
+    print("Created", monitor.id)
+    after = os.getenv("LAST_DELIVERY_ID")
+    while True:
+        page = client.monitors.deliveries(monitor.id, after=after)
+        for delivery in page.data:
+            for match in delivery.matches:
+                print(match.title, match.url)
+            after = delivery.id
+        if not page.has_more:
+            break

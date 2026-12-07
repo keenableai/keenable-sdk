@@ -110,7 +110,7 @@ def no_sleep(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_create_sends_the_body_and_an_idempotency_key() -> None:
     keenable, seen = _client([httpx.Response(201, json=MONITOR)])
-    monitor = keenable.monitors.create(
+    monitor = keenable.monitors_v1.create(
         search={
             "query": "new open-weights LLM releases",
             "exclude_domains": ("x.com",),
@@ -160,22 +160,22 @@ def test_create_retries_with_the_same_idempotency_key() -> None:
     keenable, seen = _client(
         [httpx.Response(503, json={}), httpx.Response(201, json=MONITOR)], retries=2
     )
-    keenable.monitors.create(search={"query": "q"}, idempotency_key="key-1")
+    keenable.monitors_v1.create(search={"query": "q"}, idempotency_key="key-1")
     assert len(seen) == 2
     assert {r.headers["Idempotency-Key"] for r in seen} == {"key-1"}
 
 
 def test_each_create_gets_its_own_key() -> None:
     keenable, seen = _client([httpx.Response(201, json=MONITOR)])
-    keenable.monitors.create(search={"query": "q"})
-    keenable.monitors.create(search={"query": "q"})
+    keenable.monitors_v1.create(search={"query": "q"})
+    keenable.monitors_v1.create(search={"query": "q"})
     assert seen[0].headers["Idempotency-Key"] != seen[1].headers["Idempotency-Key"]
 
 
 def test_create_needs_a_query() -> None:
     keenable, seen = _client([httpx.Response(201, json=MONITOR)])
     with pytest.raises(KeenableInvalidRequestError):
-        keenable.monitors.create(search={"query": " "})
+        keenable.monitors_v1.create(search={"query": " "})
     assert seen == []
 
 
@@ -185,7 +185,7 @@ def test_monitors_need_a_key_and_send_nothing_without_one(
     monkeypatch.delenv("KEENABLE_API_KEY", raising=False)
     keenable, seen = _client([httpx.Response(200, json=MONITOR)], api_key=None)
     with pytest.raises(KeenableAuthError) as info:
-        keenable.monitors.get("mon_1")
+        keenable.monitors_v1.get("mon_1")
     assert info.value.code == "missing_api_key"
     assert info.value.status_code == 401
     assert seen == []
@@ -194,7 +194,7 @@ def test_monitors_need_a_key_and_send_nothing_without_one(
 def test_list_sends_filters_and_parses_the_page() -> None:
     body = {"data": [MONITOR], "has_more": True, "next_cursor": "mon_1"}
     keenable, seen = _client([httpx.Response(200, json=body)])
-    page = keenable.monitors.list(
+    page = keenable.monitors_v1.list(
         status="active", name="LLM", limit=1, metadata={"team": "research"}
     )
     assert seen[0].url.path == "/v1/monitors"
@@ -220,22 +220,22 @@ def test_list_all_follows_the_cursor() -> None:
             ),
         ]
     )
-    assert [m.id for m in keenable.monitors.list_all(limit=1)] == ["mon_1", "mon_2"]
+    assert [m.id for m in keenable.monitors_v1.list_all(limit=1)] == ["mon_1", "mon_2"]
     assert "cursor" not in seen[0].url.params
     assert seen[1].url.params["cursor"] == "c1"
 
 
 def test_get_delete_and_the_paths() -> None:
     keenable, seen = _client([httpx.Response(200, json=MONITOR)])
-    keenable.monitors.get("mon/1")
-    keenable.monitors.delete("mon_1")
+    keenable.monitors_v1.get("mon/1")
+    keenable.monitors_v1.delete("mon_1")
     assert seen[0].url.raw_path == b"/v1/monitors/mon%2F1"
     assert seen[1].method == "DELETE" and seen[1].url.path == "/v1/monitors/mon_1"
 
 
 def test_update_sends_only_what_was_given_and_null_removes() -> None:
     keenable, seen = _client([httpx.Response(200, json=MONITOR)])
-    keenable.monitors.update(
+    keenable.monitors_v1.update(
         "mon_1", name="New", schedule=None, search={"max_results": 5}
     )
     assert seen[0].method == "PATCH"
@@ -248,8 +248,8 @@ def test_update_sends_only_what_was_given_and_null_removes() -> None:
 
 def test_pause_and_resume() -> None:
     keenable, seen = _client([httpx.Response(200, json=MONITOR)])
-    keenable.monitors.pause("mon_1")
-    keenable.monitors.resume("mon_1")
+    keenable.monitors_v1.pause("mon_1")
+    keenable.monitors_v1.resume("mon_1")
     assert [json.loads(r.content) for r in seen] == [
         {"status": "paused"},
         {"status": "active"},
@@ -260,11 +260,11 @@ def test_pause_and_resume() -> None:
 def test_update_trigger_and_bulk_are_not_retried_on_a_5xx(status: int) -> None:
     keenable, seen = _client([httpx.Response(status, json={})], retries=2)
     with pytest.raises(KeenableAPIError):
-        keenable.monitors.update("mon_1", name="x")
+        keenable.monitors_v1.update("mon_1", name="x")
     with pytest.raises(KeenableAPIError):
-        keenable.monitors.trigger("mon_1")
+        keenable.monitors_v1.trigger("mon_1")
     with pytest.raises(KeenableAPIError):
-        keenable.monitors.bulk("pause", ids=["mon_1"])
+        keenable.monitors_v1.bulk("pause", ids=["mon_1"])
     assert len(seen) == 3
 
 
@@ -276,7 +276,7 @@ def test_a_trigger_is_retried_on_a_429() -> None:
         ],
         retries=2,
     )
-    run = keenable.monitors.trigger("mon_1")
+    run = keenable.monitors_v1.trigger("mon_1")
     assert len(seen) == 2
     assert seen[0].method == "POST" and seen[0].url.path == "/v1/monitors/mon_1/trigger"
     assert run.status == "queued"
@@ -286,7 +286,7 @@ def test_reads_are_retried_on_a_5xx() -> None:
     keenable, seen = _client(
         [httpx.Response(503, json={}), httpx.Response(200, json=MONITOR)], retries=2
     )
-    keenable.monitors.get("mon_1")
+    keenable.monitors_v1.get("mon_1")
     assert len(seen) == 2
 
 
@@ -299,8 +299,8 @@ def test_runs_and_run() -> None:
             httpx.Response(200, json=RUN),
         ]
     )
-    runs = keenable.monitors.runs("mon_1", limit=5, cursor="r0")
-    run = keenable.monitors.run("mon_1", "mrun_1")
+    runs = keenable.monitors_v1.runs("mon_1", limit=5, cursor="r0")
+    run = keenable.monitors_v1.run("mon_1", "mrun_1")
     assert seen[0].url.path == "/v1/monitors/mon_1/runs"
     assert dict(seen[0].url.params) == {"limit": "5", "cursor": "r0"}
     assert seen[1].url.path == "/v1/monitors/mon_1/runs/mrun_1"
@@ -319,7 +319,7 @@ def test_results_reads_results() -> None:
             )
         ]
     )
-    results = keenable.monitors.results("mon_1", min_importance=4, limit=10)
+    results = keenable.monitors_v1.results("mon_1", min_importance=4, limit=10)
     assert seen[0].url.path == "/v1/monitors/mon_1/results"
     assert dict(seen[0].url.params) == {"limit": "10", "min_importance": "4"}
     assert results.data[0].id == "h1" and results.data[0].same_story == 2
@@ -364,9 +364,9 @@ def test_deliveries_stats_and_bulk() -> None:
             ),
         ]
     )
-    deliveries = keenable.monitors.deliveries("mon_1")
-    stats = keenable.monitors.stats()
-    result = keenable.monitors.bulk(
+    deliveries = keenable.monitors_v1.deliveries("mon_1")
+    stats = keenable.monitors_v1.stats()
+    result = keenable.monitors_v1.bulk(
         "pause",
         ids=["mon_1", "mon_x"],
         filter={"status": "active", "name": "", "metadata": {}},
@@ -388,12 +388,12 @@ def test_deliveries_stats_and_bulk() -> None:
 def test_bulk_checks_its_arguments() -> None:
     keenable, seen = _client([httpx.Response(200, json={})])
     with pytest.raises(KeenableInvalidRequestError):
-        keenable.monitors.bulk("archive", ids=["mon_1"])  # type: ignore[arg-type]
+        keenable.monitors_v1.bulk("archive", ids=["mon_1"])  # type: ignore[arg-type]
     with pytest.raises(KeenableInvalidRequestError):
-        keenable.monitors.bulk("pause")
+        keenable.monitors_v1.bulk("pause")
     for empty in ({}, {"metadata": {}}, {"status": "", "name": ""}):
         with pytest.raises(KeenableInvalidRequestError):
-            keenable.monitors.bulk("pause", filter=empty)  # type: ignore[arg-type]
+            keenable.monitors_v1.bulk("pause", filter=empty)  # type: ignore[arg-type]
     assert seen == []
 
 
@@ -401,11 +401,11 @@ def test_bulk_checks_its_arguments() -> None:
 def test_dot_ids_are_refused(monitor_id: str) -> None:
     keenable, seen = _client([httpx.Response(200, json=MONITOR)])
     with pytest.raises(KeenableInvalidRequestError):
-        keenable.monitors.get(monitor_id)
+        keenable.monitors_v1.get(monitor_id)
     with pytest.raises(KeenableInvalidRequestError):
-        keenable.monitors.delete(monitor_id)
+        keenable.monitors_v1.delete(monitor_id)
     with pytest.raises(KeenableInvalidRequestError):
-        keenable.monitors.runs(monitor_id)
+        keenable.monitors_v1.runs(monitor_id)
     assert seen == []
 
 
@@ -419,7 +419,7 @@ def test_api_errors_keep_their_code() -> None:
     }
     keenable, _ = _client([httpx.Response(403, json=body)])
     with pytest.raises(KeenableAuthError) as info:
-        keenable.monitors.resume("mon_1")
+        keenable.monitors_v1.resume("mon_1")
     assert info.value.code == "monitor_limit_reached"
 
 
@@ -437,9 +437,9 @@ async def test_the_async_client() -> None:
     async with AsyncKeenable(
         "k", client=httpx.AsyncClient(transport=httpx.MockTransport(handler))
     ) as keenable:
-        created = await keenable.monitors.create(search={"query": "q"})
-        listed = [m.id async for m in keenable.monitors.list_all()]
-        await keenable.monitors.pause("mon_1")
+        created = await keenable.monitors_v1.create(search={"query": "q"})
+        listed = [m.id async for m in keenable.monitors_v1.list_all()]
+        await keenable.monitors_v1.pause("mon_1")
     assert created.id == "mon_1"
     assert listed == ["mon_1"]
     assert "Idempotency-Key" in seen[0].headers
@@ -563,7 +563,7 @@ PAGE_RUN: dict[str, Any] = dict(
 
 def test_create_a_page_monitor() -> None:
     keenable, seen = _client([httpx.Response(201, json=PAGE_MONITOR)])
-    monitor = keenable.monitors.create(
+    monitor = keenable.monitors_v1.create(
         type="page",
         page={
             "url": "https://example.com/pricing",
@@ -593,7 +593,7 @@ def test_create_a_page_monitor() -> None:
 
 def test_a_search_monitor_reads_type_and_no_page() -> None:
     keenable, _ = _client([httpx.Response(200, json=dict(MONITOR, type="search"))])
-    monitor = keenable.monitors.get("mon_1")
+    monitor = keenable.monitors_v1.get("mon_1")
     assert monitor.type == "search" and monitor.page is None
     assert monitor.search is not None and monitor.search.content_text
     assert monitor.disabled_reason is None
@@ -601,7 +601,7 @@ def test_a_search_monitor_reads_type_and_no_page() -> None:
 
 def test_type_search_is_sent_when_given() -> None:
     keenable, seen = _client([httpx.Response(201, json=MONITOR)])
-    keenable.monitors.create(type="search", search={"query": "q"})
+    keenable.monitors_v1.create(type="search", search={"query": "q"})
     assert json.loads(seen[0].content) == {"type": "search", "search": {"query": "q"}}
 
 
@@ -624,23 +624,23 @@ def test_type_search_is_sent_when_given() -> None:
 def test_create_checks_the_kind_of_monitor(kwargs: dict[str, Any]) -> None:
     keenable, seen = _client([httpx.Response(201, json=MONITOR)])
     with pytest.raises(KeenableInvalidRequestError):
-        keenable.monitors.create(**kwargs)
+        keenable.monitors_v1.create(**kwargs)
     assert seen == []
 
 
 def test_update_sends_page() -> None:
     keenable, seen = _client([httpx.Response(200, json=PAGE_MONITOR)])
-    keenable.monitors.update("mon_p", page={"watch_for": None, "sensitivity": "any"})
+    keenable.monitors_v1.update("mon_p", page={"watch_for": None, "sensitivity": "any"})
     assert json.loads(seen[0].content) == {
         "page": {"watch_for": None, "sensitivity": "any"}
     }
     with pytest.raises(KeenableInvalidRequestError):
-        keenable.monitors.update("mon_p", page={"url": ""})
+        keenable.monitors_v1.update("mon_p", page={"url": ""})
 
 
 def test_a_page_run_has_changes_and_output() -> None:
     keenable, _ = _client([httpx.Response(200, json=PAGE_RUN)])
-    run = keenable.monitors.run("mon_p", "mrun_p")
+    run = keenable.monitors_v1.run("mon_p", "mrun_p")
     assert run.results == []
     assert run.changes is not None
     assert run.changes.changed and run.changes.notified and not run.changes.baseline
@@ -656,7 +656,7 @@ def test_a_page_run_has_changes_and_output() -> None:
 
 def test_a_search_run_has_no_changes_and_fresh_output() -> None:
     keenable, _ = _client([httpx.Response(200, json=RUN)])
-    run = keenable.monitors.run("mon_1", "mrun_1")
+    run = keenable.monitors_v1.run("mon_1", "mrun_1")
     assert run.changes is None and not hasattr(run, "usage")
     assert run.output is not None and run.output.fresh and run.output.error is None
 
@@ -664,7 +664,7 @@ def test_a_search_run_has_no_changes_and_fresh_output() -> None:
 def test_an_output_error_as_a_bare_code() -> None:
     body = dict(RUN, output={"structured": None, "error": "output_failed"})
     keenable, _ = _client([httpx.Response(200, json=body)])
-    run = keenable.monitors.run("mon_1", "mrun_1")
+    run = keenable.monitors_v1.run("mon_1", "mrun_1")
     assert run.output is not None and run.output.error is not None
     assert run.output.error.code == "output_failed" and run.output.error.message == ""
 
@@ -695,7 +695,7 @@ def test_versions() -> None:
     )
     body = {"data": [VERSION, first], "has_more": True, "next_cursor": "ver_1"}
     keenable, seen = _client([httpx.Response(200, json=body)])
-    versions = keenable.monitors.versions("mon_p", limit=2, cursor="ver_4")
+    versions = keenable.monitors_v1.versions("mon_p", limit=2, cursor="ver_4")
     assert seen[0].method == "GET"
     assert seen[0].url.path == "/v1/monitors/mon_p/versions"
     assert dict(seen[0].url.params) == {"limit": "2", "cursor": "ver_4"}
@@ -709,7 +709,7 @@ def test_versions() -> None:
 def test_versions_refuses_dot_ids() -> None:
     keenable, seen = _client([httpx.Response(200, json={})])
     with pytest.raises(KeenableInvalidRequestError):
-        keenable.monitors.versions("..")
+        keenable.monitors_v1.versions("..")
     assert seen == []
 
 
@@ -727,13 +727,13 @@ async def test_the_async_client_page_monitors() -> None:
     async with AsyncKeenable(
         "k", client=httpx.AsyncClient(transport=httpx.MockTransport(handler))
     ) as keenable:
-        created = await keenable.monitors.create(
+        created = await keenable.monitors_v1.create(
             type="page", page={"url": "https://example.com/pricing"}
         )
-        updated = await keenable.monitors.update(
+        updated = await keenable.monitors_v1.update(
             "mon_p", page={"url": "https://example.com/plans"}
         )
-        versions = await keenable.monitors.versions("mon_p", limit=1)
+        versions = await keenable.monitors_v1.versions("mon_p", limit=1)
     assert created.page is not None and updated.type == "page"
     assert json.loads(seen[0].content) == {
         "type": "page",

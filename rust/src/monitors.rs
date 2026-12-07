@@ -770,6 +770,7 @@ macro_rules! response {
     )*};
 }
 
+pub mod live;
 response!(Monitor, MonitorRun, MonitorStats, BulkResult);
 
 impl<T: DeserializeOwned> Response for List<T> {
@@ -779,7 +780,7 @@ impl<T: DeserializeOwned> Response for List<T> {
     }
 }
 
-/// `client.monitors()`: create, read and manage monitors. Needs an API key;
+/// `client.monitors_v1()`: create, read and manage monitors. Needs an API key;
 /// without one every call returns [`Error::Auth`] with code
 /// `missing_api_key` and sends nothing.
 ///
@@ -795,13 +796,13 @@ impl<T: DeserializeOwned> Response for List<T> {
 ///
 /// let client = keenable::Client::new()?;
 /// let monitor = client
-///     .monitors()
+///     .monitors_v1()
 ///     .create(&MonitorCreateParams {
 ///         search: MonitorSearchParams::new("new open-weights LLM releases"),
 ///         ..Default::default()
 ///     })
 ///     .await?;
-/// for result in client.monitors().results(&monitor.id, &Default::default()).await?.data {
+/// for result in client.monitors_v1().results(&monitor.id, &Default::default()).await?.data {
 ///     println!("{} {}", result.title.unwrap_or_default(), result.url);
 /// }
 /// # Ok(())
@@ -905,10 +906,14 @@ impl<'a> Monitors<'a> {
     }
 
     async fn send<T: Response>(&self, call: Call) -> Result<T> {
+        self.send_version(call, "v1").await
+    }
+
+    async fn send_version<T: Response>(&self, call: Call, version: &str) -> Result<T> {
         if self.client.is_keyless() {
             return Err(crate::client::missing_api_key("Monitors need"));
         }
-        let mut url = format!("{}/v1/{}", self.client.base_url(), call.path);
+        let mut url = format!("{}/{}/{}", self.client.base_url(), version, call.path);
         if !call.query.is_empty() {
             let encoded = url::form_urlencoded::Serializer::new(String::new())
                 .extend_pairs(&call.query)
@@ -1017,19 +1022,7 @@ impl<'a> Monitors<'a> {
 
     /// One page of monitors, newest first.
     pub async fn list(&self, params: &MonitorListParams) -> Result<MonitorList> {
-        let mut call = Call::new(reqwest::Method::GET, "monitors".into(), true);
-        if let Some(s) = params.status.as_deref().filter(|s| !s.is_empty()) {
-            call.query.push(("status".into(), s.into()));
-        }
-        if let Some(n) = params.name.as_deref().filter(|s| !s.is_empty()) {
-            call.query.push(("name".into(), n.into()));
-        }
-        let mut metadata: Vec<_> = params.metadata.iter().collect();
-        metadata.sort();
-        for (k, v) in metadata {
-            call.query.push((format!("metadata[{k}]"), v.clone()));
-        }
-        call.query.extend(page_query(params.limit, &params.cursor));
+        let call = list_call(params);
         self.send(call).await
     }
 
@@ -1308,4 +1301,21 @@ impl MonitorPager<'_> {
         }
         Ok(self.buffer.pop_front())
     }
+}
+
+fn list_call(params: &MonitorListParams) -> Call {
+    let mut call = Call::new(reqwest::Method::GET, "monitors".into(), true);
+    if let Some(s) = params.status.as_deref().filter(|s| !s.is_empty()) {
+        call.query.push(("status".into(), s.into()));
+    }
+    if let Some(n) = params.name.as_deref().filter(|s| !s.is_empty()) {
+        call.query.push(("name".into(), n.into()));
+    }
+    let mut metadata: Vec<_> = params.metadata.iter().collect();
+    metadata.sort();
+    for (k, v) in metadata {
+        call.query.push((format!("metadata[{k}]"), v.clone()));
+    }
+    call.query.extend(page_query(params.limit, &params.cursor));
+    call
 }

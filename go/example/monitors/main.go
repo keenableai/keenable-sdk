@@ -23,7 +23,7 @@ func main() {
 	defer client.Close()
 	ctx := context.Background()
 
-	monitor, err := client.Monitors.Create(ctx, &keenable.MonitorCreateParams{
+	monitor, err := client.MonitorsV1.Create(ctx, &keenable.MonitorCreateParams{
 		Name:     "Open-weights LLMs",
 		Search:   keenable.MonitorSearchParams{Query: "new open-weights LLM releases", MaxResults: 20},
 		Schedule: &keenable.MonitorScheduleParams{Type: "interval", Value: "6h"},
@@ -34,13 +34,13 @@ func main() {
 	}
 	fmt.Println("created", monitor.ID)
 
-	run, err := client.Monitors.Trigger(ctx, monitor.ID, nil)
+	run, err := client.MonitorsV1.Trigger(ctx, monitor.ID, nil)
 	if err != nil {
 		log.Fatal(err)
 	}
 	fmt.Println("run", run.ID, "is", run.Status)
 
-	results, err := client.Monitors.Results(ctx, monitor.ID, &keenable.MonitorResultsParams{MinImportance: 4})
+	results, err := client.MonitorsV1.Results(ctx, monitor.ID, &keenable.MonitorResultsParams{MinImportance: 4})
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -48,12 +48,12 @@ func main() {
 		fmt.Println(result.URL)
 	}
 
-	if _, err := client.Monitors.Delete(ctx, monitor.ID, nil); err != nil {
+	if _, err := client.MonitorsV1.Delete(ctx, monitor.ID, nil); err != nil {
 		log.Fatal(err)
 	}
 
 	// A page monitor watches one page and reports the changes worth telling.
-	pricing, err := client.Monitors.Create(ctx, &keenable.MonitorCreateParams{
+	pricing, err := client.MonitorsV1.Create(ctx, &keenable.MonitorCreateParams{
 		Name: "Example pricing",
 		Type: "page",
 		Page: &keenable.MonitorPageTarget{
@@ -68,7 +68,7 @@ func main() {
 	}
 	fmt.Println("watching", pricing.Page.URL)
 
-	versions, err := client.Monitors.Versions(ctx, pricing.ID, &keenable.MonitorVersionsParams{Limit: 10})
+	versions, err := client.MonitorsV1.Versions(ctx, pricing.ID, &keenable.MonitorVersionsParams{Limit: 10})
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -78,7 +78,7 @@ func main() {
 		}
 	}
 
-	if _, err := client.Monitors.Delete(ctx, pricing.ID, nil); err != nil {
+	if _, err := client.MonitorsV1.Delete(ctx, pricing.ID, nil); err != nil {
 		log.Fatal(err)
 	}
 }

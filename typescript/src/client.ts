@@ -9,6 +9,7 @@ import {
 } from "./errors.js";
 import type { KeenableAPIErrorDetails, KeenableErrorType, RateLimitInfo } from "./errors.js";
 import { SEARCH_FILTERS } from "./filters.js";
+import { LiveMonitors } from "./live-monitors.js";
 import { Monitors } from "./monitors.js";
 import type { MonitorCall } from "./monitors.js";
 import {
@@ -832,7 +833,8 @@ export class Keenable {
   private readonly defaultHeaders: Record<string, string>;
   private readonly fetchImpl: typeof globalThis.fetch;
   /** Keenable Monitors: standing searches that report new results. Needs an API key. */
-  readonly monitors: Monitors;
+  readonly monitors: LiveMonitors;
+  readonly monitorsV1: Monitors;
 
   constructor(options: KeenableOptions = {}) {
     this.apiKey = nonEmpty(options.apiKey ?? readEnv("KEENABLE_API_KEY"))?.trim();
@@ -848,7 +850,8 @@ export class Keenable {
       );
     }
     this.fetchImpl = fetchImpl;
-    this.monitors = new Monitors((call, options) => this.monitorsRequest(call, options));
+    this.monitors = new LiveMonitors((call, options) => this.monitorsRequest(call, options));
+    this.monitorsV1 = new Monitors((call, options) => this.monitorsRequest(call, options));
   }
 
   /** One Monitors call. Monitors need a key: keyless, nothing is sent. */
@@ -857,7 +860,7 @@ export class Keenable {
     options: RequestOptions,
   ): Promise<{ data: Record<string, unknown>; requestId?: string }> {
     if (this.keyless) throw missingKey("Monitors need");
-    const target = new URL(`${this.baseUrl}/v1/${call.path}`);
+    const target = new URL(`${this.baseUrl}/${call.version ?? "v1"}/${call.path}`);
     for (const [key, value] of Object.entries(call.query ?? {})) {
       target.searchParams.set(key, value);
     }
