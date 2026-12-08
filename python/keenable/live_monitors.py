@@ -2,11 +2,28 @@
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator, Iterator, Mapping
 from dataclasses import asdict, dataclass, field, fields, is_dataclass
-from typing import Any, AsyncIterator, Iterator, Mapping
+from typing import TYPE_CHECKING, Any, TypeVar
 from uuid import uuid4
 
-from .monitors import ListPage, _Call, _list, _metadata_query, _path, _query, _segment
+from .monitors import (
+    ListPage,
+    Timeout,
+    _Call,
+    _list,
+    _metadata_query,
+    _path,
+    _query,
+    _segment,
+)
+
+if TYPE_CHECKING:
+    from _typeshed import DataclassInstance
+
+    from .client import AsyncKeenable, Keenable
+
+_M = TypeVar("_M", bound="DataclassInstance")
 
 
 @dataclass
@@ -77,12 +94,12 @@ class Delivery:
     webhook_status_code: int | None = None
 
 
-def _model(cls, obj, **overrides):
+def _model(cls: type[_M], obj: Mapping[str, Any], **overrides: Any) -> _M:
     values = {f.name: obj[f.name] for f in fields(cls) if f.name in obj}
     return cls(**(values | overrides))
 
 
-def _monitor(obj, request_id=None):
+def _monitor(obj: Mapping[str, Any], request_id: str | None = None) -> Monitor:
     return _model(
         Monitor,
         obj,
@@ -93,7 +110,7 @@ def _monitor(obj, request_id=None):
     )
 
 
-def _delivery(obj):
+def _delivery(obj: Mapping[str, Any]) -> Delivery:
     return _model(
         Delivery,
         obj,
@@ -101,7 +118,7 @@ def _delivery(obj):
     )
 
 
-def _wire(value):
+def _wire(value: Any) -> Any:
     if is_dataclass(value) and not isinstance(value, type):
         return {
             k: _wire(v)
@@ -111,16 +128,16 @@ def _wire(value):
     return value
 
 
-def _body(values):
+def _body(values: Mapping[str, Any]) -> dict[str, Any]:
     return {k: _wire(v) for k, v in values.items()}
 
 
-def _resource(mid, *suffix):
+def _resource(mid: str, *suffix: str) -> str:
     return _path(_segment("monitor_id", mid), *suffix)
 
 
 class Monitors:
-    def __init__(self, client):
+    def __init__(self, client: Keenable) -> None:
         self._client = client
 
     def create(
@@ -128,10 +145,10 @@ class Monitors:
         search: Search | Mapping[str, Any],
         *,
         idempotency_key: str | None = None,
-        timeout=None,
+        timeout: Timeout = None,
         max_retries: int | None = None,
         extra_headers: Mapping[str, str] | None = None,
-        **fields,
+        **fields: Any,
     ) -> Monitor:
         call = _Call(
             "POST",
@@ -153,7 +170,7 @@ class Monitors:
         metadata: Mapping[str, str] | None = None,
         cursor: str | None = None,
         limit: int | None = None,
-        timeout=None,
+        timeout: Timeout = None,
         max_retries: int | None = None,
         extra_headers: Mapping[str, str] | None = None,
     ) -> ListPage[Monitor]:
@@ -173,7 +190,7 @@ class Monitors:
         self,
         monitor_id: str,
         *,
-        timeout=None,
+        timeout: Timeout = None,
         max_retries: int | None = None,
         extra_headers: Mapping[str, str] | None = None,
     ) -> Monitor:
@@ -188,10 +205,10 @@ class Monitors:
         self,
         monitor_id: str,
         *,
-        timeout=None,
+        timeout: Timeout = None,
         max_retries: int | None = None,
         extra_headers: Mapping[str, str] | None = None,
-        **fields,
+        **fields: Any,
     ) -> Monitor:
         call = _Call("PATCH", _resource(monitor_id), json=_body(fields), safe=False)
         call.version = "v2"
@@ -206,7 +223,7 @@ class Monitors:
         *,
         after: str | None = None,
         limit: int | None = None,
-        timeout=None,
+        timeout: Timeout = None,
         max_retries: int | None = None,
         extra_headers: Mapping[str, str] | None = None,
     ) -> ListPage[Delivery]:
@@ -225,7 +242,7 @@ class Monitors:
         self,
         monitor_id: str,
         *,
-        timeout=None,
+        timeout: Timeout = None,
         max_retries: int | None = None,
         extra_headers: Mapping[str, str] | None = None,
     ) -> Monitor:
@@ -242,7 +259,7 @@ class Monitors:
         self,
         monitor_id: str,
         *,
-        timeout=None,
+        timeout: Timeout = None,
         max_retries: int | None = None,
         extra_headers: Mapping[str, str] | None = None,
     ) -> Monitor:
@@ -259,7 +276,7 @@ class Monitors:
         self,
         monitor_id: str,
         *,
-        timeout=None,
+        timeout: Timeout = None,
         max_retries: int | None = None,
         extra_headers: Mapping[str, str] | None = None,
     ) -> Monitor:
@@ -274,7 +291,7 @@ class Monitors:
         self,
         monitor_id: str,
         *,
-        timeout=None,
+        timeout: Timeout = None,
         max_retries: int | None = None,
         extra_headers: Mapping[str, str] | None = None,
     ) -> Monitor:
@@ -289,7 +306,7 @@ class Monitors:
         self,
         monitor_id: str,
         *,
-        timeout=None,
+        timeout: Timeout = None,
         max_retries: int | None = None,
         extra_headers: Mapping[str, str] | None = None,
     ) -> Monitor:
@@ -300,18 +317,17 @@ class Monitors:
         )
         return _monitor(data, rid)
 
-    def list_all(self, **options) -> Iterator[Monitor]:
+    def list_all(self, **options: Any) -> Iterator[Monitor]:
         while True:
             page = self.list(**options)
-            for monitor in page.data:
-                yield monitor
+            yield from page.data
             if not page.has_more or not page.next_cursor:
                 return
             options["cursor"] = page.next_cursor
 
 
 class AsyncMonitors:
-    def __init__(self, client):
+    def __init__(self, client: AsyncKeenable) -> None:
         self._client = client
 
     async def create(
@@ -319,10 +335,10 @@ class AsyncMonitors:
         search: Search | Mapping[str, Any],
         *,
         idempotency_key: str | None = None,
-        timeout=None,
+        timeout: Timeout = None,
         max_retries: int | None = None,
         extra_headers: Mapping[str, str] | None = None,
-        **fields,
+        **fields: Any,
     ) -> Monitor:
         call = _Call(
             "POST",
@@ -344,7 +360,7 @@ class AsyncMonitors:
         metadata: Mapping[str, str] | None = None,
         cursor: str | None = None,
         limit: int | None = None,
-        timeout=None,
+        timeout: Timeout = None,
         max_retries: int | None = None,
         extra_headers: Mapping[str, str] | None = None,
     ) -> ListPage[Monitor]:
@@ -364,7 +380,7 @@ class AsyncMonitors:
         self,
         monitor_id: str,
         *,
-        timeout=None,
+        timeout: Timeout = None,
         max_retries: int | None = None,
         extra_headers: Mapping[str, str] | None = None,
     ) -> Monitor:
@@ -379,10 +395,10 @@ class AsyncMonitors:
         self,
         monitor_id: str,
         *,
-        timeout=None,
+        timeout: Timeout = None,
         max_retries: int | None = None,
         extra_headers: Mapping[str, str] | None = None,
-        **fields,
+        **fields: Any,
     ) -> Monitor:
         call = _Call("PATCH", _resource(monitor_id), json=_body(fields), safe=False)
         call.version = "v2"
@@ -397,7 +413,7 @@ class AsyncMonitors:
         *,
         after: str | None = None,
         limit: int | None = None,
-        timeout=None,
+        timeout: Timeout = None,
         max_retries: int | None = None,
         extra_headers: Mapping[str, str] | None = None,
     ) -> ListPage[Delivery]:
@@ -416,7 +432,7 @@ class AsyncMonitors:
         self,
         monitor_id: str,
         *,
-        timeout=None,
+        timeout: Timeout = None,
         max_retries: int | None = None,
         extra_headers: Mapping[str, str] | None = None,
     ) -> Monitor:
@@ -433,7 +449,7 @@ class AsyncMonitors:
         self,
         monitor_id: str,
         *,
-        timeout=None,
+        timeout: Timeout = None,
         max_retries: int | None = None,
         extra_headers: Mapping[str, str] | None = None,
     ) -> Monitor:
@@ -450,7 +466,7 @@ class AsyncMonitors:
         self,
         monitor_id: str,
         *,
-        timeout=None,
+        timeout: Timeout = None,
         max_retries: int | None = None,
         extra_headers: Mapping[str, str] | None = None,
     ) -> Monitor:
@@ -465,7 +481,7 @@ class AsyncMonitors:
         self,
         monitor_id: str,
         *,
-        timeout=None,
+        timeout: Timeout = None,
         max_retries: int | None = None,
         extra_headers: Mapping[str, str] | None = None,
     ) -> Monitor:
@@ -480,7 +496,7 @@ class AsyncMonitors:
         self,
         monitor_id: str,
         *,
-        timeout=None,
+        timeout: Timeout = None,
         max_retries: int | None = None,
         extra_headers: Mapping[str, str] | None = None,
     ) -> Monitor:
@@ -491,7 +507,7 @@ class AsyncMonitors:
         )
         return _monitor(data, rid)
 
-    async def list_all(self, **options) -> AsyncIterator[Monitor]:
+    async def list_all(self, **options: Any) -> AsyncIterator[Monitor]:
         while True:
             page = await self.list(**options)
             for monitor in page.data:
