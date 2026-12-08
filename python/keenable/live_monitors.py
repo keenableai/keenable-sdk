@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field, fields
+from dataclasses import asdict, dataclass, field, fields, is_dataclass
 from typing import Any, AsyncIterator, Iterator, Mapping
 from uuid import uuid4
 
@@ -10,9 +10,16 @@ from .monitors import ListPage, _Call, _list, _metadata_query, _path, _query, _s
 
 
 @dataclass
+class Search:
+    query: str
+    objective: str | None = None
+    exclude_domains: list[str] | None = None
+    moderation: str | None = None
+
+
+@dataclass
 class Schedule:
-    every: str | None = None
-    daily_at: str | None = None
+    interval: str | None = None
     cron: str | None = None
     timezone: str | None = None
 
@@ -21,64 +28,53 @@ class Schedule:
 class Webhook:
     url: str
     events: list[str] = field(default_factory=list)
+    headers: dict[str, str] | None = field(default=None, repr=False)
     secret: str | None = field(default=None, repr=False)
 
 
 @dataclass
 class Monitor:
     id: str
-    query: str
-    name: str | None = None
+    search: Search
+    name: str = ""
     status: str = "active"
-    importance: str = "all"
-    moderation: str = "moderate"
-    max_matches: int = 100
-    exclude_domains: list[str] | None = None
-    snippet_max_length: int | None = None
-    metadata: dict[str, str] | None = None
+    paused_reason: str | None = None
     schedule: Schedule | None = None
     webhook: Webhook | None = None
+    max_results: int | None = 10
+    min_importance: str = "regular"
+    metadata: dict[str, str] | None = None
     last_delivery_at: str | None = None
     next_delivery_at: str | None = None
     created_at: str | None = None
     updated_at: str | None = None
     restorable_until: str | None = None
-    paused_reason: str | None = None
     request_id: str | None = None
 
 
 @dataclass
-class Match:
+class Result:
     id: str
     url: str
-    title: str | None = None
+    title: str = ""
+    snippet: str = ""
     published_at: str | None = None
-    published_at_source: str | None = None
     acquired_at: str | None = None
     matched_at: str | None = None
-    type: str | None = None
-    importance: str | None = None
-    kind: str | None = None
-    snippet: str | None = None
+    importance: str = "regular"
 
 
 @dataclass
 class Delivery:
     id: str
     delivered_at: str
-    matches: list[Match]
+    results: list[Result]
     truncated: bool = False
+    next_cursor: str | None = None
+    next_url: str | None = None
+    reason: str | None = None
     webhook_status: str | None = None
     webhook_status_code: int | None = None
-    source: str | None = None
-
-
-@dataclass
-class BulkResult:
-    affected: list[str]
-    not_found: list[str]
-    secrets: dict[str, str] = field(default_factory=dict, repr=False)
-    request_id: str | None = None
 
 
 def _model(cls, obj, **overrides):
@@ -91,13 +87,32 @@ def _monitor(obj, request_id=None):
         Monitor,
         obj,
         request_id=request_id,
+        search=_model(Search, obj.get("search") or {"query": ""}),
         schedule=_model(Schedule, obj["schedule"]) if obj.get("schedule") else None,
         webhook=_model(Webhook, obj["webhook"]) if obj.get("webhook") else None,
     )
 
 
 def _delivery(obj):
-    return _model(Delivery, obj, matches=[_model(Match, m) for m in obj["matches"]])
+    return _model(
+        Delivery,
+        obj,
+        results=[_model(Result, r) for r in obj.get("results") or []],
+    )
+
+
+def _wire(value):
+    if is_dataclass(value) and not isinstance(value, type):
+        return {
+            k: _wire(v)
+            for k, v in asdict(value).items()
+            if v is not None and v != [] and k != "secret"
+        }
+    return value
+
+
+def _body(values):
+    return {k: _wire(v) for k, v in values.items()}
 
 
 def _resource(mid, *suffix):
@@ -110,7 +125,7 @@ class Monitors:
 
     def create(
         self,
-        query: str,
+        search: Search | Mapping[str, Any],
         *,
         idempotency_key: str | None = None,
         timeout=None,
@@ -121,7 +136,7 @@ class Monitors:
         call = _Call(
             "POST",
             _path(),
-            json={"query": query, **fields},
+            json=_body({"search": search, **fields}),
             headers={"Idempotency-Key": idempotency_key or str(uuid4())},
         )
         call.version = "v2"
@@ -178,7 +193,7 @@ class Monitors:
         extra_headers: Mapping[str, str] | None = None,
         **fields,
     ) -> Monitor:
-        call = _Call("PATCH", _resource(monitor_id), json=fields, safe=False)
+        call = _Call("PATCH", _resource(monitor_id), json=_body(fields), safe=False)
         call.version = "v2"
         data, rid = self._client._monitors_request(
             call, timeout=timeout, max_retries=max_retries, extra_headers=extra_headers
@@ -205,55 +220,6 @@ class Monitors:
             call, timeout=timeout, max_retries=max_retries, extra_headers=extra_headers
         )
         return _list(data, rid, _delivery)
-
-    def update_many(
-        self,
-        *,
-        set: Mapping[str, Any],
-        ids: list[str] | None = None,
-        filter: Mapping[str, Any] | None = None,
-        timeout=None,
-        max_retries: int | None = None,
-        extra_headers: Mapping[str, str] | None = None,
-    ) -> BulkResult:
-        call = _Call(
-            "PATCH",
-            _path(),
-            json={
-                k: v
-                for k, v in {"set": set, "ids": ids, "filter": filter}.items()
-                if v is not None
-            },
-            safe=False,
-        )
-        call.version = "v2"
-        data, rid = self._client._monitors_request(
-            call, timeout=timeout, max_retries=max_retries, extra_headers=extra_headers
-        )
-        return _model(BulkResult, data, request_id=rid)
-
-    def delete_many(
-        self,
-        *,
-        ids: list[str] | None = None,
-        filter: Mapping[str, Any] | None = None,
-        timeout=None,
-        max_retries: int | None = None,
-        extra_headers: Mapping[str, str] | None = None,
-    ) -> BulkResult:
-        call = _Call(
-            "DELETE",
-            _path(),
-            json={
-                k: v for k, v in {"ids": ids, "filter": filter}.items() if v is not None
-            },
-            safe=False,
-        )
-        call.version = "v2"
-        data, rid = self._client._monitors_request(
-            call, timeout=timeout, max_retries=max_retries, extra_headers=extra_headers
-        )
-        return _model(BulkResult, data, request_id=rid)
 
     def pause(
         self,
@@ -350,7 +316,7 @@ class AsyncMonitors:
 
     async def create(
         self,
-        query: str,
+        search: Search | Mapping[str, Any],
         *,
         idempotency_key: str | None = None,
         timeout=None,
@@ -361,7 +327,7 @@ class AsyncMonitors:
         call = _Call(
             "POST",
             _path(),
-            json={"query": query, **fields},
+            json=_body({"search": search, **fields}),
             headers={"Idempotency-Key": idempotency_key or str(uuid4())},
         )
         call.version = "v2"
@@ -418,7 +384,7 @@ class AsyncMonitors:
         extra_headers: Mapping[str, str] | None = None,
         **fields,
     ) -> Monitor:
-        call = _Call("PATCH", _resource(monitor_id), json=fields, safe=False)
+        call = _Call("PATCH", _resource(monitor_id), json=_body(fields), safe=False)
         call.version = "v2"
         data, rid = await self._client._monitors_request(
             call, timeout=timeout, max_retries=max_retries, extra_headers=extra_headers
@@ -445,55 +411,6 @@ class AsyncMonitors:
             call, timeout=timeout, max_retries=max_retries, extra_headers=extra_headers
         )
         return _list(data, rid, _delivery)
-
-    async def update_many(
-        self,
-        *,
-        set: Mapping[str, Any],
-        ids: list[str] | None = None,
-        filter: Mapping[str, Any] | None = None,
-        timeout=None,
-        max_retries: int | None = None,
-        extra_headers: Mapping[str, str] | None = None,
-    ) -> BulkResult:
-        call = _Call(
-            "PATCH",
-            _path(),
-            json={
-                k: v
-                for k, v in {"set": set, "ids": ids, "filter": filter}.items()
-                if v is not None
-            },
-            safe=False,
-        )
-        call.version = "v2"
-        data, rid = await self._client._monitors_request(
-            call, timeout=timeout, max_retries=max_retries, extra_headers=extra_headers
-        )
-        return _model(BulkResult, data, request_id=rid)
-
-    async def delete_many(
-        self,
-        *,
-        ids: list[str] | None = None,
-        filter: Mapping[str, Any] | None = None,
-        timeout=None,
-        max_retries: int | None = None,
-        extra_headers: Mapping[str, str] | None = None,
-    ) -> BulkResult:
-        call = _Call(
-            "DELETE",
-            _path(),
-            json={
-                k: v for k, v in {"ids": ids, "filter": filter}.items() if v is not None
-            },
-            safe=False,
-        )
-        call.version = "v2"
-        data, rid = await self._client._monitors_request(
-            call, timeout=timeout, max_retries=max_retries, extra_headers=extra_headers
-        )
-        return _model(BulkResult, data, request_id=rid)
 
     async def pause(
         self,

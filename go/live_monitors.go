@@ -2,80 +2,115 @@ package keenable
 
 import (
 	"context"
+	"encoding/json"
 	"net/url"
 	"strconv"
 )
 
 // LiveMonitorsService manages topic subscriptions and their delivery history.
 type LiveMonitorsService struct{ transport *MonitorsService }
+
+// LiveSearch is the standing query: the /v1/search parameters a monitor uses.
+type LiveSearch struct {
+	Query          string   `json:"query"`
+	Objective      string   `json:"objective,omitempty"`
+	ExcludeDomains []string `json:"exclude_domains,omitempty"`
+	Moderation     string   `json:"moderation,omitempty"`
+}
+
+// LiveSchedule sets when deliveries happen: Interval ("6h", "90m"; from 5m),
+// or Cron with an optional Timezone. Without a schedule the monitor is live.
 type LiveSchedule struct {
-	Every    string `json:"every,omitempty"`
-	DailyAt  string `json:"daily_at,omitempty"`
+	Interval string `json:"interval,omitempty"`
 	Cron     string `json:"cron,omitempty"`
 	Timezone string `json:"timezone,omitempty"`
 }
+
+// LiveWebhook is where deliveries go. Headers (up to 10) are sent with every
+// event and never returned; Secret is returned only by the call that made it.
 type LiveWebhook struct {
-	URL           string   `json:"url,omitempty"`
-	Events        []string `json:"events,omitempty"`
-	Authorization string   `json:"authorization,omitempty"`
-	Secret        string   `json:"secret,omitempty"`
+	URL     string            `json:"url"`
+	Events  []string          `json:"events,omitempty"`
+	Headers map[string]string `json:"headers,omitempty"`
+	Secret  string            `json:"secret,omitempty"`
 }
+
+// LiveCreateParams creates a monitor. MaxResults 0 leaves the server default
+// (10); NoResultLimit sends null, so every result found is delivered.
 type LiveCreateParams struct {
-	RequestOptions   `json:"-"`
-	IdempotencyKey   string            `json:"-"`
-	Query            string            `json:"query"`
-	Name             string            `json:"name,omitempty"`
-	Importance       string            `json:"importance,omitempty"`
-	Moderation       string            `json:"moderation,omitempty"`
-	MaxMatches       int               `json:"max_matches,omitempty"`
-	SnippetMaxLength int               `json:"snippet_max_length,omitempty"`
-	ExcludeDomains   []string          `json:"exclude_domains,omitempty"`
-	Schedule         *LiveSchedule     `json:"schedule,omitempty"`
-	Webhook          *LiveWebhook      `json:"webhook,omitempty"`
-	Metadata         map[string]string `json:"metadata,omitempty"`
+	RequestOptions `json:"-"`
+	IdempotencyKey string            `json:"-"`
+	Search         LiveSearch        `json:"search"`
+	Name           string            `json:"name,omitempty"`
+	Schedule       *LiveSchedule     `json:"schedule,omitempty"`
+	Webhook        *LiveWebhook      `json:"webhook,omitempty"`
+	MaxResults     int               `json:"-"`
+	NoResultLimit  bool              `json:"-"`
+	MinImportance  string            `json:"min_importance,omitempty"`
+	Metadata       map[string]string `json:"metadata,omitempty"`
 }
+
+// MarshalJSON writes max_results: the number, null for NoResultLimit, or
+// nothing for the server default.
+func (p LiveCreateParams) MarshalJSON() ([]byte, error) {
+	type plain LiveCreateParams
+	body := struct {
+		plain
+		MaxResults json.RawMessage `json:"max_results,omitempty"`
+	}{plain: plain(p)}
+	switch {
+	case p.NoResultLimit:
+		body.MaxResults = json.RawMessage("null")
+	case p.MaxResults != 0:
+		body.MaxResults = json.RawMessage(strconv.Itoa(p.MaxResults))
+	}
+	return json.Marshal(body)
+}
+
+// LiveMonitor is a v2 monitor. MaxResults nil means no limit.
 type LiveMonitor struct {
-	LiveCreateParams
-	ID              string  `json:"id"`
-	Status          string  `json:"status"`
-	PausedReason    string  `json:"paused_reason"`
-	CreatedAt       string  `json:"created_at"`
-	UpdatedAt       string  `json:"updated_at"`
-	LastDeliveryAt  *string `json:"last_delivery_at"`
-	NextDeliveryAt  *string `json:"next_delivery_at"`
-	RestorableUntil *string `json:"restorable_until"`
-	RequestID       string  `json:"-"`
+	ID              string            `json:"id"`
+	Name            string            `json:"name"`
+	Search          LiveSearch        `json:"search"`
+	Status          string            `json:"status"`
+	PausedReason    string            `json:"paused_reason"`
+	Schedule        *LiveSchedule     `json:"schedule"`
+	Webhook         *LiveWebhook      `json:"webhook"`
+	MaxResults      *int              `json:"max_results"`
+	MinImportance   string            `json:"min_importance"`
+	Metadata        map[string]string `json:"metadata"`
+	LastDeliveryAt  *string           `json:"last_delivery_at"`
+	NextDeliveryAt  *string           `json:"next_delivery_at"`
+	CreatedAt       string            `json:"created_at"`
+	UpdatedAt       string            `json:"updated_at"`
+	RestorableUntil *string           `json:"restorable_until"`
+	RequestID       string            `json:"-"`
 }
-type LiveMatch struct {
-	ID                string  `json:"id"`
-	URL               string  `json:"url"`
-	Title             *string `json:"title"`
-	PublishedAt       *string `json:"published_at"`
-	PublishedAtSource *string `json:"published_at_source"`
-	AcquiredAt        *string `json:"acquired_at"`
-	MatchedAt         string  `json:"matched_at"`
-	Type              string  `json:"type"`
-	Importance        string  `json:"importance"`
-	Kind              *string `json:"kind"`
-	Snippet           string  `json:"snippet"`
+
+// LiveResult is one page in a delivery: a /v1/search result plus ID,
+// MatchedAt and Importance.
+type LiveResult struct {
+	ID          string  `json:"id"`
+	URL         string  `json:"url"`
+	Title       string  `json:"title"`
+	Snippet     string  `json:"snippet"`
+	PublishedAt *string `json:"published_at"`
+	AcquiredAt  *string `json:"acquired_at"`
+	MatchedAt   string  `json:"matched_at"`
+	Importance  string  `json:"importance"`
 }
+
+// LiveDelivery is one delivery and its results.
 type LiveDelivery struct {
-	ID                string      `json:"id"`
-	DeliveredAt       string      `json:"delivered_at"`
-	Matches           []LiveMatch `json:"matches"`
-	Truncated         bool        `json:"truncated"`
-	Source            *string     `json:"source"`
-	WebhookStatus     *string     `json:"webhook_status"`
-	WebhookStatusCode *int        `json:"webhook_status_code"`
-}
-type LiveBulkResult struct {
-	Affected []string          `json:"affected"`
-	NotFound []string          `json:"not_found"`
-	Secrets  map[string]string `json:"secrets"`
-}
-type LiveSelector struct {
-	IDs    []string       `json:"ids,omitempty"`
-	Filter map[string]any `json:"filter,omitempty"`
+	ID                string       `json:"id"`
+	DeliveredAt       string       `json:"delivered_at"`
+	Results           []LiveResult `json:"results"`
+	Truncated         bool         `json:"truncated"`
+	NextCursor        *string      `json:"next_cursor"`
+	NextURL           *string      `json:"next_url"`
+	Reason            *string      `json:"reason"`
+	WebhookStatus     *string      `json:"webhook_status"`
+	WebhookStatusCode *int         `json:"webhook_status_code"`
 }
 type LiveDeliveryParams struct {
 	RequestOptions
@@ -94,8 +129,8 @@ func (m *LiveMonitorsService) monitor(ctx context.Context, c monitorCall) (*Live
 	return &out, nil
 }
 func (m *LiveMonitorsService) Create(ctx context.Context, p *LiveCreateParams) (*LiveMonitor, error) {
-	if p == nil || p.Query == "" {
-		return nil, &InvalidRequestError{msg: "Create needs a query"}
+	if p == nil || p.Search.Query == "" {
+		return nil, &InvalidRequestError{msg: "Create needs a search query"}
 	}
 	key := p.IdempotencyKey
 	if key == "" {
@@ -138,24 +173,6 @@ func (m *LiveMonitorsService) Deliveries(ctx context.Context, id string, p *Live
 	}
 	return listCall[LiveDelivery](ctx, m.transport, monitorCall{version: "v2", method: "GET", path: path, query: q, opts: &p.RequestOptions, safe: true})
 }
-func (m *LiveMonitorsService) bulk(ctx context.Context, method string, body any, opts *RequestOptions) (*LiveBulkResult, error) {
-	var out LiveBulkResult
-	_, _, err := m.transport.call(ctx, monitorCall{version: "v2", method: method, path: "monitors", body: body, opts: opts}, &out)
-	if err != nil {
-		return nil, err
-	}
-	return &out, nil
-}
-func (m *LiveMonitorsService) UpdateMany(ctx context.Context, selectBy LiveSelector, set map[string]any, opts *RequestOptions) (*LiveBulkResult, error) {
-	return m.bulk(ctx, "PATCH", struct {
-		LiveSelector
-		Set map[string]any `json:"set"`
-	}{selectBy, set}, opts)
-}
-func (m *LiveMonitorsService) DeleteMany(ctx context.Context, selectBy LiveSelector, opts *RequestOptions) (*LiveBulkResult, error) {
-	return m.bulk(ctx, "DELETE", selectBy, opts)
-}
-
 func (m *LiveMonitorsService) Get(ctx context.Context, id string, opts *RequestOptions) (*LiveMonitor, error) {
 	return m.resource(ctx, id, "GET", "", nil, opts)
 }

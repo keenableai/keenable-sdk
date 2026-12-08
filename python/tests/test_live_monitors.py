@@ -1,7 +1,33 @@
 import asyncio
+import json
 
 import httpx
-from keenable import AsyncKeenable, Keenable
+
+from keenable import AsyncKeenable, Keenable, LiveSearch
+
+MONITOR = {
+    "id": "m",
+    "name": "new plants",
+    "search": {
+        "query": "new plants",
+        "objective": None,
+        "exclude_domains": None,
+        "moderation": "moderate",
+    },
+    "status": "active",
+    "schedule": {"interval": "6h"},
+    "webhook": {
+        "url": "https://example.com/hook",
+        "events": ["monitor.delivered"],
+        "secret": "whsec_x",
+    },
+    "max_results": None,
+    "min_importance": "notable",
+    "last_delivery_at": None,
+    "next_delivery_at": "2026-12-07T08:00:00Z",
+    "created_at": "2026-12-07T02:00:00Z",
+    "updated_at": "2026-12-07T02:00:00Z",
+}
 
 
 def test_delivery_and_idempotent_create():
@@ -10,7 +36,7 @@ def test_delivery_and_idempotent_create():
     def handle(req):
         calls.append(req)
         if req.method == "POST":
-            return httpx.Response(201, json={"id": "m", "query": "new plants"})
+            return httpx.Response(201, json=MONITOR)
         return httpx.Response(
             200,
             json={
@@ -18,13 +44,22 @@ def test_delivery_and_idempotent_create():
                     {
                         "id": "11",
                         "delivered_at": "2026-12-01T00:00:00Z",
-                        "matches": [
+                        "results": [
                             {
                                 "id": "h",
                                 "url": "https://example.com",
+                                "title": "Plant",
+                                "snippet": "A plant",
+                                "matched_at": "2026-12-01T00:00:00Z",
                                 "importance": "major",
                             }
                         ],
+                        "truncated": False,
+                        "next_cursor": None,
+                        "next_url": None,
+                        "reason": None,
+                        "webhook_status": "sent",
+                        "webhook_status_code": 200,
                     }
                 ],
                 "has_more": False,
@@ -33,22 +68,67 @@ def test_delivery_and_idempotent_create():
 
     with httpx.Client(transport=httpx.MockTransport(handle)) as hc:
         client = Keenable(api_key="test", client=hc)
-        assert client.monitors.create("new plants").id == "m"
+        monitor = client.monitors.create(
+            LiveSearch(query="new plants", exclude_domains=["x.com"]),
+            schedule={"interval": "6h"},
+            webhook={
+                "url": "https://example.com/hook",
+                "headers": {"Authorization": "Bearer k"},
+            },
+            max_results=None,
+            min_importance="notable",
+        )
+        assert monitor.id == "m" and monitor.search.query == "new plants"
+        assert monitor.max_results is None and monitor.min_importance == "notable"
+        assert monitor.schedule.interval == "6h"
+        assert monitor.webhook.secret == "whsec_x"
         assert (
             calls[0].headers["Idempotency-Key"] and calls[0].url.path == "/v2/monitors"
         )
-        assert (
-            client.monitors.deliveries("m", after="10").data[0].matches[0].importance
-            == "major"
-        )
+        assert json.loads(calls[0].content) == {
+            "search": {"query": "new plants", "exclude_domains": ["x.com"]},
+            "schedule": {"interval": "6h"},
+            "webhook": {
+                "url": "https://example.com/hook",
+                "headers": {"Authorization": "Bearer k"},
+            },
+            "max_results": None,
+            "min_importance": "notable",
+        }
+        delivery = client.monitors.deliveries("m", after="10").data[0]
+        assert delivery.results[0].importance == "major"
+        assert delivery.results[0].snippet == "A plant"
+        assert delivery.webhook_status == "sent" and delivery.reason is None
         assert calls[1].url.params["after"] == "10"
+
+
+def test_update_sends_nulls_and_has_no_bulk():
+    calls = []
+
+    def handle(req):
+        calls.append(req)
+        return httpx.Response(200, json=MONITOR)
+
+    with httpx.Client(transport=httpx.MockTransport(handle)) as hc:
+        client = Keenable(api_key="test", client=hc)
+        client.monitors.update(
+            "m", schedule=None, search={"query": "plants"}, max_results=5
+        )
+        assert calls[0].method == "PATCH" and calls[0].url.path == "/v2/monitors/m"
+        assert json.loads(calls[0].content) == {
+            "schedule": None,
+            "search": {"query": "plants"},
+            "max_results": 5,
+        }
+        assert not hasattr(client.monitors, "update_many")
+        assert not hasattr(client.monitors, "delete_many")
 
 
 def test_async_restore():
     async def run():
         def handle(req):
             assert req.method == "POST" and req.url.path == "/v2/monitors/m/restore"
-            return httpx.Response(200, json={"id": "m", "query": "plants"})
+            return httpx.Response(200, json=MONITOR)
 
         async with httpx.AsyncClient(transport=httpx.MockTransport(handle)) as hc:
             assert (

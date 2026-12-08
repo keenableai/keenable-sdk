@@ -2,19 +2,33 @@
 use super::*;
 use reqwest::Method;
 
-/// Schedule for a v2 digest.
+/// The standing query: the `/v1/search` parameters a monitor uses.
+#[derive(Clone, Default, Serialize, Deserialize)]
+pub struct LiveSearch {
+    /// What to watch, in plain words.
+    pub query: String,
+    /// What the results are for; the monitor's judge reads it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub objective: Option<String>,
+    /// Hosts whose pages are never delivered.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exclude_domains: Option<Vec<String>>,
+    /// `moderate` (the default) or `strict`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub moderation: Option<String>,
+}
+
+/// When deliveries happen: `interval` ("6h", "90m"; from 5m), or `cron` with
+/// an optional `timezone`. Without a schedule the monitor is live.
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct LiveSchedule {
-    /// Delivery interval.
+    /// A delivery every N, one unit: `m`, `h`, `d` or `w`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub every: Option<String>,
-    /// Local wall time in HH:MM.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub daily_at: Option<String>,
+    pub interval: Option<String>,
     /// Five-field cron expression.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cron: Option<String>,
-    /// IANA time zone.
+    /// IANA time zone for `cron`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub timezone: Option<String>,
 }
@@ -23,15 +37,14 @@ pub struct LiveSchedule {
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct LiveWebhook {
     /// Public HTTPS destination.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub url: Option<String>,
-    /// Subscribed event names.
+    pub url: String,
+    /// Subscribed event names; the server default is `monitor.delivered`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub events: Option<Vec<String>>,
-    /// Optional authorization sent to the receiver.
+    /// Headers sent with every event (up to 10). Write-only, never returned.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub authorization: Option<String>,
-    /// Signing secret returned on creation.
+    pub headers: Option<HashMap<String, String>>,
+    /// Signing secret, returned only by the call that made it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub secret: Option<String>,
 }
@@ -39,93 +52,86 @@ pub struct LiveWebhook {
 /// Options for creating a topic monitor.
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct LiveCreateParams {
-    /// Topic to monitor.
-    pub query: String,
-    /// Display name.
+    /// The standing query.
+    pub search: LiveSearch,
+    /// Display name; defaults to `search.query`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
-    /// Minimum match importance.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub importance: Option<String>,
-    /// Moderation level.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub moderation: Option<String>,
-    /// Maximum matches per delivery.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub max_matches: Option<u32>,
-    /// Maximum snippet length.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub snippet_max_length: Option<u32>,
-    /// Excluded domains.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub exclude_domains: Option<Vec<String>>,
-    /// User metadata.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub metadata: Option<HashMap<String, String>>,
-    /// Digest schedule.
+    /// Delivery schedule; `None` for live delivery.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub schedule: Option<LiveSchedule>,
     /// Webhook settings.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub webhook: Option<LiveWebhook>,
+    /// Most results per delivery. `None` keeps the default (10);
+    /// `Some(None)` sends null: no limit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_results: Option<Option<u32>>,
+    /// Deliver only results of this importance or higher: `regular`,
+    /// `notable` or `major`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min_importance: Option<String>,
+    /// User metadata.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub metadata: Option<HashMap<String, String>>,
 }
 
-/// One page in a delivery.
+/// One page in a delivery: a `/v1/search` result plus `id`, `matched_at` and
+/// `importance`.
 #[derive(Clone, Default, Serialize, Deserialize)]
-pub struct LiveMatch {
-    /// Match ID.
+pub struct LiveResult {
+    /// Result ID.
     pub id: String,
     /// Page URL.
     pub url: String,
     /// Page title.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub title: Option<String>,
-    /// Publication time.
+    #[serde(default)]
+    pub title: String,
+    /// Snippet, as in search.
+    #[serde(default)]
+    pub snippet: String,
+    /// Publication time, when known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub published_at: Option<String>,
-    /// Publication time source.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub published_at_source: Option<String>,
-    /// Crawl time.
+    /// When Keenable indexed the page.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub acquired_at: Option<String>,
-    /// Time of judgment.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub matched_at: Option<String>,
-    /// Importance level.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub importance: Option<String>,
-    /// Match classification.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub kind: Option<String>,
-    /// Topic-relevant excerpt.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub snippet: Option<String>,
-    /// Match type.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub r#type: Option<String>,
+    /// When the monitor matched it.
+    #[serde(default)]
+    pub matched_at: String,
+    /// `regular`, `notable` or `major`.
+    #[serde(default)]
+    pub importance: String,
 }
 
-/// A delivery and its matching pages.
+/// A delivery and its results.
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct LiveDelivery {
-    /// Ascending delivery ID.
+    /// Ascending delivery ID; the `after` cursor.
     pub id: String,
     /// Delivery timestamp.
     pub delivered_at: String,
-    /// Matching pages.
-    pub matches: Vec<LiveMatch>,
-    /// Whether more matches passed the threshold.
+    /// Up to `max_results` results, most important first.
+    #[serde(default)]
+    pub results: Vec<LiveResult>,
+    /// Whether more results were found than `max_results`.
+    #[serde(default)]
     pub truncated: bool,
-    /// Webhook delivery status.
+    /// Always null for now.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next_cursor: Option<String>,
+    /// Always null for now.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next_url: Option<String>,
+    /// Why a delivery is empty when the search did not decide it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    /// `pending`, `sent` or `failed`; `None` without a webhook.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub webhook_status: Option<String>,
-    /// Last HTTP status.
+    /// The receiver's HTTP status on the last attempt.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub webhook_status_code: Option<u16>,
-    /// Live, schedule or trigger.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub source: Option<String>,
 }
 
 /// A v2 monitor returned by the API.
@@ -133,11 +139,32 @@ pub struct LiveDelivery {
 pub struct LiveMonitor {
     /// Monitor ID.
     pub id: String,
+    /// Display name.
+    #[serde(default)]
+    pub name: String,
+    /// The standing query.
+    #[serde(default)]
+    pub search: LiveSearch,
     /// Active or paused.
     pub status: String,
-    /// Reason for pausing.
+    /// Why it is paused: `client`, `internal_error` or `insufficient_credits`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub paused_reason: Option<String>,
+    /// Delivery schedule; `None` when live.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub schedule: Option<LiveSchedule>,
+    /// Webhook settings, when set.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub webhook: Option<LiveWebhook>,
+    /// Most results per delivery; `None` means no limit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_results: Option<u32>,
+    /// Minimum result importance.
+    #[serde(default)]
+    pub min_importance: String,
+    /// User metadata.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub metadata: Option<HashMap<String, String>>,
     /// Last delivery timestamp.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_delivery_at: Option<String>,
@@ -150,38 +177,9 @@ pub struct LiveMonitor {
     /// Update timestamp.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub updated_at: Option<String>,
-    /// Restoration deadline.
+    /// Restoration deadline, on a deleted monitor.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub restorable_until: Option<String>,
-    /// Topic to monitor.
-    pub query: String,
-    /// Display name.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub name: Option<String>,
-    /// Minimum match importance.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub importance: Option<String>,
-    /// Moderation level.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub moderation: Option<String>,
-    /// Maximum matches per delivery.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub max_matches: Option<u32>,
-    /// Maximum snippet length.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub snippet_max_length: Option<u32>,
-    /// Excluded domains.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub exclude_domains: Option<Vec<String>>,
-    /// User metadata.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub metadata: Option<HashMap<String, String>>,
-    /// Digest schedule.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub schedule: Option<LiveSchedule>,
-    /// Webhook settings.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub webhook: Option<LiveWebhook>,
     /// Request ID returned by the server.
     #[serde(skip)]
     pub request_id: Option<String>,
@@ -190,25 +188,7 @@ pub struct LiveMonitor {
     pub raw: Map<String, Value>,
 }
 
-/// Result of a bulk change.
-#[derive(Clone, Default, Serialize, Deserialize)]
-pub struct LiveBulkResult {
-    /// Updated monitor IDs.
-    pub affected: Vec<String>,
-    /// Unresolved IDs.
-    pub not_found: Vec<String>,
-    /// New signing secrets.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub secrets: Option<HashMap<String, String>>,
-    /// Request ID returned by the server.
-    #[serde(skip)]
-    pub request_id: Option<String>,
-    /// Original JSON.
-    #[serde(skip)]
-    pub raw: Map<String, Value>,
-}
-
-response!(LiveMonitor, LiveBulkResult);
+response!(LiveMonitor);
 
 /// v2 methods use the same credentials, retry policy and request options as the client.
 #[derive(Clone)]
@@ -321,18 +301,6 @@ impl<'a> LiveMonitors<'a> {
             Map::from_iter([("status".into(), Value::String("active".into()))]),
         )
         .await
-    }
-    /// Apply a bulk PATCH. Supply ids or filter and set.
-    pub async fn update_many(&self, body: Map<String, Value>) -> Result<LiveBulkResult> {
-        let mut call = Call::new(Method::PATCH, "monitors".into(), false);
-        call.body = Some(Value::Object(body));
-        self.0.send_version(call, "v2").await
-    }
-    /// Apply a bulk DELETE. Supply ids or filter.
-    pub async fn delete_many(&self, body: Map<String, Value>) -> Result<LiveBulkResult> {
-        let mut call = Call::new(Method::DELETE, "monitors".into(), false);
-        call.body = Some(Value::Object(body));
-        self.0.send_version(call, "v2").await
     }
 }
 /// Cursor-backed iterator over live monitors.

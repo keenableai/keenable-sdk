@@ -442,10 +442,62 @@ func TestVerifyWebhookRefusesAnEmptyKeyAndALongTimestamp(t *testing.T) {
 	}
 }
 
+var liveMonitorBody = map[string]any{
+	"id": "m", "name": "banks", "status": "active",
+	"search":      map[string]any{"query": "banks", "objective": nil, "exclude_domains": nil, "moderation": "moderate"},
+	"schedule":    map[string]any{"interval": "90m"},
+	"webhook":     map[string]any{"url": "https://example.com/hook", "events": []string{"monitor.delivered"}, "secret": "whsec_x"},
+	"max_results": nil, "min_importance": "notable",
+	"last_delivery_at": nil, "next_delivery_at": nil,
+	"created_at": "2026-12-07T08:00:00Z", "updated_at": "2026-12-07T08:00:00Z",
+}
+
+func TestLiveCreateSendsASearchObject(t *testing.T) {
+	c, seen := monitorServer(t, "key", mreply{201, liveMonitorBody})
+	m, err := c.Monitors.Create(context.Background(), &keenable.LiveCreateParams{
+		Search:        keenable.LiveSearch{Query: "banks", ExcludeDomains: []string{"x.com"}},
+		Schedule:      &keenable.LiveSchedule{Interval: "90m"},
+		Webhook:       &keenable.LiveWebhook{URL: "https://example.com/hook", Headers: map[string]string{"Authorization": "Bearer k"}},
+		NoResultLimit: true,
+		MinImportance: "notable",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.Search.Query != "banks" || m.MaxResults != nil || m.MinImportance != "notable" || m.Schedule.Interval != "90m" || m.Webhook.Secret != "whsec_x" {
+		t.Fatalf("monitor %+v", m)
+	}
+	r := (*seen)[0]
+	body := r.Body
+	search, _ := body["search"].(map[string]any)
+	hook, _ := body["webhook"].(map[string]any)
+	headers, _ := hook["headers"].(map[string]any)
+	maxResults, present := body["max_results"]
+	if r.Path != "/v2/monitors" || r.Header.Get("Idempotency-Key") == "" || search["query"] != "banks" || body["query"] != nil ||
+		!present || maxResults != nil || body["min_importance"] != "notable" || headers["Authorization"] != "Bearer k" {
+		t.Fatalf("request %+v", r)
+	}
+	c, seen = monitorServer(t, "key", mreply{201, liveMonitorBody})
+	if _, err := c.Monitors.Create(context.Background(), &keenable.LiveCreateParams{Search: keenable.LiveSearch{Query: "banks"}, MaxResults: 5}); err != nil {
+		t.Fatal(err)
+	}
+	if (*seen)[0].Body["max_results"] != float64(5) {
+		t.Fatalf("max_results %v", (*seen)[0].Body)
+	}
+	if _, err := c.Monitors.Create(context.Background(), &keenable.LiveCreateParams{}); err == nil {
+		t.Fatal("want an error without a query")
+	}
+}
+
 func TestLiveDeliveryCursorAndRestore(t *testing.T) {
-	c, seen := monitorServer(t, "key", mreply{200, map[string]any{"data": []map[string]any{{"id": "8", "source": "trigger"}}, "has_more": false}}, mreply{200, map[string]string{"id": "m", "query": "banks"}})
+	delivery := map[string]any{
+		"id": "8", "delivered_at": "2026-12-07T08:00:00Z", "truncated": true,
+		"results":     []map[string]any{{"id": "r", "url": "https://example.com", "title": "T", "snippet": "S", "matched_at": "2026-12-07T08:00:00Z", "importance": "major"}},
+		"next_cursor": nil, "next_url": nil, "reason": nil, "webhook_status": "sent", "webhook_status_code": 200,
+	}
+	c, seen := monitorServer(t, "key", mreply{200, map[string]any{"data": []map[string]any{delivery}, "has_more": false}}, mreply{200, liveMonitorBody})
 	page, err := c.Monitors.Deliveries(context.Background(), "m", &keenable.LiveDeliveryParams{After: "7"})
-	if err != nil || len(page.Data) != 1 || *page.Data[0].Source != "trigger" {
+	if err != nil || len(page.Data) != 1 || page.Data[0].Results[0].Importance != "major" || *page.Data[0].WebhookStatus != "sent" || page.Data[0].Reason != nil {
 		t.Fatalf("deliveries: %+v %v", page, err)
 	}
 	_, err = c.Monitors.Restore(context.Background(), "m", nil)

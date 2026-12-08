@@ -831,15 +831,51 @@ fn verify_webhook_reads_a_page_changed() {
     );
 }
 
+fn live_monitor() -> Value {
+    json!({
+        "id": "mon_a", "name": "bank openings", "status": "active",
+        "search": {"query": "bank openings", "objective": null, "exclude_domains": null, "moderation": "moderate"},
+        "schedule": {"cron": "0 8 * * *", "timezone": "Europe/London"},
+        "webhook": {"url": "https://example.com/hook", "events": ["monitor.delivered"], "secret": "whsec_x"},
+        "max_results": null, "min_importance": "notable",
+        "last_delivery_at": null, "next_delivery_at": "2026-12-07T08:00:00Z",
+        "created_at": "2026-12-06T12:00:00Z", "updated_at": "2026-12-06T12:00:00Z"
+    })
+}
+
 #[tokio::test]
 async fn live_monitor_create_and_read_delivery_page() {
+    let delivery = json!({
+        "id": "9", "delivered_at": "2026-12-06T12:00:00Z",
+        "results": [{"id": "r", "url": "https://example.com/a", "title": "A", "snippet": "S",
+                     "matched_at": "2026-12-06T12:00:00Z", "importance": "major"}],
+        "truncated": false, "next_cursor": null, "next_url": null,
+        "reason": "insufficient_credits", "webhook_status": "sent", "webhook_status_code": 200
+    });
     let server = start(Script::Replies(vec![
-        ok(201, json!({"id": "mon_a", "query": "bank openings", "status": "active"})),
-        ok(200, json!({"data": [{"id": "9", "delivered_at": "2026-12-06T12:00:00Z", "matches": [], "truncated": false}], "has_more": false})),
-    ])).await;
+        ok(201, live_monitor()),
+        ok(200, json!({"data": [delivery], "has_more": false})),
+    ]))
+    .await;
     let client = keyed(&server);
     let params = crate::LiveCreateParams {
-        query: "bank openings".into(),
+        search: crate::LiveSearch {
+            query: "bank openings".into(),
+            exclude_domains: Some(vec!["x.com".into()]),
+            ..Default::default()
+        },
+        schedule: Some(crate::LiveSchedule {
+            cron: Some("0 8 * * *".into()),
+            timezone: Some("Europe/London".into()),
+            ..Default::default()
+        }),
+        webhook: Some(crate::LiveWebhook {
+            url: "https://example.com/hook".into(),
+            headers: Some(HashMap::from([("Authorization".into(), "Bearer k".into())])),
+            ..Default::default()
+        }),
+        max_results: Some(None),
+        min_importance: Some("notable".into()),
         ..Default::default()
     };
     let monitor = client
@@ -847,17 +883,50 @@ async fn live_monitor_create_and_read_delivery_page() {
         .create(&params, Some("retry-key"))
         .await
         .unwrap();
+    assert_eq!(monitor.search.query, "bank openings");
+    assert_eq!(monitor.max_results, None);
+    assert_eq!(monitor.min_importance, "notable");
+    assert_eq!(monitor.webhook.unwrap().secret.as_deref(), Some("whsec_x"));
     let page = client
         .monitors()
         .deliveries(&monitor.id, Some("8"), None)
         .await
         .unwrap();
     assert_eq!(page.data[0].id, "9");
+    assert_eq!(page.data[0].results[0].importance, "major");
+    assert_eq!(page.data[0].reason.as_deref(), Some("insufficient_credits"));
     let requests = server.requests();
     assert_eq!(requests[0].path, "/v2/monitors");
     assert_eq!(requests[0].header("Idempotency-Key"), Some("retry-key"));
-    assert_eq!(body(&requests[0]), json!({"query": "bank openings"}));
+    assert_eq!(
+        body(&requests[0]),
+        json!({
+            "search": {"query": "bank openings", "exclude_domains": ["x.com"]},
+            "schedule": {"cron": "0 8 * * *", "timezone": "Europe/London"},
+            "webhook": {"url": "https://example.com/hook", "headers": {"Authorization": "Bearer k"}},
+            "max_results": null,
+            "min_importance": "notable"
+        })
+    );
     assert!(requests[1]
         .path
         .starts_with("/v2/monitors/mon_a/deliveries"));
+}
+
+#[tokio::test]
+async fn live_monitor_update_sends_nulls() {
+    let server = start(Script::Replies(vec![ok(200, live_monitor())])).await;
+    let client = keyed(&server);
+    let fields = serde_json::Map::from_iter([
+        ("schedule".to_string(), Value::Null),
+        ("max_results".to_string(), json!(5)),
+    ]);
+    client.monitors().update("mon_a", fields).await.unwrap();
+    let requests = server.requests();
+    assert_eq!(requests[0].method, "PATCH");
+    assert_eq!(requests[0].path, "/v2/monitors/mon_a");
+    assert_eq!(
+        body(&requests[0]),
+        json!({"schedule": null, "max_results": 5})
+    );
 }

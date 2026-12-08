@@ -178,17 +178,19 @@ and the [cookbook](https://docs.keenable.ai/cookbook) cover more patterns.
 
 ## Monitors
 
-Use the primary monitors client to create a v2 topic subscription, choose a delivery schedule, and read matching pages.
+Use the primary monitors client to create a v2 topic subscription, choose a delivery schedule, and read the results it delivers.
 
 ```python
 from keenable import Keenable
 
 with Keenable() as client:
-    monitor = client.monitors.create(query="New battery plants in Europe", schedule={"every": "6h"})
+    monitor = client.monitors.create(
+        search={"query": "New battery plants in Europe"}, schedule={"interval": "6h"}
+    )
     page = client.monitors.deliveries(monitor.id)
     for delivery in page.data:
-        for match in delivery.matches:
-            print(match.title, match.url)
+        for result in delivery.results:
+            print(result.title, result.url)
 ```
 
 Existing v1 topic and page monitors are available through `monitors_v1` (Python), `monitorsV1` (TypeScript), `MonitorsV1` (Go) and `monitors_v1()` (Rust). See each SDK's README for the full list and [the examples](./examples/monitors).

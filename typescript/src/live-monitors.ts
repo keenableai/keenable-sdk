@@ -1,62 +1,85 @@
 import type { RequestOptions } from "./types.js";
 import { newKey, segment, type MonitorCall, type Send } from "./monitors.js";
 
-export interface LiveSchedule {
-  every?: string;
-  dailyAt?: string;
-  cron?: string;
-  timezone?: string;
+export type LiveImportance = "regular" | "notable" | "major";
+export type LiveEvent =
+  | "monitor.delivered"
+  | "monitor.created"
+  | "monitor.updated"
+  | "monitor.deleted"
+  | "monitor.restored"
+  | "monitor.paused"
+  | "monitor.resumed";
+export interface LiveSearch {
+  query: string;
+  objective?: string | null;
+  excludeDomains?: string[] | null;
+  moderation?: "moderate" | "strict" | "" | null;
+}
+export type LiveSchedule =
+  | { interval: string; cron?: never; timezone?: never }
+  | { cron: string; timezone?: string; interval?: never };
+export interface LiveWebhookInput {
+  url: string;
+  events?: LiveEvent[];
+  headers?: Record<string, string> | null;
 }
 export interface LiveWebhook {
-  url?: string;
-  events?: string[];
-  authorization?: string;
+  url: string;
+  events: LiveEvent[];
+  secret?: string;
 }
 export interface LiveFields {
-  name?: string | null;
-  query?: string;
-  maxMatches?: number;
-  importance?: "all" | "notable" | "major";
-  moderation?: "moderate" | "strict";
-  snippetMaxLength?: number | null;
-  excludeDomains?: string[] | null;
+  name?: string;
+  search?: LiveSearch;
   schedule?: LiveSchedule | null;
-  webhook?: LiveWebhook | null;
-  metadata?: Record<string, string> | null;
+  webhook?: LiveWebhookInput | null;
+  maxResults?: number | null;
+  minImportance?: LiveImportance;
+  metadata?: Record<string, string>;
 }
-export interface LiveMonitor extends Omit<LiveFields, "query" | "webhook"> {
+export interface LiveMonitor {
   id: string;
-  query: string;
+  name: string;
+  search: {
+    query: string;
+    objective: string | null;
+    excludeDomains: string[] | null;
+    moderation: "moderate" | "strict";
+  };
   status: "active" | "paused";
-  webhook?: { url: string; events: string[]; secret?: string } | null;
+  pausedReason?: "client" | "internal_error" | "insufficient_credits";
+  schedule: LiveSchedule | null;
+  webhook?: LiveWebhook;
+  maxResults: number | null;
+  minImportance: LiveImportance;
+  metadata?: Record<string, string> | null;
   lastDeliveryAt: string | null;
   nextDeliveryAt: string | null;
   createdAt: string;
   updatedAt: string;
   restorableUntil?: string;
-  pausedReason?: string;
   requestId?: string;
 }
-export interface LiveMatch {
+export interface LiveResult {
   id: string;
   url: string;
-  title: string | null;
-  importance: string;
-  publishedAt: string | null;
-  publishedAtSource: string | null;
-  acquiredAt: string | null;
-  matchedAt: string;
-  type: string;
-  kind: string | null;
+  title: string;
   snippet: string;
+  publishedAt?: string;
+  acquiredAt?: string;
+  matchedAt: string;
+  importance: LiveImportance;
 }
 export interface LiveDelivery {
   id: string;
   deliveredAt: string;
-  source?: "live" | "schedule" | "trigger" | null;
-  matches: LiveMatch[];
+  results: LiveResult[];
   truncated: boolean;
-  webhookStatus: string | null;
+  nextCursor: string | null;
+  nextUrl: string | null;
+  reason: "insufficient_credits" | null;
+  webhookStatus: "pending" | "sent" | "failed" | null;
   webhookStatusCode: number | null;
 }
 export interface LivePage<T> {
@@ -65,23 +88,9 @@ export interface LivePage<T> {
   nextCursor?: string | null;
   requestId?: string;
 }
-export interface LiveFilter {
-  status?: "active" | "paused";
-  name?: string;
-  metadata?: Record<string, string>;
-}
-type Selector =
-  | { ids: string[]; filter?: never }
-  | { filter: LiveFilter; ids?: never };
 type Patch = LiveFields & { status?: "active" | "paused" };
-type Bulk = {
-  affected: string[];
-  notFound: string[];
-  secrets?: Record<string, string>;
-  requestId?: string;
-};
 type ListOptions = RequestOptions & {
-  status?: "active" | "paused" | "deleted";
+  status?: "active" | "paused";
   name?: string;
   metadata?: Record<string, string>;
   limit?: number;
@@ -98,7 +107,7 @@ function convert(value: unknown, toWire: boolean): unknown {
       ? key.replace(/[A-Z]/g, (c) => "_" + c.toLowerCase())
       : key.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase());
     result[name] =
-      key === "metadata" || key === "secrets" ? val : convert(val, toWire);
+      key === "metadata" || key === "headers" ? val : convert(val, toWire);
   }
   return result;
 }
@@ -130,7 +139,7 @@ export class LiveMonitors {
   }
   create(
     params: LiveFields & {
-      query: string;
+      search: LiveSearch;
       idempotencyKey?: string;
     } & RequestOptions,
   ): Promise<LiveMonitor> {
@@ -198,14 +207,5 @@ export class LiveMonitors {
     if (after !== undefined) q.after = after;
     if (limit !== undefined) q.limit = String(limit);
     return this.call("GET", path(id, "/deliveries"), options, undefined, q);
-  }
-  updateMany(
-    params: Selector & { set: Patch },
-    options: RequestOptions = {},
-  ): Promise<Bulk> {
-    return this.call("PATCH", "monitors", options, params);
-  }
-  deleteMany(params: Selector, options: RequestOptions = {}): Promise<Bulk> {
-    return this.call("DELETE", "monitors", options, params);
   }
 }

@@ -44,10 +44,11 @@ from .models import (
 from .live_monitors import (
     AsyncMonitors as AsyncLiveMonitors,
     Delivery as LiveDelivery,
-    Match as LiveMatch,
     Monitor as LiveMonitor,
     Monitors as LiveMonitors,
+    Result as LiveResult,
     Schedule as LiveSchedule,
+    Search as LiveSearch,
     Webhook as LiveWebhook,
 )
 from .monitors import (
@@ -118,10 +119,11 @@ __all__ = [
     "ListPage",
     "AsyncLiveMonitors",
     "LiveDelivery",
-    "LiveMatch",
     "LiveMonitor",
     "LiveMonitors",
+    "LiveResult",
     "LiveSchedule",
+    "LiveSearch",
     "LiveWebhook",
     "Monitor",
     "MonitorDelivery",

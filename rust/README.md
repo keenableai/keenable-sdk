@@ -254,21 +254,24 @@ goes only to the configured host.
 Create a Live Monitor with a query. Deliveries are ordered by ID. Save the last processed ID and pass it as `after` to resume reading.
 
 ```rust
-use keenable::{Client, LiveCreateParams};
+use keenable::{Client, LiveCreateParams, LiveSearch};
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let client = Client::new()?;
     let monitors = client.monitors();
     let params = LiveCreateParams {
-        query: "New battery plants in Europe".into(),
-        importance: Some("notable".into()),
+        search: LiveSearch {
+            query: "New battery plants in Europe".into(),
+            ..Default::default()
+        },
+        min_importance: Some("notable".into()),
         ..Default::default()
     };
     let monitor = monitors.create(&params, None).await?;
     let page = monitors.deliveries(&monitor.id, None, None).await?;
     for delivery in page.data {
-        for hit in delivery.matches { println!("{}", hit.url); }
+        for result in delivery.results { println!("{}", result.url); }
     }
     Ok(())
 }

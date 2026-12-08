@@ -267,10 +267,12 @@ Create a Live Monitor with a query. Deliveries are ordered by ID. Save the last 
 from keenable import Keenable
 
 with Keenable() as client:
-    monitor = client.monitors.create(query="New battery plants in Europe", importance="notable")
+    monitor = client.monitors.create(
+        search={"query": "New battery plants in Europe"}, min_importance="notable"
+    )
     for delivery in client.monitors.deliveries(monitor.id).data:
-        for match in delivery.matches:
-            print(match.url)
+        for result in delivery.results:
+            print(result.url)
 ```
 
 ### Legacy v1 monitors

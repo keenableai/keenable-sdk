@@ -275,10 +275,13 @@ Create a Live Monitor with a query. Deliveries are ordered by ID. Save the last 
 import { Keenable } from "keenable";
 
 const client = new Keenable();
-const monitor = await client.monitors.create({ query: "New battery plants in Europe", importance: "notable" });
+const monitor = await client.monitors.create({
+  search: { query: "New battery plants in Europe" },
+  minImportance: "notable",
+});
 const deliveries = await client.monitors.deliveries(monitor.id);
 for (const delivery of deliveries.data) {
-  for (const match of delivery.matches) console.log(match.url);
+  for (const result of delivery.results) console.log(result.url);
 }
 ```
 

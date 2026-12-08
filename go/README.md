@@ -334,12 +334,15 @@ func main() {
     if err != nil { log.Fatal(err) }
     defer client.Close()
     ctx := context.Background()
-    monitor, err := client.Monitors.Create(ctx, &keenable.LiveCreateParams{Query: "New battery plants in Europe", Importance: "notable"})
+    monitor, err := client.Monitors.Create(ctx, &keenable.LiveCreateParams{
+        Search:        keenable.LiveSearch{Query: "New battery plants in Europe"},
+        MinImportance: "notable",
+    })
     if err != nil { log.Fatal(err) }
     page, err := client.Monitors.Deliveries(ctx, monitor.ID, nil)
     if err != nil { log.Fatal(err) }
     for _, d := range page.Data {
-        for _, m := range d.Matches { fmt.Println(m.URL) }
+        for _, r := range d.Results { fmt.Println(r.URL) }
     }
 }
 ```
