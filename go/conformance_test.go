@@ -1067,6 +1067,12 @@ func TestConformanceWebhook(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			if event.Type == "monitor.delivered" {
+				d := event.Data.Delivery
+				if d == nil || d.ID != "41" || d.Results[0].Duplicates != 2 || d.NextCursor == nil || *d.NextCursor != "41.50" {
+					t.Fatalf("unexpected v2 delivery: %+v", d)
+				}
+			}
 			if event.Type != *tc.Type {
 				t.Fatalf("type %q, want %q", event.Type, *tc.Type)
 			}

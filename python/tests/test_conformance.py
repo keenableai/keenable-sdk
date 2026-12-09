@@ -543,6 +543,11 @@ def test_webhook(case: dict[str, Any]) -> None:
     else:
         assert case["valid"]
         assert event.type == case["type"]
+        if event.type == "monitor.delivered":
+            delivery = event.data.delivery
+            assert delivery is not None and delivery.id == "41"
+            assert delivery.results[0].duplicates == 2
+            assert delivery.next_cursor == "41.50"
 
 
 # --- the whole-attempt deadline -----------------------------------------------

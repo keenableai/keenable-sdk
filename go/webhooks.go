@@ -28,7 +28,9 @@ type WebhookOptions struct {
 // WebhookEventData is what an event is about. Which field is set depends on
 // the event's Type.
 type WebhookEventData struct {
-	MonitorID string `json:"monitor_id"`
+	// Delivery is set on the v2 monitor.delivered event.
+	Delivery  *LiveDelivery `json:"delivery,omitempty"`
+	MonitorID string        `json:"monitor_id"`
 	// Monitor is set on monitor.created, updated, deleted and disabled.
 	Monitor *Monitor `json:"monitor,omitempty"`
 	// Run is set on monitor.run.created, completed and failed, and on

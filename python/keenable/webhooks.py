@@ -33,6 +33,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from .errors import WebhookVerificationError
+from .live_monitors import Delivery, _delivery
 from .monitors import Monitor, MonitorResult, MonitorRun
 
 __all__ = [
@@ -64,6 +65,8 @@ class WebhookEventData:
     reason: str | None = None
     """Why, on ``monitor.disabled``."""
     raw: dict[str, Any] = field(default_factory=dict, repr=False)
+    delivery: Delivery | None = None
+    """Set on the v2 monitor.delivered event."""
 
 
 @dataclass
@@ -86,6 +89,7 @@ class WebhookEvent:
         monitor = inner.get("monitor")
         run = inner.get("run")
         result = inner.get("result")
+        delivery = inner.get("delivery")
         metadata = data.get("metadata")
         return cls(
             id=_text(data.get("id")),
@@ -102,6 +106,7 @@ class WebhookEvent:
                 else None,
                 reason=_optional(inner.get("reason")),
                 raw=inner,
+                delivery=_delivery(delivery) if isinstance(delivery, dict) else None,
             ),
             metadata={k: v for k, v in metadata.items() if isinstance(v, str)}
             if isinstance(metadata, dict)

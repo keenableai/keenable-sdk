@@ -91,7 +91,7 @@ pub struct LiveCreateParams {
 
 /// One page in a delivery: a `/v1/search` result plus `id`, `matched_at` and
 /// `importance`.
-#[derive(Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct LiveResult {
     /// Number of repeat reports.
     #[serde(default)]
@@ -123,7 +123,7 @@ pub struct LiveResult {
 }
 
 /// A delivery and its results.
-#[derive(Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct LiveDelivery {
     /// Frozen cost and SKU quantities for this delivery.
     pub usage: Option<Value>,
@@ -137,10 +137,10 @@ pub struct LiveDelivery {
     /// Whether more results were found than `max_results`.
     #[serde(default)]
     pub truncated: bool,
-    /// Always null for now.
+    /// Cursor for the next result page within this delivery.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub next_cursor: Option<String>,
-    /// Always null for now.
+    /// URL for the next result page within this delivery.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub next_url: Option<String>,
     /// Why a delivery is empty when the search did not decide it.

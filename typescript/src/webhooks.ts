@@ -8,6 +8,7 @@
  * ```
  */
 
+import { decodeLiveDelivery, type LiveDelivery } from "./live-monitors.js";
 import { WebhookVerificationError } from "./errors.js";
 import { toMonitor, toMonitorResult, toMonitorRun } from "./monitors.js";
 import type { Monitor, MonitorEvent, MonitorResult, MonitorRun } from "./monitors.js";
@@ -16,6 +17,8 @@ import type { Monitor, MonitorEvent, MonitorResult, MonitorRun } from "./monitor
 export const DEFAULT_WEBHOOK_TOLERANCE_SECONDS = 300;
 
 export interface WebhookEventData {
+  /** On the v2 monitor.delivered event. */
+  delivery?: LiveDelivery;
   monitorId: string;
   /** On monitor.created, updated, deleted and disabled. */
   monitor?: Monitor;
@@ -148,6 +151,7 @@ function toEvent(raw: Record<string, unknown>): WebhookEvent {
     monitorId: typeof inner.monitor_id === "string" ? inner.monitor_id : "",
     raw: inner,
   };
+  if (isObject(inner.delivery)) data.delivery = decodeLiveDelivery(inner.delivery);
   if (isObject(inner.monitor)) data.monitor = toMonitor(inner.monitor);
   if (isObject(inner.run)) data.run = toMonitorRun(inner.run);
   if (isObject(inner.result)) data.result = toMonitorResult(inner.result);

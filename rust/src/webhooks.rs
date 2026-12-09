@@ -31,6 +31,8 @@ pub struct WebhookOptions {
 #[serde(default)]
 #[non_exhaustive]
 pub struct WebhookEventData {
+    /// On the v2 monitor.delivered event.
+    pub delivery: Option<crate::LiveDelivery>,
     /// The monitor.
     pub monitor_id: String,
     /// On monitor.created, updated, deleted and disabled.

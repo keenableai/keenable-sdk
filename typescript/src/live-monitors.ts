@@ -142,6 +142,11 @@ function convert(value: unknown, toWire: boolean): unknown {
   }
   return result;
 }
+/** @internal Decode the same delivery shape returned by REST and signed webhooks. */
+export function decodeLiveDelivery(raw: Record<string, unknown>): LiveDelivery {
+  return convert(raw, false) as LiveDelivery;
+}
+
 const path = (id: string, suffix = "") =>
   "monitors/" + segment("monitor id", id) + suffix;
 export class LiveMonitors {
