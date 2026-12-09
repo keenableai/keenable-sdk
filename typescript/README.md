@@ -269,6 +269,24 @@ block; `runToolCall` throws its error only when no URL could be read.
 
 ## Monitors
 
+Create a Live Monitor with a query. Deliveries are ordered by ID. Save the last processed ID and pass it as `after` to resume reading.
+
+```typescript
+import { Keenable } from "keenable";
+
+const client = new Keenable();
+const monitor = await client.monitors.create({
+  search: { query: "New battery plants in Europe" },
+  minImportance: "notable",
+});
+const deliveries = await client.monitors.deliveries(monitor.id);
+for (const delivery of deliveries.data) {
+  for (const result of delivery.results) console.log(result.url);
+}
+```
+
+### Legacy v1 monitors
+
 A search monitor is a standing search: it watches the web for a topic and
 hands over every new result that matches, by webhook, in scheduled runs, or when
 you poll it. A page monitor (`type: "page"`) reads one page on a schedule and
@@ -280,7 +298,7 @@ reports the changes worth telling. Monitors need an API key
 import { Keenable } from "keenable";
 
 const keenable = new Keenable();
-const monitor = await keenable.monitors.create({
+const monitor = await keenable.monitorsV1.create({
   search: { query: "new open-weights LLM releases", maxResults: 20 },
   schedule: { type: "cron", value: "0 9 * * 1-5", timezone: "Europe/Paris" },
   webhook: { url: "https://example.com/keenable" },
@@ -288,14 +306,14 @@ const monitor = await keenable.monitors.create({
 });
 const secret = monitor.webhook?.secret; // whsec_..., returned by create() only
 
-const results = await keenable.monitors.results(monitor.id, { minImportance: 4 });
+const results = await keenable.monitorsV1.results(monitor.id, { minImportance: 4 });
 for (const result of results.data) console.log(result.importance, result.title, result.url);
 ```
 
 A page monitor watches one page, here a pricing page every 6 hours:
 
 ```ts
-const pricing = await keenable.monitors.create({
+const pricing = await keenable.monitorsV1.create({
   type: "page",
   page: {
     url: "https://example.com/pricing",
@@ -304,11 +322,11 @@ const pricing = await keenable.monitors.create({
   },
   schedule: { type: "interval", value: "6h" },
 });
-const runs = await keenable.monitors.runs(pricing.id);
+const runs = await keenable.monitorsV1.runs(pricing.id);
 for (const run of runs.data) {
   if (run.changes?.notified) console.log(run.changes.summary, run.changes.items);
 }
-const versions = await keenable.monitors.versions(pricing.id, { limit: 10 });
+const versions = await keenable.monitorsV1.versions(pricing.id, { limit: 10 });
 for (const version of versions.data) console.log(version.version, version.fetchedAt, version.diff?.added);
 ```
 

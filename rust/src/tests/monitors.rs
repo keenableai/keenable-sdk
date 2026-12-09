@@ -61,7 +61,7 @@ async fn create_sends_the_body_and_an_idempotency_key() {
     let server = start(Script::Replies(vec![ok(201, monitor())])).await;
     let client = keyed(&server);
     let m = client
-        .monitors()
+        .monitors_v1()
         .create(&MonitorCreateParams {
             search: MonitorSearchParams {
                 exclude_domains: Some(vec!["x.com".into()]),
@@ -124,7 +124,7 @@ async fn create_retries_with_the_same_key() {
     ]))
     .await;
     keyed(&server)
-        .monitors()
+        .monitors_v1()
         .create(&MonitorCreateParams {
             search: MonitorSearchParams::new("q"),
             idempotency_key: Some("key-1".into()),
@@ -143,7 +143,7 @@ async fn create_retries_with_the_same_key() {
 async fn create_needs_a_query_and_monitors_need_a_key() {
     let server = start(Script::Replies(vec![ok(201, monitor())])).await;
     let err = keyed(&server)
-        .monitors()
+        .monitors_v1()
         .create(&MonitorCreateParams::default())
         .await
         .unwrap_err();
@@ -154,7 +154,7 @@ async fn create_needs_a_query_and_monitors_need_a_key() {
         ..Default::default()
     })
     .unwrap();
-    let err = keyless.monitors().get("mon_1").await.unwrap_err();
+    let err = keyless.monitors_v1().get("mon_1").await.unwrap_err();
     assert!(matches!(err, Error::Auth(_)));
     assert_eq!(
         err.api_error().unwrap().code.as_deref(),
@@ -179,7 +179,7 @@ async fn list_all_follows_the_cursor() {
     ]))
     .await;
     let client = keyed(&server);
-    let monitors = client.monitors();
+    let monitors = client.monitors_v1();
     let mut pager = monitors.list_all(&MonitorListParams {
         status: Some("active".into()),
         metadata: HashMap::from([("team".into(), "research".into())]),
@@ -209,7 +209,7 @@ async fn list_all_follows_the_cursor() {
 async fn paths_get_delete_update_pause_resume() {
     let server = start(Script::Replies(vec![ok(200, monitor())])).await;
     let client = keyed(&server);
-    let monitors = client.monitors();
+    let monitors = client.monitors_v1();
     monitors.get("mon/1").await.unwrap();
     monitors.delete("mon_1").await.unwrap();
     monitors
@@ -256,7 +256,7 @@ async fn paths_get_delete_update_pause_resume() {
 async fn unsafe_calls_are_not_retried_on_a_5xx() {
     let server = start(Script::Replies(vec![ok(503, json!({}))])).await;
     let client = keyed(&server);
-    let monitors = client.monitors();
+    let monitors = client.monitors_v1();
     assert!(monitors
         .update(
             "mon_1",
@@ -287,7 +287,7 @@ async fn trigger_is_retried_on_a_429() {
     queued["status"] = json!("queued");
     queued["results"] = Value::Null;
     let server = start(Script::Replies(vec![ok(429, json!({})), ok(200, queued)])).await;
-    let r = keyed(&server).monitors().trigger("mon_1").await.unwrap();
+    let r = keyed(&server).monitors_v1().trigger("mon_1").await.unwrap();
     let seen = server.requests();
     assert_eq!(seen.len(), 2);
     assert_eq!(seen[0].path, "/v1/monitors/mon_1/trigger");
@@ -316,7 +316,7 @@ async fn reads() {
     ]))
     .await;
     let client = keyed(&server);
-    let monitors = client.monitors();
+    let monitors = client.monitors_v1();
     let runs = monitors
         .runs(
             "mon_1",
@@ -407,12 +407,12 @@ async fn bulk_checks_its_arguments() {
         ..Default::default()
     };
     assert!(matches!(
-        client.monitors().bulk("archive", &ids).await,
+        client.monitors_v1().bulk("archive", &ids).await,
         Err(Error::InvalidRequest(_))
     ));
     assert!(matches!(
         client
-            .monitors()
+            .monitors_v1()
             .bulk("pause", &MonitorBulkParams::default())
             .await,
         Err(Error::InvalidRequest(_))
@@ -426,7 +426,7 @@ async fn bulk_checks_its_arguments() {
         ..Default::default()
     };
     assert!(matches!(
-        client.monitors().bulk("pause", &empty).await,
+        client.monitors_v1().bulk("pause", &empty).await,
         Err(Error::InvalidRequest(_))
     ));
     assert_eq!(server.count(), 0);
@@ -436,7 +436,7 @@ async fn bulk_checks_its_arguments() {
 async fn dot_ids_are_refused() {
     let server = start(Script::Replies(vec![ok(200, monitor())])).await;
     let client = keyed(&server);
-    let monitors = client.monitors();
+    let monitors = client.monitors_v1();
     for id in [".", ".."] {
         assert!(matches!(
             monitors.get(id).await,
@@ -561,7 +561,7 @@ async fn create_a_page_monitor() {
     let server = start(Script::Replies(vec![ok(201, page_monitor())])).await;
     let client = keyed(&server);
     let m = client
-        .monitors()
+        .monitors_v1()
         .create(&MonitorCreateParams {
             monitor_type: Some("page".into()),
             page: Some(MonitorPageTarget {
@@ -603,7 +603,7 @@ async fn create_a_page_monitor() {
 async fn create_sends_type_search_when_given() {
     let server = start(Script::Replies(vec![ok(201, monitor())])).await;
     keyed(&server)
-        .monitors()
+        .monitors_v1()
         .create(&MonitorCreateParams {
             monitor_type: Some("search".into()),
             search: MonitorSearchParams::new("q"),
@@ -650,7 +650,7 @@ async fn create_checks_the_kind_of_monitor() {
         },
     ];
     for params in &cases {
-        let err = client.monitors().create(params).await.unwrap_err();
+        let err = client.monitors_v1().create(params).await.unwrap_err();
         assert!(matches!(err, Error::InvalidRequest(_)), "{params:?}");
     }
     assert_eq!(server.count(), 0);
@@ -661,7 +661,7 @@ async fn update_sends_page() {
     let server = start(Script::Replies(vec![ok(200, page_monitor())])).await;
     let client = keyed(&server);
     client
-        .monitors()
+        .monitors_v1()
         .update(
             "mon_p",
             &MonitorUpdateParams {
@@ -676,7 +676,7 @@ async fn update_sends_page() {
         .await
         .unwrap();
     client
-        .monitors()
+        .monitors_v1()
         .update(
             "mon_p",
             &MonitorUpdateParams {
@@ -708,7 +708,7 @@ async fn a_page_run_has_changes_and_output() {
     ]))
     .await;
     let client = keyed(&server);
-    let r = client.monitors().run("mon_p", "mrun_p").await.unwrap();
+    let r = client.monitors_v1().run("mon_p", "mrun_p").await.unwrap();
     let changes = r.changes.unwrap();
     assert!(changes.changed && changes.notified && !changes.baseline);
     assert_eq!(changes.version, Some(3));
@@ -725,12 +725,12 @@ async fn a_page_run_has_changes_and_output() {
         ("output_invalid", "missing field price")
     );
 
-    let search = client.monitors().run("mon_1", "mrun_1").await.unwrap();
+    let search = client.monitors_v1().run("mon_1", "mrun_1").await.unwrap();
     assert!(search.changes.is_none());
     let output = search.output.unwrap();
     assert!(output.fresh && output.error.is_none());
 
-    let bare = client.monitors().run("mon_1", "mrun_2").await.unwrap();
+    let bare = client.monitors_v1().run("mon_1", "mrun_2").await.unwrap();
     let error: MonitorRunOutputError = bare.output.unwrap().error.unwrap();
     assert_eq!(error.code, "output_failed");
     assert_eq!(error.message, "");
@@ -752,7 +752,7 @@ async fn versions() {
     .await;
     let client = keyed(&server);
     let list = client
-        .monitors()
+        .monitors_v1()
         .versions(
             "mon_p",
             &MonitorVersionsParams {
@@ -782,7 +782,7 @@ async fn versions() {
     assert_eq!(v.diff.as_ref().unwrap().added, ["Pro: $30/month"]);
     assert!(list.data[1].diff.is_none() && list.data[1].items.is_empty());
     let err = client
-        .monitors()
+        .monitors_v1()
         .versions("..", &Default::default())
         .await
         .unwrap_err();
@@ -829,4 +829,159 @@ fn verify_webhook_reads_a_page_changed() {
         changes.summary.as_deref(),
         Some("The Pro plan went from $25 to $30 a month.")
     );
+}
+
+fn live_monitor() -> Value {
+    json!({
+        "id": "mon_a", "name": "bank openings", "status": "active",
+        "search": {"query": "bank openings", "objective": null, "exclude_domains": null, "moderation": "moderate"},
+        "schedule": {"cron": "0 8 * * *", "timezone": "Europe/London"},
+        "webhook": {"url": "https://example.com/hook", "events": ["monitor.delivered"], "secret": "whsec_x"},
+        "max_results": null, "min_importance": "notable",
+        "last_delivery_at": null, "next_delivery_at": "2026-12-07T08:00:00Z",
+        "created_at": "2026-12-06T12:00:00Z", "updated_at": "2026-12-06T12:00:00Z"
+    })
+}
+
+#[tokio::test]
+async fn live_monitor_create_and_read_delivery_page() {
+    let delivery = json!({
+        "id": "9", "delivered_at": "2026-12-06T12:00:00Z",
+        "results": [{"id": "r", "url": "https://example.com/a", "title": "A", "snippet": "S",
+                     "matched_at": "2026-12-06T12:00:00Z", "importance": "major"}],
+        "truncated": false, "next_cursor": null, "next_url": null,
+        "reason": "insufficient_credits", "webhook_status": "sent", "webhook_status_code": 200
+    });
+    let server = start(Script::Replies(vec![
+        ok(201, live_monitor()),
+        ok(200, json!({"data": [delivery], "has_more": false})),
+    ]))
+    .await;
+    let client = keyed(&server);
+    let params = crate::LiveCreateParams {
+        search: crate::LiveSearch {
+            query: "bank openings".into(),
+            exclude_domains: Some(vec!["x.com".into()]),
+            ..Default::default()
+        },
+        schedule: Some(crate::LiveSchedule {
+            cron: Some("0 8 * * *".into()),
+            timezone: Some("Europe/London".into()),
+            ..Default::default()
+        }),
+        webhook: Some(crate::LiveWebhook {
+            url: "https://example.com/hook".into(),
+            headers: Some(HashMap::from([("Authorization".into(), "Bearer k".into())])),
+            ..Default::default()
+        }),
+        max_results: Some(None),
+        min_importance: Some("notable".into()),
+        ..Default::default()
+    };
+    let monitor = client
+        .monitors()
+        .create(&params, Some("retry-key"))
+        .await
+        .unwrap();
+    assert_eq!(monitor.search.query, "bank openings");
+    assert_eq!(monitor.max_results, None);
+    assert_eq!(monitor.min_importance, "notable");
+    assert_eq!(monitor.webhook.unwrap().secret.as_deref(), Some("whsec_x"));
+    let page = client
+        .monitors()
+        .deliveries(&monitor.id, Some("8"), None)
+        .await
+        .unwrap();
+    assert_eq!(page.data[0].id, "9");
+    assert_eq!(page.data[0].results[0].importance, "major");
+    assert_eq!(page.data[0].reason.as_deref(), Some("insufficient_credits"));
+    let requests = server.requests();
+    assert_eq!(requests[0].path, "/v2/monitors");
+    assert_eq!(requests[0].header("Idempotency-Key"), Some("retry-key"));
+    assert_eq!(
+        body(&requests[0]),
+        json!({
+            "search": {"query": "bank openings", "exclude_domains": ["x.com"]},
+            "schedule": {"cron": "0 8 * * *", "timezone": "Europe/London"},
+            "webhook": {"url": "https://example.com/hook", "headers": {"Authorization": "Bearer k"}},
+            "max_results": null,
+            "min_importance": "notable"
+        })
+    );
+    assert!(requests[1]
+        .path
+        .starts_with("/v2/monitors/mon_a/deliveries"));
+}
+
+#[tokio::test]
+async fn live_monitor_update_sends_nulls() {
+    let server = start(Script::Replies(vec![ok(200, live_monitor())])).await;
+    let client = keyed(&server);
+    let fields = serde_json::Map::from_iter([
+        ("schedule".to_string(), Value::Null),
+        ("max_results".to_string(), json!(5)),
+    ]);
+    client.monitors().update("mon_a", fields).await.unwrap();
+    let requests = server.requests();
+    assert_eq!(requests[0].method, "PATCH");
+    assert_eq!(requests[0].path, "/v2/monitors/mon_a");
+    assert_eq!(
+        body(&requests[0]),
+        json!({"schedule": null, "max_results": 5})
+    );
+}
+
+#[tokio::test]
+async fn live_bulk_create_and_delivery_cursor() {
+    let server = start(Script::Replies(vec![
+        ok(201, json!({"data": [live_monitor()]})),
+        ok(200, json!({"results": [], "next_cursor": null})),
+    ]))
+    .await;
+    let client = keyed(&server);
+    let params = crate::LiveCreateParams {
+        search: crate::LiveSearch {
+            query: "banks".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let created = client
+        .monitors()
+        .create_many(&[params], Some("retry-1"))
+        .await
+        .unwrap();
+    assert_eq!(created.data[0].id, "mon_a");
+    client
+        .monitors()
+        .delivery_page("mon_a", "12", "12.50")
+        .await
+        .unwrap();
+    let requests = server.requests();
+    assert_eq!(requests[0].header("Idempotency-Key"), Some("retry-1"));
+    assert_eq!(
+        body(&requests[0])["monitors"][0]["search"]["query"],
+        "banks"
+    );
+    assert_eq!(requests[1].path, "/v2/monitors/mon_a/deliveries/12");
+    assert_eq!(
+        requests[1].query,
+        vec![("cursor".to_string(), "12.50".to_string())]
+    );
+}
+
+#[test]
+fn live_result_cap_round_trip() {
+    for cap in [
+        None,
+        Some(serde_json::Value::Null),
+        Some(serde_json::json!(17)),
+    ] {
+        let mut request = serde_json::json!({"search":{"query":"topic"}});
+        if let Some(cap) = cap {
+            request["max_results"] = cap;
+        }
+        let parsed: crate::LiveCreateParams = serde_json::from_value(request.clone()).unwrap();
+        assert_eq!(serde_json::to_value(parsed).unwrap(), request);
+    }
 }

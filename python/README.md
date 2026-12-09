@@ -261,6 +261,22 @@ asyncio.run(main())
 
 ## Monitors
 
+Create a Live Monitor with a query. Deliveries are ordered by ID. Save the last processed ID and pass it as `after` to resume reading.
+
+```python
+from keenable import Keenable
+
+with Keenable() as client:
+    monitor = client.monitors.create(
+        search={"query": "New battery plants in Europe"}, min_importance="notable"
+    )
+    for delivery in client.monitors.deliveries(monitor.id).data:
+        for result in delivery.results:
+            print(result.url)
+```
+
+### Legacy v1 monitors
+
 A search monitor is a standing search: it watches the web for a topic and
 hands over every new result that matches, by webhook, in scheduled runs, or when
 you poll it. A page monitor (`type="page"`) reads one page on a schedule and
@@ -272,7 +288,7 @@ reports the changes worth telling. Monitors need an API key
 from keenable import Keenable
 
 keenable = Keenable()
-monitor = keenable.monitors.create(
+monitor = keenable.monitors_v1.create(
     search={"query": "new open-weights LLM releases", "max_results": 20},
     schedule={"type": "cron", "value": "0 9 * * 1-5", "timezone": "Europe/Paris"},
     webhook={"url": "https://example.com/keenable"},
@@ -280,14 +296,14 @@ monitor = keenable.monitors.create(
 )
 secret = monitor.webhook.secret  # whsec_..., returned by create() only
 
-for result in keenable.monitors.results(monitor.id, min_importance=4):
+for result in keenable.monitors_v1.results(monitor.id, min_importance=4):
     print(result.importance, result.title, result.url)
 ```
 
 A page monitor watches one page, here a pricing page every 6 hours:
 
 ```python
-pricing = keenable.monitors.create(
+pricing = keenable.monitors_v1.create(
     type="page",
     page={
         "url": "https://example.com/pricing",
@@ -296,10 +312,10 @@ pricing = keenable.monitors.create(
     },
     schedule={"type": "interval", "value": "6h"},
 )
-for run in keenable.monitors.runs(pricing.id):
+for run in keenable.monitors_v1.runs(pricing.id):
     if run.changes and run.changes.notified:
         print(run.changes.summary, run.changes.items)
-for version in keenable.monitors.versions(pricing.id):
+for version in keenable.monitors_v1.versions(pricing.id):
     print(version.version, version.fetched_at, version.diff and version.diff.added)
 ```
 

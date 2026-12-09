@@ -37,8 +37,11 @@ from .errors import (
     KeenableTimeoutError,
     RateLimitInfo,
 )
+from .live_monitors import AsyncMonitors, Monitors
 from .models import Billing, FetchResponse, Identity, SearchResponse
-from .monitors import AsyncMonitors, Monitors, _Call
+from .monitors import AsyncMonitors as LegacyAsyncMonitors
+from .monitors import Monitors as LegacyMonitors
+from .monitors import _Call
 
 __all__ = ["Keenable", "AsyncKeenable", "DEFAULT_MAX_RETRIES"]
 
@@ -1284,7 +1287,7 @@ class _BaseClient:
         suffix = "/public" if keyless else ""
         return f"{self._base_url}/v1/{endpoint}{suffix}"
 
-    def _keyed_url(self, path: str, what: str) -> str:
+    def _keyed_url(self, path: str, what: str, version: str = "v1") -> str:
         """The URL of an endpoint that takes only a key: keyless, nothing is
         sent and the missing-key error names ``what`` needs the key."""
         if self.keyless:
@@ -1297,7 +1300,7 @@ class _BaseClient:
                 type="authentication_error",
                 retryable=False,
             )
-        return f"{self._base_url}/v1/{path}"
+        return f"{self._base_url}/{version}/{path}"
 
     def _monitors_url(self, path: str) -> str:
         """A Monitors URL. Monitors need a key: keyless, nothing is sent."""
@@ -1390,6 +1393,7 @@ class Keenable(_BaseClient):
         # the SDK cannot reach into a client you pass, so there it keeps
         # httpx's per-phase meaning.
         self._bounds_attempts = self._owns_client and _bound_by_deadline(self._client)
+        self.monitors_v1 = LegacyMonitors(self)
         self.monitors = Monitors(self)
         """Keenable Monitors: standing searches that report new results."""
 
@@ -1410,7 +1414,7 @@ class Keenable(_BaseClient):
             max_retries=max_retries,
             extra_headers=headers,
             method=call.method,
-            url=self._monitors_url(call.path),
+            url=self._keyed_url(call.path, "Monitors need", call.version),
             safe=call.safe,
         )
 
@@ -1743,6 +1747,7 @@ class AsyncKeenable(_BaseClient):
         self._use_client_timeout = client is not None and isinstance(timeout, _Unset)
         self._client = client or httpx.AsyncClient(timeout=self._timeout)
         self._owns_client = client is None
+        self.monitors_v1 = LegacyAsyncMonitors(self)
         self.monitors = AsyncMonitors(self)
         """Keenable Monitors, with awaitable methods."""
 
@@ -1763,7 +1768,7 @@ class AsyncKeenable(_BaseClient):
             max_retries=max_retries,
             extra_headers=headers,
             method=call.method,
-            url=self._monitors_url(call.path),
+            url=self._keyed_url(call.path, "Monitors need", call.version),
             safe=call.safe,
         )
 

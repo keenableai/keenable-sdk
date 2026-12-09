@@ -255,6 +255,10 @@ struct WireContent {
 #[serde(from = "WireSearch")]
 #[non_exhaustive]
 pub struct MonitorSearch {
+    /// V2 search objective.
+    pub objective: Option<String>,
+    /// V2 moderation setting.
+    pub moderation: Option<String>,
     /// The topic in plain words, as written when the monitor was made.
     pub query: String,
     /// Results a run returns at most.
@@ -270,6 +274,8 @@ pub struct MonitorSearch {
 #[derive(Deserialize, Default)]
 #[serde(default)]
 struct WireSearch {
+    objective: Option<String>,
+    moderation: Option<String>,
     query: String,
     max_results: u32,
     include_domains: Option<Vec<String>>,
@@ -281,6 +287,8 @@ impl From<WireSearch> for MonitorSearch {
     fn from(w: WireSearch) -> Self {
         MonitorSearch {
             query: w.query,
+            objective: w.objective,
+            moderation: w.moderation,
             max_results: w.max_results,
             include_domains: w.include_domains,
             exclude_domains: w.exclude_domains,
@@ -294,6 +302,10 @@ impl From<WireSearch> for MonitorSearch {
 #[serde(default)]
 #[non_exhaustive]
 pub struct MonitorSchedule {
+    /// Interval for v2 deliveries.
+    pub interval: Option<String>,
+    /// Cron expression for v2 deliveries.
+    pub cron: Option<String>,
     /// "cron", "interval" or "once".
     #[serde(rename = "type")]
     pub schedule_type: String,
@@ -347,6 +359,20 @@ fn default_type() -> String {
 #[serde(default)]
 #[non_exhaustive]
 pub struct Monitor {
+    /// Why a v2 monitor paused.
+    pub paused_reason: Option<String>,
+    /// Most results in a v2 delivery.
+    pub max_results: Option<u32>,
+    /// Last v2 delivery time.
+    pub last_delivery_at: Option<String>,
+    /// Next v2 delivery time.
+    pub next_delivery_at: Option<String>,
+    /// Minimum v2 result importance.
+    pub min_importance: Option<String>,
+    /// Whether the v2 monitor folds repeated news.
+    pub deduplicate: Option<bool>,
+    /// Last time at which the deleted monitor can be restored.
+    pub restorable_until: Option<String>,
     /// Its id.
     pub id: String,
     /// "monitor".
@@ -770,6 +796,7 @@ macro_rules! response {
     )*};
 }
 
+pub mod live;
 response!(Monitor, MonitorRun, MonitorStats, BulkResult);
 
 impl<T: DeserializeOwned> Response for List<T> {
@@ -779,7 +806,7 @@ impl<T: DeserializeOwned> Response for List<T> {
     }
 }
 
-/// `client.monitors()`: create, read and manage monitors. Needs an API key;
+/// `client.monitors_v1()`: create, read and manage monitors. Needs an API key;
 /// without one every call returns [`Error::Auth`] with code
 /// `missing_api_key` and sends nothing.
 ///
@@ -795,13 +822,13 @@ impl<T: DeserializeOwned> Response for List<T> {
 ///
 /// let client = keenable::Client::new()?;
 /// let monitor = client
-///     .monitors()
+///     .monitors_v1()
 ///     .create(&MonitorCreateParams {
 ///         search: MonitorSearchParams::new("new open-weights LLM releases"),
 ///         ..Default::default()
 ///     })
 ///     .await?;
-/// for result in client.monitors().results(&monitor.id, &Default::default()).await?.data {
+/// for result in client.monitors_v1().results(&monitor.id, &Default::default()).await?.data {
 ///     println!("{} {}", result.title.unwrap_or_default(), result.url);
 /// }
 /// # Ok(())
@@ -905,10 +932,14 @@ impl<'a> Monitors<'a> {
     }
 
     async fn send<T: Response>(&self, call: Call) -> Result<T> {
+        self.send_version(call, "v1").await
+    }
+
+    async fn send_version<T: Response>(&self, call: Call, version: &str) -> Result<T> {
         if self.client.is_keyless() {
             return Err(crate::client::missing_api_key("Monitors need"));
         }
-        let mut url = format!("{}/v1/{}", self.client.base_url(), call.path);
+        let mut url = format!("{}/{}/{}", self.client.base_url(), version, call.path);
         if !call.query.is_empty() {
             let encoded = url::form_urlencoded::Serializer::new(String::new())
                 .extend_pairs(&call.query)
@@ -1017,19 +1048,7 @@ impl<'a> Monitors<'a> {
 
     /// One page of monitors, newest first.
     pub async fn list(&self, params: &MonitorListParams) -> Result<MonitorList> {
-        let mut call = Call::new(reqwest::Method::GET, "monitors".into(), true);
-        if let Some(s) = params.status.as_deref().filter(|s| !s.is_empty()) {
-            call.query.push(("status".into(), s.into()));
-        }
-        if let Some(n) = params.name.as_deref().filter(|s| !s.is_empty()) {
-            call.query.push(("name".into(), n.into()));
-        }
-        let mut metadata: Vec<_> = params.metadata.iter().collect();
-        metadata.sort();
-        for (k, v) in metadata {
-            call.query.push((format!("metadata[{k}]"), v.clone()));
-        }
-        call.query.extend(page_query(params.limit, &params.cursor));
+        let call = list_call(params);
         self.send(call).await
     }
 
@@ -1308,4 +1327,21 @@ impl MonitorPager<'_> {
         }
         Ok(self.buffer.pop_front())
     }
+}
+
+fn list_call(params: &MonitorListParams) -> Call {
+    let mut call = Call::new(reqwest::Method::GET, "monitors".into(), true);
+    if let Some(s) = params.status.as_deref().filter(|s| !s.is_empty()) {
+        call.query.push(("status".into(), s.into()));
+    }
+    if let Some(n) = params.name.as_deref().filter(|s| !s.is_empty()) {
+        call.query.push(("name".into(), n.into()));
+    }
+    let mut metadata: Vec<_> = params.metadata.iter().collect();
+    metadata.sort();
+    for (k, v) in metadata {
+        call.query.push((format!("metadata[{k}]"), v.clone()));
+    }
+    call.query.extend(page_query(params.limit, &params.cursor));
+    call
 }

@@ -9,7 +9,7 @@ from keenable import Keenable, WebhookVerificationError, verify_webhook
 
 keenable = Keenable()
 
-monitor = keenable.monitors.create(
+monitor = keenable.monitors_v1.create(
     name="Example pricing",
     type="page",
     page={
@@ -23,16 +23,16 @@ assert monitor.page is not None
 print(f"watching {monitor.page.url}, next check {monitor.next_run_at}")
 
 # The first run records the page as it is (the baseline); later runs compare.
-run = keenable.monitors.trigger(monitor.id)
+run = keenable.monitors_v1.trigger(monitor.id)
 print(f"run {run.id} is {run.status}")
 
-for past in keenable.monitors.runs(monitor.id, limit=10):
+for past in keenable.monitors_v1.runs(monitor.id, limit=10):
     if past.changes and past.changes.notified:
         print(past.changes.summary)
         for item in past.changes.items:
             print("  -", item)
 
-for version in keenable.monitors.versions(monitor.id, limit=10):
+for version in keenable.monitors_v1.versions(monitor.id, limit=10):
     added = version.diff.added if version.diff else []
     print(f"v{version.version} {version.fetched_at} ({version.source}): {added}")
 
@@ -48,4 +48,4 @@ def handle_webhook(raw_body: bytes, headers: dict[str, str], secret: str) -> int
     return 200
 
 
-keenable.monitors.delete(monitor.id)
+keenable.monitors_v1.delete(monitor.id)

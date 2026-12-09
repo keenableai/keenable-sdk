@@ -342,7 +342,12 @@ impl Client {
 
     /// Keenable Monitors: standing searches that report new results as they
     /// appear. Monitors need an API key.
-    pub fn monitors(&self) -> crate::monitors::Monitors<'_> {
+    pub fn monitors(&self) -> crate::monitors::live::LiveMonitors<'_> {
+        crate::monitors::live::LiveMonitors::new(self)
+    }
+
+    /// Access existing v1 monitors, page watches and results.
+    pub fn monitors_v1(&self) -> crate::monitors::Monitors<'_> {
         crate::monitors::Monitors::new(self)
     }
 

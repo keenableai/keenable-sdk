@@ -5,6 +5,8 @@ All notable changes to the `keenable` npm package. Versions follow
 
 ## Unreleased
 
+- **Changed (breaking):** The primary monitors client now uses Live Monitors v2. Use `monitorsV1` for v1 topic and page monitors. V2 supports bulk operations, delivery usage and result pagination.
+
 - **Added:** `VERSION`, the installed SDK version as a string, the same value the `User-Agent` header carries. Python (`__version__`), Go (`Version`) and Rust (`VERSION`) already export it.
 
 ## 0.5.0

@@ -178,32 +178,22 @@ and the [cookbook](https://docs.keenable.ai/cookbook) cover more patterns.
 
 ## Monitors
 
-A search monitor is a standing search: it watches the web for a topic and
-reports every new result that matches, by webhook, in scheduled runs, or when
-you poll it. A page monitor watches one page and reports the changes worth
-telling. Every SDK has a `monitors` namespace for
-`https://api.keenable.ai/v1/monitors` (create, list, get, update, pause,
-resume, delete, trigger, runs, results, versions, deliveries, stats, bulk) and a
-`verify_webhook` helper for the signed deliveries. Monitors need an API key.
+Use the primary monitors client to create a v2 topic subscription, choose a delivery schedule, and read the results it delivers.
 
 ```python
 from keenable import Keenable
 
-keenable = Keenable()  # reads KEENABLE_API_KEY
-monitor = keenable.monitors.create(search={"query": "new open-weights LLM releases"})
-for result in keenable.monitors.results(monitor.id):
-    print(result.title, result.url)
-
-pricing = keenable.monitors.create(
-    type="page",
-    page={"url": "https://example.com/pricing", "watch_for": "plan prices"},
-    schedule={"type": "interval", "value": "6h"},
-)
-for version in keenable.monitors.versions(pricing.id):
-    print(version.version, version.summary)
+with Keenable() as client:
+    monitor = client.monitors.create(
+        search={"query": "New battery plants in Europe"}, schedule={"interval": "6h"}
+    )
+    page = client.monitors.deliveries(monitor.id)
+    for delivery in page.data:
+        for result in delivery.results:
+            print(result.title, result.url)
 ```
 
-See each SDK's README for the full list, and [`examples/monitors`](./examples/monitors).
+Existing v1 topic and page monitors are available through `monitors_v1` (Python), `monitorsV1` (TypeScript), `MonitorsV1` (Go) and `monitors_v1()` (Rust). See each SDK's README for the full list and [the examples](./examples/monitors).
 
 ## Examples
 

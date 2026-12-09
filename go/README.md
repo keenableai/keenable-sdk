@@ -316,6 +316,39 @@ this SDK created, and does nothing when you passed your own `http.Client`.
 
 ## Monitors
 
+Create a Live Monitor with a query. Deliveries are ordered by ID. Save the last processed ID and pass it as `after` to resume reading.
+
+```go
+package main
+
+import (
+    "context"
+    "fmt"
+    "log"
+
+    "github.com/keenableai/keenable-sdk/go"
+)
+
+func main() {
+    client, err := keenable.New(nil)
+    if err != nil { log.Fatal(err) }
+    defer client.Close()
+    ctx := context.Background()
+    monitor, err := client.Monitors.Create(ctx, &keenable.LiveCreateParams{
+        Search:        keenable.LiveSearch{Query: "New battery plants in Europe"},
+        MinImportance: "notable",
+    })
+    if err != nil { log.Fatal(err) }
+    page, err := client.Monitors.Deliveries(ctx, monitor.ID, nil)
+    if err != nil { log.Fatal(err) }
+    for _, d := range page.Data {
+        for _, r := range d.Results { fmt.Println(r.URL) }
+    }
+}
+```
+
+### Legacy v1 monitors
+
 A search monitor is a standing search: it watches the web for a topic and
 hands over every new result that matches, by webhook, in scheduled runs, or when
 you poll it. A page monitor (`Type: "page"`) reads one page on a schedule and
@@ -325,7 +358,7 @@ reports the changes worth telling. Monitors need an API key
 
 ```go
 ctx := context.Background()
-monitor, err := client.Monitors.Create(ctx, &keenable.MonitorCreateParams{
+monitor, err := client.MonitorsV1.Create(ctx, &keenable.MonitorCreateParams{
 	Search:   keenable.MonitorSearchParams{Query: "new open-weights LLM releases", MaxResults: 20},
 	Schedule: &keenable.MonitorScheduleParams{Type: "cron", Value: "0 9 * * 1-5", Timezone: "Europe/Paris"},
 	Webhook:  &keenable.MonitorWebhookParams{URL: "https://example.com/keenable"},
@@ -336,7 +369,7 @@ if err != nil {
 }
 secret := *monitor.Webhook.Secret // whsec_..., returned by Create only
 
-results, err := client.Monitors.Results(ctx, monitor.ID, &keenable.MonitorResultsParams{MinImportance: 4})
+results, err := client.MonitorsV1.Results(ctx, monitor.ID, &keenable.MonitorResultsParams{MinImportance: 4})
 if err != nil {
 	log.Fatal(err)
 }
@@ -348,7 +381,7 @@ for _, result := range results.Data {
 A page monitor watches one page, here a pricing page every 6 hours:
 
 ```go
-pricing, err := client.Monitors.Create(ctx, &keenable.MonitorCreateParams{
+pricing, err := client.MonitorsV1.Create(ctx, &keenable.MonitorCreateParams{
 	Type: "page",
 	Page: &keenable.MonitorPageTarget{
 		URL:         "https://example.com/pricing",
@@ -360,7 +393,7 @@ pricing, err := client.Monitors.Create(ctx, &keenable.MonitorCreateParams{
 if err != nil {
 	log.Fatal(err)
 }
-versions, err := client.Monitors.Versions(ctx, pricing.ID, &keenable.MonitorVersionsParams{Limit: 10})
+versions, err := client.MonitorsV1.Versions(ctx, pricing.ID, &keenable.MonitorVersionsParams{Limit: 10})
 if err != nil {
 	log.Fatal(err)
 }

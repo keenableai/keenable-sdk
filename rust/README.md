@@ -251,6 +251,34 @@ goes only to the configured host.
 
 ## Monitors
 
+Create a Live Monitor with a query. Deliveries are ordered by ID. Save the last processed ID and pass it as `after` to resume reading.
+
+```rust
+use keenable::{Client, LiveCreateParams, LiveSearch};
+
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let client = Client::new()?;
+    let monitors = client.monitors();
+    let params = LiveCreateParams {
+        search: LiveSearch {
+            query: "New battery plants in Europe".into(),
+            ..Default::default()
+        },
+        min_importance: Some("notable".into()),
+        ..Default::default()
+    };
+    let monitor = monitors.create(&params, None).await?;
+    let page = monitors.deliveries(&monitor.id, None, None).await?;
+    for delivery in page.data {
+        for result in delivery.results { println!("{}", result.url); }
+    }
+    Ok(())
+}
+```
+
+### Legacy v1 monitors
+
 A search monitor is a standing search: it watches the web for a topic and
 hands over every new result that matches, by webhook, in scheduled runs, or when
 you poll it. A page monitor (`monitor_type: Some("page".into())`, sent as
@@ -263,7 +291,7 @@ use keenable::{MonitorCreateParams, MonitorResultsParams, MonitorScheduleParams,
 
 let client = keenable::Client::new()?;
 let monitor = client
-    .monitors()
+    .monitors_v1()
     .create(&MonitorCreateParams {
         search: MonitorSearchParams::new("new open-weights LLM releases"),
         schedule: Some(MonitorScheduleParams {
@@ -275,7 +303,7 @@ let monitor = client
     })
     .await?;
 let results = client
-    .monitors()
+    .monitors_v1()
     .results(&monitor.id, &MonitorResultsParams { min_importance: Some(4), ..Default::default() })
     .await?;
 for result in results.data {
@@ -289,7 +317,7 @@ A page monitor watches one page, here a pricing page every 6 hours:
 use keenable::{MonitorPageTarget, MonitorVersionsParams};
 
 let pricing = client
-    .monitors()
+    .monitors_v1()
     .create(&MonitorCreateParams {
         monitor_type: Some("page".into()),
         page: Some(MonitorPageTarget {
@@ -306,7 +334,7 @@ let pricing = client
     })
     .await?;
 let versions = client
-    .monitors()
+    .monitors_v1()
     .versions(&pricing.id, &MonitorVersionsParams { limit: Some(10), ..Default::default() })
     .await?;
 for v in versions.data {
@@ -320,7 +348,7 @@ Schedules: `cron` (runs at least 10 minutes apart, in `timezone`), `interval`
 `output_schema`: one that breaks a rule returns `Error::Api` with status 400,
 code `invalid_request` and a message that names the rule.
 
-| Method on `client.monitors()` | What it does |
+| Method on `client.monitors_v1()` | What it does |
 |---|---|
 | `create(&MonitorCreateParams)` | Make a search monitor (`search`) or a page monitor (`monitor_type` "page", `page`) (`POST /v1/monitors`) |
 | `list(&MonitorListParams)` / `list_all(&MonitorListParams)` | One page of monitors / a `MonitorPager` over all of them |
@@ -334,7 +362,7 @@ code `invalid_request` and a message that names the rule.
 | `stats()` | Counts by status and by kind of schedule |
 | `bulk(action, &MonitorBulkParams)` | Pause, resume or delete many; a dry run unless `dry_run: Some(false)` |
 
-`client.monitors().with_request(RequestOptions { .. })` sets a timeout, retry
+`client.monitors_v1().with_request(RequestOptions { .. })` sets a timeout, retry
 budget or headers for the calls made through it. Reads and deletes are retried
 like a search; `create` sends an `Idempotency-Key` (yours, or a new one per
 call), so its retries cannot make a second monitor; `update`, `trigger` and

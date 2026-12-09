@@ -11,7 +11,7 @@ use keenable::{
 #[tokio::main]
 async fn main() -> Result<(), keenable::Error> {
     let client = keenable::Client::new()?;
-    let monitors = client.monitors();
+    let monitors = client.monitors_v1();
 
     let monitor = monitors
         .create(&MonitorCreateParams {
