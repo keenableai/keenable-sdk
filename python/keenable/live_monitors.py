@@ -58,6 +58,7 @@ class Monitor:
     paused_reason: str | None = None
     schedule: Schedule | None = None
     webhook: Webhook | None = None
+    deduplicate: bool = True
     max_results: int | None = 10
     min_importance: str = "regular"
     metadata: dict[str, str] | None = None
@@ -79,6 +80,8 @@ class Result:
     acquired_at: str | None = None
     matched_at: str | None = None
     importance: str = "regular"
+    duplicates: int = 0
+    duplicate_of: str | None = None
 
 
 @dataclass
@@ -86,6 +89,7 @@ class Delivery:
     id: str
     delivered_at: str
     results: list[Result]
+    usage: dict[str, Any] | None = None
     truncated: bool = False
     next_cursor: str | None = None
     next_url: str | None = None
@@ -162,6 +166,63 @@ class Monitors:
         )
         return _monitor(data, rid)
 
+    def create_many(
+        self,
+        monitors: list[Mapping[str, Any]],
+        *,
+        idempotency_key: str | None = None,
+        timeout: Timeout = None,
+        max_retries: int | None = None,
+        extra_headers: Mapping[str, str] | None = None,
+    ) -> list[Monitor]:
+        call = _Call(
+            "POST",
+            _path(),
+            json={"monitors": [_body(m) for m in monitors]},
+            version="v2",
+            safe=True,
+            headers={"Idempotency-Key": idempotency_key or str(uuid4())},
+        )
+        data, rid = self._client._monitors_request(
+            call, timeout=timeout, max_retries=max_retries, extra_headers=extra_headers
+        )
+        return [_monitor(m, rid) for m in data["data"]]
+
+    def update_many(
+        self,
+        selector: Mapping[str, Any],
+        changes: Mapping[str, Any],
+        *,
+        timeout: Timeout = None,
+        max_retries: int | None = None,
+        extra_headers: Mapping[str, str] | None = None,
+    ) -> dict[str, Any]:
+        call = _Call(
+            "PATCH",
+            _path(),
+            json={**selector, "set": _body(changes)},
+            version="v2",
+            safe=False,
+        )
+        data, _ = self._client._monitors_request(
+            call, timeout=timeout, max_retries=max_retries, extra_headers=extra_headers
+        )
+        return data
+
+    def delete_many(
+        self,
+        selector: Mapping[str, Any],
+        *,
+        timeout: Timeout = None,
+        max_retries: int | None = None,
+        extra_headers: Mapping[str, str] | None = None,
+    ) -> dict[str, Any]:
+        call = _Call("DELETE", _path(), json=dict(selector), version="v2", safe=False)
+        data, _ = self._client._monitors_request(
+            call, timeout=timeout, max_retries=max_retries, extra_headers=extra_headers
+        )
+        return data
+
     def list(
         self,
         *,
@@ -216,6 +277,27 @@ class Monitors:
             call, timeout=timeout, max_retries=max_retries, extra_headers=extra_headers
         )
         return _monitor(data, rid)
+
+    def delivery_page(
+        self,
+        monitor_id: str,
+        delivery_id: str,
+        cursor: str,
+        *,
+        timeout: Timeout = None,
+        max_retries: int | None = None,
+        extra_headers: Mapping[str, str] | None = None,
+    ) -> dict[str, Any]:
+        call = _Call(
+            "GET",
+            _resource(monitor_id, "deliveries", _segment("delivery_id", delivery_id)),
+            params={"cursor": cursor},
+            version="v2",
+        )
+        data, _ = self._client._monitors_request(
+            call, timeout=timeout, max_retries=max_retries, extra_headers=extra_headers
+        )
+        return data
 
     def deliveries(
         self,
@@ -352,6 +434,63 @@ class AsyncMonitors:
         )
         return _monitor(data, rid)
 
+    async def create_many(
+        self,
+        monitors: list[Mapping[str, Any]],
+        *,
+        idempotency_key: str | None = None,
+        timeout: Timeout = None,
+        max_retries: int | None = None,
+        extra_headers: Mapping[str, str] | None = None,
+    ) -> list[Monitor]:
+        call = _Call(
+            "POST",
+            _path(),
+            json={"monitors": [_body(m) for m in monitors]},
+            version="v2",
+            safe=True,
+            headers={"Idempotency-Key": idempotency_key or str(uuid4())},
+        )
+        data, rid = await self._client._monitors_request(
+            call, timeout=timeout, max_retries=max_retries, extra_headers=extra_headers
+        )
+        return [_monitor(m, rid) for m in data["data"]]
+
+    async def update_many(
+        self,
+        selector: Mapping[str, Any],
+        changes: Mapping[str, Any],
+        *,
+        timeout: Timeout = None,
+        max_retries: int | None = None,
+        extra_headers: Mapping[str, str] | None = None,
+    ) -> dict[str, Any]:
+        call = _Call(
+            "PATCH",
+            _path(),
+            json={**selector, "set": _body(changes)},
+            version="v2",
+            safe=False,
+        )
+        data, _ = await self._client._monitors_request(
+            call, timeout=timeout, max_retries=max_retries, extra_headers=extra_headers
+        )
+        return data
+
+    async def delete_many(
+        self,
+        selector: Mapping[str, Any],
+        *,
+        timeout: Timeout = None,
+        max_retries: int | None = None,
+        extra_headers: Mapping[str, str] | None = None,
+    ) -> dict[str, Any]:
+        call = _Call("DELETE", _path(), json=dict(selector), version="v2", safe=False)
+        data, _ = await self._client._monitors_request(
+            call, timeout=timeout, max_retries=max_retries, extra_headers=extra_headers
+        )
+        return data
+
     async def list(
         self,
         *,
@@ -406,6 +545,27 @@ class AsyncMonitors:
             call, timeout=timeout, max_retries=max_retries, extra_headers=extra_headers
         )
         return _monitor(data, rid)
+
+    async def delivery_page(
+        self,
+        monitor_id: str,
+        delivery_id: str,
+        cursor: str,
+        *,
+        timeout: Timeout = None,
+        max_retries: int | None = None,
+        extra_headers: Mapping[str, str] | None = None,
+    ) -> dict[str, Any]:
+        call = _Call(
+            "GET",
+            _resource(monitor_id, "deliveries", _segment("delivery_id", delivery_id)),
+            params={"cursor": cursor},
+            version="v2",
+        )
+        data, _ = await self._client._monitors_request(
+            call, timeout=timeout, max_retries=max_retries, extra_headers=extra_headers
+        )
+        return data
 
     async def deliveries(
         self,

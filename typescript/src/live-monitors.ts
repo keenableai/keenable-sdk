@@ -34,6 +34,7 @@ export interface LiveFields {
   search?: LiveSearch;
   schedule?: LiveSchedule | null;
   webhook?: LiveWebhookInput | null;
+  deduplicate?: boolean;
   maxResults?: number | null;
   minImportance?: LiveImportance;
   metadata?: Record<string, string>;
@@ -51,6 +52,7 @@ export interface LiveMonitor {
   pausedReason?: "client" | "internal_error" | "insufficient_credits";
   schedule: LiveSchedule | null;
   webhook?: LiveWebhook;
+  deduplicate?: boolean;
   maxResults: number | null;
   minImportance: LiveImportance;
   metadata?: Record<string, string> | null;
@@ -62,6 +64,8 @@ export interface LiveMonitor {
   requestId?: string;
 }
 export interface LiveResult {
+  duplicates?: number;
+  duplicateOf?: string | null;
   id: string;
   url: string;
   title: string;
@@ -72,6 +76,10 @@ export interface LiveResult {
   importance: LiveImportance;
 }
 export interface LiveDelivery {
+  usage?: {
+    items: { sku: string; quantity: number; price: LiveMoney }[];
+    total: LiveMoney;
+  };
   id: string;
   deliveredAt: string;
   results: LiveResult[];
@@ -81,6 +89,26 @@ export interface LiveDelivery {
   reason: "insufficient_credits" | null;
   webhookStatus: "pending" | "sent" | "failed" | null;
   webhookStatusCode: number | null;
+}
+interface LiveMoney {
+  amount: number;
+  amountDecimal: string;
+  currency: string;
+}
+type Selector =
+  | { ids: string[]; filter?: never }
+  | {
+      filter: {
+        status?: string;
+        name?: string;
+        metadata?: Record<string, string>;
+      };
+      ids?: never;
+    };
+interface MutationResult {
+  affected: string[];
+  notFound: string[];
+  secrets?: { id: string; webhook: { secret: string } }[];
 }
 export interface LivePage<T> {
   data: T[];
@@ -153,6 +181,50 @@ export class LiveMonitors {
       undefined,
       idempotencyKey || newKey(),
     );
+  }
+  deliveryPage(
+    id: string,
+    deliveryId: string,
+    cursor: string,
+    options: RequestOptions = {},
+  ): Promise<Pick<LiveDelivery, "results" | "nextCursor" | "nextUrl">> {
+    return this.call(
+      "GET",
+      path(id, "/deliveries/" + segment("delivery id", deliveryId)),
+      options,
+      undefined,
+      { cursor },
+    );
+  }
+  createMany(
+    monitors: (LiveFields & { search: LiveSearch })[],
+    options: RequestOptions & { idempotencyKey?: string } = {},
+  ): Promise<{ data: LiveMonitor[] }> {
+    const { idempotencyKey, ...opts } = options;
+    return this.call(
+      "POST",
+      "monitors",
+      opts,
+      { monitors },
+      undefined,
+      idempotencyKey || newKey(),
+    );
+  }
+  updateMany(
+    selector: Selector,
+    changes: Patch,
+    options: RequestOptions = {},
+  ): Promise<MutationResult> {
+    return this.call("PATCH", "monitors", options, {
+      ...selector,
+      set: changes,
+    });
+  }
+  deleteMany(
+    selector: Selector,
+    options: RequestOptions = {},
+  ): Promise<MutationResult> {
+    return this.call("DELETE", "monitors", options, selector);
   }
   list(params: ListOptions = {}): Promise<LivePage<LiveMonitor>> {
     const { status, name, limit, cursor, metadata, ...opts } = params;

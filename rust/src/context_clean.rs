@@ -64,7 +64,7 @@ pub(crate) fn clean_context_text(text: &str, base_url: &str) -> String {
             }
             continue;
         }
-        if !run.is_empty() && !(run.starts_with('`') && info.contains('`')) {
+        if !(run.is_empty() || run.starts_with('`') && info.contains('`')) {
             fence = run.to_string();
             in_table = false;
             out.push(line.to_string());
