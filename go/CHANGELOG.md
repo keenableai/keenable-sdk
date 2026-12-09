@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.6.0
+
 - **Changed (breaking):** The primary monitors client now uses Live Monitors v2. Use `MonitorsV1` for v1 topic and page monitors. V2 supports bulk operations, delivery usage and result pagination.
 
 ## 0.5.0
