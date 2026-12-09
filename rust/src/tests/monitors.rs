@@ -885,6 +885,11 @@ async fn live_monitor_create_and_read_delivery_page() {
     assert_eq!(monitor.search.query, "bank openings");
     assert_eq!(monitor.max_results, None);
     assert_eq!(monitor.min_importance, "notable");
+    let printed = format!("{monitor:?}");
+    assert!(!printed.contains("whsec_x"), "{printed}");
+    assert!(printed.contains("mon_a"), "{printed}");
+    assert!(!printed.contains("raw"), "{printed}");
+    assert_eq!(monitor.raw["webhook"]["secret"], "whsec_x");
     assert_eq!(monitor.webhook.unwrap().secret.as_deref(), Some("whsec_x"));
     let page = client
         .monitors()

@@ -242,7 +242,7 @@ pub struct LiveDelivery {
 }
 
 /// A v2 monitor returned by the API.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct LiveMonitor {
     /// Group reports about the same event.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -307,6 +307,32 @@ pub struct LiveMonitor {
 }
 
 response!(LiveMonitor);
+
+impl std::fmt::Debug for LiveMonitor {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("LiveMonitor")
+            .field("deduplicate", &self.deduplicate)
+            .field("id", &self.id)
+            .field("name", &self.name)
+            .field("search", &self.search)
+            .field("status", &self.status)
+            .field("paused_reason", &self.paused_reason)
+            .field("schedule", &self.schedule)
+            .field("webhook", &self.webhook)
+            .field("max_results", &self.max_results)
+            .field("snippet_max_length", &self.snippet_max_length)
+            .field("min_importance", &self.min_importance)
+            .field("metadata", &self.metadata)
+            .field("last_delivery_at", &self.last_delivery_at)
+            .field("next_delivery_at", &self.next_delivery_at)
+            .field("created_at", &self.created_at)
+            .field("updated_at", &self.updated_at)
+            .field("deleted_at", &self.deleted_at)
+            .field("restorable_until", &self.restorable_until)
+            .field("request_id", &self.request_id)
+            .finish_non_exhaustive()
+    }
+}
 
 /// Outcome of [`LiveMonitors::update_many`].
 #[derive(Clone, Default, Deserialize)]
