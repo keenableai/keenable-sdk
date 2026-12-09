@@ -11,8 +11,8 @@
       "name": "a signed v2 delivery with a result cursor",
       "valid": true,
       "type": "monitor.delivered",
-      "body": "{\"id\":\"msg_2nY8kTestVector01\",\"type\":\"monitor.delivered\",\"created_at\":\"2026-11-17T17:20:00Z\",\"data\":{\"monitor_id\":\"mon_test01\",\"delivery\":{\"id\":\"41\",\"delivered_at\":\"2026-11-17T17:20:00Z\",\"results\":[{\"id\":\"r1\",\"url\":\"https://example.com/news/1\",\"importance\":\"regular\",\"duplicates\":2}],\"truncated\":false,\"next_cursor\":\"41.50\"}}}",
-      "signature": "v1,Xosa+ACw9Md08hv9iAUscmFAydmL7znSKD0xZInzRII="
+      "body": "{\"id\":\"msg_2nY8kTestVector01\",\"type\":\"monitor.delivered\",\"created_at\":\"2026-11-17T17:20:00Z\",\"data\":{\"monitor_id\":\"mon_test01\",\"delivery\":{\"id\":\"41\",\"delivered_at\":\"2026-11-17T17:20:00Z\",\"results\":[{\"id\":\"r1\",\"url\":\"https://example.com/news/1\",\"importance\":\"regular\",\"duplicates\":2,\"title\":\"Launch report\",\"snippet\":\"First report of the launch.\",\"matched_at\":\"2026-11-17T17:20:00Z\"}],\"truncated\":false,\"next_cursor\":\"41.50\",\"next_url\":\"https://api.keenable.ai/v2/monitors/mon_test01/deliveries/41?cursor=41.50\",\"reason\":null,\"webhook_status\":\"pending\",\"webhook_status_code\":null}}}",
+      "signature": "v1,SGPI2GzLPJNeAGLEviVdS8CjCORsQXlcT7ykv+4FrQw="
     },
     {
       "name": "a valid signature",

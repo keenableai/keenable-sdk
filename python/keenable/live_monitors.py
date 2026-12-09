@@ -58,7 +58,6 @@ class Monitor:
     paused_reason: str | None = None
     schedule: Schedule | None = None
     webhook: Webhook | None = None
-    deduplicate: bool = True
     max_results: int | None = 10
     min_importance: str = "regular"
     metadata: dict[str, str] | None = None
@@ -68,6 +67,7 @@ class Monitor:
     updated_at: str | None = None
     restorable_until: str | None = None
     request_id: str | None = None
+    deduplicate: bool = True
 
 
 @dataclass
@@ -89,13 +89,13 @@ class Delivery:
     id: str
     delivered_at: str
     results: list[Result]
-    usage: dict[str, Any] | None = None
     truncated: bool = False
     next_cursor: str | None = None
     next_url: str | None = None
     reason: str | None = None
     webhook_status: str | None = None
     webhook_status_code: int | None = None
+    usage: dict[str, Any] | None = None
 
 
 def _model(cls: type[_M], obj: Mapping[str, Any], **overrides: Any) -> _M:
@@ -118,7 +118,7 @@ def _delivery(obj: Mapping[str, Any]) -> Delivery:
     return _model(
         Delivery,
         obj,
-        results=[_model(Result, r) for r in obj["results"]],
+        results=[_model(Result, r) for r in (obj.get("results") or [])],
     )
 
 

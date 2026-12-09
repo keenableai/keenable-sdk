@@ -128,3 +128,22 @@ it("rejects non-finite caps before sending and allows listing deleted monitors",
   await expect(client.monitors.update("m", { maxResults: NaN })).rejects.toThrow(/finite/);
   await expect(client.monitors.list({ status: "deleted" })).resolves.toMatchObject({ data: [] });
 });
+
+it("reuses the batch key across retries and resumes a single delivery", async () => {
+  const keys: (string | null)[] = [];
+  const client = new Keenable({
+    apiKey: "test",
+    fetch: async (url, init) => {
+      if (init?.method === "POST") {
+        keys.push(new Headers(init.headers).get("Idempotency-Key"));
+        return keys.length === 1 ? new Response("", { status: 503 }) : Response.json({ data: [monitor] });
+      }
+      expect(String(url)).toContain("/v2/monitors/m/deliveries/42?cursor=42.50");
+      return Response.json({ results: [], next_cursor: null, next_url: null });
+    },
+  });
+  await client.monitors.createMany([{ search: { query: "launch" } }], { maxRetries: 1 });
+  expect(keys[0]).toBeTruthy();
+  expect(keys[0]).toBe(keys[1]);
+  await expect(client.monitors.deliveryPage("m", "42", "42.50")).resolves.toMatchObject({ nextCursor: null });
+});

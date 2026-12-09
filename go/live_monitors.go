@@ -79,6 +79,8 @@ func (p *LiveCreateParams) UnmarshalJSON(data []byte) error {
 		return err
 	}
 	result := LiveCreateParams(wire.plain)
+	result.RequestOptions = p.RequestOptions
+	result.IdempotencyKey = p.IdempotencyKey
 	if string(wire.MaxResults) == "null" {
 		result.NoResultLimit = true
 	} else if len(wire.MaxResults) != 0 {

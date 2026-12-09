@@ -21,6 +21,12 @@ with Keenable() as client:
         for delivery in page.data:
             for result in delivery.results:
                 print(result.title, result.url)
+            cursor = delivery.next_cursor
+            while cursor:
+                continuation = client.monitors.delivery_page(monitor_id, delivery.id, cursor)
+                for item in continuation["results"]:
+                    print(item.get("title"), item["url"])
+                cursor = continuation.get("next_cursor")
             after = delivery.id
         if not page.has_more:
             break

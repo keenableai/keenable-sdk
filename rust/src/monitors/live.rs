@@ -291,7 +291,8 @@ impl<'a> LiveMonitors<'a> {
         let mut call = Call::new(Method::POST, "monitors".into(), true);
         call.headers.insert(
             "Idempotency-Key".into(),
-            key.map(ToOwned::to_owned)
+            key.filter(|value| !value.is_empty())
+                .map(ToOwned::to_owned)
                 .unwrap_or_else(new_idempotency_key),
         );
         call.body = Some(serde_json::json!({ "monitors": monitors }));
