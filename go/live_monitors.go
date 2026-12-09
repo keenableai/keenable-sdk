@@ -38,9 +38,13 @@ func ScheduleLive() *LiveSchedule { return &LiveSchedule{live: true} }
 // IsLive reports whether the schedule is live delivery.
 func (s *LiveSchedule) IsLive() bool { return s != nil && s.live }
 
-// MarshalJSON writes "live" for [ScheduleLive], else the object.
+// MarshalJSON writes "live" for [ScheduleLive], else the object. A live
+// schedule that also has Interval, Cron or Timezone set is an error.
 func (s LiveSchedule) MarshalJSON() ([]byte, error) {
 	if s.live {
+		if s.Interval != "" || s.Cron != "" || s.Timezone != "" {
+			return nil, fmt.Errorf("keenable: a live schedule takes no Interval, Cron or Timezone; use ScheduleLive() alone")
+		}
 		return []byte(`"live"`), nil
 	}
 	type plain LiveSchedule

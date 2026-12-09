@@ -697,3 +697,32 @@ func TestWebhookEventDataMarshalRefusesBothMonitors(t *testing.T) {
 		t.Fatal("want an error when both monitors are set")
 	}
 }
+
+func TestLiveScheduleRefusesLiveWithOtherFields(t *testing.T) {
+	for _, edit := range []func(*keenable.LiveSchedule){
+		func(s *keenable.LiveSchedule) { s.Interval = "6h" },
+		func(s *keenable.LiveSchedule) { s.Cron = "0 8 * * *" },
+		func(s *keenable.LiveSchedule) { s.Timezone = "Europe/London" },
+	} {
+		s := keenable.ScheduleLive()
+		edit(s)
+		if _, err := json.Marshal(s); err == nil {
+			t.Fatalf("want an error for %+v", *s)
+		}
+		if _, err := json.Marshal(keenable.LiveCreateParams{Search: keenable.LiveSearch{Query: "q"}, Schedule: s}); err == nil {
+			t.Fatalf("want create params to refuse %+v", *s)
+		}
+	}
+	c, seen := monitorServer(t, "k", mreply{201, map[string]any{}})
+	mixed := keenable.ScheduleLive()
+	mixed.Cron = "0 8 * * *"
+	_, err := c.Monitors.Create(context.Background(), &keenable.LiveCreateParams{Search: keenable.LiveSearch{Query: "q"}, Schedule: mixed})
+	var invalid *keenable.InvalidRequestError
+	if !errors.As(err, &invalid) || len(*seen) != 0 {
+		t.Fatalf("want InvalidRequestError and nothing sent, got %v and %d requests", err, len(*seen))
+	}
+	out, err := json.Marshal(keenable.ScheduleLive())
+	if err != nil || string(out) != `"live"` {
+		t.Fatalf("live alone: %s %v", out, err)
+	}
+}
