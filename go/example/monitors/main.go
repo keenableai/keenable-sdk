@@ -1,6 +1,6 @@
-// Command monitors watches the web for a topic, reads what the monitor
-// found, watches a pricing page for changes, and shows a webhook handler that
-// verifies deliveries.
+// Command monitors creates two Live Monitors, one delivering every 10 minutes
+// and one live, reads the first one's deliveries, and shows a webhook handler
+// that verifies deliveries.
 //
 //	KEENABLE_API_KEY=keen_... go run ./example/monitors
 package main
@@ -23,63 +23,56 @@ func main() {
 	defer client.Close()
 	ctx := context.Background()
 
-	monitor, err := client.MonitorsV1.Create(ctx, &keenable.MonitorCreateParams{
-		Name:     "Open-weights LLMs",
-		Search:   keenable.MonitorSearchParams{Query: "new open-weights LLM releases", MaxResults: 20},
-		Schedule: &keenable.MonitorScheduleParams{Type: "interval", Value: "6h"},
-		Metadata: map[string]string{"team": "research"},
+	funding, err := client.Monitors.Create(ctx, &keenable.LiveCreateParams{
+		Search:        keenable.LiveSearch{Query: "Funding rounds for AI infrastructure startups"},
+		MinImportance: "notable",
+		Metadata:      map[string]string{"team": "research"},
 	})
 	if err != nil {
 		log.Fatal(err)
 	}
-	fmt.Println("created", monitor.ID)
+	fmt.Println("created", funding.ID, "delivering every 10 minutes")
 
-	run, err := client.MonitorsV1.Trigger(ctx, monitor.ID, nil)
-	if err != nil {
-		log.Fatal(err)
-	}
-	fmt.Println("run", run.ID, "is", run.Status)
-
-	results, err := client.MonitorsV1.Results(ctx, monitor.ID, &keenable.MonitorResultsParams{MinImportance: 4})
-	if err != nil {
-		log.Fatal(err)
-	}
-	for _, result := range results.Data {
-		fmt.Println(result.URL)
-	}
-
-	if _, err := client.MonitorsV1.Delete(ctx, monitor.ID, nil); err != nil {
-		log.Fatal(err)
-	}
-
-	// A page monitor watches one page and reports the changes worth telling.
-	pricing, err := client.MonitorsV1.Create(ctx, &keenable.MonitorCreateParams{
-		Name: "Example pricing",
-		Type: "page",
-		Page: &keenable.MonitorPageTarget{
-			URL:         "https://example.com/pricing",
-			WatchFor:    "plan prices and new plans",
-			Sensitivity: "meaningful",
-		},
-		Schedule: &keenable.MonitorScheduleParams{Type: "interval", Value: "6h"},
+	breaches, err := client.Monitors.Create(ctx, &keenable.LiveCreateParams{
+		Search:   keenable.LiveSearch{Query: "Data breaches and zero-day exploits"},
+		Schedule: keenable.ScheduleLive(),
 	})
 	if err != nil {
 		log.Fatal(err)
 	}
-	fmt.Println("watching", pricing.Page.URL)
+	fmt.Println("created", breaches.ID, "live:", breaches.Schedule.IsLive())
 
-	versions, err := client.MonitorsV1.Versions(ctx, pricing.ID, &keenable.MonitorVersionsParams{Limit: 10})
-	if err != nil {
-		log.Fatal(err)
-	}
-	for _, v := range versions.Data {
-		if v.Diff != nil {
-			fmt.Println("version", v.Version, "added", v.Diff.Added)
+	after := ""
+	for {
+		page, err := client.Monitors.Deliveries(ctx, funding.ID, &keenable.LiveDeliveryParams{After: after})
+		if err != nil {
+			log.Fatal(err)
+		}
+		for _, d := range page.Data {
+			for _, r := range d.Results {
+				fmt.Println(r.Importance, r.Title, r.URL)
+			}
+			for cursor := d.NextCursor; cursor != nil; {
+				rest, err := client.Monitors.DeliveryPage(ctx, funding.ID, d.ID, *cursor, nil)
+				if err != nil {
+					log.Fatal(err)
+				}
+				for _, r := range rest.Results {
+					fmt.Println(r.Importance, r.Title, r.URL)
+				}
+				cursor = rest.NextCursor
+			}
+			after = d.ID
+		}
+		if !page.HasMore {
+			break
 		}
 	}
 
-	if _, err := client.MonitorsV1.Delete(ctx, pricing.ID, nil); err != nil {
-		log.Fatal(err)
+	for _, id := range []string{funding.ID, breaches.ID} {
+		if _, err := client.Monitors.Delete(ctx, id, nil); err != nil {
+			log.Fatal(err)
+		}
 	}
 }
 
@@ -96,11 +89,13 @@ func webhookHandler(secret string) http.HandlerFunc {
 			http.Error(w, "bad signature", http.StatusBadRequest)
 			return
 		}
-		if event.Type == "monitor.result.found" && event.Data.Result != nil {
-			fmt.Println("new result:", event.Data.Result.URL)
+		if event.Type == "monitor.delivered" && event.Data.Delivery != nil {
+			for _, r := range event.Data.Delivery.Results {
+				fmt.Println("new result:", r.URL)
+			}
 		}
-		if event.Type == "monitor.page.changed" && event.Data.Run != nil && event.Data.Run.Changes != nil && event.Data.Run.Changes.Summary != nil {
-			fmt.Println("the page changed:", *event.Data.Run.Changes.Summary)
+		if event.Data.LiveMonitor != nil {
+			fmt.Println(event.Type, event.Data.LiveMonitor.Status)
 		}
 	}
 }
