@@ -29,10 +29,22 @@ from .live_monitors import (
     AsyncMonitors as AsyncLiveMonitors,
 )
 from .live_monitors import (
+    BulkDeleteResult as LiveBulkDeleteResult,
+)
+from .live_monitors import (
+    BulkUpdateResult as LiveBulkUpdateResult,
+)
+from .live_monitors import (
     Delivery as LiveDelivery,
 )
 from .live_monitors import (
     Monitor as LiveMonitor,
+)
+from .live_monitors import (
+    MonitorChanges as LiveMonitorChanges,
+)
+from .live_monitors import (
+    MonitorFields as LiveMonitorFields,
 )
 from .live_monitors import (
     Monitors as LiveMonitors,
@@ -41,10 +53,22 @@ from .live_monitors import (
     Result as LiveResult,
 )
 from .live_monitors import (
+    ResultPage as LiveResultPage,
+)
+from .live_monitors import (
     Schedule as LiveSchedule,
 )
 from .live_monitors import (
+    ScheduleValue as LiveScheduleValue,
+)
+from .live_monitors import (
     Search as LiveSearch,
+)
+from .live_monitors import (
+    Usage as LiveUsage,
+)
+from .live_monitors import (
+    UsageItem as LiveUsageItem,
 )
 from .live_monitors import (
     Webhook as LiveWebhook,
@@ -132,12 +156,20 @@ __all__ = [
     "KeenableTimeoutError",
     "ListPage",
     "AsyncLiveMonitors",
+    "LiveBulkDeleteResult",
+    "LiveBulkUpdateResult",
     "LiveDelivery",
     "LiveMonitor",
+    "LiveMonitorChanges",
+    "LiveMonitorFields",
     "LiveMonitors",
     "LiveResult",
+    "LiveResultPage",
     "LiveSchedule",
+    "LiveScheduleValue",
     "LiveSearch",
+    "LiveUsage",
+    "LiveUsageItem",
     "LiveWebhook",
     "Monitor",
     "MonitorDelivery",

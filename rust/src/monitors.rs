@@ -255,10 +255,6 @@ struct WireContent {
 #[serde(from = "WireSearch")]
 #[non_exhaustive]
 pub struct MonitorSearch {
-    /// V2 search objective.
-    pub objective: Option<String>,
-    /// V2 moderation setting.
-    pub moderation: Option<String>,
     /// The topic in plain words, as written when the monitor was made.
     pub query: String,
     /// Results a run returns at most.
@@ -274,8 +270,6 @@ pub struct MonitorSearch {
 #[derive(Deserialize, Default)]
 #[serde(default)]
 struct WireSearch {
-    objective: Option<String>,
-    moderation: Option<String>,
     query: String,
     max_results: u32,
     include_domains: Option<Vec<String>>,
@@ -287,8 +281,6 @@ impl From<WireSearch> for MonitorSearch {
     fn from(w: WireSearch) -> Self {
         MonitorSearch {
             query: w.query,
-            objective: w.objective,
-            moderation: w.moderation,
             max_results: w.max_results,
             include_domains: w.include_domains,
             exclude_domains: w.exclude_domains,
@@ -302,10 +294,6 @@ impl From<WireSearch> for MonitorSearch {
 #[serde(default)]
 #[non_exhaustive]
 pub struct MonitorSchedule {
-    /// Interval for v2 deliveries.
-    pub interval: Option<String>,
-    /// Cron expression for v2 deliveries.
-    pub cron: Option<String>,
     /// "cron", "interval" or "once".
     #[serde(rename = "type")]
     pub schedule_type: String,
@@ -359,20 +347,6 @@ fn default_type() -> String {
 #[serde(default)]
 #[non_exhaustive]
 pub struct Monitor {
-    /// Why a v2 monitor paused.
-    pub paused_reason: Option<String>,
-    /// Most results in a v2 delivery.
-    pub max_results: Option<u32>,
-    /// Last v2 delivery time.
-    pub last_delivery_at: Option<String>,
-    /// Next v2 delivery time.
-    pub next_delivery_at: Option<String>,
-    /// Minimum v2 result importance.
-    pub min_importance: Option<String>,
-    /// Whether the v2 monitor folds repeated news.
-    pub deduplicate: Option<bool>,
-    /// Last time at which the deleted monitor can be restored.
-    pub restorable_until: Option<String>,
     /// Its id.
     pub id: String,
     /// "monitor".

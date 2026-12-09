@@ -264,8 +264,6 @@ type MonitorBulkParams struct {
 
 // MonitorSearch is what a monitor watches for.
 type MonitorSearch struct {
-	Objective      *string  `json:"objective,omitempty"`
-	Moderation     string   `json:"moderation,omitempty"`
 	Query          string   `json:"query"`
 	MaxResults     int      `json:"max_results"`
 	IncludeDomains []string `json:"include_domains"`
@@ -293,8 +291,6 @@ func (s *MonitorSearch) UnmarshalJSON(raw []byte) error {
 
 // MonitorSchedule is when a monitor's runs happen.
 type MonitorSchedule struct {
-	Interval string  `json:"interval,omitempty"`
-	Cron     string  `json:"cron,omitempty"`
 	Type     string  `json:"type"`
 	Value    *string `json:"value"`
 	Timezone *string `json:"timezone"`
@@ -320,17 +316,9 @@ type MonitorDisabledReason struct {
 
 // Monitor is a monitor as the API returns it.
 type Monitor struct {
-	// Live Monitors v2 lifecycle and delivery settings carried by signed events.
-	PausedReason    *string `json:"paused_reason,omitempty"`
-	MaxResults      *int    `json:"max_results,omitempty"`
-	LastDeliveryAt  *string `json:"last_delivery_at,omitempty"`
-	NextDeliveryAt  *string `json:"next_delivery_at,omitempty"`
-	MinImportance   string  `json:"min_importance,omitempty"`
-	Deduplicate     *bool   `json:"deduplicate,omitempty"`
-	RestorableUntil *string `json:"restorable_until,omitempty"`
-	ID              string  `json:"id"`
-	Object          string  `json:"object"`
-	Name            *string `json:"name"`
+	ID     string  `json:"id"`
+	Object string  `json:"object"`
+	Name   *string `json:"name"`
 	// Type is search (new results about a topic) or page (changes to one page);
 	// search when the response leaves it out.
 	Type string `json:"type"`

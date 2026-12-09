@@ -1,4 +1,9 @@
-"""Create a topic subscription and read deliveries after a saved delivery ID."""
+"""Create a topic subscription and read deliveries after a saved delivery ID.
+
+LAST_DELIVERY_ID is the id of the last delivery you handled, such as dlv_123.
+Pass schedule="live" instead of an interval to get each result as soon as it
+is found; leave the schedule out for a delivery every 10 minutes.
+"""
 import os
 
 from keenable import Keenable
@@ -24,9 +29,9 @@ with Keenable() as client:
             cursor = delivery.next_cursor
             while cursor:
                 continuation = client.monitors.delivery_page(monitor_id, delivery.id, cursor)
-                for item in continuation["results"]:
-                    print(item.get("title"), item["url"])
-                cursor = continuation.get("next_cursor")
+                for item in continuation.results:
+                    print(item.title, item.url)
+                cursor = continuation.next_cursor
             after = delivery.id
         if not page.has_more:
             break

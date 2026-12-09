@@ -13,6 +13,7 @@ const monitor = {
   status: "active",
   schedule: { cron: "0 8 * * *", timezone: "Europe/London" },
   max_results: null,
+  snippet_max_length: null,
   min_importance: "notable",
   last_delivery_at: null,
   next_delivery_at: "2026-12-07T08:00:00Z",
@@ -39,11 +40,11 @@ it("sends a v2 create with a search object and maps the delivery results", async
         });
         return Response.json(monitor);
       }
-      expect(String(url)).toMatch(/\/v2\/monitors\/m\/deliveries\?after=1$/);
+      expect(String(url)).toMatch(/\/v2\/monitors\/m\/deliveries\?after=dlv_1$/);
       return Response.json({
         data: [
           {
-            id: "2",
+            id: "dlv_2",
             delivered_at: "2026-12-07T08:00:00Z",
             results: [
               {
@@ -83,14 +84,15 @@ it("sends a v2 create with a search object and maps the delivery results", async
   expect(created.search.excludeDomains).toEqual(["x.com"]);
   expect(created.maxResults).toBeNull();
   expect(created.minImportance).toBe("notable");
-  const delivery = (await client.monitors.deliveries("m", { after: "1" }))
+  const delivery = (await client.monitors.deliveries("m", { after: "dlv_1" }))
     .data[0];
   expect(delivery?.results[0]?.publishedAt).toBe("today");
   expect(delivery?.results[0]?.importance).toBe("major");
   expect(delivery?.nextCursor).toBeNull();
+  expect(delivery?.id).toBe("dlv_2");
 });
 
-it("patches with nulls and sends batch mutations to the collection", async () => {
+it("patches with live and nulls and sends batch mutations to the collection", async () => {
   const bodies: unknown[] = [];
   const client = new Keenable({
     apiKey: "test",
@@ -104,10 +106,10 @@ it("patches with nulls and sends batch mutations to the collection", async () =>
     schedule: { interval: "90m" },
     webhook: null,
   });
-  await client.monitors.update("m", { schedule: null });
+  await client.monitors.update("m", { schedule: "live", snippetMaxLength: null });
   expect(bodies).toEqual([
     { schedule: { interval: "90m" }, webhook: null },
-    { schedule: null },
+    { schedule: "live", snippet_max_length: null },
   ]);
   await client.monitors.updateMany({ ids: ["m"] }, { status: "paused" });
   await client.monitors.deleteMany({ ids: ["m"] });
@@ -138,12 +140,73 @@ it("reuses the batch key across retries and resumes a single delivery", async ()
         keys.push(new Headers(init.headers).get("Idempotency-Key"));
         return keys.length === 1 ? new Response("", { status: 503 }) : Response.json({ data: [monitor] });
       }
-      expect(String(url)).toContain("/v2/monitors/m/deliveries/42?cursor=42.50");
-      return Response.json({ results: [], next_cursor: null, next_url: null });
+      expect(String(url)).toContain("/v2/monitors/m/deliveries/dlv_42?cursor=dlv_42.50");
+      return Response.json({
+        results: [{ id: "r", url: "https://example.com", source_url: "https://example.com/feed" }],
+        next_cursor: "dlv_42.100",
+        next_url: "https://api.keenable.ai/v2/monitors/m/deliveries/dlv_42?cursor=dlv_42.100",
+      });
     },
   });
   await client.monitors.createMany([{ search: { query: "launch" } }], { maxRetries: 1 });
   expect(keys[0]).toBeTruthy();
   expect(keys[0]).toBe(keys[1]);
-  await expect(client.monitors.deliveryPage("m", "42", "42.50")).resolves.toMatchObject({ nextCursor: null });
+  await expect(client.monitors.deliveryPage("m", "dlv_42", "dlv_42.50")).resolves.toMatchObject({
+    results: [{ sourceUrl: "https://example.com/feed" }],
+    nextCursor: "dlv_42.100",
+    nextUrl: "https://api.keenable.ai/v2/monitors/m/deliveries/dlv_42?cursor=dlv_42.100",
+  });
+});
+
+const deleted = {
+  ...monitor,
+  status: "deleted",
+  schedule: "live",
+  next_delivery_at: null,
+  deleted_at: "2026-12-08T00:00:00Z",
+  restorable_until: "2027-01-07T00:00:00Z",
+};
+
+it("creates live or on the default schedule and reads snippet_max_length", async () => {
+  const bodies: unknown[] = [];
+  const client = new Keenable({
+    apiKey: "test",
+    fetch: async (_url, init) => {
+      bodies.push(JSON.parse(String(init?.body)));
+      return Response.json({ ...monitor, schedule: "live", snippet_max_length: 500 });
+    },
+  });
+  const live = await client.monitors.create({
+    search: { query: "banks" },
+    schedule: "live",
+    snippetMaxLength: 500,
+  });
+  expect(live.schedule).toBe("live");
+  expect(live.snippetMaxLength).toBe(500);
+  await client.monitors.create({ search: { query: "banks" } });
+  expect(bodies).toEqual([
+    { search: { query: "banks" }, schedule: "live", snippet_max_length: 500 },
+    { search: { query: "banks" } },
+  ]);
+});
+
+it("returns the deleted monitor from delete and deleteMany", async () => {
+  const client = new Keenable({
+    apiKey: "test",
+    fetch: async url =>
+      String(url).endsWith("/v2/monitors/m")
+        ? Response.json(deleted)
+        : Response.json({ affected: ["m"], not_found: [], data: [deleted] }),
+  });
+  const one = await client.monitors.delete("m");
+  expect(one).toMatchObject({
+    status: "deleted",
+    deletedAt: "2026-12-08T00:00:00Z",
+    restorableUntil: "2027-01-07T00:00:00Z",
+    nextDeliveryAt: null,
+  });
+  const many = await client.monitors.deleteMany({ ids: ["m"] });
+  expect(many.affected).toEqual(["m"]);
+  expect(many.notFound).toEqual([]);
+  expect(many.data[0]?.deletedAt).toBe("2026-12-08T00:00:00Z");
 });

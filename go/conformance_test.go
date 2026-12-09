@@ -1067,14 +1067,34 @@ func TestConformanceWebhook(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if event.Type == "monitor.delivered" {
-				m := event.Data.Monitor
-				if m == nil || m.MaxResults == nil || *m.MaxResults != 15 || m.PausedReason == nil || *m.PausedReason != "insufficient_credits" {
-					t.Fatal("missing v2 monitor fields")
-				}
+			switch event.Type {
+			case "monitor.delivered":
 				d := event.Data.Delivery
-				if d == nil || d.ID != "41" || d.Results[0].Duplicates != 2 || d.Results[0].SourceURL == nil || *d.Results[0].SourceURL != "https://example.com/feed" || d.NextCursor == nil || *d.NextCursor != "41.50" {
+				if event.Data.Monitor != nil || event.Data.LiveMonitor != nil {
+					t.Fatal("a delivery carries no monitor")
+				}
+				if d == nil || d.ID != "dlv_41" || d.Results[0].Duplicates != 2 || d.Results[0].SourceURL == nil || *d.Results[0].SourceURL != "https://example.com/feed" ||
+					d.NextCursor == nil || *d.NextCursor != "dlv_41.50" ||
+					d.NextURL == nil || *d.NextURL != "https://api.keenable.ai/v2/monitors/mon_test01/deliveries/dlv_41?cursor=dlv_41.50" {
 					t.Fatalf("unexpected v2 delivery: %+v", d)
+				}
+				u := d.Usage
+				if u == nil || len(u.Items) != 2 || u.Items[0].SKU != "monitors.delivery" || u.Items[0].Quantity != 1 ||
+					u.Items[1].SKU != "monitors.extra_result" || u.Items[1].Quantity != 5 || u.Total.AmountDecimal != "0.007" {
+					t.Fatalf("unexpected v2 usage: %+v", u)
+				}
+			case "monitor.restored":
+				m := event.Data.LiveMonitor
+				if event.Data.Monitor != nil || m == nil || !m.Schedule.IsLive() || m.Status != "active" || m.MaxResults == nil || *m.MaxResults != 15 ||
+					m.SnippetMaxLength == nil || *m.SnippetMaxLength != 500 || m.MinImportance != "notable" {
+					t.Fatalf("unexpected v2 monitor: %+v", m)
+				}
+			case "monitor.deleted":
+				m := event.Data.LiveMonitor
+				if event.Data.Monitor != nil || m == nil || m.Status != "deleted" || m.Schedule.IsLive() || m.Schedule.Cron != "0 9 * * 1-5" || m.Schedule.Timezone != "UTC" ||
+					m.MaxResults != nil || m.SnippetMaxLength != nil || m.DeletedAt == nil || *m.DeletedAt != "2026-11-17T17:20:00Z" ||
+					m.RestorableUntil == nil || *m.RestorableUntil != "2026-12-17T17:20:00Z" {
+					t.Fatalf("unexpected deleted v2 monitor: %+v", m)
 				}
 			}
 			if event.Type != *tc.Type {

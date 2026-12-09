@@ -846,7 +846,7 @@ fn live_monitor() -> Value {
 #[tokio::test]
 async fn live_monitor_create_and_read_delivery_page() {
     let delivery = json!({
-        "id": "9", "delivered_at": "2026-12-06T12:00:00Z",
+        "id": "dlv_9", "delivered_at": "2026-12-06T12:00:00Z",
         "results": [{"id": "r", "url": "https://example.com/a", "title": "A", "snippet": "S",
                      "matched_at": "2026-12-06T12:00:00Z", "importance": "major"}],
         "truncated": false, "next_cursor": null, "next_url": null,
@@ -864,10 +864,9 @@ async fn live_monitor_create_and_read_delivery_page() {
             exclude_domains: Some(vec!["x.com".into()]),
             ..Default::default()
         },
-        schedule: Some(crate::LiveSchedule {
-            cron: Some("0 8 * * *".into()),
+        schedule: Some(crate::LiveSchedule::Cron {
+            cron: "0 8 * * *".into(),
             timezone: Some("Europe/London".into()),
-            ..Default::default()
         }),
         webhook: Some(crate::LiveWebhook {
             url: "https://example.com/hook".into(),
@@ -889,10 +888,17 @@ async fn live_monitor_create_and_read_delivery_page() {
     assert_eq!(monitor.webhook.unwrap().secret.as_deref(), Some("whsec_x"));
     let page = client
         .monitors()
-        .deliveries(&monitor.id, Some("8"), None)
+        .deliveries(&monitor.id, Some("dlv_8"), None)
         .await
         .unwrap();
-    assert_eq!(page.data[0].id, "9");
+    assert_eq!(page.data[0].id, "dlv_9");
+    assert_eq!(
+        monitor.schedule,
+        Some(crate::LiveSchedule::Cron {
+            cron: "0 8 * * *".into(),
+            timezone: Some("Europe/London".into())
+        })
+    );
     assert_eq!(page.data[0].results[0].importance, "major");
     assert_eq!(page.data[0].reason.as_deref(), Some("insufficient_credits"));
     let requests = server.requests();
@@ -911,15 +917,23 @@ async fn live_monitor_create_and_read_delivery_page() {
     assert!(requests[1]
         .path
         .starts_with("/v2/monitors/mon_a/deliveries"));
+    assert_eq!(
+        requests[1].query,
+        vec![("after".to_string(), "dlv_8".to_string())]
+    );
 }
 
 #[tokio::test]
-async fn live_monitor_update_sends_nulls() {
+async fn live_monitor_update_sends_live_and_nulls() {
     let server = start(Script::Replies(vec![ok(200, live_monitor())])).await;
     let client = keyed(&server);
     let fields = serde_json::Map::from_iter([
-        ("schedule".to_string(), Value::Null),
+        (
+            "schedule".to_string(),
+            serde_json::to_value(crate::LiveSchedule::Live).unwrap(),
+        ),
         ("max_results".to_string(), json!(5)),
+        ("snippet_max_length".to_string(), Value::Null),
     ]);
     client.monitors().update("mon_a", fields).await.unwrap();
     let requests = server.requests();
@@ -927,7 +941,7 @@ async fn live_monitor_update_sends_nulls() {
     assert_eq!(requests[0].path, "/v2/monitors/mon_a");
     assert_eq!(
         body(&requests[0]),
-        json!({"schedule": null, "max_results": 5})
+        json!({"schedule": "live", "max_results": 5, "snippet_max_length": null})
     );
 }
 
@@ -935,7 +949,14 @@ async fn live_monitor_update_sends_nulls() {
 async fn live_bulk_create_and_delivery_cursor() {
     let server = start(Script::Replies(vec![
         ok(201, json!({"data": [live_monitor()]})),
-        ok(200, json!({"results": [], "next_cursor": null})),
+        ok(
+            200,
+            json!({
+                "results": [{"id": "r", "url": "https://example.com", "source_url": "https://example.com/feed"}],
+                "next_cursor": "dlv_12.100",
+                "next_url": "https://api.keenable.ai/v2/monitors/mon_a/deliveries/dlv_12?cursor=dlv_12.100"
+            }),
+        ),
     ]))
     .await;
     let client = keyed(&server);
@@ -952,36 +973,130 @@ async fn live_bulk_create_and_delivery_cursor() {
         .await
         .unwrap();
     assert_eq!(created.data[0].id, "mon_a");
-    client
+    let rest = client
         .monitors()
-        .delivery_page("mon_a", "12", "12.50")
+        .delivery_page("mon_a", "dlv_12", "dlv_12.50")
         .await
         .unwrap();
+    assert_eq!(rest.next_cursor.as_deref(), Some("dlv_12.100"));
+    assert_eq!(
+        rest.next_url.as_deref(),
+        Some("https://api.keenable.ai/v2/monitors/mon_a/deliveries/dlv_12?cursor=dlv_12.100")
+    );
+    assert_eq!(
+        rest.results[0].source_url.as_deref(),
+        Some("https://example.com/feed")
+    );
     let requests = server.requests();
     assert_eq!(requests[0].header("Idempotency-Key"), Some("retry-1"));
     assert_eq!(
         body(&requests[0])["monitors"][0]["search"]["query"],
         "banks"
     );
-    assert_eq!(requests[1].path, "/v2/monitors/mon_a/deliveries/12");
+    assert_eq!(requests[1].path, "/v2/monitors/mon_a/deliveries/dlv_12");
     assert_eq!(
         requests[1].query,
-        vec![("cursor".to_string(), "12.50".to_string())]
+        vec![("cursor".to_string(), "dlv_12.50".to_string())]
     );
 }
 
 #[test]
 fn live_result_cap_round_trip() {
-    for cap in [
-        None,
-        Some(serde_json::Value::Null),
-        Some(serde_json::json!(17)),
+    for (field, value) in [
+        ("", Value::Null),
+        ("max_results", Value::Null),
+        ("max_results", json!(17)),
+        ("snippet_max_length", json!(500)),
+        ("schedule", json!("live")),
+        ("schedule", json!({"interval": "6h"})),
+        ("schedule", json!({"cron": "0 9 * * 1-5"})),
     ] {
         let mut request = serde_json::json!({"search":{"query":"topic"}});
-        if let Some(cap) = cap {
-            request["max_results"] = cap;
+        if !field.is_empty() {
+            request[field] = value;
         }
         let parsed: crate::LiveCreateParams = serde_json::from_value(request.clone()).unwrap();
         assert_eq!(serde_json::to_value(parsed).unwrap(), request);
     }
+}
+
+#[test]
+fn live_schedule_decodes_live_and_refuses_other_strings() {
+    let live: crate::LiveSchedule = serde_json::from_value(json!("live")).unwrap();
+    assert!(live.is_live());
+    let every: crate::LiveSchedule = serde_json::from_value(json!({"interval": "15m"})).unwrap();
+    assert_eq!(every, crate::LiveSchedule::Interval("15m".into()));
+    assert!(!every.is_live());
+    let cron: crate::LiveSchedule =
+        serde_json::from_value(json!({"cron": "0 9 * * 1-5", "timezone": "UTC"})).unwrap();
+    assert_eq!(
+        cron,
+        crate::LiveSchedule::Cron {
+            cron: "0 9 * * 1-5".into(),
+            timezone: Some("UTC".into())
+        }
+    );
+    assert!(serde_json::from_value::<crate::LiveSchedule>(json!("weekly")).is_err());
+    let mut body = live_monitor();
+    body["schedule"] = json!("live");
+    body["snippet_max_length"] = json!(500);
+    let monitor: crate::LiveMonitor = serde_json::from_value(body).unwrap();
+    assert_eq!(monitor.schedule, Some(crate::LiveSchedule::Live));
+    assert_eq!(monitor.snippet_max_length, Some(500));
+    let params = crate::LiveCreateParams {
+        search: crate::LiveSearch {
+            query: "topic".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    assert_eq!(
+        serde_json::to_value(params).unwrap(),
+        json!({"search": {"query": "topic"}})
+    );
+}
+
+#[tokio::test]
+async fn live_delete_returns_the_deleted_monitors() {
+    let mut deleted = live_monitor();
+    deleted["status"] = json!("deleted");
+    deleted["next_delivery_at"] = Value::Null;
+    deleted["deleted_at"] = json!("2026-12-08T00:00:00Z");
+    deleted["restorable_until"] = json!("2027-01-07T00:00:00Z");
+    let server = start(Script::Replies(vec![
+        ok(200, deleted.clone()),
+        ok(
+            200,
+            json!({"affected": ["mon_a"], "not_found": [], "data": [deleted]}),
+        ),
+    ]))
+    .await;
+    let client = keyed(&server);
+    let one = client.monitors().delete("mon_a").await.unwrap();
+    assert_eq!(one.status, "deleted");
+    assert_eq!(one.deleted_at.as_deref(), Some("2026-12-08T00:00:00Z"));
+    assert_eq!(
+        one.restorable_until.as_deref(),
+        Some("2027-01-07T00:00:00Z")
+    );
+    assert_eq!(one.next_delivery_at, None);
+    let many = client
+        .monitors()
+        .delete_many(serde_json::Map::from_iter([(
+            "ids".to_string(),
+            json!(["mon_a"]),
+        )]))
+        .await
+        .unwrap();
+    assert_eq!(many.affected, vec!["mon_a".to_string()]);
+    assert!(many.not_found.is_empty());
+    assert_eq!(
+        many.data[0].deleted_at.as_deref(),
+        Some("2026-12-08T00:00:00Z")
+    );
+    let requests = server.requests();
+    assert_eq!(requests[0].method, "DELETE");
+    assert_eq!(requests[0].path, "/v2/monitors/mon_a");
+    assert_eq!(requests[1].method, "DELETE");
+    assert_eq!(requests[1].path, "/v2/monitors");
 }

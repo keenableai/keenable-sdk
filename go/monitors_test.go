@@ -491,17 +491,17 @@ func TestLiveCreateSendsASearchObject(t *testing.T) {
 
 func TestLiveDeliveryCursorAndRestore(t *testing.T) {
 	delivery := map[string]any{
-		"id": "8", "delivered_at": "2026-12-07T08:00:00Z", "truncated": true,
+		"id": "dlv_8", "delivered_at": "2026-12-07T08:00:00Z", "truncated": true,
 		"results":     []map[string]any{{"id": "r", "url": "https://example.com", "title": "T", "snippet": "S", "matched_at": "2026-12-07T08:00:00Z", "importance": "major"}},
 		"next_cursor": nil, "next_url": nil, "reason": nil, "webhook_status": "sent", "webhook_status_code": 200,
 	}
 	c, seen := monitorServer(t, "key", mreply{200, map[string]any{"data": []map[string]any{delivery}, "has_more": false}}, mreply{200, liveMonitorBody})
-	page, err := c.Monitors.Deliveries(context.Background(), "m", &keenable.LiveDeliveryParams{After: "7"})
+	page, err := c.Monitors.Deliveries(context.Background(), "m", &keenable.LiveDeliveryParams{After: "dlv_7"})
 	if err != nil || len(page.Data) != 1 || page.Data[0].Results[0].Importance != "major" || *page.Data[0].WebhookStatus != "sent" || page.Data[0].Reason != nil {
 		t.Fatalf("deliveries: %+v %v", page, err)
 	}
 	_, err = c.Monitors.Restore(context.Background(), "m", nil)
-	if err != nil || (*seen)[0].Path != "/v2/monitors/m/deliveries" || (*seen)[0].Query.Get("after") != "7" || (*seen)[1].Path != "/v2/monitors/m/restore" {
+	if err != nil || (*seen)[0].Path != "/v2/monitors/m/deliveries" || (*seen)[0].Query.Get("after") != "dlv_7" || page.Data[0].ID != "dlv_8" || (*seen)[1].Path != "/v2/monitors/m/restore" {
 		t.Fatalf("calls: %+v %v", *seen, err)
 	}
 }
@@ -509,23 +509,30 @@ func TestLiveDeliveryCursorAndRestore(t *testing.T) {
 func TestLiveBulkCreateAndDeliveryCursor(t *testing.T) {
 	c, seen := monitorServer(t, "key",
 		mreply{201, map[string]any{"data": []any{liveMonitorBody}}},
-		mreply{200, map[string]any{"results": []any{}, "next_cursor": nil}})
+		mreply{200, map[string]any{
+			"results":     []any{map[string]any{"id": "r", "url": "https://example.com", "source_url": "https://example.com/feed"}},
+			"next_cursor": "dlv_12.100", "next_url": "https://api.keenable.ai/v2/monitors/m/deliveries/dlv_12?cursor=dlv_12.100",
+		}})
 	ctx := context.Background()
 	out, err := c.Monitors.CreateMany(ctx, []keenable.LiveCreateParams{{Search: keenable.LiveSearch{Query: "banks"}}}, "request-id", nil)
 	if err != nil || len(out.Data) != 1 || out.Data[0].ID != "m" {
 		t.Fatalf("bulk response %v, %v", out, err)
 	}
-	if _, err = c.Monitors.DeliveryPage(ctx, "m", "12", "12.50", nil); err != nil {
+	rest, err := c.Monitors.DeliveryPage(ctx, "m", "dlv_12", "dlv_12.50", nil)
+	if err != nil {
 		t.Fatal(err)
 	}
+	if rest.NextCursor == nil || *rest.NextCursor != "dlv_12.100" || rest.NextURL == nil || *rest.Results[0].SourceURL != "https://example.com/feed" {
+		t.Fatalf("result page %+v", rest)
+	}
 	if (*seen)[0].Header.Get("Idempotency-Key") != "request-id" || (*seen)[0].Body["monitors"] == nil ||
-		(*seen)[1].Path != "/v2/monitors/m/deliveries/12" || (*seen)[1].Query.Get("cursor") != "12.50" {
+		(*seen)[1].Path != "/v2/monitors/m/deliveries/dlv_12" || (*seen)[1].Query.Get("cursor") != "dlv_12.50" {
 		t.Fatalf("requests %+v", *seen)
 	}
 }
 
 func TestLiveCreateCapRoundTrip(t *testing.T) {
-	for _, field := range []string{"", `,"max_results":null`, `,"max_results":17`} {
+	for _, field := range []string{"", `,"max_results":null`, `,"max_results":17`, `,"schedule":"live"`, `,"schedule":{"interval":"6h"}`, `,"snippet_max_length":500`} {
 		raw := `{"search":{"query":"topic"}` + field + "}"
 		var input keenable.LiveCreateParams
 		if err := json.Unmarshal([]byte(raw), &input); err != nil {
@@ -535,5 +542,86 @@ func TestLiveCreateCapRoundTrip(t *testing.T) {
 		if err != nil || string(got) != raw {
 			t.Fatalf("round trip %s: %s, %v", raw, got, err)
 		}
+	}
+}
+
+func TestLiveScheduleJSON(t *testing.T) {
+	for raw, live := range map[string]bool{`"live"`: true, `{"interval":"15m"}`: false, `{"cron":"0 9 * * 1-5","timezone":"UTC"}`: false} {
+		var s keenable.LiveSchedule
+		if err := json.Unmarshal([]byte(raw), &s); err != nil || s.IsLive() != live {
+			t.Fatalf("%s: %+v %v", raw, s, err)
+		}
+		got, err := json.Marshal(s)
+		if err != nil || string(got) != raw {
+			t.Fatalf("round trip %s: %s %v", raw, got, err)
+		}
+	}
+	var s keenable.LiveSchedule
+	if err := json.Unmarshal([]byte(`"weekly"`), &s); err == nil {
+		t.Fatal("want an error for a string other than live")
+	}
+	var nilSchedule *keenable.LiveSchedule
+	if nilSchedule.IsLive() || !keenable.ScheduleLive().IsLive() {
+		t.Fatal("IsLive")
+	}
+}
+
+func TestLiveCreateLiveDefaultAndSnippetLength(t *testing.T) {
+	live := map[string]any{}
+	for k, v := range liveMonitorBody {
+		live[k] = v
+	}
+	live["schedule"], live["snippet_max_length"] = "live", 500
+	c, seen := monitorServer(t, "key", mreply{201, live}, mreply{201, liveMonitorBody})
+	ctx := context.Background()
+	n := 500
+	m, err := c.Monitors.Create(ctx, &keenable.LiveCreateParams{Search: keenable.LiveSearch{Query: "banks"}, Schedule: keenable.ScheduleLive(), SnippetMaxLength: &n})
+	if err != nil || !m.Schedule.IsLive() || m.SnippetMaxLength == nil || *m.SnippetMaxLength != 500 {
+		t.Fatalf("live monitor %+v %v", m, err)
+	}
+	if body := (*seen)[0].Body; body["schedule"] != "live" || body["snippet_max_length"] != float64(500) {
+		t.Fatalf("live request %v", body)
+	}
+	m, err = c.Monitors.Create(ctx, &keenable.LiveCreateParams{Search: keenable.LiveSearch{Query: "banks"}})
+	if err != nil || m.SnippetMaxLength != nil {
+		t.Fatalf("default monitor %+v %v", m, err)
+	}
+	if _, sent := (*seen)[1].Body["schedule"]; sent {
+		t.Fatalf("an omitted schedule is not sent: %v", (*seen)[1].Body)
+	}
+	if _, sent := (*seen)[1].Body["snippet_max_length"]; sent {
+		t.Fatalf("an unset snippet_max_length is not sent: %v", (*seen)[1].Body)
+	}
+}
+
+func TestLiveDeleteReturnsDeletedMonitors(t *testing.T) {
+	deleted := map[string]any{}
+	for k, v := range liveMonitorBody {
+		deleted[k] = v
+	}
+	deleted["status"], deleted["deleted_at"], deleted["restorable_until"] = "deleted", "2026-12-08T00:00:00Z", "2027-01-07T00:00:00Z"
+	c, seen := monitorServer(t, "key",
+		mreply{200, deleted},
+		mreply{200, map[string]any{"affected": []string{"m"}, "not_found": []string{}, "data": []any{deleted}}},
+		mreply{200, map[string]any{"affected": []string{"m"}, "not_found": []string{}, "secrets": []any{map[string]any{"id": "m", "webhook": map[string]any{"secret": "whsec_y"}}}}})
+	ctx := context.Background()
+	m, err := c.Monitors.Delete(ctx, "m", nil)
+	if err != nil || m.Status != "deleted" || m.DeletedAt == nil || *m.DeletedAt != "2026-12-08T00:00:00Z" || *m.RestorableUntil != "2027-01-07T00:00:00Z" {
+		t.Fatalf("delete %+v %v", m, err)
+	}
+	many, err := c.Monitors.DeleteMany(ctx, keenable.LiveBulkSelector{IDs: []string{"m"}}, nil)
+	if err != nil || len(many.Data) != 1 || many.Data[0].Status != "deleted" || *many.Data[0].DeletedAt != "2026-12-08T00:00:00Z" || many.Affected[0] != "m" || len(many.NotFound) != 0 {
+		t.Fatalf("delete many %+v %v", many, err)
+	}
+	updated, err := c.Monitors.UpdateMany(ctx, keenable.LiveBulkSelector{IDs: []string{"m"}}, map[string]any{"schedule": keenable.ScheduleLive(), "snippet_max_length": nil}, nil)
+	if err != nil || updated.Secrets[0].Webhook.Secret != "whsec_y" {
+		t.Fatalf("update many %+v %v", updated, err)
+	}
+	set, _ := (*seen)[2].Body["set"].(map[string]any)
+	if v, present := set["snippet_max_length"]; set["schedule"] != "live" || !present || v != nil {
+		t.Fatalf("update many request %v", (*seen)[2].Body)
+	}
+	if (*seen)[0].Method != "DELETE" || (*seen)[0].Path != "/v2/monitors/m" || (*seen)[1].Method != "DELETE" || (*seen)[1].Path != "/v2/monitors" {
+		t.Fatalf("requests %+v", *seen)
 	}
 }

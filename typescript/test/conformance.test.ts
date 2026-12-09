@@ -695,8 +695,39 @@ describe("webhook", () => {
       const event = await verify;
       expect(event.type).toBe(c.type);
       if (event.type === "monitor.delivered") {
-        expect(event.data.monitor).toMatchObject({ maxResults: 15, pausedReason: "insufficient_credits", schedule: { interval: "6h" } });
-        expect(event.data.delivery).toMatchObject({ id: "41", nextCursor: "41.50", results: [{ duplicates: 2, sourceUrl: "https://example.com/feed" }] });
+        expect(event.data.monitor).toBeUndefined();
+        expect(event.data.delivery).toMatchObject({
+          id: "dlv_41",
+          nextCursor: "dlv_41.50",
+          nextUrl: "https://api.keenable.ai/v2/monitors/mon_test01/deliveries/dlv_41?cursor=dlv_41.50",
+          results: [{ duplicates: 2, sourceUrl: "https://example.com/feed" }],
+          usage: {
+            items: [
+              { sku: "monitors.delivery", quantity: 1 },
+              { sku: "monitors.extra_result", quantity: 5 },
+            ],
+            total: { amountDecimal: "0.007", currency: "usd" },
+          },
+        });
+      }
+      if (event.type === "monitor.restored") {
+        expect(event.data.monitor).toMatchObject({
+          status: "active",
+          schedule: "live",
+          maxResults: 15,
+          snippetMaxLength: 500,
+          minImportance: "notable",
+        });
+      }
+      if (event.type === "monitor.deleted") {
+        expect(event.data.monitor).toMatchObject({
+          status: "deleted",
+          schedule: { cron: "0 9 * * 1-5", timezone: "UTC" },
+          maxResults: null,
+          snippetMaxLength: null,
+          deletedAt: "2026-11-17T17:20:00Z",
+          restorableUntil: "2026-12-17T17:20:00Z",
+        });
       }
     } else {
       await expect(verify).rejects.toBeInstanceOf(WebhookVerificationError);

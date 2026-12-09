@@ -543,19 +543,40 @@ def test_webhook(case: dict[str, Any]) -> None:
     else:
         assert case["valid"]
         assert event.type == case["type"]
+        from keenable.live_monitors import Monitor as LiveMonitor
+        from keenable.live_monitors import Schedule as LiveSchedule
+
         if event.type == "monitor.delivered":
             delivery = event.data.delivery
-            assert delivery is not None and delivery.id == "41"
-            from keenable.live_monitors import Monitor as LiveMonitor
-
-            assert isinstance(event.data.monitor, LiveMonitor)
-            assert (
-                event.data.monitor.max_results,
-                event.data.monitor.paused_reason,
-            ) == (15, "insufficient_credits")
+            assert delivery is not None and delivery.id == "dlv_41"
+            assert event.data.monitor is None
             assert delivery.results[0].source_url == "https://example.com/feed"
             assert delivery.results[0].duplicates == 2
-            assert delivery.next_cursor == "41.50"
+            assert delivery.next_cursor == "dlv_41.50"
+            assert delivery.next_url == (
+                "https://api.keenable.ai/v2/monitors/mon_test01/deliveries/dlv_41"
+                "?cursor=dlv_41.50"
+            )
+            assert delivery.usage is not None
+            assert [(i.sku, i.quantity) for i in delivery.usage.items] == [
+                ("monitors.delivery", 1),
+                ("monitors.extra_result", 5),
+            ]
+            assert delivery.usage.total.amount_decimal == "0.007"
+        if event.type == "monitor.restored":
+            monitor = event.data.monitor
+            assert isinstance(monitor, LiveMonitor)
+            assert monitor.schedule == "live" and monitor.status == "active"
+            assert (monitor.max_results, monitor.snippet_max_length) == (15, 500)
+            assert monitor.min_importance == "notable"
+        if event.type == "monitor.deleted":
+            monitor = event.data.monitor
+            assert isinstance(monitor, LiveMonitor)
+            assert monitor.status == "deleted"
+            assert monitor.schedule == LiveSchedule(cron="0 9 * * 1-5", timezone="UTC")
+            assert monitor.deleted_at == "2026-11-17T17:20:00Z"
+            assert monitor.restorable_until == "2026-12-17T17:20:00Z"
+            assert monitor.max_results is None and monitor.snippet_max_length is None
 
 
 # --- the whole-attempt deadline -----------------------------------------------

@@ -56,7 +56,9 @@ class WebhookEventData:
 
     monitor_id: str
     monitor: Monitor | LiveMonitor | None = None
-    """Set on ``monitor.created``, ``updated``, ``deleted`` and ``disabled``."""
+    """Set on ``monitor.created``, ``updated``, ``deleted`` and ``disabled``;
+    on v2 also ``monitor.restored``, ``paused`` and ``resumed``, as the whole
+    v2 monitor (a :class:`~keenable.LiveMonitor`)."""
     run: MonitorRun | None = None
     """Set on ``monitor.run.created``, ``completed`` and ``failed``, and on
     ``monitor.page.changed`` from a page monitor (its run, with its

@@ -42,7 +42,7 @@ def test_delivery_and_idempotent_create():
             json={
                 "data": [
                     {
-                        "id": "11",
+                        "id": "dlv_11",
                         "delivered_at": "2026-12-01T00:00:00Z",
                         "results": [
                             {
@@ -95,14 +95,15 @@ def test_delivery_and_idempotent_create():
             "max_results": None,
             "min_importance": "notable",
         }
-        delivery = client.monitors.deliveries("m", after="10").data[0]
+        delivery = client.monitors.deliveries("m", after="dlv_10").data[0]
         assert delivery.results[0].importance == "major"
         assert delivery.results[0].snippet == "A plant"
         assert delivery.webhook_status == "sent" and delivery.reason is None
-        assert calls[1].url.params["after"] == "10"
+        assert calls[1].url.params["after"] == "dlv_10"
+        assert delivery.id == "dlv_11" and delivery.usage is None
 
 
-def test_update_sends_nulls_and_bulk_selectors():
+def test_update_sends_live_nulls_and_bulk_selectors():
     calls = []
 
     def handle(req):
@@ -112,13 +113,18 @@ def test_update_sends_nulls_and_bulk_selectors():
     with httpx.Client(transport=httpx.MockTransport(handle)) as hc:
         client = Keenable(api_key="test", client=hc)
         client.monitors.update(
-            "m", schedule=None, search={"query": "plants"}, max_results=5
+            "m",
+            schedule="live",
+            search={"query": "plants"},
+            max_results=None,
+            snippet_max_length=None,
         )
         assert calls[0].method == "PATCH" and calls[0].url.path == "/v2/monitors/m"
         assert json.loads(calls[0].content) == {
-            "schedule": None,
+            "schedule": "live",
             "search": {"query": "plants"},
-            "max_results": 5,
+            "max_results": None,
+            "snippet_max_length": None,
         }
         client.monitors.update_many({"ids": ["m"]}, {"status": "paused"})
         client.monitors.delete_many({"ids": ["m"]})
@@ -155,9 +161,17 @@ def test_bulk_create_and_delivery_cursor():
                 "monitors": [{"search": {"query": "plants"}}]
             }
             return httpx.Response(201, json={"data": [MONITOR]})
-        assert request.url.path == "/v2/monitors/m/deliveries/11"
-        assert request.url.params["cursor"] == "11.50"
-        return httpx.Response(200, json={"results": [], "next_cursor": None})
+        assert request.url.path == "/v2/monitors/m/deliveries/dlv_11"
+        assert request.url.params["cursor"] == "dlv_11.50"
+        return httpx.Response(
+            200,
+            json={
+                "results": [{"id": "r", "url": "https://example.com"}],
+                "next_cursor": "dlv_11.100",
+                "next_url": "https://api.keenable.ai/v2/monitors/m/deliveries/dlv_11"
+                "?cursor=dlv_11.100",
+            },
+        )
 
     with httpx.Client(transport=httpx.MockTransport(handle)) as hc:
         monitors = Keenable(api_key="test", client=hc).monitors
@@ -167,7 +181,10 @@ def test_bulk_create_and_delivery_cursor():
             )[0].id
             == "m"
         )
-        assert monitors.delivery_page("m", "11", "11.50")["next_cursor"] is None
+        page = monitors.delivery_page("m", "dlv_11", "dlv_11.50")
+        assert page.results[0].url == "https://example.com"
+        assert page.next_cursor == "dlv_11.100"
+        assert page.next_url is not None and page.next_url.endswith("dlv_11.100")
 
 
 def test_live_search_encodes_mapping_and_empty_exclusions():
@@ -180,3 +197,132 @@ def test_live_search_encodes_mapping_and_empty_exclusions():
         "search": {"query": "topic", "exclude_domains": []}
     }
     assert _monitor(dict(MONITOR, request_id="body-id")).request_id == "body-id"
+
+
+DELETED = dict(
+    MONITOR,
+    status="deleted",
+    schedule={"cron": "0 9 * * 1-5", "timezone": "UTC"},
+    deleted_at="2026-12-08T00:00:00Z",
+    restorable_until="2027-01-07T00:00:00Z",
+    next_delivery_at=None,
+)
+
+
+def test_live_schedule_snippet_length_and_create_default():
+    calls = []
+
+    def handle(req):
+        calls.append(req)
+        return httpx.Response(
+            201, json=dict(MONITOR, schedule="live", snippet_max_length=500)
+        )
+
+    with httpx.Client(transport=httpx.MockTransport(handle)) as hc:
+        client = Keenable(api_key="test", client=hc)
+        monitor = client.monitors.create(
+            {"query": "plants"}, schedule="live", snippet_max_length=500
+        )
+        assert monitor.schedule == "live" and monitor.snippet_max_length == 500
+        assert json.loads(calls[0].content) == {
+            "search": {"query": "plants"},
+            "schedule": "live",
+            "snippet_max_length": 500,
+        }
+        client.monitors.create({"query": "plants"})
+        assert "schedule" not in json.loads(calls[1].content)
+
+
+def test_schedule_decoding():
+    from keenable.live_monitors import Schedule, _monitor
+
+    assert _monitor(dict(MONITOR, schedule="live")).schedule == "live"
+    assert _monitor(MONITOR).schedule == Schedule(interval="6h")
+    cron = _monitor(DELETED).schedule
+    assert cron == Schedule(cron="0 9 * * 1-5", timezone="UTC")
+    assert _monitor(dict(MONITOR, schedule=None)).schedule is None
+    assert _monitor(MONITOR).snippet_max_length is None
+
+
+def test_delete_returns_deleted_monitor_and_bulk_delete_data():
+    def handle(req):
+        if req.url.path == "/v2/monitors/m":
+            return httpx.Response(200, json=DELETED)
+        return httpx.Response(
+            200, json={"affected": ["m"], "not_found": [], "data": [DELETED]}
+        )
+
+    with httpx.Client(transport=httpx.MockTransport(handle)) as hc:
+        monitors = Keenable(api_key="test", client=hc).monitors
+        deleted = monitors.delete("m")
+        assert deleted.status == "deleted"
+        assert deleted.deleted_at == "2026-12-08T00:00:00Z"
+        assert deleted.restorable_until == "2027-01-07T00:00:00Z"
+        assert deleted.next_delivery_at is None
+        result = monitors.delete_many({"ids": ["m"]})
+        assert result.affected == ["m"] and result.not_found == []
+        assert result.data[0].status == "deleted"
+        assert result.data[0].deleted_at == "2026-12-08T00:00:00Z"
+
+
+def test_bulk_update_result_and_async_delete_many():
+    async def run():
+        def handle(req):
+            if req.method == "PATCH":
+                return httpx.Response(
+                    200,
+                    json={
+                        "affected": ["m"],
+                        "not_found": [],
+                        "secrets": [{"id": "m", "webhook": {"secret": "whsec_y"}}],
+                    },
+                )
+            return httpx.Response(
+                200, json={"affected": ["m"], "not_found": [], "data": [DELETED]}
+            )
+
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handle)) as hc:
+            monitors = AsyncKeenable(api_key="test", client=hc).monitors
+            updated = await monitors.update_many(
+                {"ids": ["m"]}, {"min_importance": "major", "schedule": "live"}
+            )
+            assert updated.affected == ["m"]
+            assert updated.secrets[0]["webhook"]["secret"] == "whsec_y"
+            deleted = await monitors.delete_many({"ids": ["m"]})
+            assert deleted.data[0].restorable_until == "2027-01-07T00:00:00Z"
+
+    asyncio.run(run())
+
+
+def test_delivery_usage():
+    from keenable.live_monitors import _delivery
+
+    delivery = _delivery(
+        {
+            "id": "dlv_7",
+            "delivered_at": "2026-12-01T00:00:00Z",
+            "results": [],
+            "usage": {
+                "items": [
+                    {
+                        "sku": "monitors.delivery",
+                        "quantity": 1,
+                        "price": {
+                            "amount": 0.002,
+                            "amount_decimal": "0.002",
+                            "currency": "usd",
+                        },
+                    }
+                ],
+                "total": {
+                    "amount": 0.002,
+                    "amount_decimal": "0.002",
+                    "currency": "usd",
+                },
+            },
+        }
+    )
+    assert delivery.usage is not None
+    assert delivery.usage.items[0].sku == "monitors.delivery"
+    assert delivery.usage.items[0].price.amount_decimal == "0.002"
+    assert delivery.usage.total.currency == "usd"

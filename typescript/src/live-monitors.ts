@@ -1,4 +1,4 @@
-import type { RequestOptions } from "./types.js";
+import type { Money, RequestOptions } from "./types.js";
 import { newKey, segment, type MonitorCall, type Send } from "./monitors.js";
 
 export type LiveImportance = "regular" | "notable" | "major";
@@ -16,9 +16,18 @@ export interface LiveSearch {
   excludeDomains?: string[] | null;
   moderation?: "moderate" | "strict" | "" | null;
 }
+/**
+ * A delivery every `interval` ("6h", "90m"; from 5m), or at the times of
+ * `cron` in `timezone` (UTC when not sent).
+ */
 export type LiveSchedule =
   | { interval: string; cron?: never; timezone?: never }
   | { cron: string; timezone?: string; interval?: never };
+/**
+ * `"live"` delivers each result as soon as it is found. Leave `schedule` out
+ * on create for a delivery every 10 minutes; it is never null.
+ */
+export type LiveScheduleValue = LiveSchedule | "live";
 export interface LiveWebhookInput {
   url: string;
   events?: LiveEvent[];
@@ -32,10 +41,12 @@ export interface LiveWebhook {
 export interface LiveFields {
   name?: string;
   search?: LiveSearch;
-  schedule?: LiveSchedule | null;
+  schedule?: LiveScheduleValue;
   webhook?: LiveWebhookInput | null;
   deduplicate?: boolean;
   maxResults?: number | null;
+  /** Most characters of a result's snippet, 180 to 10,000; null keeps the snippet's own length. */
+  snippetMaxLength?: number | null;
   minImportance?: LiveImportance;
   metadata?: Record<string, string>;
 }
@@ -48,18 +59,22 @@ export interface LiveMonitor {
     excludeDomains: string[] | null;
     moderation: "moderate" | "strict";
   };
-  status: "active" | "paused";
+  status: "active" | "paused" | "deleted";
   pausedReason?: "client" | "internal_error" | "insufficient_credits";
-  schedule: LiveSchedule | null;
+  schedule: LiveScheduleValue;
   webhook?: LiveWebhook;
   deduplicate?: boolean;
   maxResults: number | null;
+  snippetMaxLength: number | null;
   minImportance: LiveImportance;
   metadata?: Record<string, string> | null;
   lastDeliveryAt: string | null;
   nextDeliveryAt: string | null;
   createdAt: string;
   updatedAt: string;
+  /** On a deleted monitor: when it was deleted. */
+  deletedAt?: string;
+  /** On a deleted monitor: until when `restore()` brings it back. */
   restorableUntil?: string;
   requestId?: string;
 }
@@ -76,11 +91,14 @@ export interface LiveResult {
   matchedAt: string;
   importance: LiveImportance;
 }
+/** What a delivery was billed: one item per SKU, and the total. */
+export interface LiveUsage {
+  items: { sku: string; quantity: number; price: Money }[];
+  total: Money;
+}
 export interface LiveDelivery {
-  usage?: {
-    items: { sku: string; quantity: number; price: LiveMoney }[];
-    total: LiveMoney;
-  };
+  usage?: LiveUsage;
+  /** `dlv_` and a number, growing; pass it as `after`. */
   id: string;
   deliveredAt: string;
   results: LiveResult[];
@@ -90,11 +108,6 @@ export interface LiveDelivery {
   reason: "insufficient_credits" | null;
   webhookStatus: "pending" | "sent" | "failed" | null;
   webhookStatusCode: number | null;
-}
-interface LiveMoney {
-  amount: number;
-  amountDecimal: string;
-  currency: string;
 }
 type Selector =
   | { ids: string[]; filter?: never }
@@ -106,11 +119,18 @@ type Selector =
       };
       ids?: never;
     };
-interface MutationResult {
+export interface LiveBulkUpdateResult {
   affected: string[];
   notFound: string[];
   secrets?: { id: string; webhook: { secret: string } }[];
 }
+export interface LiveBulkDeleteResult {
+  affected: string[];
+  notFound: string[];
+  /** The deleted monitors. */
+  data: LiveMonitor[];
+}
+export type LiveResultPage = Pick<LiveDelivery, "results" | "nextCursor" | "nextUrl">;
 export interface LivePage<T> {
   data: T[];
   hasMore: boolean;
@@ -200,7 +220,7 @@ export class LiveMonitors {
     deliveryId: string,
     cursor: string,
     options: RequestOptions = {},
-  ): Promise<Pick<LiveDelivery, "results" | "nextCursor" | "nextUrl">> {
+  ): Promise<LiveResultPage> {
     return this.call(
       "GET",
       path(id, "/deliveries/" + segment("delivery id", deliveryId)),
@@ -227,7 +247,7 @@ export class LiveMonitors {
     selector: Selector,
     changes: Patch,
     options: RequestOptions = {},
-  ): Promise<MutationResult> {
+  ): Promise<LiveBulkUpdateResult> {
     return this.call("PATCH", "monitors", options, {
       ...selector,
       set: changes,
@@ -236,7 +256,7 @@ export class LiveMonitors {
   async deleteMany(
     selector: Selector,
     options: RequestOptions = {},
-  ): Promise<MutationResult> {
+  ): Promise<LiveBulkDeleteResult> {
     return this.call("DELETE", "monitors", options, selector);
   }
   async list(params: ListOptions = {}): Promise<LivePage<LiveMonitor>> {

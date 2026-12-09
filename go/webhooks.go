@@ -31,8 +31,13 @@ type WebhookEventData struct {
 	// Delivery is set on the v2 monitor.delivered event.
 	Delivery  *LiveDelivery `json:"delivery,omitempty"`
 	MonitorID string        `json:"monitor_id"`
-	// Monitor is set on monitor.created, updated, deleted and disabled.
+	// Monitor is set on monitor.created, updated, deleted and disabled of a
+	// v1 monitor.
 	Monitor *Monitor `json:"monitor,omitempty"`
+	// LiveMonitor is the whole v2 monitor, set in place of Monitor on
+	// monitor.created, updated, deleted, restored, paused and resumed of a
+	// v2 monitor.
+	LiveMonitor *LiveMonitor `json:"-"`
 	// Run is set on monitor.run.created, completed and failed, and on
 	// a page monitor's monitor.page.changed (its run, with its Changes).
 	Run *MonitorRun `json:"run,omitempty"`
@@ -40,6 +45,39 @@ type WebhookEventData struct {
 	Result *MonitorResult `json:"result,omitempty"`
 	// Reason is why, on monitor.disabled.
 	Reason *string `json:"reason,omitempty"`
+}
+
+// UnmarshalJSON reads data.monitor as a [LiveMonitor] when it is a v2
+// monitor (it has max_results), else as a [Monitor].
+func (d *WebhookEventData) UnmarshalJSON(data []byte) error {
+	type plain WebhookEventData
+	var wire struct {
+		plain
+		Monitor json.RawMessage `json:"monitor"`
+	}
+	if err := json.Unmarshal(data, &wire); err != nil {
+		return err
+	}
+	out := WebhookEventData(wire.plain)
+	if len(wire.Monitor) != 0 && string(wire.Monitor) != "null" {
+		var keys map[string]json.RawMessage
+		if err := json.Unmarshal(wire.Monitor, &keys); err != nil {
+			return err
+		}
+		if _, live := keys["max_results"]; live {
+			out.LiveMonitor = &LiveMonitor{}
+			if err := json.Unmarshal(wire.Monitor, out.LiveMonitor); err != nil {
+				return err
+			}
+		} else {
+			out.Monitor = &Monitor{}
+			if err := json.Unmarshal(wire.Monitor, out.Monitor); err != nil {
+				return err
+			}
+		}
+	}
+	*d = out
+	return nil
 }
 
 // WebhookEvent is a verified webhook event.

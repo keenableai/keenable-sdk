@@ -3,6 +3,12 @@
 ## Unreleased
 
 - **Changed (breaking):** The primary monitors client now uses Live Monitors v2. Use `monitors_v1()` for v1 topic and page monitors. V2 supports bulk operations, delivery usage and result pagination.
+- **Changed (breaking):** `LiveSchedule` is an enum: `Live` (sent and read as `"live"`), `Interval(String)` or `Cron { cron, timezone }`; decoding `"schedule":"live"` no longer fails. A `None` schedule on create is left out and delivers every 10 minutes.
+- **Added:** `snippet_max_length` on `LiveCreateParams` and `LiveMonitor` (180 to 10,000 characters; `None` for the snippet's own length).
+- **Added:** `LiveMonitor::deleted_at`; `status` can be `deleted`. `delete` returns the deleted monitor with `deleted_at` and `restorable_until`; `restore` brings it back until then.
+- **Changed (breaking):** `delete_many` returns a `LiveBulkDeleteResult` with `data`, the deleted monitors; `update_many` returns a `LiveBulkUpdateResult` (it was `LiveBulkResult`).
+- **Changed (breaking):** `LiveDelivery::usage` is a `LiveUsage` (`items` of `sku`, `quantity`, `price`, and `total`, as `Money`), not a `Value`. Delivery ids are strings such as `dlv_123`, and so are the `after` cursor and a delivery's result cursor (`dlv_123.50`, with its `next_url`).
+- **Changed (breaking):** a v2 webhook event's monitor is `WebhookEventData::live_monitor`, the whole v2 monitor; `monitor` is set only for v1 monitors. The v2 fields added to `Monitor`, `MonitorSearch` and `MonitorSchedule` for signed events are gone. `LiveMonitor`, `LiveSearch` and `LiveWebhook` implement `Debug` and `PartialEq`.
 
 ## 0.5.0
 

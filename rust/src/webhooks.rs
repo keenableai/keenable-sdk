@@ -6,12 +6,13 @@ use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
 use hmac::{Hmac, Mac};
 use reqwest::header::HeaderMap;
-use serde::Deserialize;
+use serde::{Deserialize, Deserializer};
 use serde_json::{Map, Value};
 use sha2::Sha256;
 
 use crate::error::{Error, Result, WebhookVerificationError};
 use crate::monitors::{Monitor, MonitorResult, MonitorRun};
+use crate::{LiveDelivery, LiveMonitor};
 
 /// How far a delivery's timestamp may be from now by default.
 pub const DEFAULT_WEBHOOK_TOLERANCE: Duration = Duration::from_secs(300);
@@ -27,16 +28,18 @@ pub struct WebhookOptions {
 }
 
 /// What an event is about. Which field is set depends on the event's type.
-#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
-#[serde(default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 #[non_exhaustive]
 pub struct WebhookEventData {
     /// On the v2 monitor.delivered event.
-    pub delivery: Option<crate::LiveDelivery>,
+    pub delivery: Option<LiveDelivery>,
     /// The monitor.
     pub monitor_id: String,
-    /// On monitor.created, updated, deleted and disabled.
+    /// On monitor.created, updated, deleted and disabled of a v1 monitor.
     pub monitor: Option<Monitor>,
+    /// The whole v2 monitor, in place of `monitor`, on monitor.created,
+    /// updated, deleted, restored, paused and resumed of a v2 monitor.
+    pub live_monitor: Option<LiveMonitor>,
     /// On monitor.run.created, completed and failed, and on a page monitor's
     /// monitor.page.changed (its run, with its `changes`).
     pub run: Option<MonitorRun>,
@@ -44,6 +47,42 @@ pub struct WebhookEventData {
     pub result: Option<MonitorResult>,
     /// Why, on monitor.disabled.
     pub reason: Option<String>,
+}
+
+impl<'de> Deserialize<'de> for WebhookEventData {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> std::result::Result<Self, D::Error> {
+        use serde::de::Error as _;
+        #[derive(Deserialize, Default)]
+        #[serde(default)]
+        struct Wire {
+            delivery: Option<LiveDelivery>,
+            monitor_id: String,
+            monitor: Option<Map<String, Value>>,
+            run: Option<MonitorRun>,
+            result: Option<MonitorResult>,
+            reason: Option<String>,
+        }
+        let wire = Wire::deserialize(d)?;
+        let (mut monitor, mut live_monitor) = (None, None);
+        if let Some(object) = wire.monitor {
+            let v2 = object.contains_key("max_results");
+            let value = Value::Object(object);
+            if v2 {
+                live_monitor = Some(serde_json::from_value(value).map_err(D::Error::custom)?);
+            } else {
+                monitor = Some(serde_json::from_value(value).map_err(D::Error::custom)?);
+            }
+        }
+        Ok(WebhookEventData {
+            delivery: wire.delivery,
+            monitor_id: wire.monitor_id,
+            monitor,
+            live_monitor,
+            run: wire.run,
+            result: wire.result,
+            reason: wire.reason,
+        })
+    }
 }
 
 /// A verified webhook event.
