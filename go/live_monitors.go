@@ -116,6 +116,7 @@ type LiveMonitor struct {
 // LiveResult is one page in a delivery: a /v1/search result plus ID,
 // MatchedAt and Importance.
 type LiveResult struct {
+	SourceURL   *string `json:"source_url,omitempty"`
 	Duplicates  int     `json:"duplicates,omitempty"`
 	DuplicateOf *string `json:"duplicate_of,omitempty"`
 	ID          string  `json:"id"`

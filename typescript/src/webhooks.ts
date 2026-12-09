@@ -8,7 +8,7 @@
  * ```
  */
 
-import { decodeLiveDelivery, type LiveDelivery } from "./live-monitors.js";
+import { decodeLiveDelivery, decodeLiveMonitor, type LiveDelivery, type LiveMonitor } from "./live-monitors.js";
 import { WebhookVerificationError } from "./errors.js";
 import { toMonitor, toMonitorResult, toMonitorRun } from "./monitors.js";
 import type { Monitor, MonitorEvent, MonitorResult, MonitorRun } from "./monitors.js";
@@ -21,7 +21,7 @@ export interface WebhookEventData {
   delivery?: LiveDelivery;
   monitorId: string;
   /** On monitor.created, updated, deleted and disabled. */
-  monitor?: Monitor;
+  monitor?: Monitor | LiveMonitor;
   /** On monitor.run.created, completed and failed, and on a page monitor's monitor.page.changed (its run, with its `changes`). */
   run?: MonitorRun;
   /** On monitor.result.found and monitor.result.changed. */
@@ -152,7 +152,9 @@ function toEvent(raw: Record<string, unknown>): WebhookEvent {
     raw: inner,
   };
   if (isObject(inner.delivery)) data.delivery = decodeLiveDelivery(inner.delivery);
-  if (isObject(inner.monitor)) data.monitor = toMonitor(inner.monitor);
+  if (isObject(inner.monitor)) {
+    data.monitor = "max_results" in inner.monitor ? decodeLiveMonitor(inner.monitor) : toMonitor(inner.monitor);
+  }
   if (isObject(inner.run)) data.run = toMonitorRun(inner.run);
   if (isObject(inner.result)) data.result = toMonitorResult(inner.result);
   if (typeof inner.reason === "string") data.reason = inner.reason;

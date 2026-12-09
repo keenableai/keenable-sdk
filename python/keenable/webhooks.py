@@ -33,7 +33,8 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from .errors import WebhookVerificationError
-from .live_monitors import Delivery, _delivery
+from .live_monitors import Delivery, _delivery, _monitor
+from .live_monitors import Monitor as LiveMonitor
 from .monitors import Monitor, MonitorResult, MonitorRun
 
 __all__ = [
@@ -54,7 +55,7 @@ class WebhookEventData:
     """What an event is about. Which field is set depends on ``type``."""
 
     monitor_id: str
-    monitor: Monitor | None = None
+    monitor: Monitor | LiveMonitor | None = None
     """Set on ``monitor.created``, ``updated``, ``deleted`` and ``disabled``."""
     run: MonitorRun | None = None
     """Set on ``monitor.run.created``, ``completed`` and ``failed``, and on
@@ -97,7 +98,7 @@ class WebhookEvent:
             created_at=_text(data.get("created_at")),
             data=WebhookEventData(
                 monitor_id=_text(inner.get("monitor_id")),
-                monitor=Monitor._from_json(monitor)
+                monitor=(_monitor(monitor) if "max_results" in monitor else Monitor._from_json(monitor))
                 if isinstance(monitor, dict)
                 else None,
                 run=MonitorRun._from_json(run) if isinstance(run, dict) else None,

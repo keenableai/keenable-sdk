@@ -695,7 +695,8 @@ describe("webhook", () => {
       const event = await verify;
       expect(event.type).toBe(c.type);
       if (event.type === "monitor.delivered") {
-        expect(event.data.delivery).toMatchObject({ id: "41", nextCursor: "41.50", results: [{ duplicates: 2 }] });
+        expect(event.data.monitor).toMatchObject({ maxResults: 15, pausedReason: "insufficient_credits", schedule: { interval: "6h" } });
+        expect(event.data.delivery).toMatchObject({ id: "41", nextCursor: "41.50", results: [{ duplicates: 2, sourceUrl: "https://example.com/feed" }] });
       }
     } else {
       await expect(verify).rejects.toBeInstanceOf(WebhookVerificationError);

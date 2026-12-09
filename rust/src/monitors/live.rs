@@ -93,6 +93,8 @@ pub struct LiveCreateParams {
 /// `importance`.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct LiveResult {
+    /// Source document from which this result was extracted.
+    pub source_url: Option<String>,
     /// Number of repeat reports.
     #[serde(default)]
     pub duplicates: u32,

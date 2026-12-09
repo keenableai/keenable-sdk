@@ -82,6 +82,7 @@ class Result:
     importance: str = "regular"
     duplicates: int = 0
     duplicate_of: str | None = None
+    source_url: str | None = None
 
 
 @dataclass
@@ -115,10 +116,13 @@ def _monitor(obj: Mapping[str, Any], request_id: str | None = None) -> Monitor:
 
 
 def _delivery(obj: Mapping[str, Any]) -> Delivery:
+    results = obj.get("results")
+    if results is not None and not isinstance(results, list):
+        raise ValueError("delivery results must be a list")
     return _model(
         Delivery,
         obj,
-        results=[_model(Result, r) for r in (obj.get("results") or [])],
+        results=[_model(Result, r) for r in (results or [])],
     )
 
 

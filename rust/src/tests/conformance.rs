@@ -831,6 +831,16 @@ fn webhook() {
                 if event.event_type == "monitor.delivered" {
                     let d = event.data.delivery.as_ref().expect("delivery");
                     assert_eq!(d.id, "41");
+                    let monitor = event.data.monitor.as_ref().expect("v2 monitor");
+                    assert_eq!(monitor.max_results, Some(15));
+                    assert_eq!(
+                        monitor.paused_reason.as_deref(),
+                        Some("insufficient_credits")
+                    );
+                    assert_eq!(
+                        d.results[0].source_url.as_deref(),
+                        Some("https://example.com/feed")
+                    );
                     assert_eq!(d.results[0].duplicates, 2);
                     assert_eq!(d.next_cursor.as_deref(), Some("41.50"));
                 }

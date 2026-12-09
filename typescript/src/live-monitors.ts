@@ -64,6 +64,7 @@ export interface LiveMonitor {
   requestId?: string;
 }
 export interface LiveResult {
+  sourceUrl?: string | null;
   duplicates?: number;
   duplicateOf?: string | null;
   id: string;
@@ -143,6 +144,10 @@ function convert(value: unknown, toWire: boolean): unknown {
   return result;
 }
 /** @internal Decode the same delivery shape returned by REST and signed webhooks. */
+export function decodeLiveMonitor(raw: Record<string, unknown>): LiveMonitor {
+  return convert(raw, false) as LiveMonitor;
+}
+
 export function decodeLiveDelivery(raw: Record<string, unknown>): LiveDelivery {
   return convert(raw, false) as LiveDelivery;
 }
