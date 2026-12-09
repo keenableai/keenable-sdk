@@ -334,10 +334,11 @@ status 400, `code === "invalid_request"` and a message that names the rule.
 | `deliveries(id, { after })` | The deliveries after `after`, oldest first |
 | `deliveryPage(id, deliveryId, cursor)` | The next results of one delivery |
 
-Every call also takes `signal`, `timeoutMs`, `maxRetries` and `headers`. Reads
-and deletes are retried like a search; `create()` and `createMany()` send an
-`Idempotency-Key` (yours, or a new one per call), so their retries cannot make
-a second monitor.
+Every call also takes `signal`, `timeoutMs`, `maxRetries` and `headers`. Reads,
+and `create()` and `createMany()`, are retried like a search: the creates send
+an `Idempotency-Key` (yours, or a new one per call), so their retries cannot
+make a second monitor. Every other call, deletes included, is retried only when
+rate limited (429).
 
 A `LiveDelivery` has `id` (`dlv_` and a number), `deliveredAt`, `results`,
 `truncated`, `nextCursor` and `nextUrl` (the rest of its results),

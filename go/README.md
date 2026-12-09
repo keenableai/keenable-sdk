@@ -415,9 +415,10 @@ and a message that names the rule.
 | `Deliveries(ctx, id, *LiveDeliveryParams)` | The deliveries after `After`, oldest first |
 | `DeliveryPage(ctx, id, deliveryID, cursor, *RequestOptions)` | The next results of one delivery |
 
-Reads and deletes are retried like a search; `Create` and `CreateMany` send an
-`Idempotency-Key` (yours, or a new one per call), so their retries cannot make
-a second monitor.
+Reads, and `Create` and `CreateMany`, are retried like a search: the creates
+send an `Idempotency-Key` (yours, or a new one per call), so their retries
+cannot make a second monitor. Every other call, deletes included, is retried
+only when rate limited (429).
 
 A `LiveDelivery` has `ID` (`dlv_` and a number), `DeliveredAt`, `Results`,
 `Truncated`, `NextCursor` and `NextURL` (the rest of its results),

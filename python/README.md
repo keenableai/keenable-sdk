@@ -329,9 +329,10 @@ that names the rule.
 
 `AsyncKeenable().monitors` has the same methods, awaitable (`list_all` is an
 async iterator). Every call also takes `timeout`, `max_retries` and
-`extra_headers`. Reads and deletes are retried like a search; `create()` and
-`create_many()` send an `Idempotency-Key` (yours, or a new one per call), so
-their retries cannot make a second monitor.
+`extra_headers`. Reads, and `create()` and `create_many()`, are retried like a
+search: the creates send an `Idempotency-Key` (yours, or a new one per call),
+so their retries cannot make a second monitor. Every other call, deletes
+included, is retried only when rate limited (429).
 
 A `Delivery` has `id` (`dlv_` and a number), `delivered_at`, `results`,
 `truncated`, `next_cursor` and `next_url` (the rest of its results),

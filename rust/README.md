@@ -350,9 +350,10 @@ field; one that breaks a rule returns `Error::Api` with status 400, code
 | `delivery_page(id, delivery_id, cursor)` | The next results of one delivery |
 
 `client.monitors().with_request(RequestOptions { .. })` sets a timeout, retry
-budget or headers for the calls made through it. Reads and deletes are retried
-like a search; `create` and `create_many` send an `Idempotency-Key` (yours, or
-a new one per call), so their retries cannot make a second monitor.
+budget or headers for the calls made through it. Reads, and `create` and
+`create_many`, are retried like a search: the creates send an `Idempotency-Key`
+(yours, or a new one per call), so their retries cannot make a second monitor.
+Every other call, deletes included, is retried only when rate limited (429).
 
 A `LiveDelivery` has `id` (`dlv_` and a number), `delivered_at`, `results`,
 `truncated`, `next_cursor` and `next_url` (the rest of its results),
