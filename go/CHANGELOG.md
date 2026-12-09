@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Changed (breaking):** The primary monitors client now uses Live Monitors v2. Use `MonitorsV1` for v1 topic and page monitors. V2 supports bulk operations, delivery usage and result pagination.
+
 ## 0.5.0
 
 - **Added:** `SessionID` on `SearchOptions` and `FetchOptions`: your own ID for grouping related requests, such as one agent run's searches and fetches. It is sent as the `X-Keenable-Session-Id` header, keyed or keyless, never in the body, and replaces a header of that name from `Options.Headers` or `RequestOptions.Headers`. Printable ASCII only (U+0020 to U+007E): anything else is an `InvalidRequestError` and sends nothing. Surrounding spaces are dropped and empty means unset. The API keeps the first 128 characters. Put the header in `Options.Headers` to send it on every call.

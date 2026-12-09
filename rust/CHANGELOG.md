@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Changed (breaking):** The primary monitors client now uses Live Monitors v2. Use `monitors_v1()` for v1 topic and page monitors. V2 supports bulk operations, delivery usage and result pagination.
+
 ## 0.5.0
 
 - **Added:** `session_id: Option<String>` on `SearchOptions` and `FetchOptions`: your own ID for grouping related requests, such as one agent run's searches and fetches. It is sent as the `X-Keenable-Session-Id` header, keyed or keyless, never in the body, and replaces a header of that name from `Options::headers` or `RequestOptions::headers`. Printable ASCII only (U+0020 to U+007E): anything else is an invalid-request error and sends nothing. Surrounding spaces are dropped and `None` or `""` is unset. The API keeps the first 128 characters. Put the header in `Options::headers` to send it on every call. Code that builds these structs with a struct literal and no `..Default::default()` needs the new field.

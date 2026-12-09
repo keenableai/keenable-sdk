@@ -38,6 +38,7 @@ type LiveWebhook struct {
 // LiveCreateParams creates a monitor. MaxResults 0 leaves the server default
 // (10); NoResultLimit sends null, so every result found is delivered.
 type LiveCreateParams struct {
+	Deduplicate    *bool `json:"deduplicate,omitempty"`
 	RequestOptions `json:"-"`
 	IdempotencyKey string            `json:"-"`
 	Search         LiveSearch        `json:"search"`
@@ -67,8 +68,33 @@ func (p LiveCreateParams) MarshalJSON() ([]byte, error) {
 	return json.Marshal(body)
 }
 
+// UnmarshalJSON preserves the difference between an omitted cap and explicit null.
+func (p *LiveCreateParams) UnmarshalJSON(data []byte) error {
+	type plain LiveCreateParams
+	var wire struct {
+		plain
+		MaxResults json.RawMessage `json:"max_results"`
+	}
+	if err := json.Unmarshal(data, &wire); err != nil {
+		return err
+	}
+	result := LiveCreateParams(wire.plain)
+	result.RequestOptions = p.RequestOptions
+	result.IdempotencyKey = p.IdempotencyKey
+	if string(wire.MaxResults) == "null" {
+		result.NoResultLimit = true
+	} else if len(wire.MaxResults) != 0 {
+		if err := json.Unmarshal(wire.MaxResults, &result.MaxResults); err != nil {
+			return err
+		}
+	}
+	*p = result
+	return nil
+}
+
 // LiveMonitor is a v2 monitor. MaxResults nil means no limit.
 type LiveMonitor struct {
+	Deduplicate     *bool             `json:"deduplicate,omitempty"`
 	ID              string            `json:"id"`
 	Name            string            `json:"name"`
 	Search          LiveSearch        `json:"search"`
@@ -90,6 +116,9 @@ type LiveMonitor struct {
 // LiveResult is one page in a delivery: a /v1/search result plus ID,
 // MatchedAt and Importance.
 type LiveResult struct {
+	SourceURL   *string `json:"source_url,omitempty"`
+	Duplicates  int     `json:"duplicates,omitempty"`
+	DuplicateOf *string `json:"duplicate_of,omitempty"`
 	ID          string  `json:"id"`
 	URL         string  `json:"url"`
 	Title       string  `json:"title"`
@@ -102,15 +131,16 @@ type LiveResult struct {
 
 // LiveDelivery is one delivery and its results.
 type LiveDelivery struct {
-	ID                string       `json:"id"`
-	DeliveredAt       string       `json:"delivered_at"`
-	Results           []LiveResult `json:"results"`
-	Truncated         bool         `json:"truncated"`
-	NextCursor        *string      `json:"next_cursor"`
-	NextURL           *string      `json:"next_url"`
-	Reason            *string      `json:"reason"`
-	WebhookStatus     *string      `json:"webhook_status"`
-	WebhookStatusCode *int         `json:"webhook_status_code"`
+	Usage             json.RawMessage `json:"usage,omitempty"`
+	ID                string          `json:"id"`
+	DeliveredAt       string          `json:"delivered_at"`
+	Results           []LiveResult    `json:"results"`
+	Truncated         bool            `json:"truncated"`
+	NextCursor        *string         `json:"next_cursor"`
+	NextURL           *string         `json:"next_url"`
+	Reason            *string         `json:"reason"`
+	WebhookStatus     *string         `json:"webhook_status"`
+	WebhookStatusCode *int            `json:"webhook_status_code"`
 }
 type LiveDeliveryParams struct {
 	RequestOptions
@@ -138,6 +168,74 @@ func (m *LiveMonitorsService) Create(ctx context.Context, p *LiveCreateParams) (
 	}
 	return m.monitor(ctx, monitorCall{method: "POST", path: "monitors", body: p, headers: map[string]string{"Idempotency-Key": key}, safe: true, opts: &p.RequestOptions})
 }
+
+// LiveResultPage is the next portion of one committed delivery.
+type LiveResultPage struct {
+	Results    []LiveResult `json:"results"`
+	NextCursor *string      `json:"next_cursor"`
+	NextURL    *string      `json:"next_url"`
+}
+
+func (m *LiveMonitorsService) DeliveryPage(ctx context.Context, id, deliveryID, cursor string, opts *RequestOptions) (*LiveResultPage, error) {
+	path, err := monitorPath(id, "deliveries")
+	if err != nil {
+		return nil, err
+	}
+	deliverySegment, err := segment("delivery_id", deliveryID)
+	if err != nil {
+		return nil, err
+	}
+	var out LiveResultPage
+	_, _, err = m.transport.call(ctx, monitorCall{version: "v2", method: "GET", path: path + "/" + deliverySegment,
+		query: url.Values{"cursor": {cursor}}, safe: true, opts: opts}, &out)
+	if err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// CreateMany submits one atomic create and reuses the same key across transport retries.
+func (m *LiveMonitorsService) CreateMany(ctx context.Context, monitors []LiveCreateParams, key string, opts *RequestOptions) (*List[LiveMonitor], error) {
+	if key == "" {
+		key = newIdempotencyKey()
+	}
+	return listCall[LiveMonitor](ctx, m.transport, monitorCall{version: "v2", method: "POST", path: "monitors",
+		body: map[string]any{"monitors": monitors}, headers: map[string]string{"Idempotency-Key": key}, opts: opts, safe: true})
+}
+
+type LiveBulkSelector struct {
+	IDs    []string       `json:"ids,omitempty"`
+	Filter map[string]any `json:"filter,omitempty"`
+}
+
+type LiveBulkResult struct {
+	Affected []string `json:"affected"`
+	NotFound []string `json:"not_found"`
+	Secrets  []struct {
+		ID      string      `json:"id"`
+		Webhook LiveWebhook `json:"webhook"`
+	} `json:"secrets,omitempty"`
+}
+
+func (m *LiveMonitorsService) UpdateMany(ctx context.Context, selector LiveBulkSelector, changes map[string]any, opts *RequestOptions) (*LiveBulkResult, error) {
+	body := struct {
+		LiveBulkSelector
+		Set map[string]any `json:"set"`
+	}{selector, changes}
+	return m.mutateMany(ctx, "PATCH", body, opts)
+}
+func (m *LiveMonitorsService) DeleteMany(ctx context.Context, selector LiveBulkSelector, opts *RequestOptions) (*LiveBulkResult, error) {
+	return m.mutateMany(ctx, "DELETE", selector, opts)
+}
+func (m *LiveMonitorsService) mutateMany(ctx context.Context, method string, body any, opts *RequestOptions) (*LiveBulkResult, error) {
+	var out LiveBulkResult
+	_, _, err := m.transport.call(ctx, monitorCall{version: "v2", method: method, path: "monitors", body: body, opts: opts}, &out)
+	if err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 func (m *LiveMonitorsService) List(ctx context.Context, p *MonitorListParams) (*List[LiveMonitor], error) {
 	if p == nil {
 		p = &MonitorListParams{}

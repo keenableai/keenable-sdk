@@ -930,3 +930,58 @@ async fn live_monitor_update_sends_nulls() {
         json!({"schedule": null, "max_results": 5})
     );
 }
+
+#[tokio::test]
+async fn live_bulk_create_and_delivery_cursor() {
+    let server = start(Script::Replies(vec![
+        ok(201, json!({"data": [live_monitor()]})),
+        ok(200, json!({"results": [], "next_cursor": null})),
+    ]))
+    .await;
+    let client = keyed(&server);
+    let params = crate::LiveCreateParams {
+        search: crate::LiveSearch {
+            query: "banks".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let created = client
+        .monitors()
+        .create_many(&[params], Some("retry-1"))
+        .await
+        .unwrap();
+    assert_eq!(created.data[0].id, "mon_a");
+    client
+        .monitors()
+        .delivery_page("mon_a", "12", "12.50")
+        .await
+        .unwrap();
+    let requests = server.requests();
+    assert_eq!(requests[0].header("Idempotency-Key"), Some("retry-1"));
+    assert_eq!(
+        body(&requests[0])["monitors"][0]["search"]["query"],
+        "banks"
+    );
+    assert_eq!(requests[1].path, "/v2/monitors/mon_a/deliveries/12");
+    assert_eq!(
+        requests[1].query,
+        vec![("cursor".to_string(), "12.50".to_string())]
+    );
+}
+
+#[test]
+fn live_result_cap_round_trip() {
+    for cap in [
+        None,
+        Some(serde_json::Value::Null),
+        Some(serde_json::json!(17)),
+    ] {
+        let mut request = serde_json::json!({"search":{"query":"topic"}});
+        if let Some(cap) = cap {
+            request["max_results"] = cap;
+        }
+        let parsed: crate::LiveCreateParams = serde_json::from_value(request.clone()).unwrap();
+        assert_eq!(serde_json::to_value(parsed).unwrap(), request);
+    }
+}

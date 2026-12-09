@@ -102,7 +102,7 @@ def test_delivery_and_idempotent_create():
         assert calls[1].url.params["after"] == "10"
 
 
-def test_update_sends_nulls_and_has_no_bulk():
+def test_update_sends_nulls_and_bulk_selectors():
     calls = []
 
     def handle(req):
@@ -120,8 +120,17 @@ def test_update_sends_nulls_and_has_no_bulk():
             "search": {"query": "plants"},
             "max_results": 5,
         }
-        assert not hasattr(client.monitors, "update_many")
-        assert not hasattr(client.monitors, "delete_many")
+        client.monitors.update_many({"ids": ["m"]}, {"status": "paused"})
+        client.monitors.delete_many({"ids": ["m"]})
+        assert [(req.method, req.url.path) for req in calls[1:]] == [
+            ("PATCH", "/v2/monitors"),
+            ("DELETE", "/v2/monitors"),
+        ]
+        assert json.loads(calls[1].content) == {
+            "ids": ["m"],
+            "set": {"status": "paused"},
+        }
+        assert json.loads(calls[2].content) == {"ids": ["m"]}
 
 
 def test_async_restore():
@@ -136,3 +145,38 @@ def test_async_restore():
             ).id == "m"
 
     asyncio.run(run())
+
+
+def test_bulk_create_and_delivery_cursor():
+    def handle(request):
+        if request.method == "POST":
+            assert request.headers["Idempotency-Key"] == "batch-1"
+            assert json.loads(request.content) == {
+                "monitors": [{"search": {"query": "plants"}}]
+            }
+            return httpx.Response(201, json={"data": [MONITOR]})
+        assert request.url.path == "/v2/monitors/m/deliveries/11"
+        assert request.url.params["cursor"] == "11.50"
+        return httpx.Response(200, json={"results": [], "next_cursor": None})
+
+    with httpx.Client(transport=httpx.MockTransport(handle)) as hc:
+        monitors = Keenable(api_key="test", client=hc).monitors
+        assert (
+            monitors.create_many(
+                [{"search": {"query": "plants"}}], idempotency_key="batch-1"
+            )[0].id
+            == "m"
+        )
+        assert monitors.delivery_page("m", "11", "11.50")["next_cursor"] is None
+
+
+def test_live_search_encodes_mapping_and_empty_exclusions():
+    from collections import UserDict
+
+    from keenable.live_monitors import _body, _monitor
+
+    assert _body({"search": UserDict(query="topic")}) == {"search": {"query": "topic"}}
+    assert _body({"search": LiveSearch("topic", exclude_domains=[])}) == {
+        "search": {"query": "topic", "exclude_domains": []}
+    }
+    assert _monitor(dict(MONITOR, request_id="body-id")).request_id == "body-id"

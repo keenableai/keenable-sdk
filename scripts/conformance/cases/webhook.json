@@ -8,6 +8,13 @@
   "body": "{\"id\":\"msg_2nY8kTestVector01\",\"type\":\"monitor.result.found\",\"created_at\":\"2026-11-17T17:20:00Z\",\"data\":{\"monitor_id\":\"mon_test01\",\"result\":{\"url\":\"https://example.com/news/1\",\"title\":\"Open weights model released\",\"author\":null,\"published_at\":\"2026-11-17T16:00:00Z\",\"acquired_at\":\"2026-11-17T16:05:00Z\",\"image\":null,\"matched_at\":\"2026-11-17T16:10:00Z\",\"published_at_source\":\"declared\",\"summary\":\"A lab released an open-weights model.\",\"importance\":4,\"kind\":\"news\",\"source_type\":\"original\"}},\"metadata\":{\"team\":\"research\"}}",
   "cases": [
     {
+      "name": "a signed v2 delivery with a result cursor",
+      "valid": true,
+      "type": "monitor.delivered",
+      "body": "{\"id\":\"msg_2nY8kTestVector01\",\"type\":\"monitor.delivered\",\"created_at\":\"2026-11-17T17:20:00Z\",\"data\":{\"monitor_id\":\"mon_test01\",\"delivery\":{\"id\":\"41\",\"delivered_at\":\"2026-11-17T17:20:00Z\",\"results\":[{\"id\":\"r1\",\"url\":\"https://example.com/news/1\",\"importance\":\"regular\",\"duplicates\":2,\"title\":\"Launch report\",\"snippet\":\"First report of the launch.\",\"matched_at\":\"2026-11-17T17:20:00Z\",\"source_url\":\"https://example.com/feed\"}],\"truncated\":false,\"next_cursor\":\"41.50\",\"next_url\":\"https://api.keenable.ai/v2/monitors/mon_test01/deliveries/41?cursor=41.50\",\"reason\":null,\"webhook_status\":\"pending\",\"webhook_status_code\":null},\"monitor\":{\"id\":\"mon_test01\",\"name\":\"Markets\",\"status\":\"paused\",\"search\":{\"query\":\"rates\",\"objective\":\"decisions\",\"moderation\":\"moderate\"},\"max_results\":15,\"min_importance\":\"regular\",\"schedule\":{\"interval\":\"6h\"},\"paused_reason\":\"insufficient_credits\",\"last_delivery_at\":\"2026-11-17T17:20:00Z\",\"next_delivery_at\":null,\"created_at\":\"2026-11-17T17:20:00Z\",\"updated_at\":\"2026-11-17T17:20:00Z\"}}}",
+      "signature": "v1,pQB5ZJS5jGpXcnQ9OwuWL5zhkeGfKGr/faXLFfJi0BE="
+    },
+    {
       "name": "a valid signature",
       "valid": true,
       "type": "monitor.result.found"

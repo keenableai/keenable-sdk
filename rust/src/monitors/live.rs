@@ -49,9 +49,18 @@ pub struct LiveWebhook {
     pub secret: Option<String>,
 }
 
+fn result_cap<'de, D: serde::Deserializer<'de>>(
+    value: D,
+) -> std::result::Result<Option<Option<u32>>, D::Error> {
+    Option::<u32>::deserialize(value).map(Some)
+}
+
 /// Options for creating a topic monitor.
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct LiveCreateParams {
+    /// Group reports about the same event.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub deduplicate: Option<bool>,
     /// The standing query.
     pub search: LiveSearch,
     /// Display name; defaults to `search.query`.
@@ -65,7 +74,11 @@ pub struct LiveCreateParams {
     pub webhook: Option<LiveWebhook>,
     /// Most results per delivery. `None` keeps the default (10);
     /// `Some(None)` sends null: no limit.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "result_cap",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub max_results: Option<Option<u32>>,
     /// Deliver only results of this importance or higher: `regular`,
     /// `notable` or `major`.
@@ -78,8 +91,15 @@ pub struct LiveCreateParams {
 
 /// One page in a delivery: a `/v1/search` result plus `id`, `matched_at` and
 /// `importance`.
-#[derive(Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct LiveResult {
+    /// Source document from which this result was extracted.
+    pub source_url: Option<String>,
+    /// Number of repeat reports.
+    #[serde(default)]
+    pub duplicates: u32,
+    /// Original report for a repeat.
+    pub duplicate_of: Option<String>,
     /// Result ID.
     pub id: String,
     /// Page URL.
@@ -105,8 +125,10 @@ pub struct LiveResult {
 }
 
 /// A delivery and its results.
-#[derive(Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct LiveDelivery {
+    /// Frozen cost and SKU quantities for this delivery.
+    pub usage: Option<Value>,
     /// Ascending delivery ID; the `after` cursor.
     pub id: String,
     /// Delivery timestamp.
@@ -117,10 +139,10 @@ pub struct LiveDelivery {
     /// Whether more results were found than `max_results`.
     #[serde(default)]
     pub truncated: bool,
-    /// Always null for now.
+    /// Cursor for the next result page within this delivery.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub next_cursor: Option<String>,
-    /// Always null for now.
+    /// URL for the next result page within this delivery.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub next_url: Option<String>,
     /// Why a delivery is empty when the search did not decide it.
@@ -137,6 +159,9 @@ pub struct LiveDelivery {
 /// A v2 monitor returned by the API.
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct LiveMonitor {
+    /// Group reports about the same event.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub deduplicate: Option<bool>,
     /// Monitor ID.
     pub id: String,
     /// Display name.
@@ -190,6 +215,31 @@ pub struct LiveMonitor {
 
 response!(LiveMonitor);
 
+/// Outcome of a collection update or delete.
+#[derive(Clone, Default, Deserialize)]
+pub struct LiveBulkResult {
+    /// IDs changed by this call.
+    pub affected: Vec<String>,
+    /// IDs outside the selection.
+    pub not_found: Vec<String>,
+    /// New webhook secrets returned by updates.
+    #[serde(default)]
+    pub secrets: Vec<Value>,
+}
+impl Response for LiveBulkResult {}
+
+/// One continuation page from a delivery.
+#[derive(Clone, Deserialize)]
+pub struct LiveResultPage {
+    /// Results in this page.
+    pub results: Vec<LiveResult>,
+    /// Cursor for the following page.
+    pub next_cursor: Option<String>,
+    /// Following page URL.
+    pub next_url: Option<String>,
+}
+impl Response for LiveResultPage {}
+
 /// v2 methods use the same credentials, retry policy and request options as the client.
 #[derive(Clone)]
 pub struct LiveMonitors<'a>(Monitors<'a>);
@@ -216,6 +266,60 @@ impl<'a> LiveMonitors<'a> {
                 .unwrap_or_else(new_idempotency_key),
         );
         call.body = Some(serde_json::to_value(p).map_err(|e| Error::invalid(e.to_string()))?);
+        self.0.send_version(call, "v2").await
+    }
+    /// Read the next page inside a delivery.
+    pub async fn delivery_page(
+        &self,
+        id: &str,
+        delivery_id: &str,
+        cursor: &str,
+    ) -> Result<LiveResultPage> {
+        let path = format!(
+            "{}/{}",
+            monitor_path(id, &["deliveries"])?,
+            segment("delivery_id", delivery_id)?
+        );
+        let mut call = Call::new(Method::GET, path, true);
+        call.query.push(("cursor".into(), cursor.into()));
+        self.0.send_version(call, "v2").await
+    }
+    /// Create a batch atomically with one idempotency key.
+    pub async fn create_many(
+        &self,
+        monitors: &[LiveCreateParams],
+        key: Option<&str>,
+    ) -> Result<List<LiveMonitor>> {
+        let mut call = Call::new(Method::POST, "monitors".into(), true);
+        call.headers.insert(
+            "Idempotency-Key".into(),
+            key.filter(|value| !value.is_empty())
+                .map(ToOwned::to_owned)
+                .unwrap_or_else(new_idempotency_key),
+        );
+        call.body = Some(serde_json::json!({ "monitors": monitors }));
+        self.0.send_version(call, "v2").await
+    }
+    /// Change the monitors selected by ids or filter.
+    pub async fn update_many(
+        &self,
+        mut selector: Map<String, Value>,
+        changes: Map<String, Value>,
+    ) -> Result<LiveBulkResult> {
+        selector.insert("set".into(), Value::Object(changes));
+        self.mutate_many(Method::PATCH, selector).await
+    }
+    /// Delete the monitors selected by ids or filter.
+    pub async fn delete_many(&self, selector: Map<String, Value>) -> Result<LiveBulkResult> {
+        self.mutate_many(Method::DELETE, selector).await
+    }
+    async fn mutate_many(
+        &self,
+        method: Method,
+        selector: Map<String, Value>,
+    ) -> Result<LiveBulkResult> {
+        let mut call = Call::new(method, "monitors".into(), false);
+        call.body = Some(Value::Object(selector));
         self.0.send_version(call, "v2").await
     }
     /// List this organization's monitors.

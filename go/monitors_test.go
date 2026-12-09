@@ -505,3 +505,35 @@ func TestLiveDeliveryCursorAndRestore(t *testing.T) {
 		t.Fatalf("calls: %+v %v", *seen, err)
 	}
 }
+
+func TestLiveBulkCreateAndDeliveryCursor(t *testing.T) {
+	c, seen := monitorServer(t, "key",
+		mreply{201, map[string]any{"data": []any{liveMonitorBody}}},
+		mreply{200, map[string]any{"results": []any{}, "next_cursor": nil}})
+	ctx := context.Background()
+	out, err := c.Monitors.CreateMany(ctx, []keenable.LiveCreateParams{{Search: keenable.LiveSearch{Query: "banks"}}}, "request-id", nil)
+	if err != nil || len(out.Data) != 1 || out.Data[0].ID != "m" {
+		t.Fatalf("bulk response %v, %v", out, err)
+	}
+	if _, err = c.Monitors.DeliveryPage(ctx, "m", "12", "12.50", nil); err != nil {
+		t.Fatal(err)
+	}
+	if (*seen)[0].Header.Get("Idempotency-Key") != "request-id" || (*seen)[0].Body["monitors"] == nil ||
+		(*seen)[1].Path != "/v2/monitors/m/deliveries/12" || (*seen)[1].Query.Get("cursor") != "12.50" {
+		t.Fatalf("requests %+v", *seen)
+	}
+}
+
+func TestLiveCreateCapRoundTrip(t *testing.T) {
+	for _, field := range []string{"", `,"max_results":null`, `,"max_results":17`} {
+		raw := `{"search":{"query":"topic"}` + field + "}"
+		var input keenable.LiveCreateParams
+		if err := json.Unmarshal([]byte(raw), &input); err != nil {
+			t.Fatal(err)
+		}
+		got, err := json.Marshal(input)
+		if err != nil || string(got) != raw {
+			t.Fatalf("round trip %s: %s, %v", raw, got, err)
+		}
+	}
+}

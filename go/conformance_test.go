@@ -1067,6 +1067,16 @@ func TestConformanceWebhook(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			if event.Type == "monitor.delivered" {
+				m := event.Data.Monitor
+				if m == nil || m.MaxResults == nil || *m.MaxResults != 15 || m.PausedReason == nil || *m.PausedReason != "insufficient_credits" {
+					t.Fatal("missing v2 monitor fields")
+				}
+				d := event.Data.Delivery
+				if d == nil || d.ID != "41" || d.Results[0].Duplicates != 2 || d.Results[0].SourceURL == nil || *d.Results[0].SourceURL != "https://example.com/feed" || d.NextCursor == nil || *d.NextCursor != "41.50" {
+					t.Fatalf("unexpected v2 delivery: %+v", d)
+				}
+			}
 			if event.Type != *tc.Type {
 				t.Fatalf("type %q, want %q", event.Type, *tc.Type)
 			}
