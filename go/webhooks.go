@@ -80,6 +80,25 @@ func (d *WebhookEventData) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
+// MarshalJSON writes Monitor or LiveMonitor under monitor, as the event
+// carried it. Setting both is an error.
+func (d WebhookEventData) MarshalJSON() ([]byte, error) {
+	type plain WebhookEventData
+	wire := struct {
+		plain
+		Monitor any `json:"monitor,omitempty"`
+	}{plain: plain(d)}
+	switch {
+	case d.Monitor != nil && d.LiveMonitor != nil:
+		return nil, fmt.Errorf("keenable: WebhookEventData has both Monitor and LiveMonitor; set one")
+	case d.LiveMonitor != nil:
+		wire.Monitor = d.LiveMonitor
+	case d.Monitor != nil:
+		wire.Monitor = d.Monitor
+	}
+	return json.Marshal(wire)
+}
+
 // WebhookEvent is a verified webhook event.
 type WebhookEvent struct {
 	// ID is the delivery's id, the same across retries: use it to drop

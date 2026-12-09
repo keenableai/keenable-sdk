@@ -651,3 +651,49 @@ func TestLiveUpdateSendsAPartialSearch(t *testing.T) {
 		t.Fatalf("partial search %v", (*seen)[0].Body)
 	}
 }
+
+func TestWebhookEventDataMarshalKeepsTheMonitor(t *testing.T) {
+	cases := map[string]string{
+		"v1": `{"monitor_id":"mon_1","monitor":{"id":"mon_1","object":"monitor","type":"search","status":"active","created_at":"2026-12-06T12:00:00Z","updated_at":"2026-12-06T12:00:00Z"}}`,
+		"v2": `{"monitor_id":"mon_a","monitor":{"id":"mon_a","name":"bank openings","status":"deleted","search":{"query":"bank openings"},"schedule":"live","max_results":null,"min_importance":"notable","deleted_at":"2026-12-06T13:00:00Z"}}`,
+	}
+	for name, body := range cases {
+		t.Run(name, func(t *testing.T) {
+			var first keenable.WebhookEventData
+			if err := json.Unmarshal([]byte(body), &first); err != nil {
+				t.Fatal(err)
+			}
+			out, err := json.Marshal(first)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var keys map[string]json.RawMessage
+			if err := json.Unmarshal(out, &keys); err != nil {
+				t.Fatal(err)
+			}
+			if _, ok := keys["monitor"]; !ok {
+				t.Fatalf("monitor dropped: %s", out)
+			}
+			var again keenable.WebhookEventData
+			if err := json.Unmarshal(out, &again); err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(first, again) {
+				t.Fatalf("round trip changed the data:\n%+v\n%+v", first, again)
+			}
+			if name == "v1" && (again.Monitor == nil || again.LiveMonitor != nil || again.Monitor.ID != "mon_1") {
+				t.Fatalf("v1 monitor not kept: %+v", again)
+			}
+			if name == "v2" && (again.LiveMonitor == nil || again.Monitor != nil || !again.LiveMonitor.Schedule.IsLive() || again.LiveMonitor.DeletedAt == nil) {
+				t.Fatalf("v2 monitor not kept: %+v", again)
+			}
+		})
+	}
+}
+
+func TestWebhookEventDataMarshalRefusesBothMonitors(t *testing.T) {
+	_, err := json.Marshal(keenable.WebhookEventData{Monitor: &keenable.Monitor{ID: "a"}, LiveMonitor: &keenable.LiveMonitor{ID: "b"}})
+	if err == nil {
+		t.Fatal("want an error when both monitors are set")
+	}
+}
