@@ -24,6 +24,7 @@ import {
   objects,
   readEnv,
   timestamp,
+  toMoney,
 } from "./internal.js";
 import type {
   Billing,
@@ -605,29 +606,6 @@ function toUsage(value: unknown): Usage | undefined {
 /** A Money when the value is an object, else undefined. */
 function optionalMoney(value: unknown): Money | undefined {
   return isRecord(value) ? toMoney(value) : undefined;
-}
-
-function toMoney(value: unknown): Money {
-  const data = isRecord(value) ? value : {};
-  const sent = num(data.amount) ?? 0;
-  return {
-    amount: sent,
-    amountDecimal: amountDecimal(data.amount_decimal, sent),
-    currency: text(data.currency),
-  };
-}
-
-const DECIMAL = /^-?[0-9]+(\.[0-9]{1,9})?$/;
-
-/**
- * The API's exact decimal string when it is one, else `amount` as one: at most
- * nine decimal places, trailing zeros trimmed, "0" for zero (an older server
- * sends no `amount_decimal`).
- */
-function amountDecimal(value: unknown, dollars: number): string {
-  if (typeof value === "string" && DECIMAL.test(value)) return value;
-  const fixed = dollars.toFixed(9).replace(/0+$/, "").replace(/\.$/, "");
-  return fixed === "-0" ? "0" : fixed;
 }
 
 function toBillingPrice(data: Record<string, unknown>): BillingPrice {

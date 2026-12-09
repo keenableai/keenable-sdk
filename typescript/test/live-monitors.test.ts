@@ -1,5 +1,6 @@
 import { it, expect } from "vitest";
-import { Keenable } from "../src/index.js";
+import { createHmac } from "node:crypto";
+import { Keenable, verifyWebhook } from "../src/index.js";
 
 const monitor = {
   id: "m",
@@ -231,4 +232,45 @@ it("patches a search objective alone and reads deleted monitor details", async (
   const rows = (await client.monitors.deleteMany({ ids: ["m"] })).data;
   expect(rows[0]?.deletedAt).toBe(timestamp);
   expect(rows[0]?.status).toBe("deleted");
+});
+
+const olderUsage = {
+  items: [{ sku: "monitors.delivery", quantity: 1, price: { amount: 0.002, currency: "usd" } }],
+  total: { amount: 0.007, currency: "usd" },
+};
+const olderMoney = {
+  items: [{ sku: "monitors.delivery", quantity: 1, price: { amount: 0.002, amountDecimal: "0.002", currency: "usd" } }],
+  total: { amount: 0.007, amountDecimal: "0.007", currency: "usd" },
+};
+
+it("fills amountDecimal on a delivery's usage when the server sends none", async () => {
+  const client = new Keenable({
+    apiKey: "test",
+    fetch: async () =>
+      Response.json({
+        data: [{ id: "dlv_2", delivered_at: "2026-12-07T08:00:00Z", results: [], truncated: false, usage: olderUsage }],
+        has_more: false,
+      }),
+  });
+  const page = await client.monitors.deliveries("m");
+  expect(page.data[0]?.usage).toEqual(olderMoney);
+  expect(page.data[0]?.deliveredAt).toBe("2026-12-07T08:00:00Z");
+
+  const secret = "whsec_" + Buffer.from("live-usage-test-key").toString("base64");
+  const body = JSON.stringify({
+    id: "msg_1",
+    type: "monitor.delivered",
+    created_at: "2026-12-07T08:00:00Z",
+    data: { monitor_id: "m", delivery: { id: "dlv_3", delivered_at: "2026-12-07T08:00:00Z", results: [], usage: olderUsage } },
+  });
+  const signature = createHmac("sha256", Buffer.from("live-usage-test-key"))
+    .update(`msg_1.1765094400.${body}`)
+    .digest("base64");
+  const event = await verifyWebhook(
+    body,
+    { "webhook-id": "msg_1", "webhook-timestamp": "1765094400", "webhook-signature": "v1," + signature },
+    secret,
+    { now: 1765094400 },
+  );
+  expect(event.data.delivery?.usage).toEqual(olderMoney);
 });

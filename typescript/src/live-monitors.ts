@@ -1,4 +1,5 @@
 import type { Money, RequestOptions } from "./types.js";
+import { toMoney } from "./internal.js";
 import { newKey, segment, type MonitorCall, type Send } from "./monitors.js";
 
 export type LiveImportance = "regular" | "notable" | "major";
@@ -173,7 +174,24 @@ export function decodeLiveMonitor(raw: Record<string, unknown>): LiveMonitor {
 }
 
 export function decodeLiveDelivery(raw: Record<string, unknown>): LiveDelivery {
-  return convert(raw, false) as LiveDelivery;
+  const delivery = convert(raw, false) as LiveDelivery;
+  const usage = raw.usage;
+  if (usage !== null && typeof usage === "object" && !Array.isArray(usage)) {
+    const wire = usage as Record<string, unknown>;
+    const items = Array.isArray(wire.items) ? wire.items : [];
+    delivery.usage = {
+      items: items.map((item) => {
+        const entry = (item ?? {}) as Record<string, unknown>;
+        return {
+          sku: typeof entry.sku === "string" ? entry.sku : "",
+          quantity: typeof entry.quantity === "number" ? entry.quantity : 0,
+          price: toMoney(entry.price),
+        };
+      }),
+      total: toMoney(wire.total),
+    };
+  }
+  return delivery;
 }
 
 const path = (id: string, suffix = "") =>
@@ -188,7 +206,18 @@ export class LiveMonitors {
     query?: Record<string, string>,
     key?: string,
   ): Promise<T> {
-    const { data, requestId } = await this.send(
+    const { data, requestId } = await this.wire(method, path, options, body, query, key);
+    return { ...(convert(data, false) as object), ...(requestId && { requestId }) } as T;
+  }
+  private async wire(
+    method: MonitorCall["method"],
+    path: string,
+    options: RequestOptions,
+    body?: object,
+    query?: Record<string, string>,
+    key?: string,
+  ) {
+    return this.send(
       {
         method,
         path,
@@ -200,7 +229,6 @@ export class LiveMonitors {
       },
       options,
     );
-    return { ...(convert(data, false) as object), ...(requestId && { requestId }) } as T;
   }
   async create(
     params: LiveFields & {
@@ -315,6 +343,10 @@ export class LiveMonitors {
     const q: Record<string, string> = {};
     if (after !== undefined) q.after = after;
     if (limit !== undefined) q.limit = String(limit);
-    return this.call("GET", path(id, "/deliveries"), options, undefined, q);
+    const { data, requestId } = await this.wire("GET", path(id, "/deliveries"), options, undefined, q);
+    const page = convert(data, false) as LivePage<LiveDelivery>;
+    const rows = Array.isArray(data.data) ? data.data : [];
+    page.data = rows.map((row) => decodeLiveDelivery((row ?? {}) as Record<string, unknown>));
+    return { ...page, ...(requestId && { requestId }) };
   }
 }
