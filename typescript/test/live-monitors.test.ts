@@ -104,10 +104,10 @@ it("patches with nulls and sends batch mutations to the collection", async () =>
     schedule: { interval: "90m" },
     webhook: null,
   });
-  await client.monitors.update("m", { schedule: null });
+  await client.monitors.update("m", { schedule: "live" });
   expect(bodies).toEqual([
     { schedule: { interval: "90m" }, webhook: null },
-    { schedule: null },
+    { schedule: "live" },
   ]);
   await client.monitors.updateMany({ ids: ["m"] }, { status: "paused" });
   await client.monitors.deleteMany({ ids: ["m"] });

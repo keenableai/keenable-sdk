@@ -3,6 +3,7 @@ package keenable
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/url"
 	"strconv"
 )
@@ -19,11 +20,39 @@ type LiveSearch struct {
 }
 
 // LiveSchedule sets when deliveries happen: Interval ("6h", "90m"; from 5m),
-// or Cron with an optional Timezone. Without a schedule the monitor is live.
+// or Cron with an optional Timezone. Omitting the schedule on create selects a ten-minute interval.
 type LiveSchedule struct {
+	Live     bool   `json:"-"`
 	Interval string `json:"interval,omitempty"`
 	Cron     string `json:"cron,omitempty"`
 	Timezone string `json:"timezone,omitempty"`
+}
+
+// MarshalJSON encodes live delivery as the API's string and timed delivery as an object.
+func (s LiveSchedule) MarshalJSON() ([]byte, error) {
+	type timed LiveSchedule
+	if !s.Live {
+		return json.Marshal(timed(s))
+	}
+	if s.Interval != "" || s.Cron != "" || s.Timezone != "" {
+		return nil, errors.New("live delivery cannot have an interval, cron or timezone")
+	}
+	return json.Marshal("live")
+}
+
+func (s *LiveSchedule) UnmarshalJSON(data []byte) error {
+	type timed LiveSchedule
+	var mode string
+	if err := json.Unmarshal(data, &mode); err == nil && mode == "live" {
+		*s = LiveSchedule{Live: true}
+		return nil
+	}
+	var value timed
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+	*s = LiveSchedule(value)
+	return nil
 }
 
 // LiveWebhook is where deliveries go. Headers (up to 10) are sent with every

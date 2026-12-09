@@ -112,11 +112,11 @@ def test_update_sends_nulls_and_bulk_selectors():
     with httpx.Client(transport=httpx.MockTransport(handle)) as hc:
         client = Keenable(api_key="test", client=hc)
         client.monitors.update(
-            "m", schedule=None, search={"query": "plants"}, max_results=5
+            "m", schedule="live", search={"query": "plants"}, max_results=5
         )
         assert calls[0].method == "PATCH" and calls[0].url.path == "/v2/monitors/m"
         assert json.loads(calls[0].content) == {
-            "schedule": None,
+            "schedule": "live",
             "search": {"query": "plants"},
             "max_results": 5,
         }
@@ -184,7 +184,12 @@ def test_live_search_encodes_mapping_and_empty_exclusions():
 
 def test_deleted_monitor_keeps_its_deletion_timestamp():
     timestamp = "2026-12-09T18:01:20Z"
-    deleted = {**MONITOR, "status": "deleted", "deleted_at": timestamp}
+    deleted = {
+        **MONITOR,
+        "status": "deleted",
+        "deleted_at": timestamp,
+        "schedule": "live",
+    }
 
     def handle(req):
         assert req.method == "DELETE"
@@ -194,3 +199,4 @@ def test_deleted_monitor_keeps_its_deletion_timestamp():
         monitor = Keenable(api_key="test", client=hc).monitors.delete("m")
         assert monitor.status == "deleted"
         assert monitor.deleted_at == timestamp
+        assert monitor.schedule == "live"

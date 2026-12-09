@@ -19,18 +19,77 @@ pub struct LiveSearch {
 }
 
 /// When deliveries happen: `interval` ("6h", "90m"; from 5m), or `cron` with
-/// an optional `timezone`. Without a schedule the monitor is live.
-#[derive(Clone, Default, Serialize, Deserialize)]
+/// an optional `timezone`. Omitting the schedule on create selects a ten-minute interval.
+#[derive(Clone, Default)]
 pub struct LiveSchedule {
+    /// Set to true for as-found delivery. Leave the remaining fields empty.
+    pub live: bool,
     /// A delivery every N, one unit: `m`, `h`, `d` or `w`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub interval: Option<String>,
     /// Five-field cron expression.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cron: Option<String>,
     /// IANA time zone for `cron`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub timezone: Option<String>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct TimedSchedule {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    interval: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    cron: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    timezone: Option<String>,
+}
+
+impl Serialize for LiveSchedule {
+    fn serialize<S: serde::Serializer>(
+        &self,
+        serializer: S,
+    ) -> std::result::Result<S::Ok, S::Error> {
+        if self.live {
+            if self.interval.is_some() || self.cron.is_some() || self.timezone.is_some() {
+                return Err(serde::ser::Error::custom(
+                    "live delivery cannot have an interval, cron or timezone",
+                ));
+            }
+            return serializer.serialize_str("live");
+        }
+        TimedSchedule {
+            interval: self.interval.clone(),
+            cron: self.cron.clone(),
+            timezone: self.timezone.clone(),
+        }
+        .serialize(serializer)
+    }
+}
+
+impl<'de> Deserialize<'de> for LiveSchedule {
+    fn deserialize<D: serde::Deserializer<'de>>(
+        deserializer: D,
+    ) -> std::result::Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum Wire {
+            Mode(String),
+            Timed(TimedSchedule),
+        }
+        match Wire::deserialize(deserializer)? {
+            Wire::Mode(s) if s == "live" => Ok(Self {
+                live: true,
+                ..Self::default()
+            }),
+            Wire::Mode(_) => Err(serde::de::Error::custom(
+                "expected live or a schedule object",
+            )),
+            Wire::Timed(t) => Ok(Self {
+                live: false,
+                interval: t.interval,
+                cron: t.cron,
+                timezone: t.timezone,
+            }),
+        }
+    }
 }
 
 /// Webhook destination and event selection.
@@ -66,7 +125,7 @@ pub struct LiveCreateParams {
     /// Display name; defaults to `search.query`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
-    /// Delivery schedule; `None` for live delivery.
+    /// Delivery schedule. Omit to use the ten-minute default.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub schedule: Option<LiveSchedule>,
     /// Webhook settings.
@@ -175,7 +234,7 @@ pub struct LiveMonitor {
     /// Why it is paused: `client`, `internal_error` or `insufficient_credits`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub paused_reason: Option<String>,
-    /// Delivery schedule; `None` when live.
+    /// Delivery schedule. Earlier servers may return null for live delivery.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub schedule: Option<LiveSchedule>,
     /// Webhook settings, when set.

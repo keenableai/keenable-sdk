@@ -918,7 +918,7 @@ async fn live_monitor_update_sends_nulls() {
     let server = start(Script::Replies(vec![ok(200, live_monitor())])).await;
     let client = keyed(&server);
     let fields = serde_json::Map::from_iter([
-        ("schedule".to_string(), Value::Null),
+        ("schedule".to_string(), json!("live")),
         ("max_results".to_string(), json!(5)),
     ]);
     client.monitors().update("mon_a", fields).await.unwrap();
@@ -927,7 +927,7 @@ async fn live_monitor_update_sends_nulls() {
     assert_eq!(requests[0].path, "/v2/monitors/mon_a");
     assert_eq!(
         body(&requests[0]),
-        json!({"schedule": null, "max_results": 5})
+        json!({"schedule": "live", "max_results": 5})
     );
 }
 
@@ -1003,4 +1003,11 @@ async fn live_delete_many_returns_deleted_monitors() {
     assert_eq!(result.data.len(), 1);
     assert_eq!(result.data[0].deleted_at.as_deref(), Some(timestamp));
     assert_eq!(result.data[0].status, "deleted");
+}
+
+#[test]
+fn live_schedule_round_trips_as_the_literal() {
+    let schedule: crate::LiveSchedule = serde_json::from_value(json!("live")).unwrap();
+    assert!(schedule.live);
+    assert_eq!(serde_json::to_value(schedule).unwrap(), json!("live"));
 }

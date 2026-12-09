@@ -17,6 +17,7 @@ export interface LiveSearch {
   moderation?: "moderate" | "strict" | "" | null;
 }
 export type LiveSchedule =
+  | "live"
   | { interval: string; cron?: never; timezone?: never }
   | { cron: string; timezone?: string; interval?: never };
 export interface LiveWebhookInput {
@@ -32,7 +33,7 @@ export interface LiveWebhook {
 export interface LiveFields {
   name?: string;
   search?: LiveSearch;
-  schedule?: LiveSchedule | null;
+  schedule?: LiveSchedule;
   webhook?: LiveWebhookInput | null;
   deduplicate?: boolean;
   maxResults?: number | null;

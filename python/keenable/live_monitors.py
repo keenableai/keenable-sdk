@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator, Iterator, Mapping
 from dataclasses import asdict, dataclass, field, fields, is_dataclass
-from typing import TYPE_CHECKING, Any, TypeVar
+from typing import TYPE_CHECKING, Any, Literal, TypeVar
 from uuid import uuid4
 
 from .monitors import (
@@ -56,7 +56,7 @@ class Monitor:
     name: str = ""
     status: str = "active"
     paused_reason: str | None = None
-    schedule: Schedule | None = None
+    schedule: Schedule | Literal["live"] | None = None
     webhook: Webhook | None = None
     max_results: int | None = 10
     min_importance: str = "regular"
@@ -111,7 +111,9 @@ def _monitor(obj: Mapping[str, Any], request_id: str | None = None) -> Monitor:
         obj,
         request_id=request_id or obj.get("request_id"),
         search=_model(Search, obj.get("search") or {"query": ""}),
-        schedule=_model(Schedule, obj["schedule"]) if obj.get("schedule") else None,
+        schedule="live"
+        if obj.get("schedule") == "live"
+        else (_model(Schedule, obj["schedule"]) if obj.get("schedule") else None),
         webhook=_model(Webhook, obj["webhook"]) if obj.get("webhook") else None,
     )
 

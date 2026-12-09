@@ -552,3 +552,14 @@ func TestLiveDeleteManyReturnsDeletedMonitors(t *testing.T) {
 		t.Fatalf("deleted monitor details: %+v", out)
 	}
 }
+
+func TestLiveScheduleRoundTrips(t *testing.T) {
+	var schedule keenable.LiveSchedule
+	if err := json.Unmarshal([]byte(`"live"`), &schedule); err != nil || !schedule.Live {
+		t.Fatalf("decode live delivery: %+v, %v", schedule, err)
+	}
+	data, err := json.Marshal(schedule)
+	if err != nil || string(data) != `"live"` {
+		t.Fatalf("encode live delivery: %s, %v", data, err)
+	}
+}
