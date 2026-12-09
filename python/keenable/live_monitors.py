@@ -7,6 +7,7 @@ from dataclasses import asdict, dataclass, field, fields, is_dataclass
 from typing import TYPE_CHECKING, Any, Literal, TypedDict, TypeVar, Union
 from uuid import uuid4
 
+from .errors import KeenableAPIError
 from .models import Money
 from .monitors import (
     ListPage,
@@ -244,23 +245,54 @@ def _delivery(obj: Mapping[str, Any]) -> Delivery:
     )
 
 
-def _result_page(obj: Mapping[str, Any]) -> ResultPage:
-    return _model(ResultPage, obj, results=_results(obj.get("results")))
+def _unexpected(
+    what: str, obj: Mapping[str, Any], request_id: str | None
+) -> KeenableAPIError:
+    return KeenableAPIError(
+        f"Unexpected response from the Keenable API: {what}: {dict(obj)!r}",
+        200,
+        request_id=request_id,
+    )
 
 
-def _bulk_update(obj: Mapping[str, Any]) -> BulkUpdateResult:
+def _result_page(obj: Mapping[str, Any], request_id: str | None) -> ResultPage:
+    results = obj.get("results")
+    if not isinstance(results, list):
+        raise _unexpected("results must be a list", obj, request_id)
+    return _model(ResultPage, obj, results=_results(results))
+
+
+def _ids(obj: Mapping[str, Any], key: str, request_id: str | None) -> list[str]:
+    value = obj.get(key)
+    if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
+        raise _unexpected(f"{key} must be a list of IDs", obj, request_id)
+    return list(value)
+
+
+def _optional_list(
+    obj: Mapping[str, Any], key: str, request_id: str | None
+) -> list[Any]:
+    value = obj.get(key)
+    if value is None:
+        return []
+    if not isinstance(value, list):
+        raise _unexpected(f"{key} must be a list", obj, request_id)
+    return list(value)
+
+
+def _bulk_update(obj: Mapping[str, Any], request_id: str | None) -> BulkUpdateResult:
     return BulkUpdateResult(
-        affected=list(obj.get("affected") or []),
-        not_found=list(obj.get("not_found") or []),
-        secrets=list(obj.get("secrets") or []),
+        affected=_ids(obj, "affected", request_id),
+        not_found=_ids(obj, "not_found", request_id),
+        secrets=_optional_list(obj, "secrets", request_id),
     )
 
 
 def _bulk_delete(obj: Mapping[str, Any], request_id: str | None) -> BulkDeleteResult:
     return BulkDeleteResult(
-        affected=list(obj.get("affected") or []),
-        not_found=list(obj.get("not_found") or []),
-        data=[_monitor(m, request_id) for m in obj.get("data") or []],
+        affected=_ids(obj, "affected", request_id),
+        not_found=_ids(obj, "not_found", request_id),
+        data=[_monitor(m, request_id) for m in _optional_list(obj, "data", request_id)],
     )
 
 
@@ -348,10 +380,10 @@ class Monitors:
             version="v2",
             safe=False,
         )
-        data, _ = self._client._monitors_request(
+        data, rid = self._client._monitors_request(
             call, timeout=timeout, max_retries=max_retries, extra_headers=extra_headers
         )
-        return _bulk_update(data)
+        return _bulk_update(data, rid)
 
     def delete_many(
         self,
@@ -438,10 +470,10 @@ class Monitors:
             params={"cursor": cursor},
             version="v2",
         )
-        data, _ = self._client._monitors_request(
+        data, rid = self._client._monitors_request(
             call, timeout=timeout, max_retries=max_retries, extra_headers=extra_headers
         )
-        return _result_page(data)
+        return _result_page(data, rid)
 
     def deliveries(
         self,
@@ -616,10 +648,10 @@ class AsyncMonitors:
             version="v2",
             safe=False,
         )
-        data, _ = await self._client._monitors_request(
+        data, rid = await self._client._monitors_request(
             call, timeout=timeout, max_retries=max_retries, extra_headers=extra_headers
         )
-        return _bulk_update(data)
+        return _bulk_update(data, rid)
 
     async def delete_many(
         self,
@@ -706,10 +738,10 @@ class AsyncMonitors:
             params={"cursor": cursor},
             version="v2",
         )
-        data, _ = await self._client._monitors_request(
+        data, rid = await self._client._monitors_request(
             call, timeout=timeout, max_retries=max_retries, extra_headers=extra_headers
         )
-        return _result_page(data)
+        return _result_page(data, rid)
 
     async def deliveries(
         self,

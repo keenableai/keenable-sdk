@@ -2,8 +2,9 @@ import asyncio
 import json
 
 import httpx
+import pytest
 
-from keenable import AsyncKeenable, Keenable, LiveSearch
+from keenable import AsyncKeenable, Keenable, KeenableAPIError, LiveSearch
 
 MONITOR = {
     "id": "m",
@@ -108,6 +109,14 @@ def test_update_sends_live_nulls_and_bulk_selectors():
 
     def handle(req):
         calls.append(req)
+        if req.url.path == "/v2/monitors" and req.method == "PATCH":
+            return httpx.Response(
+                200, json={"affected": ["m"], "not_found": [], "secrets": []}
+            )
+        if req.url.path == "/v2/monitors" and req.method == "DELETE":
+            return httpx.Response(
+                200, json={"affected": ["m"], "not_found": [], "data": [MONITOR]}
+            )
         return httpx.Response(200, json=MONITOR)
 
     with httpx.Client(transport=httpx.MockTransport(handle)) as hc:
@@ -126,8 +135,10 @@ def test_update_sends_live_nulls_and_bulk_selectors():
             "max_results": None,
             "snippet_max_length": None,
         }
-        client.monitors.update_many({"ids": ["m"]}, {"status": "paused"})
-        client.monitors.delete_many({"ids": ["m"]})
+        updated = client.monitors.update_many({"ids": ["m"]}, {"status": "paused"})
+        assert updated.affected == ["m"] and updated.secrets == []
+        deleted = client.monitors.delete_many({"ids": ["m"]})
+        assert deleted.affected == ["m"] and deleted.data[0].id == "m"
         assert [(req.method, req.url.path) for req in calls[1:]] == [
             ("PATCH", "/v2/monitors"),
             ("DELETE", "/v2/monitors"),
@@ -350,3 +361,72 @@ def test_deleted_monitor_keeps_its_deletion_timestamp_and_partial_search():
         assert monitor.status == "deleted"
         assert monitor.deleted_at == timestamp
         assert monitor.schedule == "live"
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"next_cursor": None, "next_url": None},
+        {"results": None, "next_cursor": None},
+        {"results": {"id": "r"}},
+    ],
+)
+def test_delivery_page_refuses_missing_results(body):
+    def handle(req):
+        return httpx.Response(200, json=body, headers={"X-Request-Id": "req-1"})
+
+    with httpx.Client(transport=httpx.MockTransport(handle)) as hc:
+        monitors = Keenable(api_key="test", client=hc).monitors
+        with pytest.raises(KeenableAPIError) as err:
+            monitors.delivery_page("m", "dlv_11", "dlv_11.50")
+        assert err.value.request_id == "req-1"
+
+
+def test_delivery_page_accepts_empty_results():
+    def handle(req):
+        return httpx.Response(200, json={"results": [], "next_cursor": None})
+
+    with httpx.Client(transport=httpx.MockTransport(handle)) as hc:
+        page = Keenable(api_key="test", client=hc).monitors.delivery_page(
+            "m", "dlv_11", "dlv_11.50"
+        )
+        assert page.results == [] and page.next_cursor is None
+
+
+@pytest.mark.parametrize(
+    "method, body",
+    [
+        ("PATCH", {"not_found": [], "secrets": []}),
+        ("PATCH", {"affected": None, "not_found": []}),
+        ("PATCH", {"affected": ["m"]}),
+        ("PATCH", {"affected": ["m"], "not_found": [], "secrets": {}}),
+        ("DELETE", {"not_found": [], "data": []}),
+        ("DELETE", {"affected": ["m"], "not_found": None}),
+        ("DELETE", {"affected": [1], "not_found": []}),
+        ("DELETE", {"affected": ["m"], "not_found": [], "data": {}}),
+    ],
+)
+def test_bulk_results_refuse_missing_arrays(method, body):
+    def handle(req):
+        return httpx.Response(200, json=body)
+
+    with httpx.Client(transport=httpx.MockTransport(handle)) as hc:
+        monitors = Keenable(api_key="test", client=hc).monitors
+        with pytest.raises(KeenableAPIError):
+            if method == "PATCH":
+                monitors.update_many({"ids": ["m"]}, {"status": "paused"})
+            else:
+                monitors.delete_many({"ids": ["m"]})
+
+
+def test_async_delivery_page_refuses_missing_results():
+    async def run():
+        def handle(req):
+            return httpx.Response(200, json={"next_cursor": None})
+
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handle)) as hc:
+            monitors = AsyncKeenable(api_key="test", client=hc).monitors
+            with pytest.raises(KeenableAPIError):
+                await monitors.delivery_page("m", "dlv_11", "dlv_11.50")
+
+    asyncio.run(run())
