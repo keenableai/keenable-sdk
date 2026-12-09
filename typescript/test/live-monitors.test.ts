@@ -116,3 +116,15 @@ it("patches with nulls and sends batch mutations to the collection", async () =>
     { ids: ["m"] },
   ]);
 });
+
+it("rejects non-finite caps before sending and allows listing deleted monitors", async () => {
+  const client = new Keenable({
+    apiKey: "test",
+    fetch: async url => {
+      expect(String(url)).toContain("status=deleted");
+      return Response.json({ data: [], has_more: false });
+    },
+  });
+  await expect(client.monitors.update("m", { maxResults: NaN })).rejects.toThrow(/finite/);
+  await expect(client.monitors.list({ status: "deleted" })).resolves.toMatchObject({ data: [] });
+});

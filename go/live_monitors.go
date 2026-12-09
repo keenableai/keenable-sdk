@@ -68,6 +68,28 @@ func (p LiveCreateParams) MarshalJSON() ([]byte, error) {
 	return json.Marshal(body)
 }
 
+// UnmarshalJSON preserves the difference between an omitted cap and explicit null.
+func (p *LiveCreateParams) UnmarshalJSON(data []byte) error {
+	type plain LiveCreateParams
+	var wire struct {
+		plain
+		MaxResults json.RawMessage `json:"max_results"`
+	}
+	if err := json.Unmarshal(data, &wire); err != nil {
+		return err
+	}
+	result := LiveCreateParams(wire.plain)
+	if string(wire.MaxResults) == "null" {
+		result.NoResultLimit = true
+	} else if len(wire.MaxResults) != 0 {
+		if err := json.Unmarshal(wire.MaxResults, &result.MaxResults); err != nil {
+			return err
+		}
+	}
+	*p = result
+	return nil
+}
+
 // LiveMonitor is a v2 monitor. MaxResults nil means no limit.
 type LiveMonitor struct {
 	Deduplicate     *bool             `json:"deduplicate,omitempty"`

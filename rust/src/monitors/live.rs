@@ -49,6 +49,12 @@ pub struct LiveWebhook {
     pub secret: Option<String>,
 }
 
+fn result_cap<'de, D: serde::Deserializer<'de>>(
+    value: D,
+) -> std::result::Result<Option<Option<u32>>, D::Error> {
+    Option::<u32>::deserialize(value).map(Some)
+}
+
 /// Options for creating a topic monitor.
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct LiveCreateParams {
@@ -68,7 +74,11 @@ pub struct LiveCreateParams {
     pub webhook: Option<LiveWebhook>,
     /// Most results per delivery. `None` keeps the default (10);
     /// `Some(None)` sends null: no limit.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "result_cap",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub max_results: Option<Option<u32>>,
     /// Deliver only results of this importance or higher: `regular`,
     /// `notable` or `major`.

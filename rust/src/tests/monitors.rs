@@ -969,3 +969,19 @@ async fn live_bulk_create_and_delivery_cursor() {
         vec![("cursor".to_string(), "12.50".to_string())]
     );
 }
+
+#[test]
+fn live_result_cap_round_trip() {
+    for cap in [
+        None,
+        Some(serde_json::Value::Null),
+        Some(serde_json::json!(17)),
+    ] {
+        let mut request = serde_json::json!({"search":{"query":"topic"}});
+        if let Some(cap) = cap {
+            request["max_results"] = cap;
+        }
+        let parsed: crate::LiveCreateParams = serde_json::from_value(request.clone()).unwrap();
+        assert_eq!(serde_json::to_value(parsed).unwrap(), request);
+    }
+}

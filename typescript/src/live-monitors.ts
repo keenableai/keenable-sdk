@@ -118,7 +118,7 @@ export interface LivePage<T> {
 }
 type Patch = LiveFields & { status?: "active" | "paused" };
 type ListOptions = RequestOptions & {
-  status?: "active" | "paused";
+  status?: "active" | "paused" | "deleted";
   name?: string;
   metadata?: Record<string, string>;
   limit?: number;
@@ -126,6 +126,9 @@ type ListOptions = RequestOptions & {
 };
 
 function convert(value: unknown, toWire: boolean): unknown {
+  if (toWire && typeof value === "number" && !Number.isFinite(value)) {
+    throw new TypeError("Monitor numeric fields must be finite");
+  }
   if (Array.isArray(value)) return value.map((v) => convert(v, toWire));
   if (value === null || typeof value !== "object") return value;
   const result: Record<string, unknown> = {};
@@ -163,9 +166,9 @@ export class LiveMonitors {
       },
       options,
     );
-    return { ...(convert(data, false) as object), requestId } as T;
+    return { ...(convert(data, false) as object), ...(requestId && { requestId }) } as T;
   }
-  create(
+  async create(
     params: LiveFields & {
       search: LiveSearch;
       idempotencyKey?: string;
@@ -182,7 +185,7 @@ export class LiveMonitors {
       idempotencyKey || newKey(),
     );
   }
-  deliveryPage(
+  async deliveryPage(
     id: string,
     deliveryId: string,
     cursor: string,
@@ -196,7 +199,7 @@ export class LiveMonitors {
       { cursor },
     );
   }
-  createMany(
+  async createMany(
     monitors: (LiveFields & { search: LiveSearch })[],
     options: RequestOptions & { idempotencyKey?: string } = {},
   ): Promise<{ data: LiveMonitor[] }> {
@@ -210,7 +213,7 @@ export class LiveMonitors {
       idempotencyKey || newKey(),
     );
   }
-  updateMany(
+  async updateMany(
     selector: Selector,
     changes: Patch,
     options: RequestOptions = {},
@@ -220,13 +223,13 @@ export class LiveMonitors {
       set: changes,
     });
   }
-  deleteMany(
+  async deleteMany(
     selector: Selector,
     options: RequestOptions = {},
   ): Promise<MutationResult> {
     return this.call("DELETE", "monitors", options, selector);
   }
-  list(params: ListOptions = {}): Promise<LivePage<LiveMonitor>> {
+  async list(params: ListOptions = {}): Promise<LivePage<LiveMonitor>> {
     const { status, name, limit, cursor, metadata, ...opts } = params;
     const q: Record<string, string> = {};
     for (const [k, v] of Object.entries({ status, name, limit, cursor }))
@@ -243,10 +246,10 @@ export class LiveMonitors {
       cursor = page.hasMore ? (page.nextCursor ?? undefined) : undefined;
     } while (cursor);
   }
-  get(id: string, options: RequestOptions = {}): Promise<LiveMonitor> {
+  async get(id: string, options: RequestOptions = {}): Promise<LiveMonitor> {
     return this.call("GET", path(id), options);
   }
-  update(id: string, params: Patch & RequestOptions): Promise<LiveMonitor> {
+  async update(id: string, params: Patch & RequestOptions): Promise<LiveMonitor> {
     const { signal, timeoutMs, maxRetries, headers, ...body } = params;
     return this.call(
       "PATCH",
@@ -255,22 +258,22 @@ export class LiveMonitors {
       body,
     );
   }
-  pause(id: string, options: RequestOptions = {}): Promise<LiveMonitor> {
+  async pause(id: string, options: RequestOptions = {}): Promise<LiveMonitor> {
     return this.update(id, { ...options, status: "paused" });
   }
-  resume(id: string, options: RequestOptions = {}): Promise<LiveMonitor> {
+  async resume(id: string, options: RequestOptions = {}): Promise<LiveMonitor> {
     return this.update(id, { ...options, status: "active" });
   }
-  trigger(id: string, options: RequestOptions = {}): Promise<LiveMonitor> {
+  async trigger(id: string, options: RequestOptions = {}): Promise<LiveMonitor> {
     return this.call("POST", path(id, "/trigger"), options);
   }
-  restore(id: string, options: RequestOptions = {}): Promise<LiveMonitor> {
+  async restore(id: string, options: RequestOptions = {}): Promise<LiveMonitor> {
     return this.call("POST", path(id, "/restore"), options);
   }
-  delete(id: string, options: RequestOptions = {}): Promise<LiveMonitor> {
+  async delete(id: string, options: RequestOptions = {}): Promise<LiveMonitor> {
     return this.call("DELETE", path(id), options);
   }
-  deliveries(
+  async deliveries(
     id: string,
     params: RequestOptions & { after?: string; limit?: number } = {},
   ): Promise<LivePage<LiveDelivery>> {

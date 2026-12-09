@@ -168,3 +168,15 @@ def test_bulk_create_and_delivery_cursor():
             == "m"
         )
         assert monitors.delivery_page("m", "11", "11.50")["next_cursor"] is None
+
+
+def test_live_search_encodes_mapping_and_empty_exclusions():
+    from collections import UserDict
+
+    from keenable.live_monitors import _body, _monitor
+
+    assert _body({"search": UserDict(query="topic")}) == {"search": {"query": "topic"}}
+    assert _body({"search": LiveSearch("topic", exclude_domains=[])}) == {
+        "search": {"query": "topic", "exclude_domains": []}
+    }
+    assert _monitor(dict(MONITOR, request_id="body-id")).request_id == "body-id"

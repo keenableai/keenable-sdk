@@ -107,7 +107,7 @@ def _monitor(obj: Mapping[str, Any], request_id: str | None = None) -> Monitor:
     return _model(
         Monitor,
         obj,
-        request_id=request_id,
+        request_id=request_id or obj.get("request_id"),
         search=_model(Search, obj.get("search") or {"query": ""}),
         schedule=_model(Schedule, obj["schedule"]) if obj.get("schedule") else None,
         webhook=_model(Webhook, obj["webhook"]) if obj.get("webhook") else None,
@@ -118,7 +118,7 @@ def _delivery(obj: Mapping[str, Any]) -> Delivery:
     return _model(
         Delivery,
         obj,
-        results=[_model(Result, r) for r in obj.get("results") or []],
+        results=[_model(Result, r) for r in obj["results"]],
     )
 
 
@@ -127,8 +127,10 @@ def _wire(value: Any) -> Any:
         return {
             k: _wire(v)
             for k, v in asdict(value).items()
-            if v is not None and v != [] and k != "secret"
+            if v is not None and (v != [] or k == "exclude_domains") and k != "secret"
         }
+    if isinstance(value, Mapping):
+        return {k: _wire(v) for k, v in value.items()}
     return value
 
 

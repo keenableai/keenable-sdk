@@ -523,3 +523,17 @@ func TestLiveBulkCreateAndDeliveryCursor(t *testing.T) {
 		t.Fatalf("requests %+v", *seen)
 	}
 }
+
+func TestLiveCreateCapRoundTrip(t *testing.T) {
+	for _, field := range []string{"", `,"max_results":null`, `,"max_results":17`} {
+		raw := `{"search":{"query":"topic"}` + field + "}"
+		var input keenable.LiveCreateParams
+		if err := json.Unmarshal([]byte(raw), &input); err != nil {
+			t.Fatal(err)
+		}
+		got, err := json.Marshal(input)
+		if err != nil || string(got) != raw {
+			t.Fatalf("round trip %s: %s, %v", raw, got, err)
+		}
+	}
+}
