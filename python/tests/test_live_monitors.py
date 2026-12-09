@@ -1,5 +1,7 @@
 import asyncio
 import json
+import sys
+import typing
 
 import httpx
 import pytest
@@ -430,3 +432,22 @@ def test_async_delivery_page_refuses_missing_results():
                 await monitors.delivery_page("m", "dlv_11", "dlv_11.50")
 
     asyncio.run(run())
+
+
+@pytest.mark.skipif(
+    sys.version_info < (3, 10), reason="X | None annotations need Python 3.10"
+)
+def test_type_hints_resolve_at_runtime():
+    from keenable.live_monitors import (
+        AsyncMonitors,
+        MonitorChanges,
+        MonitorFields,
+        Monitors,
+        Unpack,
+    )
+
+    for cls in (Monitors, AsyncMonitors):
+        create = typing.get_type_hints(cls.create, include_extras=True)
+        update = typing.get_type_hints(cls.update, include_extras=True)
+        assert create["fields"] == Unpack[MonitorFields]
+        assert update["fields"] == Unpack[MonitorChanges]

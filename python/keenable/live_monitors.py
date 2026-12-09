@@ -2,10 +2,16 @@
 
 from __future__ import annotations
 
+import sys
 from collections.abc import AsyncIterator, Iterator, Mapping
 from dataclasses import asdict, dataclass, field, fields, is_dataclass
 from typing import TYPE_CHECKING, Any, Literal, TypedDict, TypeVar, Union
 from uuid import uuid4
+
+if sys.version_info >= (3, 11):
+    from typing import Unpack
+else:
+    from typing_extensions import Unpack
 
 from .errors import KeenableAPIError
 from .models import Money
@@ -22,7 +28,6 @@ from .monitors import (
 
 if TYPE_CHECKING:
     from _typeshed import DataclassInstance
-    from typing_extensions import Unpack
 
     from .client import AsyncKeenable, Keenable
 
