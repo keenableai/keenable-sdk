@@ -180,3 +180,17 @@ def test_live_search_encodes_mapping_and_empty_exclusions():
         "search": {"query": "topic", "exclude_domains": []}
     }
     assert _monitor(dict(MONITOR, request_id="body-id")).request_id == "body-id"
+
+
+def test_deleted_monitor_keeps_its_deletion_timestamp():
+    timestamp = "2026-12-09T18:01:20Z"
+    deleted = {**MONITOR, "status": "deleted", "deleted_at": timestamp}
+
+    def handle(req):
+        assert req.method == "DELETE"
+        return httpx.Response(200, json=deleted)
+
+    with httpx.Client(transport=httpx.MockTransport(handle)) as hc:
+        monitor = Keenable(api_key="test", client=hc).monitors.delete("m")
+        assert monitor.status == "deleted"
+        assert monitor.deleted_at == timestamp

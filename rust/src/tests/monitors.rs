@@ -985,3 +985,22 @@ fn live_result_cap_round_trip() {
         assert_eq!(serde_json::to_value(parsed).unwrap(), request);
     }
 }
+
+#[tokio::test]
+async fn live_delete_many_returns_deleted_monitors() {
+    let timestamp = "2026-12-09T18:01:20Z";
+    let server = start(Script::Replies(vec![ok(
+        200,
+        json!({
+            "affected": ["m"], "not_found": [],
+            "data": [{"id":"m", "status":"deleted", "deleted_at":timestamp}]
+        }),
+    )]))
+    .await;
+    let client = keyed(&server);
+    let selector = serde_json::Map::from_iter([("ids".into(), json!(["m"]))]);
+    let result = client.monitors().delete_many(selector).await.unwrap();
+    assert_eq!(result.data.len(), 1);
+    assert_eq!(result.data[0].deleted_at.as_deref(), Some(timestamp));
+    assert_eq!(result.data[0].status, "deleted");
+}

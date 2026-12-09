@@ -537,3 +537,18 @@ func TestLiveCreateCapRoundTrip(t *testing.T) {
 		}
 	}
 }
+
+func TestLiveDeleteManyReturnsDeletedMonitors(t *testing.T) {
+	const timestamp = "2026-12-09T18:01:20Z"
+	c, _ := monitorServer(t, "key", mreply{200, map[string]any{
+		"affected": []string{"m"}, "not_found": []string{},
+		"data": []any{map[string]any{"id": "m", "status": "deleted", "deleted_at": timestamp}},
+	}})
+	out, err := c.Monitors.DeleteMany(context.Background(), keenable.LiveBulkSelector{IDs: []string{"m"}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(out.Data) != 1 || out.Data[0].DeletedAt == nil || *out.Data[0].DeletedAt != timestamp || out.Data[0].Status != "deleted" {
+		t.Fatalf("deleted monitor details: %+v", out)
+	}
+}

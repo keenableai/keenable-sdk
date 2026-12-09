@@ -109,6 +109,7 @@ type LiveMonitor struct {
 	NextDeliveryAt  *string           `json:"next_delivery_at"`
 	CreatedAt       string            `json:"created_at"`
 	UpdatedAt       string            `json:"updated_at"`
+	DeletedAt       *string           `json:"deleted_at,omitempty"`
 	RestorableUntil *string           `json:"restorable_until"`
 	RequestID       string            `json:"-"`
 }
@@ -209,8 +210,9 @@ type LiveBulkSelector struct {
 }
 
 type LiveBulkResult struct {
-	Affected []string `json:"affected"`
-	NotFound []string `json:"not_found"`
+	Data     []LiveMonitor `json:"data,omitempty"`
+	Affected []string      `json:"affected"`
+	NotFound []string      `json:"not_found"`
 	Secrets  []struct {
 		ID      string      `json:"id"`
 		Webhook LiveWebhook `json:"webhook"`

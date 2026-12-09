@@ -68,6 +68,7 @@ class Monitor:
     restorable_until: str | None = None
     request_id: str | None = None
     deduplicate: bool = True
+    deleted_at: str | None = None
 
 
 @dataclass

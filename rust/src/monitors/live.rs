@@ -170,7 +170,7 @@ pub struct LiveMonitor {
     /// The standing query.
     #[serde(default)]
     pub search: LiveSearch,
-    /// Active or paused.
+    /// Active, paused or deleted.
     pub status: String,
     /// Why it is paused: `client`, `internal_error` or `insufficient_credits`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -202,6 +202,9 @@ pub struct LiveMonitor {
     /// Update timestamp.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub updated_at: Option<String>,
+    /// Time the monitor was deleted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub deleted_at: Option<String>,
     /// Restoration deadline, on a deleted monitor.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub restorable_until: Option<String>,
@@ -218,6 +221,9 @@ response!(LiveMonitor);
 /// Outcome of a collection update or delete.
 #[derive(Clone, Default, Deserialize)]
 pub struct LiveBulkResult {
+    /// Deleted monitor objects when returned by the server.
+    #[serde(default)]
+    pub data: Vec<LiveMonitor>,
     /// IDs changed by this call.
     pub affected: Vec<String>,
     /// IDs outside the selection.

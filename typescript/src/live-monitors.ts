@@ -48,7 +48,7 @@ export interface LiveMonitor {
     excludeDomains: string[] | null;
     moderation: "moderate" | "strict";
   };
-  status: "active" | "paused";
+  status: "active" | "paused" | "deleted";
   pausedReason?: "client" | "internal_error" | "insufficient_credits";
   schedule: LiveSchedule | null;
   webhook?: LiveWebhook;
@@ -60,6 +60,7 @@ export interface LiveMonitor {
   nextDeliveryAt: string | null;
   createdAt: string;
   updatedAt: string;
+  deletedAt?: string;
   restorableUntil?: string;
   requestId?: string;
 }
@@ -117,7 +118,10 @@ export interface LivePage<T> {
   nextCursor?: string | null;
   requestId?: string;
 }
-type Patch = LiveFields & { status?: "active" | "paused" };
+type Patch = Omit<LiveFields, "search"> & {
+  search?: Partial<LiveSearch>;
+  status?: "active" | "paused";
+};
 type ListOptions = RequestOptions & {
   status?: "active" | "paused" | "deleted";
   name?: string;
@@ -236,7 +240,7 @@ export class LiveMonitors {
   async deleteMany(
     selector: Selector,
     options: RequestOptions = {},
-  ): Promise<MutationResult> {
+  ): Promise<MutationResult & { data?: LiveMonitor[] }> {
     return this.call("DELETE", "monitors", options, selector);
   }
   async list(params: ListOptions = {}): Promise<LivePage<LiveMonitor>> {
