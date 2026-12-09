@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.6.0
+
 - **Changed (breaking):** The primary monitors client now uses Live Monitors v2. Use `monitors_v1()` for v1 topic and page monitors. V2 supports bulk operations, delivery usage and result pagination.
 - **Changed (breaking):** `LiveSchedule` is an enum: `Live` (sent and read as `"live"`), `Interval(String)` or `Cron { cron, timezone }`; decoding `"schedule":"live"` no longer fails. A `None` schedule on create is left out and delivers every 10 minutes.
 - **Added:** `snippet_max_length` on `LiveCreateParams` and `LiveMonitor` (180 to 10,000 characters; `None` for the snippet's own length).

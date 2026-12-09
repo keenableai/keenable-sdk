@@ -210,3 +210,25 @@ it("returns the deleted monitor from delete and deleteMany", async () => {
   expect(many.notFound).toEqual([]);
   expect(many.data[0]?.deletedAt).toBe("2026-12-08T00:00:00Z");
 });
+
+it("patches a search objective alone and reads deleted monitor details", async () => {
+  const timestamp = "2026-12-09T18:01:20Z";
+  const client = new Keenable({
+    apiKey: "test",
+    fetch: async (_url, init) => {
+      if (init?.method === "PATCH") {
+        expect(JSON.parse(String(init.body))).toEqual({ search: { objective: "deals" } });
+        return Response.json(monitor);
+      }
+      return Response.json({
+        affected: ["m"],
+        not_found: [],
+        data: [{ ...monitor, status: "deleted", deleted_at: timestamp, next_delivery_at: null }],
+      });
+    },
+  });
+  await client.monitors.update("m", { search: { objective: "deals" } });
+  const rows = (await client.monitors.deleteMany({ ids: ["m"] })).data;
+  expect(rows[0]?.deletedAt).toBe(timestamp);
+  expect(rows[0]?.status).toBe("deleted");
+});

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.6.0
+
 - **Changed (breaking):** The primary monitors client now uses Live Monitors v2. Use `MonitorsV1` for v1 topic and page monitors. V2 supports bulk operations, delivery usage and result pagination.
 - **Changed (breaking):** Live Monitors v2 schedules read and write `"live"`: `ScheduleLive()` makes one and `LiveSchedule.IsLive()` tells it apart; decoding a monitor with `"schedule":"live"` no longer fails. A nil `LiveCreateParams.Schedule` is left out and delivers every 10 minutes; nothing sends a null schedule.
 - **Added:** `LiveCreateParams.SnippetMaxLength` and `LiveMonitor.SnippetMaxLength` (180 to 10,000 characters; nil for the snippet's own length), and `snippet_max_length` in `Update` and `UpdateMany`.

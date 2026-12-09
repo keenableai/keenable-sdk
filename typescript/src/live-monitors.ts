@@ -137,7 +137,11 @@ export interface LivePage<T> {
   nextCursor?: string | null;
   requestId?: string;
 }
-type Patch = LiveFields & { status?: "active" | "paused" };
+/** Only the fields sent change; inside `search`, the fields left out keep their values. */
+type Patch = Omit<LiveFields, "search"> & {
+  search?: Partial<LiveSearch>;
+  status?: "active" | "paused";
+};
 type ListOptions = RequestOptions & {
   status?: "active" | "paused" | "deleted";
   name?: string;

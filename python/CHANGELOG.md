@@ -5,6 +5,8 @@ All notable changes to the `keenable` Python package. Versions follow
 
 ## Unreleased
 
+## 0.6.0
+
 - **Changed (breaking):** The primary monitors client now uses Live Monitors v2. Use `monitors_v1` for v1 topic and page monitors. V2 supports bulk operations, delivery usage and result pagination.
 - **Changed (breaking):** Live Monitors v2 `schedule` is `"live"` or a `LiveSchedule` (`interval`, or `cron` with `timezone`), never `None`. `create()` and `update()` send `schedule="live"` for live delivery; a `create()` without a schedule delivers every 10 minutes. `LiveMonitor.schedule` reads `"live"` back as the string `"live"` (it was an empty `LiveSchedule`). `LiveScheduleValue` is the union.
 - **Added:** `snippet_max_length` on `LiveMonitor`, and typed on `create()`, `update()` and `update_many()` (`LiveMonitorFields`, `LiveMonitorChanges`): 180 to 10,000 characters, `None` for the snippet's own length. Also typed: `min_importance` (`regular`, `notable`, `major`) and `status` (`active`, `paused`).

@@ -326,3 +326,27 @@ def test_delivery_usage():
     assert delivery.usage.items[0].sku == "monitors.delivery"
     assert delivery.usage.items[0].price.amount_decimal == "0.002"
     assert delivery.usage.total.currency == "usd"
+
+
+def test_deleted_monitor_keeps_its_deletion_timestamp_and_partial_search():
+    timestamp = "2026-12-09T18:01:20Z"
+    deleted = {
+        **MONITOR,
+        "status": "deleted",
+        "deleted_at": timestamp,
+        "schedule": "live",
+    }
+    calls = []
+
+    def handle(req):
+        calls.append(req)
+        return httpx.Response(200, json=deleted if req.method == "DELETE" else MONITOR)
+
+    with httpx.Client(transport=httpx.MockTransport(handle)) as hc:
+        monitors = Keenable(api_key="test", client=hc).monitors
+        monitors.update("m", search={"objective": "deals"})
+        assert json.loads(calls[0].content) == {"search": {"objective": "deals"}}
+        monitor = monitors.delete("m")
+        assert monitor.status == "deleted"
+        assert monitor.deleted_at == timestamp
+        assert monitor.schedule == "live"
