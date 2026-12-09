@@ -547,8 +547,12 @@ def test_webhook(case: dict[str, Any]) -> None:
             delivery = event.data.delivery
             assert delivery is not None and delivery.id == "41"
             from keenable.live_monitors import Monitor as LiveMonitor
+
             assert isinstance(event.data.monitor, LiveMonitor)
-            assert (event.data.monitor.max_results, event.data.monitor.paused_reason) == (15, "insufficient_credits")
+            assert (
+                event.data.monitor.max_results,
+                event.data.monitor.paused_reason,
+            ) == (15, "insufficient_credits")
             assert delivery.results[0].source_url == "https://example.com/feed"
             assert delivery.results[0].duplicates == 2
             assert delivery.next_cursor == "41.50"

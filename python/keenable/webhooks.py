@@ -98,7 +98,11 @@ class WebhookEvent:
             created_at=_text(data.get("created_at")),
             data=WebhookEventData(
                 monitor_id=_text(inner.get("monitor_id")),
-                monitor=(_monitor(monitor) if "max_results" in monitor else Monitor._from_json(monitor))
+                monitor=(
+                    _monitor(monitor)
+                    if "max_results" in monitor
+                    else Monitor._from_json(monitor)
+                )
                 if isinstance(monitor, dict)
                 else None,
                 run=MonitorRun._from_json(run) if isinstance(run, dict) else None,
