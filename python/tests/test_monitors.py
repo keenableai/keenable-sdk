@@ -161,9 +161,10 @@ def test_repr_leaves_out_the_webhook_secret() -> None:
     monitor = keenable.monitors_v1.create(search={"query": "q"})
     assert monitor.webhook is not None and monitor.webhook.secret == "whsec_abc"
     assert monitor.raw["webhook"]["secret"] == "whsec_abc"
+    url = monitor.webhook.url
     for printed in (repr(monitor), str(monitor), repr(monitor.webhook)):
         assert "whsec_abc" not in printed
-        assert "hooks.example.com" in printed
+        assert repr(url) in printed
 
 
 def test_create_retries_with_the_same_idempotency_key() -> None:
