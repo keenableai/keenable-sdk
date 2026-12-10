@@ -24,9 +24,10 @@ from __future__ import annotations
 
 import copy
 import json
-from typing import Any, Callable, Literal, NamedTuple, TypedDict, Union
+from typing import Any, Callable, Literal, NamedTuple, TypedDict
 
 from ._filters import tool_filter_kwargs, tool_properties
+from ._json import JSONValue
 from .client import AsyncKeenable, Keenable
 from .errors import KeenableAPIError, KeenableInvalidRequestError
 from .models import DEFAULT_CONTEXT_MAX_CHARS, FetchError, FetchResponse
@@ -46,12 +47,6 @@ __all__ = [
     "arun_tool_call",
     "run_tool_call",
 ]
-
-# Union, not |: Python 3.9 evaluates this alias at runtime.
-JSONValue = Union[
-    str, int, float, bool, None, list["JSONValue"], dict[str, "JSONValue"]
-]
-"""Any JSON value."""
 
 
 class ToolInputSchema(TypedDict):

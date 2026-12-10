@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import sys
-from collections.abc import AsyncIterator, Callable, Iterator, Mapping
+from collections.abc import AsyncIterator, Callable, Iterator, Mapping, Sequence
 from dataclasses import asdict, dataclass, field, fields, is_dataclass
-from typing import TYPE_CHECKING, Any, Literal, TypedDict, TypeVar, Union
+from typing import TYPE_CHECKING, Literal, TypedDict, TypeVar, Union, cast
 from uuid import uuid4
 
 if sys.version_info >= (3, 11):
@@ -13,6 +13,7 @@ if sys.version_info >= (3, 11):
 else:
     from typing_extensions import Unpack
 
+from ._json import JSONObject
 from .errors import KeenableAPIError
 from .models import Money
 from .monitors import (
@@ -160,7 +161,7 @@ class ResultPage:
 class BulkUpdateResult:
     affected: list[str]
     not_found: list[str] = field(default_factory=list)
-    secrets: list[dict[str, Any]] = field(default_factory=list, repr=False)
+    secrets: list[JSONObject] = field(default_factory=list, repr=False)
     """``{"id", "webhook": {"secret"}}`` for each monitor given its first
     webhook."""
 
@@ -178,7 +179,7 @@ class MonitorFields(TypedDict, total=False):
 
     name: str
     schedule: Schedule | Mapping[str, str] | Literal["live"]
-    webhook: Webhook | Mapping[str, Any] | None
+    webhook: Webhook | Mapping[str, object] | None
     max_results: int | None
     snippet_max_length: int | None
     min_importance: Importance
@@ -189,16 +190,29 @@ class MonitorFields(TypedDict, total=False):
 class MonitorChanges(MonitorFields, total=False):
     """The fields :meth:`Monitors.update` changes; the rest keep their values."""
 
-    search: Search | Mapping[str, Any]
+    search: Search | Mapping[str, object]
     status: Literal["active", "paused"]
 
 
-def _model(cls: type[_M], obj: Mapping[str, Any], **overrides: Any) -> _M:
+class _ListOptions(TypedDict, total=False):
+    """What :meth:`Monitors.list_all` passes on to :meth:`Monitors.list`."""
+
+    status: str | None
+    name: str | None
+    metadata: Mapping[str, str] | None
+    cursor: str | None
+    limit: int | None
+    timeout: Timeout
+    max_retries: int | None
+    extra_headers: Mapping[str, str] | None
+
+
+def _model(cls: type[_M], obj: Mapping[str, object], **overrides: object) -> _M:
     values = {f.name: obj[f.name] for f in fields(cls) if f.name in obj}
     return cls(**(values | overrides))
 
 
-def _schedule(value: Any) -> ScheduleValue | None:
+def _schedule(value: object) -> ScheduleValue | None:
     if value == LIVE:
         return LIVE
     if isinstance(value, Mapping):
@@ -206,24 +220,31 @@ def _schedule(value: Any) -> ScheduleValue | None:
     return None
 
 
-def _monitor(obj: Mapping[str, Any], request_id: str | None = None) -> Monitor:
+# The casts below type what the decoders take on trust, as they always have;
+# they check nothing at runtime.
+_Object = Mapping[str, object]
+
+
+def _monitor(obj: Mapping[str, object], request_id: str | None = None) -> Monitor:
     return _model(
         Monitor,
         obj,
         request_id=request_id or obj.get("request_id"),
-        search=_model(Search, obj.get("search") or {"query": ""}),
+        search=_model(Search, cast(_Object, obj.get("search") or {"query": ""})),
         schedule=_schedule(obj.get("schedule")),
-        webhook=_model(Webhook, obj["webhook"]) if obj.get("webhook") else None,
+        webhook=_model(Webhook, cast(_Object, obj["webhook"]))
+        if obj.get("webhook")
+        else None,
     )
 
 
-def _results(value: Any) -> list[Result]:
+def _results(value: object) -> list[Result]:
     if value is not None and not isinstance(value, list):
         raise ValueError("delivery results must be a list")
     return [_model(Result, r) for r in (value or [])]
 
 
-def _usage(value: Any) -> Usage | None:
+def _usage(value: object) -> Usage | None:
     if not isinstance(value, Mapping):
         return None
     items = value.get("items")
@@ -241,7 +262,7 @@ def _usage(value: Any) -> Usage | None:
     )
 
 
-def _delivery(obj: Mapping[str, Any]) -> Delivery:
+def _delivery(obj: Mapping[str, object]) -> Delivery:
     return _model(
         Delivery,
         obj,
@@ -261,7 +282,7 @@ _WRITE_ADVICE = (
 )
 
 
-def _request_id(obj: Mapping[str, Any], header: str | None) -> str | None:
+def _request_id(obj: Mapping[str, object], header: str | None) -> str | None:
     value = obj.get("request_id")
     if isinstance(value, str) and value.strip():
         return value.strip()
@@ -273,9 +294,9 @@ R = TypeVar("R")
 
 def _checked(
     call: _Call,
-    obj: dict[str, Any],
+    obj: JSONObject,
     header: str | None,
-    decode: Callable[[dict[str, Any], str | None], R],
+    decode: Callable[[JSONObject, str | None], R],
 ) -> R:
     request_id = _request_id(obj, header)
     try:
@@ -289,31 +310,36 @@ def _checked(
         ) from None
 
 
-def _result_page(obj: Mapping[str, Any], request_id: str | None) -> ResultPage:
+def _result_page(obj: Mapping[str, object], request_id: str | None) -> ResultPage:
     results = obj.get("results")
     if not isinstance(results, list):
         raise _Malformed("results must be a list")
     return _model(ResultPage, obj, results=_results(results))
 
 
-def _ids(obj: Mapping[str, Any], key: str) -> list[str]:
+def _ids(obj: Mapping[str, object], key: str) -> list[str]:
     value = obj.get(key)
     if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
         raise _Malformed(f"{key} must be a list of IDs")
     return list(value)
 
 
-def _optional_list(obj: Mapping[str, Any], key: str) -> list[Any]:
+def _optional_list(obj: Mapping[str, object], key: str) -> list[JSONObject]:
     value = obj.get(key)
     if value is None:
         return []
     if not isinstance(value, list):
         raise _Malformed(f"{key} must be a list")
-    return list(value)
+    return cast("list[JSONObject]", list(value))
 
 
-def _page(item: Any) -> Callable[[dict[str, Any], str | None], ListPage[Any]]:
-    def decode(obj: dict[str, Any], request_id: str | None) -> ListPage[Any]:
+_T = TypeVar("_T")
+
+
+def _page(
+    item: Callable[[JSONObject], _T],
+) -> Callable[[JSONObject, str | None], ListPage[_T]]:
+    def decode(obj: JSONObject, request_id: str | None) -> ListPage[_T]:
         rows = obj.get("data")
         if not isinstance(rows, list):
             raise _Malformed("data must be a list")
@@ -324,7 +350,7 @@ def _page(item: Any) -> Callable[[dict[str, Any], str | None], ListPage[Any]]:
     return decode
 
 
-def _bulk_update(obj: Mapping[str, Any], request_id: str | None) -> BulkUpdateResult:
+def _bulk_update(obj: Mapping[str, object], request_id: str | None) -> BulkUpdateResult:
     return BulkUpdateResult(
         affected=_ids(obj, "affected"),
         not_found=_ids(obj, "not_found"),
@@ -332,7 +358,7 @@ def _bulk_update(obj: Mapping[str, Any], request_id: str | None) -> BulkUpdateRe
     )
 
 
-def _bulk_delete(obj: Mapping[str, Any], request_id: str | None) -> BulkDeleteResult:
+def _bulk_delete(obj: Mapping[str, object], request_id: str | None) -> BulkDeleteResult:
     return BulkDeleteResult(
         affected=_ids(obj, "affected"),
         not_found=_ids(obj, "not_found"),
@@ -340,7 +366,7 @@ def _bulk_delete(obj: Mapping[str, Any], request_id: str | None) -> BulkDeleteRe
     )
 
 
-def _wire(value: Any) -> Any:
+def _wire(value: object) -> object:
     if is_dataclass(value) and not isinstance(value, type):
         return {
             k: _wire(v)
@@ -352,7 +378,7 @@ def _wire(value: Any) -> Any:
     return value
 
 
-def _body(values: Mapping[str, Any]) -> dict[str, Any]:
+def _body(values: Mapping[str, object]) -> dict[str, object]:
     return {k: _wire(v) for k, v in values.items()}
 
 
@@ -366,7 +392,7 @@ class Monitors:
 
     def create(
         self,
-        search: Search | Mapping[str, Any],
+        search: Search | Mapping[str, object],
         *,
         idempotency_key: str | None = None,
         timeout: Timeout = None,
@@ -388,7 +414,7 @@ class Monitors:
 
     def create_many(
         self,
-        monitors: list[Mapping[str, Any]],
+        monitors: Sequence[Mapping[str, object]],
         *,
         idempotency_key: str | None = None,
         timeout: Timeout = None,
@@ -406,11 +432,11 @@ class Monitors:
         data, rid = self._client._monitors_request(
             call, timeout=timeout, max_retries=max_retries, extra_headers=extra_headers
         )
-        return [_monitor(m, rid) for m in data["data"]]
+        return [_monitor(m, rid) for m in cast("list[JSONObject]", data["data"])]
 
     def update_many(
         self,
-        selector: Mapping[str, Any],
+        selector: Mapping[str, object],
         changes: MonitorChanges,
         *,
         timeout: Timeout = None,
@@ -431,7 +457,7 @@ class Monitors:
 
     def delete_many(
         self,
-        selector: Mapping[str, Any],
+        selector: Mapping[str, object],
         *,
         timeout: Timeout = None,
         max_retries: int | None = None,
@@ -619,7 +645,7 @@ class Monitors:
         )
         return _monitor(data, rid)
 
-    def list_all(self, **options: Any) -> Iterator[Monitor]:
+    def list_all(self, **options: Unpack[_ListOptions]) -> Iterator[Monitor]:
         while True:
             page = self.list(**options)
             yield from page.data
@@ -634,7 +660,7 @@ class AsyncMonitors:
 
     async def create(
         self,
-        search: Search | Mapping[str, Any],
+        search: Search | Mapping[str, object],
         *,
         idempotency_key: str | None = None,
         timeout: Timeout = None,
@@ -656,7 +682,7 @@ class AsyncMonitors:
 
     async def create_many(
         self,
-        monitors: list[Mapping[str, Any]],
+        monitors: Sequence[Mapping[str, object]],
         *,
         idempotency_key: str | None = None,
         timeout: Timeout = None,
@@ -674,11 +700,11 @@ class AsyncMonitors:
         data, rid = await self._client._monitors_request(
             call, timeout=timeout, max_retries=max_retries, extra_headers=extra_headers
         )
-        return [_monitor(m, rid) for m in data["data"]]
+        return [_monitor(m, rid) for m in cast("list[JSONObject]", data["data"])]
 
     async def update_many(
         self,
-        selector: Mapping[str, Any],
+        selector: Mapping[str, object],
         changes: MonitorChanges,
         *,
         timeout: Timeout = None,
@@ -699,7 +725,7 @@ class AsyncMonitors:
 
     async def delete_many(
         self,
-        selector: Mapping[str, Any],
+        selector: Mapping[str, object],
         *,
         timeout: Timeout = None,
         max_retries: int | None = None,
@@ -887,7 +913,7 @@ class AsyncMonitors:
         )
         return _monitor(data, rid)
 
-    async def list_all(self, **options: Any) -> AsyncIterator[Monitor]:
+    async def list_all(self, **options: Unpack[_ListOptions]) -> AsyncIterator[Monitor]:
         while True:
             page = await self.list(**options)
             for monitor in page.data:

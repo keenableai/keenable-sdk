@@ -10,6 +10,7 @@ the hourly rate limit.
     context = results.to_context()
 """
 
+from ._json import JSONObject, JSONValue
 from ._version import __version__
 from .client import DEFAULT_BASE_URL, DEFAULT_MAX_RETRIES, AsyncKeenable, Keenable
 from .errors import (
@@ -126,7 +127,6 @@ from .tools import (
     TOOLS,
     AnthropicToolDefinition,
     GeminiToolDefinition,
-    JSONValue,
     ToolDefinition,
     ToolFunction,
     ToolInputSchema,
@@ -162,6 +162,7 @@ __all__ = [
     "GEMINI_TOOLS",
     "GeminiToolDefinition",
     "Identity",
+    "JSONObject",
     "JSONValue",
     "Keenable",
     "KeenableAPIError",

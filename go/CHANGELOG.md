@@ -3,6 +3,8 @@
 ## Unreleased
 
 - **Added:** `AnthropicTools` (`[]AnthropicToolDefinition`) and `GeminiTools` (`[]GeminiToolDefinition`): `keenable_search` and `keenable_fetch` in the Anthropic Messages shape (`name`, `description`, `input_schema`) and the Gemini Interactions API shape (`type: "function"`, `name`, `description`, `parameters`), built from `Tools` so the definitions are the same. `RunToolCall` already takes an Anthropic `tool_use` block's `Input` (`json.RawMessage`) and a Gemini Interactions `FunctionCallStep`'s `Arguments` (`map[string]any`) as they come.
+- **Added:** `SDKCode()` on every error (and on the `keenable.Error` interface): the SDK's category, one of the `Code*` constants (`invalid_request`, `connection`, `api_error`, `auth`, `rate_limit`, `webhook_verification`), as Rust's `Error::sdk_code`. To branch on the API's own reason, such as `invalid_parameter`, read `APIError.APICode`: that is the value the Python, TypeScript and Rust SDKs call the error's `code`.
+- **Deprecated:** `Code()` on every error. It returns the same value as `SDKCode()`, as before, and will be removed in a later release. Replace `Code()` with `SDKCode()` to keep every existing match. A comparison of `err.Code()` with an API-only code such as `"invalid_parameter"` never matched; to branch on the server's reason, compare `APIError.APICode`. `"invalid_request"` is both an SDK category (local validation, as for an empty query) and an API code, so keep it on `SDKCode()` unless you mean only the server's rejection. `Error()` is unchanged and still ends with `(<SDKCode()>)`.
 - **Changed:** the README links the Keenable Discord community and X account.
 
 ## 0.6.0
