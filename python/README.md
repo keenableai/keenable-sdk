@@ -15,6 +15,9 @@ reference for all four languages is at [docs.keenable.ai/sdks](https://docs.keen
 pip install keenable
 ```
 
+Every class and method is listed in the
+[API reference](https://keenableai.github.io/keenable-sdk/python/).
+
 ## Search
 
 ```python
@@ -530,6 +533,15 @@ e.g. for a proxy) and `client_source`. Building an integration on top of this SD
 `client_source="Your Integration"` so your traffic is attributed to you rather
 than to the bare SDK.
 
+## API reference
+
+The [API reference](https://keenableai.github.io/keenable-sdk/python/) is
+generated from the docstrings with [pdoc](https://pdoc.dev) and published on
+pushes to `main` only. To build it locally (from `python/`):
+
+```bash
+uv run --group dev pdoc keenable keenable.live_monitors --docformat google --no-show-source -o api-docs
+```
 ## Community
 
 Questions, feedback and news: join the [Keenable Discord](https://discord.gg/be3QybVZ2P)

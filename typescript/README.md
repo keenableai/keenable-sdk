@@ -15,6 +15,9 @@ reference for all four languages is at [docs.keenable.ai/sdks](https://docs.keen
 npm install keenable
 ```
 
+Every class, method and type is listed in the
+[API reference](https://keenableai.github.io/keenable-sdk/typescript/).
+
 Node 18 or newer (the SDK uses the built-in `fetch`). No runtime dependencies.
 
 The examples below use ES module `import` and top-level `await`. In a project
@@ -531,6 +534,17 @@ every request so the API key never follows a redirect. If yours follows one
 anyway, the SDK throws a `KeenableRedirectError` that tells you to rotate the
 key, since it may already have been sent to the redirect's target.
 
+## API reference
+
+The [API reference](https://keenableai.github.io/keenable-sdk/typescript/) is
+generated from the TSDoc comments with [TypeDoc](https://typedoc.org) and
+published on pushes to `main` only. To build it locally (from `typescript/`):
+
+```bash
+npm run docs
+```
+
+It lands in `api-docs/`.
 ## Community
 
 Questions, feedback and news: join the [Keenable Discord](https://discord.gg/be3QybVZ2P)
