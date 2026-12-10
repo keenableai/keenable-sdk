@@ -15,6 +15,7 @@ All notable changes to the `keenable` Python package. Versions follow
 - **Changed:** `LiveDelivery.usage` is a `LiveUsage` (`items` of `sku`, `quantity`, `price`, and `total`, as `Money`). Delivery ids are strings such as `dlv_123`, and so are the `after` cursor and a delivery's result cursor (`dlv_123.50`, with its `next_url`).
 - **Changed:** a v2 webhook event's `data.monitor` is the whole `LiveMonitor` (`monitor.created`, `updated`, `deleted`, `restored`, `paused`, `resumed`), with `schedule`, `snippet_max_length` and `deleted_at`.
 - **Changed:** on Python 3.9 and 3.10 the package depends on `typing_extensions` (4.7 or later) for the `Unpack[...]` keyword annotations of `create()` and `update()`. On Python 3.10 and later those annotations resolve at runtime, for example with `typing.get_type_hints()`; on 3.9 they don't, because the signatures use `X | None`.
+- **Fixed:** `repr()` of a v1 `MonitorWebhook` no longer shows `secret`, so printing the `Monitor` that `create()` returns no longer shows the signing secret. The v2 `LiveWebhook` leaves `secret` and `headers` out of `repr()` too.
 
 ## 0.5.0
 

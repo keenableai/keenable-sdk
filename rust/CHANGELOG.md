@@ -11,6 +11,7 @@
 - **Changed (breaking):** `delete_many` returns a `LiveBulkDeleteResult` with `data`, the deleted monitors; `update_many` returns a `LiveBulkUpdateResult` (it was `LiveBulkResult`).
 - **Changed (breaking):** `LiveDelivery::usage` is a `LiveUsage` (`items` of `sku`, `quantity`, `price`, and `total`, as `Money`), not a `Value`. Delivery ids are strings such as `dlv_123`, and so are the `after` cursor and a delivery's result cursor (`dlv_123.50`, with its `next_url`).
 - **Changed (breaking):** a v2 webhook event's monitor is `WebhookEventData::live_monitor`, the whole v2 monitor; `monitor` is set only for v1 monitors. The v2 fields added to `Monitor`, `MonitorSearch` and `MonitorSchedule` for signed events are gone. `LiveMonitor`, `LiveSearch` and `LiveWebhook` implement `Debug` and `PartialEq`.
+- **Fixed:** `Debug` of a v1 `MonitorWebhook` no longer prints its secret, and `Debug` of `Monitor` and `List` leaves out `raw`, which holds the webhook secret in the response to `create`. The v2 `LiveWebhook` prints no secret or headers, and `LiveMonitor` leaves out `raw`.
 
 ## 0.5.0
 

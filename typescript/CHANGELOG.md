@@ -15,7 +15,6 @@ All notable changes to the `keenable` npm package. Versions follow
 - **Changed (breaking):** `deleteMany()` returns a `LiveBulkDeleteResult` (`affected`, `notFound`, `data`: the deleted monitors); `updateMany()` returns a `LiveBulkUpdateResult`. `deliveryPage()` returns a `LiveResultPage`.
 - **Changed:** `LiveDelivery.usage` is a `LiveUsage` with `Money` amounts. Delivery ids are strings such as `dlv_123`, and so are the `after` cursor and a delivery's result cursor (`dlv_123.50`, with its `next_url`).
 - **Changed:** a v2 webhook event's `data.monitor` is the whole `LiveMonitor` (`monitor.created`, `updated`, `deleted`, `restored`, `paused`, `resumed`).
-
 - **Added:** `VERSION`, the installed SDK version as a string, the same value the `User-Agent` header carries. Python (`__version__`), Go (`Version`) and Rust (`VERSION`) already export it.
 
 ## 0.5.0

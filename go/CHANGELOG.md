@@ -11,6 +11,7 @@
 - **Changed (breaking):** `DeleteMany` returns a `LiveBulkDeleteResult` with `Data`, the deleted monitors; `UpdateMany` returns a `LiveBulkUpdateResult` (it was `LiveBulkResult`).
 - **Changed (breaking):** `LiveDelivery.Usage` is a `*LiveUsage` (`Items` of `SKU`, `Quantity`, `Price`, and `Total`, as `Money`), not raw JSON. Delivery ids are strings such as `dlv_123`, and so are the `after` cursor and a delivery's result cursor (`dlv_123.50`, with its `next_url`).
 - **Changed (breaking):** a v2 webhook event's monitor is `WebhookEventData.LiveMonitor`, the whole v2 monitor; `Monitor` is set only for v1 monitors. The v2 fields added to `Monitor`, `MonitorSearch` and `MonitorSchedule` for signed events are gone.
+- **Fixed:** formatting a v1 `Monitor` or a `List` with `fmt` (`%v`, `%+v`, `%#v`) no longer prints `Raw`, which holds the webhook secret in the response to `Create`. The v2 `LiveWebhook` formats without `Secret` and `Headers`.
 
 ## 0.5.0
 
