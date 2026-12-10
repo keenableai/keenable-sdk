@@ -127,7 +127,8 @@ type Client struct {
 	defaultHeaders map[string]string
 	// Monitors is Keenable Monitors: standing searches that report new results
 	// as they appear. It needs an API key.
-	Monitors *MonitorsService
+	Monitors   *LiveMonitorsService
+	MonitorsV1 *MonitorsService
 }
 
 // RequestOptions are per-call transport settings. Each overrides the client's
@@ -172,6 +173,14 @@ type FetchOptions struct {
 	// Nil means unset: a stored copy of any age, or a live read when there
 	// is none.
 	MaxAgeHours *float64
+	// SessionID is your own ID for grouping related requests, such as one
+	// agent run's searches and fetches. It is sent as the
+	// X-Keenable-Session-Id header, replacing one of that name in Headers.
+	// Printable ASCII only (a control character or a non-ASCII letter is an
+	// [InvalidRequestError]); surrounding spaces are dropped, and empty means
+	// unset. The API keeps the first 128 characters. To send it on every
+	// call, put the header in Options.Headers.
+	SessionID string
 }
 
 // body is the POST /v1/fetch request, unset options and empty groups left out.
@@ -203,6 +212,64 @@ func (o *FetchOptions) body(urls []string) map[string]any {
 		payload["retrieval"] = map[string]any{"max_age_hours": *o.MaxAgeHours}
 	}
 	return payload
+}
+
+// sessionHeader is the header SearchOptions.SessionID and
+// FetchOptions.SessionID are sent in.
+const sessionHeader = "X-Keenable-Session-Id"
+
+// withSessionID returns the call's options with sessionID as the
+// X-Keenable-Session-Id header, replacing one of that name. The value must be
+// printable ASCII (U+0020 to U+007E), the one range every HTTP client sends
+// the same way; surrounding spaces are dropped, as the API drops them, and an
+// empty value is unset.
+func withSessionID(req *RequestOptions, sessionID string) (*RequestOptions, error) {
+	for i := 0; i < len(sessionID); i++ {
+		if sessionID[i] < 0x20 || sessionID[i] > 0x7e {
+			return nil, &InvalidRequestError{msg: fmt.Sprintf("SessionID must be printable ASCII (U+0020 to U+007E), got %q", sessionID), Param: "session_id"}
+		}
+	}
+	value := strings.Trim(sessionID, " ")
+	if value == "" {
+		return req, nil
+	}
+	out := RequestOptions{}
+	if req != nil {
+		out = *req
+	}
+	headers := make(map[string]string, len(out.Headers)+1)
+	for k, v := range out.Headers {
+		// ASCII case folding only, as HTTP compares names: strings.EqualFold
+		// would also match a Kelvin sign for K, and drop a name checkHeaders
+		// must refuse.
+		if !isSessionHeader(k) {
+			headers[k] = v
+		}
+	}
+	headers[sessionHeader] = value
+	out.Headers = headers
+	return &out, nil
+}
+
+// isSessionHeader reports whether name is X-Keenable-Session-Id in any ASCII
+// letter case.
+func isSessionHeader(name string) bool {
+	if len(name) != len(sessionHeader) {
+		return false
+	}
+	for i := 0; i < len(name); i++ {
+		a, b := name[i], sessionHeader[i]
+		if 'A' <= a && a <= 'Z' {
+			a += 'a' - 'A'
+		}
+		if 'A' <= b && b <= 'Z' {
+			b += 'a' - 'A'
+		}
+		if a != b {
+			return false
+		}
+	}
+	return true
 }
 
 // New builds a client. A nil opts reads the environment and uses the defaults.
@@ -242,7 +309,8 @@ func New(opts *Options) (*Client, error) {
 		maxRetries:     maxRetries,
 		defaultHeaders: headers,
 	}
-	c.Monitors = &MonitorsService{client: c}
+	c.MonitorsV1 = &MonitorsService{client: c}
+	c.Monitors = &LiveMonitorsService{transport: c.MonitorsV1}
 	if opts.HTTPClient != nil {
 		c.http = opts.HTTPClient
 		c.clientTimeout = opts.HTTPClient.Timeout
@@ -291,13 +359,10 @@ func (c *Client) Search(ctx context.Context, query string, opts *SearchOptions) 
 	if strings.TrimSpace(query) == "" {
 		return nil, &InvalidRequestError{msg: "search() needs a non-empty query. Pass the question as the query argument.", Param: "query"}
 	}
-	mode := "pro"
+	payload := map[string]any{"query": query}
+	// An empty Mode is left out so the organization's default search mode applies.
 	if opts != nil && opts.Mode != "" {
-		mode = opts.Mode
-	}
-	payload := map[string]any{
-		"query": query,
-		"mode":  mode,
+		payload["mode"] = opts.Mode
 	}
 	applyFilters(payload, opts)
 	body, err := json.Marshal(payload)
@@ -306,7 +371,9 @@ func (c *Client) Search(ctx context.Context, query string, opts *SearchOptions) 
 	}
 	var req *RequestOptions
 	if opts != nil {
-		req = &opts.RequestOptions
+		if req, err = withSessionID(&opts.RequestOptions, opts.SessionID); err != nil {
+			return nil, err
+		}
 	}
 	data, id, err := c.do(ctx, http.MethodPost, "search", body, nil, req)
 	if err != nil {
@@ -352,7 +419,9 @@ func (c *Client) FetchWithOptions(ctx context.Context, urls []string, opts *Fetc
 	}
 	var req *RequestOptions
 	if opts != nil {
-		req = &opts.RequestOptions
+		if req, err = withSessionID(&opts.RequestOptions, opts.SessionID); err != nil {
+			return nil, err
+		}
 	}
 	data, id, err := c.do(ctx, http.MethodPost, "fetch", body, nil, req)
 	if err != nil {
@@ -465,6 +534,50 @@ func (c *Client) Billing(ctx context.Context, opts *RequestOptions) (*Billing, e
 	return resp, nil
 }
 
+// Identity returns who the API key belongs to, from GET /v1/auth/user: the
+// organization the key bills to and the user who created it. It is read-only
+// and free. It needs an API key: without one it returns an [AuthError] with
+// APICode "missing_api_key" and sends nothing. A key the API does not accept
+// ("invalid_api_key") or a revoked one ("credentials_forbidden") is an
+// [AuthError] too. opts may be nil.
+func (c *Client) Identity(ctx context.Context, opts *RequestOptions) (*Identity, error) {
+	if err := requireClient(c); err != nil {
+		return nil, err
+	}
+	if err := requireContext(ctx); err != nil {
+		return nil, err
+	}
+	if c.apiKey == "" {
+		return nil, missingAPIKey("identity() needs")
+	}
+	rawURL, err := c.endpointURL("auth/user", nil)
+	if err != nil {
+		return nil, err
+	}
+	data, id, err := c.send(ctx, http.MethodGet, rawURL, nil, opts, nil, true)
+	if err != nil {
+		return nil, err
+	}
+	resp := identityFromJSON(data)
+	resp.RequestID = requestID(data, id)
+	return resp, nil
+}
+
+// missingAPIKey is the error a call that takes only a key returns without
+// one, before anything is sent. what names the call: "Monitors need".
+func missingAPIKey(what string) error {
+	retryable := false
+	return &AuthError{APIError: &APIError{
+		StatusCode: 401,
+		APICode:    "missing_api_key",
+		DocsURL:    docsURLFor("", "missing_api_key"),
+		Type:       TypeAuthenticationError,
+		Retryable:  &retryable,
+		code:       CodeAuth,
+		msg:        "Keenable authentication failed (401): " + what + " an API key. Set Options.APIKey or KEENABLE_API_KEY; create one at https://app.keenable.ai/console/api-keys.",
+	}}
+}
+
 // isRateLimited reports a 429: the API refused the request before acting on it.
 func isRateLimited(err error) bool {
 	var api *APIError
@@ -483,24 +596,30 @@ func (c *Client) do(ctx context.Context, method, endpoint string, body []byte, q
 // headers. When safe is false (a call that may act twice), only a 429 is
 // retried: the API sends it before doing anything.
 func (c *Client) send(ctx context.Context, method, rawURL string, body []byte, opts *RequestOptions, extraHeaders map[string]string, safe bool) (map[string]any, string, error) {
+	data, id, _, err := c.sendStatus(ctx, method, rawURL, body, opts, extraHeaders, safe)
+	return data, id, err
+}
+
+// sendStatus is send that also returns the HTTP status of the reply.
+func (c *Client) sendStatus(ctx context.Context, method, rawURL string, body []byte, opts *RequestOptions, extraHeaders map[string]string, safe bool) (map[string]any, string, int, error) {
 	timeout := c.sdkTimeout
 	retries := c.maxRetries
 	var extra map[string]string
 	if opts != nil {
 		if opts.Timeout != nil {
 			if *opts.Timeout <= 0 {
-				return nil, "", &InvalidRequestError{msg: fmt.Sprintf("RequestOptions.Timeout must be more than zero, got %s. Leave it nil to keep the client's.", *opts.Timeout), Param: "timeout"}
+				return nil, "", 0, &InvalidRequestError{msg: fmt.Sprintf("RequestOptions.Timeout must be more than zero, got %s. Leave it nil to keep the client's.", *opts.Timeout), Param: "timeout"}
 			}
 			timeout = *opts.Timeout
 		}
 		if opts.MaxRetries != nil {
 			if *opts.MaxRetries < 0 {
-				return nil, "", &InvalidRequestError{msg: fmt.Sprintf("MaxRetries must be zero or more, got %d", *opts.MaxRetries), Param: "max_retries"}
+				return nil, "", 0, &InvalidRequestError{msg: fmt.Sprintf("MaxRetries must be zero or more, got %d", *opts.MaxRetries), Param: "max_retries"}
 			}
 			retries = *opts.MaxRetries
 		}
 		if err := checkHeaders(opts.Headers); err != nil {
-			return nil, "", err
+			return nil, "", 0, err
 		}
 		extra = opts.Headers
 	}
@@ -524,31 +643,31 @@ func (c *Client) send(ctx context.Context, method, rawURL string, body []byte, o
 	timeout = min(timeout, maxTimeout)
 	header := c.headers(body != nil, extra)
 	for retry := 0; ; retry++ {
-		data, id, err := c.attempt(ctx, method, rawURL, body, header, timeout)
+		data, id, status, err := c.attempt(ctx, method, rawURL, body, header, timeout)
 		if err == nil {
-			return data, id, nil
+			return data, id, status, nil
 		}
 		if retry >= retries || (!safe && !isRateLimited(err)) {
-			return nil, "", err
+			return nil, "", 0, err
 		}
 		wait, ok := retryDelay(err, retry, rand.Float64())
 		if !ok {
-			return nil, "", err
+			return nil, "", 0, err
 		}
 		// A wait the caller's deadline cannot outlast would only end in
 		// ctx.Err(); return the error that caused it instead, with its
 		// RetryAfter, Fix and RequestID.
 		if deadline, has := ctx.Deadline(); has && time.Until(deadline) <= wait {
-			return nil, "", err
+			return nil, "", 0, err
 		}
 		if serr := sleep(ctx, wait); serr != nil {
-			return nil, "", serr
+			return nil, "", 0, serr
 		}
 	}
 }
 
 // attempt sends one request with its own deadline and decodes the reply.
-func (c *Client) attempt(ctx context.Context, method, rawURL string, body []byte, header http.Header, timeout time.Duration) (map[string]any, string, error) {
+func (c *Client) attempt(ctx context.Context, method, rawURL string, body []byte, header http.Header, timeout time.Duration) (map[string]any, string, int, error) {
 	var reader io.Reader
 	if body != nil {
 		reader = bytes.NewReader(body)
@@ -561,18 +680,18 @@ func (c *Client) attempt(ctx context.Context, method, rawURL string, body []byte
 	}
 	req, err := http.NewRequestWithContext(reqCtx, method, rawURL, reader)
 	if err != nil {
-		return nil, "", &InvalidRequestError{msg: "could not build the request: " + err.Error() + ". Check Options.BaseURL or KEENABLE_API_URL."}
+		return nil, "", 0, &InvalidRequestError{msg: "could not build the request: " + err.Error() + ". Check Options.BaseURL or KEENABLE_API_URL."}
 	}
 	req.Header = header.Clone()
 
 	resp, err := c.requestClient().Do(req)
 	if err != nil {
-		return nil, "", c.transportError(ctx, reqCtx, err, timeout)
+		return nil, "", 0, c.transportError(ctx, reqCtx, err, timeout)
 	}
 	defer resp.Body.Close()
 	raw, err := io.ReadAll(resp.Body)
 	if err != nil {
-		return nil, "", c.transportError(ctx, reqCtx, err, timeout)
+		return nil, "", 0, c.transportError(ctx, reqCtx, err, timeout)
 	}
 	if resp.StatusCode >= 300 && resp.StatusCode < 400 {
 		// No redirect is followed (refuseRedirect). Report it as Python and
@@ -581,16 +700,16 @@ func (c *Client) attempt(ctx context.Context, method, rawURL string, body []byte
 		if loc := headerValue(resp.Header, "Location"); loc != "" {
 			where = " to " + loc
 		}
-		return nil, "", &ConnectionError{redirect: true, msg: fmt.Sprintf(
+		return nil, "", 0, &ConnectionError{redirect: true, msg: fmt.Sprintf(
 			"the Keenable API redirected%s. The redirect was not followed, so the API key was not sent. Check KEENABLE_API_URL.",
 			where,
 		)}
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, "", toAPIError(resp.StatusCode, raw, resp.Header, c.Keyless())
+		return nil, "", 0, toAPIError(resp.StatusCode, raw, resp.Header, c.Keyless())
 	}
 	data, err := decodeObject(resp.StatusCode, raw, resp.Header)
-	return data, headerValue(resp.Header, "X-Request-Id"), err
+	return data, headerValue(resp.Header, "X-Request-Id"), resp.StatusCode, err
 }
 
 // requestClient applies the redirect guard. A caller-supplied client is cloned

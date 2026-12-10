@@ -7,6 +7,10 @@ extracted, plus a fetch endpoint that returns any URL as clean markdown.
 **Keyless by default.** Every call works with no account and no key. An
 optional `KEENABLE_API_KEY` only lifts the hourly rate limit.
 
+**For agents:** every docs page is listed in
+[docs.keenable.ai/llms.txt](https://docs.keenable.ai/llms.txt), and the SDK
+reference for all four languages is at [docs.keenable.ai/sdks](https://docs.keenable.ai/sdks).
+
 ```bash
 cargo add keenable
 cargo add tokio --features macros,rt-multi-thread
@@ -93,7 +97,7 @@ for result in &results {
 
 | Field | What it does |
 |---|---|
-| `mode` | `"pro"` (the default) does deeper retrieval; `"realtime"` gives the fastest response |
+| `mode` | `"pro"` does deeper retrieval; `"realtime"` gives the fastest response. `None`, the default, sends no mode, so your organization's default search mode applies: `"pro"` unless Keenable set another |
 | `site` | Restrict to one domain, such as `"arxiv.org"` |
 | `exclude_domains` | Never return results from these hosts or their subdomains, up to 1,000 |
 | `published_after` / `published_before` | Filter by publication date (`YYYY-MM-DD`) |
@@ -102,8 +106,9 @@ for result in &results {
 | `max_results` | How many results to return, 1 to 50. The API default is 10 |
 | `query_time` | Search the index as it stood at that moment (`YYYY-MM-DD`, ISO 8601, or `"7d"`); not a recency filter |
 | `objective` | What the search is for, in two or three sentences (up to 1,000 characters); the ranker scores results for it together with the query (retrieval reads only the query), same price |
-| `disable_cards` | `true` returns ordinary web pages in place of Keenable's cards |
-| `moderation` | Filter unsafe results: `"moderate"` or `"strict"`. `None` is no moderation. Works in `"pro"` and `"realtime"` modes, and not when the query is a URL (the API answers 400) |
+| `disable_cards` | `true` returns ordinary web pages in place of Keenable's cards. Works in `"pro"` and `"realtime"` modes; with `mode` unset, the organization's default mode must be `"pro"` or `"realtime"`, so set `mode` explicitly to be sure. |
+| `moderation` | Filter unsafe results: `"moderate"` or `"strict"`. `None` is no moderation. Works in `"pro"` and `"realtime"` modes, and not when the query is a URL (the API answers 400). With `mode` unset, the organization's default mode must be `"pro"` or `"realtime"`; set `mode` explicitly to be sure. |
+| `session_id` | Your own ID for grouping related requests, such as one agent run's searches and fetches. Sent as the `X-Keenable-Session-Id` header, never in the body. Printable ASCII; surrounding spaces are dropped, and `None` or `""` is unset. The API keeps the first 128 characters. To send it on every call, put the header in `Options::headers` |
 | `request` | This call's timeout, retry budget and headers (`RequestOptions`) |
 
 An empty string is unset and is not sent. When the API rejects an
@@ -160,7 +165,8 @@ failed has `error` set instead of returning `Err`. `FetchOptions` has
 it), `schema` (each page's answer is in `page.structured`), `links`,
 `images` and `max_age_hours` (`Some(0.0)` reads every page live, `Some(-1.0)`
 only the stored copy, never the live page), sent only when set; the API
-checks their values.
+checks their values. `session_id` groups the call with your other requests, as on
+search; it is sent as the `X-Keenable-Session-Id` header.
 
 Internal hosts and private addresses are refused before a request is sent:
 `localhost` and names under `.localhost`, `metadata.google.internal`, and IP
@@ -191,6 +197,21 @@ negative for an account in debt). `Money::amount_decimal` is the same amount
 as an exact decimal string (`"0.004"`); add amounts with it (with a decimal
 crate such as `rust_decimal`, or as integer nano-dollars), not with the
 float, when they must match a bill.
+
+## Key identity
+
+```rust
+let me = client.identity().await?;
+println!("{} {:?} {:?}", me.org_id, me.org_name, me.email);
+```
+
+`identity()` (or `identity_with(&RequestOptions)`) reads `GET /v1/auth/user`:
+who the API key belongs to. `org_id` is the organization whose balance and
+rate limit the key uses, `user_id` the user who created the key; `email`,
+`display_name` and `org_name` are `None` when the API doesn't have them. It is
+read-only and free, and it needs an API key: without one it returns
+`Error::Auth` with code `missing_api_key` without sending anything. A key the
+API does not accept is `Error::Auth` too, so it is a cheap way to check a key.
 
 ## Tool calling
 
@@ -230,102 +251,121 @@ goes only to the configured host.
 
 ## Monitors
 
-A search monitor is a standing search: it watches the web for a topic and
-hands over every new result that matches, by webhook, in scheduled runs, or when
-you poll it. A page monitor (`monitor_type: Some("page".into())`, sent as
-`type`) reads one page on a schedule and reports the changes worth telling.
+A Live Monitor is a standing search: it watches the web for a topic and
+delivers the new results, by webhook and in a list you read when you like.
 Monitors need an API key (`KEENABLE_API_KEY`); without one, every call returns
-`Error::Auth` with code `missing_api_key` and sends nothing. An organization can have 100 active monitors.
+`Error::Auth` with code `missing_api_key` and sends nothing. An organization
+can have 20 active monitors.
 
 ```rust
-use keenable::{MonitorCreateParams, MonitorResultsParams, MonitorScheduleParams, MonitorSearchParams};
+use keenable::{Client, LiveCreateParams, LiveSchedule, LiveSearch, LiveWebhook};
 
-let client = keenable::Client::new()?;
-let monitor = client
-    .monitors()
-    .create(&MonitorCreateParams {
-        search: MonitorSearchParams::new("new open-weights LLM releases"),
-        schedule: Some(MonitorScheduleParams {
-            schedule_type: "cron".into(),
-            value: Some("0 9 * * 1-5".into()),
-            timezone: Some("Europe/Paris".into()),
-        }),
-        ..Default::default()
-    })
-    .await?;
-let results = client
-    .monitors()
-    .results(&monitor.id, &MonitorResultsParams { min_importance: Some(4), ..Default::default() })
-    .await?;
-for result in results.data {
-    println!("{}", result.url);
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let client = Client::new()?;
+    let monitors = client.monitors();
+
+    let funding = monitors
+        .create(
+            &LiveCreateParams {
+                search: LiveSearch {
+                    query: "Funding rounds for AI infrastructure startups".into(),
+                    ..Default::default()
+                },
+                min_importance: Some("notable".into()),
+                ..Default::default()
+            },
+            None,
+        )
+        .await?;
+    let breaches = monitors
+        .create(
+            &LiveCreateParams {
+                search: LiveSearch {
+                    query: "Data breaches and zero-day exploits".into(),
+                    ..Default::default()
+                },
+                schedule: Some(LiveSchedule::Live),
+                webhook: Some(LiveWebhook {
+                    url: "https://example.com/keenable".into(),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            },
+            None,
+        )
+        .await?;
+    let _secret = breaches.webhook.and_then(|w| w.secret); // whsec_..., returned by create only
+
+    let mut after: Option<String> = None; // the last delivery you handled, such as "dlv_123"
+    let page = monitors.deliveries(&funding.id, after.as_deref(), None).await?;
+    for delivery in page.data {
+        for result in &delivery.results {
+            println!("{} {} {}", result.importance, result.title, result.url);
+        }
+        let mut cursor = delivery.next_cursor.clone(); // more results than max_results
+        while let Some(c) = cursor {
+            let rest = monitors.delivery_page(&funding.id, &delivery.id, &c).await?;
+            for result in &rest.results {
+                println!("{} {} {}", result.importance, result.title, result.url);
+            }
+            cursor = rest.next_cursor;
+        }
+        after = Some(delivery.id);
+    }
+    let _ = after;
+    Ok(())
 }
 ```
 
-A page monitor watches one page, here a pricing page every 6 hours:
+`schedule` is when deliveries happen. Leave it `None` for a delivery every 10
+minutes, use `LiveSchedule::Live` to get each result as soon as it is found
+(sent as `"live"`), or `LiveSchedule::Interval("6h".into())` (5 minutes or
+more) or `LiveSchedule::Cron { cron: "0 9 * * 1-5".into(), timezone:
+Some("Europe/Paris".into()) }`. Deliveries are ordered by ID: save the last one
+you handled and pass it as `after` to read on from there. The API checks every
+field; one that breaks a rule returns `Error::Api` with status 400, code
+`invalid_request` and a message that names the rule.
 
-```rust
-use keenable::{MonitorPageTarget, MonitorVersionsParams};
-
-let pricing = client
-    .monitors()
-    .create(&MonitorCreateParams {
-        monitor_type: Some("page".into()),
-        page: Some(MonitorPageTarget {
-            watch_for: Some("plan prices and new plans".into()),
-            sensitivity: Some("meaningful".into()), // or "any": every change that is not cosmetic
-            ..MonitorPageTarget::new("https://example.com/pricing")
-        }),
-        schedule: Some(MonitorScheduleParams {
-            schedule_type: "interval".into(),
-            value: Some("6h".into()),
-            timezone: None,
-        }),
-        ..Default::default()
-    })
-    .await?;
-let versions = client
-    .monitors()
-    .versions(&pricing.id, &MonitorVersionsParams { limit: Some(10), ..Default::default() })
-    .await?;
-for v in versions.data {
-    println!("{} {:?}", v.version, v.diff.map(|d| d.added));
-}
-```
-
-Schedules: `cron` (runs at least 10 minutes apart, in `timezone`), `interval`
-("10m" to "90d") or `once`. Without one, a search monitor runs only on
-`trigger` and a page monitor every hour. The API checks the schedule and the
-`output_schema`: one that breaks a rule returns `Error::Api` with status 400,
-code `invalid_request` and a message that names the rule.
+| `LiveCreateParams` field | What it does |
+|---|---|
+| `search` | `query` (what to watch, in plain words), `objective` (what the results are for; the monitor's judge reads it), `exclude_domains`, `moderation` (`"moderate"`, the default, or `"strict"`) |
+| `schedule` | `None` for every 10 minutes; `LiveSchedule::Live`, `Interval` or `Cron` |
+| `webhook` | `url`, `events` (default `monitor.delivered`) and `headers` (up to 10, never returned) |
+| `max_results` | Most results in a delivery: `None` for the default (10), `Some(None)` for no limit |
+| `snippet_max_length` | Most characters of a result's snippet, 180 to 10,000; `None` keeps the snippet's own length |
+| `min_importance` | `"regular"` (the default), `"notable"` or `"major"` |
+| `deduplicate` | One result per news item (default true) |
+| `name`, `metadata` | Your label and tags |
 
 | Method on `client.monitors()` | What it does |
 |---|---|
-| `create(&MonitorCreateParams)` | Make a search monitor (`search`) or a page monitor (`monitor_type` "page", `page`) (`POST /v1/monitors`) |
-| `list(&MonitorListParams)` / `list_all(&MonitorListParams)` | One page of monitors / a `MonitorPager` over all of them |
-| `get(id)`, `update(id, &MonitorUpdateParams)`, `delete(id)` | Read, change (only what is set; `search`, `page` and `webhook` are merged; `Some(None)` removes the name, schedule, webhook, output schema or metadata), delete |
-| `pause(id)`, `resume(id)` | Update with status "paused" / "active" |
-| `trigger(id)` | Start a run now; returns the queued `MonitorRun` |
-| `runs(id, &MonitorPageParams)`, `run(id, run_id)` | A monitor's runs |
-| `results(id, &MonitorResultsParams)` | The results a search monitor accepted, newest first, one per story (`GET /v1/monitors/{id}/results`) |
-| `versions(id, &MonitorVersionsParams)` | A page monitor's history, newest first: each version whose text changed, with its `diff` |
-| `deliveries(id, &MonitorPageParams)` | Webhook events of the last 7 days, with attempts and errors |
-| `stats()` | Counts by status and by kind of schedule |
-| `bulk(action, &MonitorBulkParams)` | Pause, resume or delete many; a dry run unless `dry_run: Some(false)` |
+| `create(&LiveCreateParams, key)` / `create_many(&[LiveCreateParams], key)` | Make one monitor / up to 500 at once, all or none |
+| `list(&MonitorListParams)` / `list_all(&MonitorListParams)` | One page of monitors / a `LivePager` over all of them; status `deleted` lists the deleted ones |
+| `get(id)`, `update(id, Map)` | Read; change only the fields in the map (`"schedule"`, `"snippet_max_length"`, ...) |
+| `pause(id)`, `resume(id)`, `trigger(id)` | Stop and start deliveries; deliver now |
+| `delete(id)`, `restore(id)` | Delete (the monitor comes back with status `deleted`, `deleted_at` and `restorable_until`); bring it back within 30 days |
+| `update_many(selector, changes)`, `delete_many(selector)` | Change or delete the monitors a selector names: `{"ids": [...]}` or `{"filter": {"status", "name", "metadata"}}` |
+| `deliveries(id, after, limit)` | The deliveries after `after`, oldest first |
+| `delivery_page(id, delivery_id, cursor)` | The next results of one delivery |
 
 `client.monitors().with_request(RequestOptions { .. })` sets a timeout, retry
-budget or headers for the calls made through it. Reads and deletes are retried
-like a search; `create` sends an `Idempotency-Key` (yours, or a new one per
-call), so its retries cannot make a second monitor; `update`, `trigger` and
-`bulk` are retried only on a 429.
+budget or headers for the calls made through it. Reads, and `create` and
+`create_many`, are retried like a search: the creates send an `Idempotency-Key`
+(yours, or a new one per call), so their retries cannot make a second monitor.
+Every other call, deletes included, is retried only when rate limited (429).
 
-A `Monitor` has `monitor_type` ("search" or "page"), `search` (`None` for a
-page monitor), `page` (`None` for a search monitor), `disabled_reason` (`code`
-`runs_failed`, `webhook_unreachable` or `data_policy` (a page monitor whose organization turned on zero data retention), while it is
-disabled). A completed `MonitorRun` has, for a page
-monitor, `changes` (`changed`, `notified`, `baseline`, `version`, `source`,
-`summary`, `items`, `diff`). With an output schema, `output` has `structured`,
-`fresh` and `error`.
+A `LiveDelivery` has `id` (`dlv_` and a number), `delivered_at`, `results`,
+`truncated`, `next_cursor` and `next_url` (the rest of its results),
+`webhook_status` and `usage` (what it was billed). A `LiveResult` has `url`,
+`title`, `snippet`, `published_at`, `matched_at`, `importance` and
+`duplicates` (other reports of the same news item).
+
+### Legacy v1 monitors
+
+`client.monitors_v1()` is the v1 Monitors API (`/v1/monitors`, topic and page
+monitors). It is deprecated and will be removed on 9 March 2027: move to
+`client.monitors()`.
 
 ### Verify webhooks
 
@@ -335,19 +375,23 @@ Verify the raw body before trusting it:
 ```rust
 // body: the raw request body; headers: a keenable::reqwest::header::HeaderMap
 match keenable::verify_webhook(body, &headers, secret) {
-    Ok(event) if event.event_type == "monitor.result.found" => {
-        println!("{}", event.data.result.map(|r| r.url).unwrap_or_default());
+    Ok(event) if event.event_type == "monitor.delivered" => {
+        for result in event.data.delivery.map(|d| d.results).unwrap_or_default() {
+            println!("{} {}", result.title, result.url);
+        }
     }
-    Ok(event) if event.event_type == "monitor.page.changed" => {
-        // a page monitor's change worth telling
-        let changes = event.data.run.and_then(|r| r.changes);
-        println!("{:?}", changes.and_then(|c| c.summary));
+    Ok(event) => {
+        if let Some(monitor) = event.data.live_monitor {
+            println!("{} {}", event.event_type, monitor.status);
+        }
     }
-    Ok(_) => {}
     Err(_) => { /* answer 400 */ }
 }
 ```
 
+The events are `monitor.delivered`, `monitor.created`, `monitor.updated`,
+`monitor.deleted`, `monitor.restored`, `monitor.paused` and `monitor.resumed`;
+all but `monitor.delivered` carry the whole monitor in `data.live_monitor`.
 `verify_webhook` checks the HMAC-SHA256 signature in constant time and refuses
 a timestamp more than 5 minutes from now (`verify_webhook_with` and
 `WebhookOptions::tolerance` change it). A failure is

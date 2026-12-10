@@ -401,7 +401,8 @@ impl Client {
                 let query = require_string(
                     args.get("query"),
                     "keenable_search needs a 'query'. Pass a JSON object with a query string.",
-                )?;
+                )
+                .map_err(|e| e.with_param("query"))?;
                 let filters = tool_filters(&args)?;
                 let resp = self
                     .search_payload(query, None, filters, &RequestOptions::default())

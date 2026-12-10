@@ -168,8 +168,8 @@ class KeenableInvalidRequestError(KeenableError):
 
     code = "invalid_request"
 
-    def __init__(self, message: str, *, param: str | None = None):
-        super().__init__(message)
+    def __init__(self, *args: object, param: str | None = None):
+        super().__init__(*args)
         self.param = param
 
 

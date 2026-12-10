@@ -17,6 +17,7 @@ import {
   KeenableInsufficientCreditsError,
   KeenableInvalidRequestError,
   KeenableRateLimitError,
+  runToolCall,
 } from "../src/index.js";
 
 interface Case {
@@ -286,9 +287,18 @@ describe("retry hints", () => {
     expect((error as KeenableInvalidRequestError).param).toBe("query");
   });
 
+  it("names the argument at fault for the search tool and sessionId", async () => {
+    const client = new Keenable({ apiKey: "k", fetch: globalThis.fetch });
+    const tool = await runToolCall(client, "keenable_search", { query: " " }).catch((e: unknown) => e);
+    expect((tool as KeenableInvalidRequestError).param).toBe("query");
+
+    const session = await client.search("q", { sessionId: "caf\u00e9" }).catch((e: unknown) => e);
+    expect((session as KeenableInvalidRequestError).param).toBe("session_id");
+  });
+
   it("leaves param unset when no single argument is at fault", async () => {
     const client = new Keenable({ apiKey: "k", fetch: globalThis.fetch });
-    const error = await client.monitors.bulk("pause").catch((e: unknown) => e);
+    const error = await client.monitorsV1.bulk("pause").catch((e: unknown) => e);
 
     expect((error as KeenableInvalidRequestError).code).toBe("invalid_request");
     expect((error as KeenableInvalidRequestError).param).toBeUndefined();
@@ -296,7 +306,7 @@ describe("retry hints", () => {
 
   it("names a monitor id argument as the API spells it", async () => {
     const client = new Keenable({ apiKey: "k", fetch: globalThis.fetch });
-    const error = await client.monitors.get("").catch((e: unknown) => e);
+    const error = await client.monitorsV1.get("").catch((e: unknown) => e);
 
     expect((error as KeenableInvalidRequestError).param).toBe("monitor_id");
   });

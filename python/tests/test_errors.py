@@ -27,6 +27,7 @@ from keenable import (
     KeenableInvalidRequestError,
     KeenableRateLimitError,
     RateLimitInfo,
+    run_tool_call,
 )
 
 FIXTURE = Path(__file__).parent / "fixtures" / "error_contract.json"
@@ -305,12 +306,30 @@ def test_a_local_error_has_the_invalid_request_code_and_the_param() -> None:
     assert excinfo.value.param == "query"
 
 
+def test_the_search_tool_and_session_id_name_the_argument_at_fault() -> None:
+    client = Keenable("k")
+    with pytest.raises(KeenableInvalidRequestError) as excinfo:
+        run_tool_call(client, "keenable_search", {"query": " "})
+    assert excinfo.value.param == "query"
+
+    with pytest.raises(KeenableInvalidRequestError) as excinfo:
+        client.search("q", session_id="caf\u00e9")
+    assert excinfo.value.param == "session_id"
+
+
 def test_a_local_error_without_one_argument_at_fault_has_no_param() -> None:
     with pytest.raises(KeenableInvalidRequestError) as excinfo:
-        Keenable("k").monitors.bulk("pause")
+        Keenable("k").monitors_v1.bulk("pause")
 
     assert excinfo.value.code == "invalid_request"
     assert excinfo.value.param is None
+
+
+def test_the_invalid_request_error_takes_the_arguments_exception_takes() -> None:
+    assert KeenableInvalidRequestError().args == ()
+    err = KeenableInvalidRequestError("bad", "more")
+    assert err.args == ("bad", "more")
+    assert err.param is None
 
 
 def test_the_message_names_the_api_code_before_the_request_id() -> None:

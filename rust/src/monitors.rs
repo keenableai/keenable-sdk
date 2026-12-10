@@ -9,7 +9,7 @@ use serde_json::{Map, Value};
 
 use crate::client::RequestOptions;
 use crate::error::{ApiError, Error, Result};
-use crate::{types, Client};
+use crate::Client;
 
 /// What a monitor watches for. `query` is required on create; on update the
 /// fields set are merged into the stored search, and an empty `query` is
@@ -303,8 +303,8 @@ pub struct MonitorSchedule {
     pub timezone: Option<String>,
 }
 
-/// Where a monitor's events go.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+/// Where a monitor's events go. Its Debug leaves out the secret.
+#[derive(Clone, Default, PartialEq, Eq, Deserialize)]
 #[serde(default)]
 #[non_exhaustive]
 pub struct MonitorWebhook {
@@ -315,6 +315,15 @@ pub struct MonitorWebhook {
     /// The signing secret (`whsec_...`), only in the response to
     /// [`Monitors::create`]. Keep it for [`verify_webhook`](crate::verify_webhook).
     pub secret: Option<String>,
+}
+
+impl std::fmt::Debug for MonitorWebhook {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("MonitorWebhook")
+            .field("url", &self.url)
+            .field("events", &self.events)
+            .finish_non_exhaustive()
+    }
 }
 
 /// Why Keenable disabled a monitor.
@@ -342,8 +351,9 @@ fn default_type() -> String {
     "search".into()
 }
 
-/// A monitor as the API returns it.
-#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+/// A monitor as the API returns it. Its Debug leaves out `raw`, which holds
+/// the webhook secret in the response to [`Monitors::create`].
+#[derive(Clone, Default, PartialEq, Deserialize)]
 #[serde(default)]
 #[non_exhaustive]
 pub struct Monitor {
@@ -388,6 +398,31 @@ pub struct Monitor {
     /// The unmodified JSON object.
     #[serde(skip)]
     pub raw: Map<String, Value>,
+}
+
+impl std::fmt::Debug for Monitor {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Monitor")
+            .field("id", &self.id)
+            .field("object", &self.object)
+            .field("name", &self.name)
+            .field("monitor_type", &self.monitor_type)
+            .field("status", &self.status)
+            .field("disabled_reason", &self.disabled_reason)
+            .field("search", &self.search)
+            .field("page", &self.page)
+            .field("schedule", &self.schedule)
+            .field("output_schema", &self.output_schema)
+            .field("webhook", &self.webhook)
+            .field("metadata", &self.metadata)
+            .field("last_run_at", &self.last_run_at)
+            .field("next_run_at", &self.next_run_at)
+            .field("upcoming_runs", &self.upcoming_runs)
+            .field("created_at", &self.created_at)
+            .field("updated_at", &self.updated_at)
+            .field("request_id", &self.request_id)
+            .finish_non_exhaustive()
+    }
 }
 
 /// How a page that came back changed since the version the monitor sent.
@@ -713,8 +748,10 @@ pub struct BulkResult {
     pub raw: Map<String, Value>,
 }
 
-/// One page of a list; `next_cursor` fetches the next.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+/// One page of a list; `next_cursor` fetches the next. Its Debug leaves out
+/// `raw`, which holds every webhook secret in the response to
+/// [`LiveMonitors::create_many`](crate::LiveMonitors::create_many).
+#[derive(Clone, PartialEq, Deserialize)]
 #[serde(default)]
 #[non_exhaustive]
 pub struct List<T> {
@@ -730,6 +767,17 @@ pub struct List<T> {
     /// The unmodified JSON object.
     #[serde(skip)]
     pub raw: Map<String, Value>,
+}
+
+impl<T: std::fmt::Debug> std::fmt::Debug for List<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("List")
+            .field("data", &self.data)
+            .field("has_more", &self.has_more)
+            .field("next_cursor", &self.next_cursor)
+            .field("request_id", &self.request_id)
+            .finish_non_exhaustive()
+    }
 }
 
 impl<T> Default for List<T> {
@@ -770,6 +818,7 @@ macro_rules! response {
     )*};
 }
 
+pub mod live;
 response!(Monitor, MonitorRun, MonitorStats, BulkResult);
 
 impl<T: DeserializeOwned> Response for List<T> {
@@ -779,7 +828,7 @@ impl<T: DeserializeOwned> Response for List<T> {
     }
 }
 
-/// `client.monitors()`: create, read and manage monitors. Needs an API key;
+/// `client.monitors_v1()`: create, read and manage monitors. Needs an API key;
 /// without one every call returns [`Error::Auth`] with code
 /// `missing_api_key` and sends nothing.
 ///
@@ -795,13 +844,13 @@ impl<T: DeserializeOwned> Response for List<T> {
 ///
 /// let client = keenable::Client::new()?;
 /// let monitor = client
-///     .monitors()
+///     .monitors_v1()
 ///     .create(&MonitorCreateParams {
 ///         search: MonitorSearchParams::new("new open-weights LLM releases"),
 ///         ..Default::default()
 ///     })
 ///     .await?;
-/// for result in client.monitors().results(&monitor.id, &Default::default()).await?.data {
+/// for result in client.monitors_v1().results(&monitor.id, &Default::default()).await?.data {
 ///     println!("{} {}", result.title.unwrap_or_default(), result.url);
 /// }
 /// # Ok(())
@@ -820,7 +869,11 @@ struct Call {
     body: Option<Value>,
     headers: HashMap<String, String>,
     safe: bool,
+    check: Option<BodyCheck>,
 }
+
+/// Names what a 2xx body lacks, before it is decoded.
+type BodyCheck = fn(&Map<String, Value>) -> Option<&'static str>;
 
 impl Call {
     fn new(method: reqwest::Method, path: String, safe: bool) -> Self {
@@ -831,8 +884,22 @@ impl Call {
             body: None,
             headers: HashMap::new(),
             safe,
+            check: None,
         }
     }
+}
+
+fn unexpected(status: u16, request_id: Option<String>, what: &str, safe: bool) -> Error {
+    let advice = if safe {
+        "Retry the request. If it keeps failing, confirm KEENABLE_API_URL."
+    } else {
+        "The change may have been applied: read the monitors with list() or get() before you send it again."
+    };
+    Error::Api(Box::new(ApiError::plain(
+        status,
+        format!("Unexpected response from the Keenable API: {what}. {advice}"),
+        request_id,
+    )))
 }
 
 fn segment(name: &str, value: &str) -> Result<String> {
@@ -907,19 +974,14 @@ impl<'a> Monitors<'a> {
     }
 
     async fn send<T: Response>(&self, call: Call) -> Result<T> {
+        self.send_version(call, "v1").await
+    }
+
+    async fn send_version<T: Response>(&self, call: Call, version: &str) -> Result<T> {
         if self.client.is_keyless() {
-            let mut api = ApiError::plain(
-                401,
-                "Keenable authentication failed (401): Monitors need an API key. Set Options::api_key or KEENABLE_API_KEY; create one at https://app.keenable.ai/console/api-keys.".into(),
-                None,
-            );
-            api.code = Some("missing_api_key".into());
-            api.docs_url = crate::error::docs_url_for(None, api.code.as_deref());
-            api.error_type = types::AUTHENTICATION_ERROR.into();
-            api.retryable = Some(false);
-            return Err(Error::Auth(Box::new(api)));
+            return Err(crate::client::missing_api_key("Monitors need"));
         }
-        let mut url = format!("{}/v1/{}", self.client.base_url(), call.path);
+        let mut url = format!("{}/{}/{}", self.client.base_url(), version, call.path);
         if !call.query.is_empty() {
             let encoded = url::form_urlencoded::Serializer::new(String::new())
                 .extend_pairs(&call.query)
@@ -935,9 +997,9 @@ impl<'a> Monitors<'a> {
             })?),
             None => None,
         };
-        let (data, id) = self
+        let (data, id, status) = self
             .client
-            .send_url(
+            .send_url_status(
                 call.method,
                 url,
                 body,
@@ -947,13 +1009,11 @@ impl<'a> Monitors<'a> {
             )
             .await?;
         let request_id = crate::models::non_blank(data.get("request_id")).or(id);
-        let mut out: T = serde_json::from_value(Value::Object(data.clone())).map_err(|e| {
-            Error::Api(Box::new(ApiError::plain(
-                200,
-                format!("Unexpected response from the Keenable API: {e}. Retry the request. If it keeps failing, confirm KEENABLE_API_URL."),
-                request_id.clone(),
-            )))
-        })?;
+        if let Some(what) = call.check.and_then(|check| check(&data)) {
+            return Err(unexpected(status, request_id, what, call.safe));
+        }
+        let mut out: T = serde_json::from_value(Value::Object(data.clone()))
+            .map_err(|e| unexpected(status, request_id.clone(), &e.to_string(), call.safe))?;
         out.attach(request_id, data);
         Ok(out)
     }
@@ -1033,19 +1093,7 @@ impl<'a> Monitors<'a> {
 
     /// One page of monitors, newest first.
     pub async fn list(&self, params: &MonitorListParams) -> Result<MonitorList> {
-        let mut call = Call::new(reqwest::Method::GET, "monitors".into(), true);
-        if let Some(s) = params.status.as_deref().filter(|s| !s.is_empty()) {
-            call.query.push(("status".into(), s.into()));
-        }
-        if let Some(n) = params.name.as_deref().filter(|s| !s.is_empty()) {
-            call.query.push(("name".into(), n.into()));
-        }
-        let mut metadata: Vec<_> = params.metadata.iter().collect();
-        metadata.sort();
-        for (k, v) in metadata {
-            call.query.push((format!("metadata[{k}]"), v.clone()));
-        }
-        call.query.extend(page_query(params.limit, &params.cursor));
+        let call = list_call(params);
         self.send(call).await
     }
 
@@ -1325,4 +1373,21 @@ impl MonitorPager<'_> {
         }
         Ok(self.buffer.pop_front())
     }
+}
+
+fn list_call(params: &MonitorListParams) -> Call {
+    let mut call = Call::new(reqwest::Method::GET, "monitors".into(), true);
+    if let Some(s) = params.status.as_deref().filter(|s| !s.is_empty()) {
+        call.query.push(("status".into(), s.into()));
+    }
+    if let Some(n) = params.name.as_deref().filter(|s| !s.is_empty()) {
+        call.query.push(("name".into(), n.into()));
+    }
+    let mut metadata: Vec<_> = params.metadata.iter().collect();
+    metadata.sort();
+    for (k, v) in metadata {
+        call.query.push((format!("metadata[{k}]"), v.clone()));
+    }
+    call.query.extend(page_query(params.limit, &params.cursor));
+    call
 }

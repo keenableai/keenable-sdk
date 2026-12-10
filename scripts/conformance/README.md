@@ -190,6 +190,24 @@ bodies (not a JSON object is an API error), with these fields:
 - `prices` keeps its object entries and is empty when not a list.
 - The request id follows the success-body rule above.
 
+## Key identity (`identity`)
+
+`identity()` sends `GET /v1/auth/user` with the key, no body and no query.
+The endpoint takes only an API key, so a client without one sends nothing and
+raises the authentication error with code `missing_api_key`, as the Monitors
+calls do. The body is read like the other success bodies (not a JSON object
+is an API error), with these fields:
+
+- `user_id` and `org_id` are the string sent or `""`.
+- `email`, `display_name` and `org_name` are a string with more than
+  whitespace, kept as sent, else null. The API sends null when it doesn't
+  know them.
+- Other fields are ignored.
+- The request id follows the success-body rule above.
+
+A 401 (`invalid_api_key`) or 403 (`credentials_forbidden`, a revoked key) is
+the authentication error, as for any other call.
+
 ## Arguments (`options`, `search_body`)
 
 - `max_retries` is an integer of 0 or more; unset means the default (client) or
@@ -208,8 +226,11 @@ bodies (not a JSON object is an API error), with these fields:
   the invalid-request error, not a retried connection failure. `X-API-Key` is
   ignored: the key always comes from the client.
 - The query is a string with more than whitespace, sent as given. An empty
-  string filter is unset, and an unset mode is `pro`. A mode is sent as given
-  (`pro` or `realtime`); the SDKs do not check it. A list filter
+  string filter is unset. An unset (or empty) mode is not sent, so the API
+  applies the organization's default search mode (`pro` unless Keenable set
+  another). A mode is sent as given (`pro` or `realtime`); the SDKs do not
+  check it, nor whether `disable_cards` or `moderation` suit the mode the API
+  ends up using. A list filter
   (`exclude_domains`) takes any iterable and is sent as a list of the entries
   as given, an empty one as `[]`; a lone string is one entry, and `""` is
   sent as `[""]` so the API rejects it rather than searching unfiltered. A value the
@@ -222,6 +243,28 @@ bodies (not a JSON object is an API error), with these fields:
 - `moderation` is sent as given (`moderate` or `strict`); the SDKs do not
   check it, and the API rejects any other value. `""` is unset, as for any
   other string option.
+
+## session_id (`session_id`)
+
+`session_id` on `search()` and `fetch()` (`sessionId`, `SessionID`) is your own
+ID for grouping related requests. It is always sent as the
+`X-Keenable-Session-Id` header and never in the body: `POST /v1/fetch` rejects
+unknown body fields, and the API reads the header on search, fetch and their
+keyless `/public` variants (the header wins over a `session_id` body field or
+query parameter where those exist).
+
+- The value must be printable ASCII (U+0020 to U+007E), the one range every
+  HTTP client sends the same way. A control character (tab included), DEL or a
+  non-ASCII letter is the invalid-request error and sends nothing.
+- Surrounding spaces are dropped, as the API drops them. An empty or all-space
+  value is unset: no header is sent.
+- The SDK does not cut long values; the API keeps the first 128 characters.
+- It replaces a header of the same name, in any ASCII letter case, from the
+  client's default headers or the call's headers. Names are compared with
+  ASCII case folding, as HTTP compares them: a name that matches only under
+  Unicode folding (a Kelvin sign for K) is not replaced, and as an invalid
+  header name it makes the call the invalid-request error. When it is unset, such a header is
+  sent as given, which is how to send one session ID on every call.
 
 ## The whole-attempt deadline (`deadline`)
 
@@ -278,3 +321,12 @@ delivery as a Standard Webhook:
 - A matching signature over a body that is not a JSON object fails too.
 - A failure is the SDK's webhook verification error; a pass returns the parsed
   event, whose `type` the case names.
+- An event whose `data.monitor` is an object with `max_results` carries a v2
+  monitor (`LiveMonitor`); any other `data.monitor` object is a v1 `Monitor`.
+  A case's `monitor` names the version it must decode as and the fields read
+  from it (v2: `id`, `status`, `schedule`, `max_results`, `min_importance`,
+  `snippet_max_length`, `deleted_at`, `restorable_until`; v1: `id`, `status`,
+  `type`, `schedule`); a valid case without `monitor` decodes neither. The
+  key set must match exactly: `WEBHOOK_MONITOR_KEYS` in `sync.ts` is the
+  authoritative list.
+- A delivery's `usage.items` keeps only its object entries.

@@ -646,6 +646,7 @@ function toList<T>(data: Json, requestId: string | undefined, item: (x: Json) =>
 
 /** @internal One Monitors request, sent by the client. */
 export interface MonitorCall {
+  version?: "v1" | "v2";
   method: "GET" | "POST" | "PATCH" | "DELETE";
   path: string;
   query?: Record<string, string>;
@@ -654,14 +655,14 @@ export interface MonitorCall {
   safe: boolean;
 }
 
-type Send = (
+export type Send = (
   call: MonitorCall,
   options: RequestOptions,
-) => Promise<{ data: Json; requestId?: string }>;
+) => Promise<{ data: Json; requestId?: string; status?: number }>;
 
-function segment(name: string, value: unknown): string {
+export function segment(name: string, value: unknown): string {
   // The argument as the API spells it: monitorId is monitor_id.
-  const wire = name.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
+  const wire = name.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`).replace(/ /g, "_");
   if (typeof value !== "string" || value.trim() === "") {
     throw new KeenableInvalidRequestError(`${name} must be a non-empty string`, { param: wire });
   }
@@ -734,7 +735,7 @@ function scheduleBody(schedule: MonitorScheduleParams): Json {
   return body;
 }
 
-function newKey(): string {
+export function newKey(): string {
   const crypto = (globalThis as { crypto?: { randomUUID?: () => string } }).crypto;
   if (crypto?.randomUUID) return crypto.randomUUID();
   const hex = (n: number) =>

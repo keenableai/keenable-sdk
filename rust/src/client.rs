@@ -1,5 +1,6 @@
 //! The client: configuration, the two endpoints, retries and error mapping.
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
@@ -12,11 +13,26 @@ use crate::error::{
 };
 use crate::guard::{reject_private_fetch_target, resolve_base_url};
 use crate::models::{
-    billing_from_json, non_blank, page_from_json, safe_count, search_response_from_json, Billing,
-    FetchResponse, SearchResponse,
+    billing_from_json, identity_from_json, non_blank, page_from_json, safe_count,
+    search_response_from_json, Billing, FetchResponse, Identity, SearchResponse,
 };
 use crate::retry::{retry_after_header, retry_delay, seconds};
 use crate::{json, types, VERSION};
+
+/// The error a call that takes only a key returns without one, before
+/// anything is sent. `what` names the call: "Monitors need".
+pub(crate) fn missing_api_key(what: &str) -> Error {
+    let mut api = ApiError::plain(
+        401,
+        format!("Keenable authentication failed (401): {what} an API key. Set Options::api_key or KEENABLE_API_KEY; create one at https://app.keenable.ai/console/api-keys."),
+        None,
+    );
+    api.code = Some("missing_api_key".into());
+    api.docs_url = crate::error::docs_url_for(None, api.code.as_deref());
+    api.error_type = types::AUTHENTICATION_ERROR.into();
+    api.retryable = Some(false);
+    Error::Auth(Box::new(api))
+}
 
 /// The Keenable API used when [`Options::base_url`] and `KEENABLE_API_URL`
 /// are both unset.
@@ -116,9 +132,11 @@ pub struct RequestOptions {
 /// ```
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SearchOptions {
-    /// The search mode: "pro" (the default) does deeper retrieval, and
-    /// "realtime" gives the fastest response, for latency-sensitive agent
-    /// loops. Sent as given.
+    /// The search mode: "pro" does deeper retrieval, and "realtime" gives
+    /// the fastest response, for latency-sensitive agent loops. Sent as
+    /// given. `None` (the default) or an empty string sends no mode, so the
+    /// organization's default search mode applies: "pro" unless Keenable set
+    /// another for the organization.
     pub mode: Option<String>,
     /// Restricts results to one domain, for example "arxiv.org".
     pub site: Option<String>,
@@ -151,16 +169,28 @@ pub struct SearchOptions {
     pub objective: Option<String>,
     /// Returns ordinary web pages in place of Keenable's cards, results
     /// Keenable writes for queries such as prices, exchange rates or company
-    /// facts (their URLs expire after one day). `false`, the API default, is
-    /// not sent.
+    /// facts (their URLs expire after one day). It works in the "pro" and
+    /// "realtime" modes. With `mode` unset, the organization's default mode
+    /// must be "pro" or "realtime"; set `mode` explicitly to be sure. `false`,
+    /// the API default, is not sent.
     pub disable_cards: bool,
     /// Filters unsafe results: "moderate" or "strict" removes results a
     /// safety model judges unsafe at that level, so a search can return fewer
     /// results or none. `None` (or "") is no moderation and is not sent; any
     /// other value is sent as given for the API to judge. It works in the
     /// "pro" and "realtime" modes, and not when the query is a URL or with
-    /// `query_time`; the API rejects it there.
+    /// `query_time`; the API rejects it there. With `mode` unset, the
+    /// organization's default mode must be "pro" or "realtime"; set `mode`
+    /// explicitly to be sure.
     pub moderation: Option<String>,
+    /// Your own ID for grouping related requests, such as one agent run's
+    /// searches and fetches. Sent as the `X-Keenable-Session-Id` header,
+    /// replacing one of that name in `request.headers`. Printable ASCII only
+    /// (a control character or a non-ASCII letter is an invalid-request
+    /// error); surrounding spaces are dropped, and `None` or "" is unset. The
+    /// API keeps the first 128 characters. To send it on every call, put the
+    /// header in [`Options::headers`].
+    pub session_id: Option<String>,
     /// This call's timeout, retry budget and headers.
     pub request: RequestOptions,
 }
@@ -186,6 +216,14 @@ pub struct FetchOptions {
     /// `error` set (404). Other negative values are refused with a 400.
     /// `None` uses a stored copy of any age, or reads live when there is none.
     pub max_age_hours: Option<f64>,
+    /// Your own ID for grouping related requests, such as one agent run's
+    /// searches and fetches. Sent as the `X-Keenable-Session-Id` header,
+    /// replacing one of that name in `request.headers`. Printable ASCII only
+    /// (a control character or a non-ASCII letter is an invalid-request
+    /// error); surrounding spaces are dropped, and `None` or "" is unset. The
+    /// API keeps the first 128 characters. To send it on every call, put the
+    /// header in [`Options::headers`].
+    pub session_id: Option<String>,
     /// This call's timeout, retry budget and headers.
     pub request: RequestOptions,
 }
@@ -307,7 +345,12 @@ impl Client {
 
     /// Keenable Monitors: standing searches that report new results as they
     /// appear. Monitors need an API key.
-    pub fn monitors(&self) -> crate::monitors::Monitors<'_> {
+    pub fn monitors(&self) -> crate::monitors::live::LiveMonitors<'_> {
+        crate::monitors::live::LiveMonitors::new(self)
+    }
+
+    /// Access existing v1 monitors, page watches and results.
+    pub fn monitors_v1(&self) -> crate::monitors::Monitors<'_> {
         crate::monitors::Monitors::new(self)
     }
 
@@ -356,7 +399,8 @@ impl Client {
             payload.insert("disable_cards".into(), Value::Bool(true));
         }
         put(&mut payload, "moderation", &opts.moderation);
-        self.search_payload(query, opts.mode.as_deref(), payload, &opts.request)
+        let request = with_session_id(&opts.request, opts.session_id.as_deref())?;
+        self.search_payload(query, opts.mode.as_deref(), payload, &request)
             .await
     }
 
@@ -374,9 +418,11 @@ impl Client {
             )
             .with_param("query"));
         }
-        let mode = mode.filter(|m| !m.is_empty()).unwrap_or("pro");
         payload.insert("query".into(), Value::String(query.to_string()));
-        payload.insert("mode".into(), Value::String(mode.to_string()));
+        // An unset mode is left out so the organization's default search mode applies.
+        if let Some(mode) = mode.filter(|m| !m.is_empty()) {
+            payload.insert("mode".into(), Value::String(mode.to_string()));
+        }
         let body = serde_json::to_vec(&Value::Object(payload)).map_err(|e| {
             Error::invalid(format!(
                 "could not encode the search request: {e}. Pass JSON-encodable arguments."
@@ -417,6 +463,7 @@ impl Client {
         for url in &urls {
             reject_private_fetch_target(url)?;
         }
+        let request = with_session_id(&opts.request, opts.session_id.as_deref())?;
         let mut content = Map::new();
         let options = [
             ("max_chars", opts.max_chars.map(Value::from)),
@@ -455,7 +502,7 @@ impl Client {
                 "fetch",
                 Some(body),
                 Vec::new(),
-                &opts.request,
+                &request,
             )
             .await?;
         let results = match data.get("results") {
@@ -492,6 +539,29 @@ impl Client {
             .send_url(reqwest::Method::GET, url, None, &HashMap::new(), opts, true)
             .await?;
         Ok(billing_from_json(data, id))
+    }
+
+    /// Who the API key belongs to, from `GET /v1/auth/user`: the
+    /// organization the key bills to and the user who created it. Read-only
+    /// and free. It needs an API key: without one it returns [`Error::Auth`]
+    /// with code `missing_api_key` and sends nothing. A key the API does not
+    /// accept (`invalid_api_key`) or a revoked one (`credentials_forbidden`)
+    /// is [`Error::Auth`] too.
+    pub async fn identity(&self) -> Result<Identity> {
+        self.identity_with(&RequestOptions::default()).await
+    }
+
+    /// [`Client::identity`] with per-call settings.
+    pub async fn identity_with(&self, opts: &RequestOptions) -> Result<Identity> {
+        if self.is_keyless() {
+            return Err(missing_api_key("identity() needs"));
+        }
+        // No /public variant: the endpoint takes only a key.
+        let url = self.endpoint_url("auth/user", &[]);
+        let (data, id) = self
+            .send_url(reqwest::Method::GET, url, None, &HashMap::new(), opts, true)
+            .await?;
+        Ok(identity_from_json(data, id))
     }
 
     /// The endpoint URL: its `/public` variant when keyless and it has one.
@@ -572,6 +642,22 @@ impl Client {
         opts: &RequestOptions,
         safe: bool,
     ) -> Result<(Map<String, Value>, Option<String>)> {
+        let (data, id, _) = self
+            .send_url_status(method, url, body, extra, opts, safe)
+            .await?;
+        Ok((data, id))
+    }
+
+    /// [`Client::send_url`] that also returns the reply's HTTP status.
+    pub(crate) async fn send_url_status(
+        &self,
+        method: reqwest::Method,
+        url: String,
+        body: Option<Vec<u8>>,
+        extra: &HashMap<String, String>,
+        opts: &RequestOptions,
+        safe: bool,
+    ) -> Result<(Map<String, Value>, Option<String>, u16)> {
         let timeout = match opts.timeout {
             None => self.inner.timeout,
             Some(t) if t.is_zero() => {
@@ -621,7 +707,7 @@ impl Client {
         body: Option<Vec<u8>>,
         headers: HeaderMap,
         timeout: Duration,
-    ) -> Result<(Map<String, Value>, Option<String>)> {
+    ) -> Result<(Map<String, Value>, Option<String>, u16)> {
         let mut req = self.inner.http.request(method, url).headers(headers);
         if let Some(body) = body {
             req = req.body(body);
@@ -671,7 +757,7 @@ impl Client {
             format!("{:?}", String::from_utf8_lossy(cut))
         };
         match json::parse(&raw) {
-            Some(Value::Object(obj)) => Ok((obj, id)),
+            Some(Value::Object(obj)) => Ok((obj, id, status)),
             Some(_) => Err(Error::Api(Box::new(ApiError::plain(
                 status,
                 format!(
@@ -722,6 +808,39 @@ async fn pause(wait: Duration) {
         return;
     }
     tokio::time::sleep(wait).await;
+}
+
+/// The header [`SearchOptions::session_id`] and [`FetchOptions::session_id`]
+/// are sent in.
+const SESSION_HEADER: &str = "X-Keenable-Session-Id";
+
+/// The call's options with `session_id` as the `X-Keenable-Session-Id`
+/// header, replacing one of that name. The value must be printable ASCII
+/// (U+0020 to U+007E), the one range every HTTP client sends the same way;
+/// surrounding spaces are dropped, as the API drops them, and an empty value
+/// is unset.
+fn with_session_id<'a>(
+    request: &'a RequestOptions,
+    session_id: Option<&str>,
+) -> Result<Cow<'a, RequestOptions>> {
+    let Some(session_id) = session_id else {
+        return Ok(Cow::Borrowed(request));
+    };
+    if !session_id.bytes().all(|b| (0x20..=0x7e).contains(&b)) {
+        return Err(Error::invalid(format!(
+            "session_id must be printable ASCII (U+0020 to U+007E), got {session_id:?}"
+        ))
+        .with_param("session_id"));
+    }
+    let value = session_id.trim_matches(' ');
+    if value.is_empty() {
+        return Ok(Cow::Borrowed(request));
+    }
+    let mut out = request.clone();
+    out.headers
+        .retain(|name, _| !name.eq_ignore_ascii_case(SESSION_HEADER));
+    out.headers.insert(SESSION_HEADER.into(), value.into());
+    Ok(Cow::Owned(out))
 }
 
 /// Refuses a header the transport would refuse, before anything is sent: a

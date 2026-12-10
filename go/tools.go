@@ -114,7 +114,7 @@ func RunToolCall(ctx context.Context, client *Client, name string, arguments any
 	}
 	switch name {
 	case "keenable_search":
-		query, err := requireString(args["query"], "keenable_search needs a 'query'. Pass a JSON object with a query string.")
+		query, err := requireString(args["query"], "keenable_search needs a 'query'. Pass a JSON object with a query string.", "query")
 		if err != nil {
 			return "", err
 		}
@@ -188,10 +188,10 @@ func decodeToolArgs(raw []byte) (map[string]any, error) {
 	return obj, nil
 }
 
-func requireString(v any, message string) (string, error) {
+func requireString(v any, message, param string) (string, error) {
 	s, ok := v.(string)
 	if !ok || strings.TrimSpace(s) == "" {
-		return "", &InvalidRequestError{msg: message}
+		return "", &InvalidRequestError{msg: message, Param: param}
 	}
 	return s, nil
 }
@@ -216,7 +216,7 @@ func toolFetchURLs(args map[string]any) ([]string, error) {
 	}
 	urls := make([]string, len(list))
 	for i, v := range list {
-		s, err := requireString(v, bad.msg)
+		s, err := requireString(v, bad.msg, "urls")
 		if err != nil {
 			return nil, bad
 		}

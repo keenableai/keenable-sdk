@@ -117,9 +117,9 @@ function parseArguments(args: string | Record<string, unknown>): Record<string, 
   return parsed as Record<string, unknown>;
 }
 
-function requireString(value: unknown, message: string): string {
+function requireString(value: unknown, message: string, param: string): string {
   const text = nonEmpty(value);
-  if (text === undefined) throw new KeenableInvalidRequestError(message);
+  if (text === undefined) throw new KeenableInvalidRequestError(message, { param });
   return text;
 }
 
@@ -215,7 +215,7 @@ export async function runToolCall(
   const parsed = parseArguments(args);
 
   if (name === "keenable_search") {
-    const query = requireString(parsed.query, "keenable_search needs a 'query'");
+    const query = requireString(parsed.query, "keenable_search needs a 'query'", "query");
     const response = await client.search(query, toolFilterOptions(parsed));
     return response.toContext();
   }

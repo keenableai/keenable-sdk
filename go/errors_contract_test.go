@@ -309,6 +309,14 @@ func TestALocalErrorNamesTheArgumentAtFault(t *testing.T) {
 	if !errors.As(err, &bad) || bad.Param != "monitor_id" {
 		t.Fatalf("%#v", err)
 	}
+	_, err = keenable.RunToolCall(context.Background(), c, "keenable_search", `{"query":" "}`)
+	if !errors.As(err, &bad) || bad.Param != "query" {
+		t.Fatalf("%#v", err)
+	}
+	_, err = c.Search(context.Background(), "q", &keenable.SearchOptions{SessionID: "caf\u00e9"})
+	if !errors.As(err, &bad) || bad.Param != "session_id" {
+		t.Fatalf("%#v", err)
+	}
 }
 
 func contractCaseNamed(t *testing.T, name string) contractCase {

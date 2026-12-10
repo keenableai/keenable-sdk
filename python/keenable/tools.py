@@ -197,10 +197,10 @@ def _parse_arguments(arguments: str | dict[str, Any]) -> dict[str, Any]:
     return parsed
 
 
-def _require_str(value: Any, message: str) -> str:
+def _require_str(value: Any, message: str, param: str) -> str:
     """Read a required string argument the model was supposed to supply."""
     if not isinstance(value, str) or not value.strip():
-        raise KeenableInvalidRequestError(message)
+        raise KeenableInvalidRequestError(message, param=param)
     return value
 
 
@@ -213,7 +213,9 @@ def _plan(name: str, arguments: str | dict[str, Any]) -> _Call:
     args = _parse_arguments(arguments)
 
     if name == "keenable_search":
-        query = _require_str(args.get("query"), "keenable_search needs a 'query'")
+        query = _require_str(
+            args.get("query"), "keenable_search needs a 'query'", "query"
+        )
         return _Call(
             "search",
             (query,),

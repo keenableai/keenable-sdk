@@ -272,3 +272,33 @@ func TestBillingRetriesAndSendsTheCallHeaders(t *testing.T) {
 		t.Fatalf("sent %s with %v", last.Path, last.Header)
 	}
 }
+
+func TestIdentityRetriesAndSendsTheCallHeaders(t *testing.T) {
+	body := `{"user_id":"u1","email":"ada@example.com","display_name":null,"org_id":"o1","org_name":"Analytical Engines"}`
+	c, n, seen := scripted(t, nil, busy, reply(200, body))
+	one := 1
+	resp, err := c.Identity(context.Background(), &keenable.RequestOptions{MaxRetries: &one, Headers: map[string]string{"X-Trace": "t"}})
+	if err != nil || n.Load() != 2 {
+		t.Fatalf("err=%v requests=%d", err, n.Load())
+	}
+	if resp.UserID != "u1" || resp.Email == nil || *resp.Email != "ada@example.com" || resp.DisplayName != nil ||
+		resp.OrgID != "o1" || resp.OrgName == nil || *resp.OrgName != "Analytical Engines" {
+		t.Fatalf("got %+v", resp)
+	}
+	last := (*seen)[1]
+	if last.Path != "/v1/auth/user" || last.Header.Get("X-Trace") != "t" || last.Header.Get("X-API-Key") != "k" {
+		t.Fatalf("sent %s with %v", last.Path, last.Header)
+	}
+}
+
+func TestIdentityWithoutAKeySendsNothing(t *testing.T) {
+	c, seen := startKeyless(t, http.NotFoundHandler(), nil)
+	_, err := c.Identity(context.Background(), nil)
+	var auth *keenable.AuthError
+	if !errors.As(err, &auth) || auth.APICode != "missing_api_key" || len(*seen) != 0 {
+		t.Fatalf("err=%v requests=%d", err, len(*seen))
+	}
+	if !strings.Contains(err.Error(), "identity() needs an API key") {
+		t.Fatalf("message %q", err.Error())
+	}
+}
