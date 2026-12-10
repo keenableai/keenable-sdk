@@ -836,6 +836,44 @@ pub struct Billing {
     pub raw: Map<String, Value>,
 }
 
+/// What [`Client::identity`](crate::Client::identity) returns: who an API key
+/// belongs to.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
+pub struct Identity {
+    /// The ID of the user who created the key.
+    pub user_id: String,
+    /// That user's email address, or `None` when it isn't available.
+    pub email: Option<String>,
+    /// That user's first and last name, or `None` when neither is set.
+    pub display_name: Option<String>,
+    /// The organization the key belongs to. Calls made with the key draw on
+    /// this organization's balance and rate limit.
+    pub org_id: String,
+    /// The organization's name, or `None` when it isn't available.
+    pub org_name: Option<String>,
+    /// The API's id for this request. Quote it when reporting a problem.
+    pub request_id: Option<String>,
+    /// The unmodified JSON body.
+    #[serde(skip)]
+    pub raw: Map<String, Value>,
+}
+
+pub(crate) fn identity_from_json(
+    data: Map<String, Value>,
+    header_request_id: Option<String>,
+) -> Identity {
+    Identity {
+        user_id: as_string(data.get("user_id")),
+        email: non_blank(data.get("email")),
+        display_name: non_blank(data.get("display_name")),
+        org_id: as_string(data.get("org_id")),
+        org_name: non_blank(data.get("org_name")),
+        request_id: non_blank(data.get("request_id")).or(header_request_id),
+        raw: data,
+    }
+}
+
 /// A field of an object that may be missing.
 fn field<'a>(object: Option<&'a Map<String, Value>>, key: &str) -> Option<&'a Value> {
     object.and_then(|o| o.get(key))

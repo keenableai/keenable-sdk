@@ -92,7 +92,7 @@ const page = (data: unknown[], nextCursor: string | null = null) => ({
 describe("monitors", () => {
   it("creates a monitor with an idempotency key and parses it", async () => {
     const { keenable, seen } = client([[201, MONITOR]]);
-    const monitor = await keenable.monitors.create({
+    const monitor = await keenable.monitorsV1.create({
       search: { query: "new open-weights LLM releases", excludeDomains: ["x.com"], contentText: true },
       name: "LLM releases",
       schedule: { type: "cron", value: "0 9 * * 1-5", timezone: "Europe/Paris" },
@@ -128,20 +128,20 @@ describe("monitors", () => {
       ],
       { maxRetries: 2 },
     );
-    await keenable.monitors.create({ search: { query: "q" }, idempotencyKey: "key-1", timeoutMs: 1000 });
+    await keenable.monitorsV1.create({ search: { query: "q" }, idempotencyKey: "key-1", timeoutMs: 1000 });
     expect(seen.map((r) => r.headers.get("Idempotency-Key"))).toEqual(["key-1", "key-1"]);
   });
 
   it("gives each create its own key", async () => {
     const { keenable, seen } = client([[201, MONITOR]]);
-    await keenable.monitors.create({ search: { query: "q" } });
-    await keenable.monitors.create({ search: { query: "q" } });
+    await keenable.monitorsV1.create({ search: { query: "q" } });
+    await keenable.monitorsV1.create({ search: { query: "q" } });
     expect(seen[0]!.headers.get("Idempotency-Key")).not.toBe(seen[1]!.headers.get("Idempotency-Key"));
   });
 
   it("refuses a create without a query", async () => {
     const { keenable, seen } = client([[201, MONITOR]]);
-    await expect(keenable.monitors.create({ search: { query: " " } })).rejects.toBeInstanceOf(
+    await expect(keenable.monitorsV1.create({ search: { query: " " } })).rejects.toBeInstanceOf(
       KeenableInvalidRequestError,
     );
     expect(seen).toHaveLength(0);
@@ -152,7 +152,7 @@ describe("monitors", () => {
     delete process.env.KEENABLE_API_KEY;
     try {
       const { keenable, seen } = client([[200, MONITOR]], { apiKey: undefined });
-      const error = await keenable.monitors.get("mon_1").catch((e: unknown) => e);
+      const error = await keenable.monitorsV1.get("mon_1").catch((e: unknown) => e);
       expect(error).toBeInstanceOf(KeenableAuthError);
       expect((error as KeenableAuthError).code).toBe("missing_api_key");
       expect(seen).toHaveLength(0);
@@ -167,7 +167,7 @@ describe("monitors", () => {
       [200, page([{ ...MONITOR, id: "mon_2" }])],
     ]);
     const ids: string[] = [];
-    for await (const m of keenable.monitors.listAll({ status: "active", metadata: { team: "research" }, limit: 1 })) {
+    for await (const m of keenable.monitorsV1.listAll({ status: "active", metadata: { team: "research" }, limit: 1 })) {
       ids.push(m.id);
     }
     expect(ids).toEqual(["mon_1", "mon_2"]);
@@ -181,17 +181,17 @@ describe("monitors", () => {
 
   it("encodes ids in paths, gets and deletes", async () => {
     const { keenable, seen } = client([[200, MONITOR]]);
-    await keenable.monitors.get("mon/1");
-    await keenable.monitors.delete("mon_1");
+    await keenable.monitorsV1.get("mon/1");
+    await keenable.monitorsV1.delete("mon_1");
     expect(seen[0]!.url.pathname).toBe("/v1/monitors/mon%2F1");
     expect(seen[1]!.method).toBe("DELETE");
   });
 
   it("updates only what was given, null removes", async () => {
     const { keenable, seen } = client([[200, MONITOR]]);
-    await keenable.monitors.update("mon_1", { name: "New", schedule: null, search: { maxResults: 5 } });
-    await keenable.monitors.pause("mon_1");
-    await keenable.monitors.resume("mon_1");
+    await keenable.monitorsV1.update("mon_1", { name: "New", schedule: null, search: { maxResults: 5 } });
+    await keenable.monitorsV1.pause("mon_1");
+    await keenable.monitorsV1.resume("mon_1");
     expect(seen[0]!.method).toBe("PATCH");
     expect(seen.map((r) => r.body)).toEqual([
       { name: "New", schedule: null, search: { max_results: 5 } },
@@ -202,9 +202,9 @@ describe("monitors", () => {
 
   it("does not retry update, trigger or bulk on a 5xx", async () => {
     const { keenable, seen } = client([[503, {}]], { maxRetries: 2 });
-    await expect(keenable.monitors.update("mon_1", { name: "x" })).rejects.toBeInstanceOf(KeenableAPIError);
-    await expect(keenable.monitors.trigger("mon_1")).rejects.toBeInstanceOf(KeenableAPIError);
-    await expect(keenable.monitors.bulk("pause", { ids: ["mon_1"] })).rejects.toBeInstanceOf(KeenableAPIError);
+    await expect(keenable.monitorsV1.update("mon_1", { name: "x" })).rejects.toBeInstanceOf(KeenableAPIError);
+    await expect(keenable.monitorsV1.trigger("mon_1")).rejects.toBeInstanceOf(KeenableAPIError);
+    await expect(keenable.monitorsV1.bulk("pause", { ids: ["mon_1"] })).rejects.toBeInstanceOf(KeenableAPIError);
     expect(seen).toHaveLength(3);
   });
 
@@ -216,7 +216,7 @@ describe("monitors", () => {
       ],
       { maxRetries: 2 },
     );
-    const run = await keenable.monitors.trigger("mon_1");
+    const run = await keenable.monitorsV1.trigger("mon_1");
     expect(seen).toHaveLength(2);
     expect(seen[0]!.url.pathname).toBe("/v1/monitors/mon_1/trigger");
     expect(run.status).toBe("queued");
@@ -231,7 +231,7 @@ describe("monitors", () => {
       ],
       { maxRetries: 2 },
     );
-    await keenable.monitors.get("mon_1");
+    await keenable.monitorsV1.get("mon_1");
     expect(seen).toHaveLength(2);
   });
 
@@ -253,11 +253,11 @@ describe("monitors", () => {
       [200, page([delivery])],
       [200, { total: 3, by_status: { active: 2 }, by_schedule: { manual: 3 } }],
     ]);
-    const runs = await keenable.monitors.runs("mon_1", { limit: 5, cursor: "r0" });
-    const run = await keenable.monitors.run("mon_1", "mrun_1");
-    const results = await keenable.monitors.results("mon_1", { minImportance: 4 });
-    const deliveries = await keenable.monitors.deliveries("mon_1");
-    const stats = await keenable.monitors.stats();
+    const runs = await keenable.monitorsV1.runs("mon_1", { limit: 5, cursor: "r0" });
+    const run = await keenable.monitorsV1.run("mon_1", "mrun_1");
+    const results = await keenable.monitorsV1.results("mon_1", { minImportance: 4 });
+    const deliveries = await keenable.monitorsV1.deliveries("mon_1");
+    const stats = await keenable.monitorsV1.stats();
     expect(seen.map((r) => r.url.pathname)).toEqual([
       "/v1/monitors/mon_1/runs",
       "/v1/monitors/mon_1/runs/mrun_1",
@@ -282,7 +282,7 @@ describe("monitors", () => {
     const { keenable, seen } = client([
       [200, { action: "pause", affected: 1, ids: ["mon_1"], dry_run: true, has_more: false, not_found: ["mon_x"] }],
     ]);
-    const result = await keenable.monitors.bulk("pause", {
+    const result = await keenable.monitorsV1.bulk("pause", {
       ids: ["mon_1", "mon_x"],
       filter: { status: "active", name: "", metadata: {} },
     });
@@ -293,22 +293,22 @@ describe("monitors", () => {
       filter: { status: "active" },
     });
     expect(result.notFound).toEqual(["mon_x"]);
-    await expect(keenable.monitors.bulk("pause")).rejects.toBeInstanceOf(KeenableInvalidRequestError);
+    await expect(keenable.monitorsV1.bulk("pause")).rejects.toBeInstanceOf(KeenableInvalidRequestError);
   });
 
   it("refuses a bulk filter that selects nothing before sending", async () => {
     const { keenable, seen } = client([[200, {}]]);
     for (const filter of [{}, { metadata: {} }, { name: "" }]) {
-      await expect(keenable.monitors.bulk("pause", { filter })).rejects.toBeInstanceOf(KeenableInvalidRequestError);
+      await expect(keenable.monitorsV1.bulk("pause", { filter })).rejects.toBeInstanceOf(KeenableInvalidRequestError);
     }
     expect(seen).toHaveLength(0);
   });
 
   it.each([".", ".."])("refuses the monitor id %j before sending", async (id) => {
     const { keenable, seen } = client([[200, MONITOR]]);
-    await expect(keenable.monitors.get(id)).rejects.toBeInstanceOf(KeenableInvalidRequestError);
-    await expect(keenable.monitors.delete(id)).rejects.toBeInstanceOf(KeenableInvalidRequestError);
-    await expect(keenable.monitors.runs(id)).rejects.toBeInstanceOf(KeenableInvalidRequestError);
+    await expect(keenable.monitorsV1.get(id)).rejects.toBeInstanceOf(KeenableInvalidRequestError);
+    await expect(keenable.monitorsV1.delete(id)).rejects.toBeInstanceOf(KeenableInvalidRequestError);
+    await expect(keenable.monitorsV1.runs(id)).rejects.toBeInstanceOf(KeenableInvalidRequestError);
     expect(seen).toHaveLength(0);
   });
 });
@@ -413,7 +413,7 @@ const VERSION = {
 describe("page monitors", () => {
   it("creates a page monitor and parses it", async () => {
     const { keenable, seen } = client([[201, PAGE_MONITOR]]);
-    const monitor = await keenable.monitors.create({
+    const monitor = await keenable.monitorsV1.create({
       type: "page",
       page: { url: "https://example.com/pricing", watchFor: "plan prices", sensitivity: "any" },
       schedule: { type: "interval", value: "10m" },
@@ -438,7 +438,7 @@ describe("page monitors", () => {
 
   it("reads a search monitor's type, with no page", async () => {
     const { keenable } = client([[200, { ...MONITOR, type: "search" }]]);
-    const monitor = await keenable.monitors.get("mon_1");
+    const monitor = await keenable.monitorsV1.get("mon_1");
     expect(monitor.type).toBe("search");
     expect(monitor.page).toBeNull();
     expect(monitor.disabledReason).toBeNull();
@@ -447,7 +447,7 @@ describe("page monitors", () => {
 
   it("sends type search when given", async () => {
     const { keenable, seen } = client([[201, MONITOR]]);
-    await keenable.monitors.create({ type: "search", search: { query: "q" } });
+    await keenable.monitorsV1.create({ type: "search", search: { query: "q" } });
     expect(seen[0]!.body).toEqual({ type: "search", search: { query: "q" } });
   });
 
@@ -463,7 +463,7 @@ describe("page monitors", () => {
     ];
     for (const params of bad) {
       const untyped = params as unknown as MonitorCreateParams;
-      await expect(keenable.monitors.create(untyped)).rejects.toBeInstanceOf(KeenableInvalidRequestError);
+      await expect(keenable.monitorsV1.create(untyped)).rejects.toBeInstanceOf(KeenableInvalidRequestError);
     }
     expect(seen).toHaveLength(0);
   });
@@ -488,16 +488,16 @@ describe("page monitors", () => {
 
   it("updates a page, null clears watchFor", async () => {
     const { keenable, seen } = client([[200, PAGE_MONITOR]]);
-    await keenable.monitors.update("mon_p", { page: { watchFor: null, sensitivity: "any" } });
+    await keenable.monitorsV1.update("mon_p", { page: { watchFor: null, sensitivity: "any" } });
     expect(seen[0]!.body).toEqual({ page: { watch_for: null, sensitivity: "any" } });
-    await expect(keenable.monitors.update("mon_p", { page: { url: "" } })).rejects.toBeInstanceOf(
+    await expect(keenable.monitorsV1.update("mon_p", { page: { url: "" } })).rejects.toBeInstanceOf(
       KeenableInvalidRequestError,
     );
   });
 
   it("parses a page run's changes and output", async () => {
     const { keenable } = client([[200, PAGE_RUN]]);
-    const run = await keenable.monitors.run("mon_p", "mrun_p");
+    const run = await keenable.monitorsV1.run("mon_p", "mrun_p");
     expect(run.results).toEqual([]);
     expect(run.changes).toEqual({
       changed: true,
@@ -515,7 +515,7 @@ describe("page monitors", () => {
 
   it("gives a search run no changes and a fresh output", async () => {
     const { keenable } = client([[200, RUN]]);
-    const run = await keenable.monitors.run("mon_1", "mrun_1");
+    const run = await keenable.monitorsV1.run("mon_1", "mrun_1");
     expect(run.changes).toBeNull();
     expect("usage" in run).toBe(false);
     expect(run.output?.fresh).toBe(true);
@@ -524,14 +524,14 @@ describe("page monitors", () => {
 
   it("reads an output error sent as a bare code", async () => {
     const { keenable } = client([[200, { ...RUN, output: { structured: null, error: "output_failed" } }]]);
-    const run = await keenable.monitors.run("mon_1", "mrun_1");
+    const run = await keenable.monitorsV1.run("mon_1", "mrun_1");
     expect(run.output?.error).toEqual({ code: "output_failed", message: "" });
   });
 
   it("lists versions", async () => {
     const first = { ...VERSION, id: "ver_1", version: 1, notified: false, summary: null, items: [], diff: null };
     const { keenable, seen } = client([[200, page([VERSION, first], "ver_1")]]);
-    const versions = await keenable.monitors.versions("mon_p", { limit: 2, cursor: "ver_4" });
+    const versions = await keenable.monitorsV1.versions("mon_p", { limit: 2, cursor: "ver_4" });
     expect(seen[0]!.method).toBe("GET");
     expect(seen[0]!.url.pathname).toBe("/v1/monitors/mon_p/versions");
     expect(Object.fromEntries(seen[0]!.url.searchParams)).toEqual({ limit: "2", cursor: "ver_4" });
@@ -542,7 +542,7 @@ describe("page monitors", () => {
     expect(versions.data[0]!.diff?.added).toEqual(["Pro: $30/month"]);
     expect(versions.data[1]!.diff).toBeNull();
     expect(versions.data[1]!.items).toEqual([]);
-    await expect(keenable.monitors.versions("..")).rejects.toBeInstanceOf(KeenableInvalidRequestError);
+    await expect(keenable.monitorsV1.versions("..")).rejects.toBeInstanceOf(KeenableInvalidRequestError);
   });
 
   it("verifies a monitor.page.changed event", async () => {

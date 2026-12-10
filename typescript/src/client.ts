@@ -9,6 +9,7 @@ import {
 } from "./errors.js";
 import type { KeenableAPIErrorDetails, KeenableErrorType, RateLimitInfo } from "./errors.js";
 import { SEARCH_FILTERS } from "./filters.js";
+import { LiveMonitors } from "./live-monitors.js";
 import { Monitors } from "./monitors.js";
 import type { MonitorCall } from "./monitors.js";
 import {
@@ -23,11 +24,13 @@ import {
   objects,
   readEnv,
   timestamp,
+  toMoney,
 } from "./internal.js";
 import type {
   Billing,
   BillingAccount,
   BillingPrice,
+  Identity,
   Money,
   KeenableOptions,
   FetchOptions,
@@ -38,7 +41,10 @@ import type {
   Usage,
   ToContextOptions,
 } from "./types.js";
-import { userAgent } from "./user-agent.js";
+import { userAgent, VERSION as SDK_VERSION } from "./user-agent.js";
+
+/** The installed SDK version, the same string the `User-Agent` header carries. */
+export const VERSION: string = SDK_VERSION;
 
 export const DEFAULT_BASE_URL = "https://api.keenable.ai";
 export const DEFAULT_CONTEXT_MAX_CHARS = 12_000;
@@ -59,14 +65,16 @@ const MAX_RETRY_AFTER_WAIT_SECONDS = 60;
 
 // Endpoints are named once; the keyless variant of each is the same path with a
 // `/public` suffix, so a new endpoint is one name rather than two constants.
-// Billing is the one endpoint with a single path for both: the key is optional.
+// Billing has a single path for both: the key is optional. The key's identity
+// (auth/user) takes only a key, so keyless it is never sent.
 // Every endpoint states here whether it has a /public variant, so url() cannot
 // build a keyless path that does not exist.
-type Endpoint = "search" | "fetch" | "billing";
+type Endpoint = "search" | "fetch" | "billing" | "auth/user";
 const HAS_PUBLIC_VARIANT: Readonly<Record<Endpoint, boolean>> = {
   search: true,
   fetch: true,
   billing: false,
+  "auth/user": false,
 };
 
 /** Hosts that must never be fetched, whatever the backend would do. */
@@ -598,29 +606,6 @@ function optionalMoney(value: unknown): Money | undefined {
   return isRecord(value) ? toMoney(value) : undefined;
 }
 
-function toMoney(value: unknown): Money {
-  const data = isRecord(value) ? value : {};
-  const sent = num(data.amount) ?? 0;
-  return {
-    amount: sent,
-    amountDecimal: amountDecimal(data.amount_decimal, sent),
-    currency: text(data.currency),
-  };
-}
-
-const DECIMAL = /^-?[0-9]+(\.[0-9]{1,9})?$/;
-
-/**
- * The API's exact decimal string when it is one, else `amount` as one: at most
- * nine decimal places, trailing zeros trimmed, "0" for zero (an older server
- * sends no `amount_decimal`).
- */
-function amountDecimal(value: unknown, dollars: number): string {
-  if (typeof value === "string" && DECIMAL.test(value)) return value;
-  const fixed = dollars.toFixed(9).replace(/0+$/, "").replace(/\.$/, "");
-  return fixed === "-0" ? "0" : fixed;
-}
-
 function toBillingPrice(data: Record<string, unknown>): BillingPrice {
   return {
     sku: text(data.sku),
@@ -638,6 +623,19 @@ function toBillingAccount(data: Record<string, unknown>): BillingAccount {
     billingUrl: text(data.billing_url),
     asOf: text(data.as_of),
   };
+}
+
+/**
+ * The error a call that takes only a key raises without one, before anything
+ * is sent. `what` names the call: "Monitors need", "identity() needs".
+ */
+function missingKey(what: string): KeenableAuthError {
+  return new KeenableAuthError(
+    `Keenable authentication failed (401): ${what} an API key. Pass apiKey or set KEENABLE_API_KEY; create one at https://keenable.ai/console. (code: missing_api_key)`,
+    401,
+    undefined,
+    { code: "missing_api_key", type: "authentication_error", retryable: false },
+  );
 }
 
 /** Wait `ms`, or reject with the signal's reason as soon as it aborts. */
@@ -732,6 +730,51 @@ function checkHeaders(name: string, headers: Record<string, string>): Record<str
   return headers;
 }
 
+const SESSION_HEADER = "X-Keenable-Session-Id";
+
+/**
+ * The call's options with `sessionId` as the `X-Keenable-Session-Id` header,
+ * replacing one of the same name. The value must be printable ASCII (U+0020
+ * to U+007E), the one range every HTTP client sends the same way; surrounding
+ * spaces are dropped, as the API drops them, and an empty value is unset.
+ */
+function withSessionId(options: RequestOptions & { sessionId?: unknown }): RequestOptions {
+  const sessionId = options.sessionId;
+  if (sessionId === undefined || sessionId === null) return options;
+  if (typeof sessionId !== "string" || !/^[\x20-\x7e]*$/.test(sessionId)) {
+    // The rejected value is not quoted: a BigInt or a circular object cannot
+    // be serialized, and the error must be the SDK's own.
+    const kind = typeof sessionId === "string" ? "a string with other characters" : `a ${typeof sessionId}`;
+    throw new KeenableInvalidRequestError(
+      `sessionId must be a string of printable ASCII characters (U+0020 to U+007E), got ${kind}`,
+    );
+  }
+  // Only spaces can surround a printable ASCII value, so trim() drops just
+  // those, in linear time.
+  const value = sessionId.trim();
+  if (value === "") return options;
+  const headers: Record<string, string> = {};
+  for (const [name, header] of Object.entries(options.headers ?? {})) {
+    // ASCII case folding only, as HTTP compares names: a name that matches
+    // only under Unicode folding (a Kelvin sign for K) stays, for
+    // checkHeaders to refuse.
+    if (!isSessionHeader(name)) headers[name] = header;
+  }
+  headers[SESSION_HEADER] = value;
+  // Read the transport settings rather than spreading options: a spread drops
+  // inherited and non-enumerable properties, such as a getter on a class.
+  return {
+    signal: options.signal,
+    timeoutMs: options.timeoutMs,
+    maxRetries: options.maxRetries,
+    headers,
+  };
+}
+
+function isSessionHeader(name: string): boolean {
+  return /^[\x00-\x7f]*$/.test(name) && name.toLowerCase() === SESSION_HEADER.toLowerCase();
+}
+
 /** The longest delay a JavaScript timer can wait; a longer one fires at once. */
 const MAX_TIMER_MS = 2_147_483_647;
 
@@ -766,7 +809,8 @@ export class Keenable {
   private readonly defaultHeaders: Record<string, string>;
   private readonly fetchImpl: typeof globalThis.fetch;
   /** Keenable Monitors: standing searches that report new results. Needs an API key. */
-  readonly monitors: Monitors;
+  readonly monitors: LiveMonitors;
+  readonly monitorsV1: Monitors;
 
   constructor(options: KeenableOptions = {}) {
     this.apiKey = nonEmpty(options.apiKey ?? readEnv("KEENABLE_API_KEY"))?.trim();
@@ -782,23 +826,17 @@ export class Keenable {
       );
     }
     this.fetchImpl = fetchImpl;
-    this.monitors = new Monitors((call, options) => this.monitorsRequest(call, options));
+    this.monitors = new LiveMonitors((call, options) => this.monitorsRequest(call, options));
+    this.monitorsV1 = new Monitors((call, options) => this.monitorsRequest(call, options));
   }
 
   /** One Monitors call. Monitors need a key: keyless, nothing is sent. */
   private async monitorsRequest(
     call: MonitorCall,
     options: RequestOptions,
-  ): Promise<{ data: Record<string, unknown>; requestId?: string }> {
-    if (this.keyless) {
-      throw new KeenableAuthError(
-        "Keenable authentication failed (401): Monitors need an API key. Pass apiKey or set KEENABLE_API_KEY; create one at https://keenable.ai/console. (code: missing_api_key)",
-        401,
-        undefined,
-        { code: "missing_api_key", type: "authentication_error", retryable: false },
-      );
-    }
-    const target = new URL(`${this.baseUrl}/v1/${call.path}`);
+  ): Promise<{ data: Record<string, unknown>; requestId?: string; status: number }> {
+    if (this.keyless) throw missingKey("Monitors need");
+    const target = new URL(`${this.baseUrl}/${call.version ?? "v1"}/${call.path}`);
     for (const [key, value] of Object.entries(call.query ?? {})) {
       target.searchParams.set(key, value);
     }
@@ -868,13 +906,13 @@ export class Keenable {
     if (typeof query !== "string" || query.trim() === "") {
       throw new KeenableInvalidRequestError("search() needs a non-empty query");
     }
+    const callOptions = withSessionId(options);
 
     // An empty string is unset, as Go cannot tell the two apart. A list
-    // filter's "" is sent as [""] so the API rejects it (fail closed).
-    const payload: Record<string, unknown> = {
-      query,
-      mode: options.mode || "pro",
-    };
+    // filter's "" is sent as [""] so the API rejects it (fail closed). An
+    // unset mode is left out so the organization's default search mode applies.
+    const payload: Record<string, unknown> = { query };
+    if (options.mode) payload.mode = options.mode;
     for (const filter of SEARCH_FILTERS) {
       const value: unknown = (options as Record<string, unknown>)[filter.option];
       if (value === undefined || value === null) continue;
@@ -900,7 +938,7 @@ export class Keenable {
       );
     }
 
-    const { data, requestId } = await this.request("search", { method: "POST", body }, options);
+    const { data, requestId } = await this.request("search", { method: "POST", body }, callOptions);
 
     const rawResults = Array.isArray(data.results) ? data.results : [];
     return new SearchResponse({
@@ -928,6 +966,7 @@ export class Keenable {
   async fetch(urls: string | string[], options: FetchOptions = {}): Promise<FetchResponse> {
     const targets: unknown[] = Array.isArray(urls) ? urls : [urls];
     targets.forEach(rejectPrivateFetchTarget);
+    const callOptions = withSessionId(options);
     const content = {
       max_chars: options.maxChars,
       prompt: options.prompt === "" ? undefined : options.prompt,
@@ -946,7 +985,7 @@ export class Keenable {
         `could not encode the fetch request: ${err instanceof Error ? err.message : String(err)}. Pass JSON-encodable options.`,
       );
     }
-    const { data, requestId } = await this.request("fetch", { method: "POST", body }, options);
+    const { data, requestId } = await this.request("fetch", { method: "POST", body }, callOptions);
     const entries: unknown[] = Array.isArray(data.results) ? data.results : [];
     return {
       results: entries.flatMap((entry, i) =>
@@ -975,6 +1014,29 @@ export class Keenable {
   }
 
   /**
+   * Who the API key belongs to, from `GET /v1/auth/user`: the organization
+   * the key bills to and the user who created it.
+   *
+   * Read-only and free. Needs an API key: without one, nothing is sent and it
+   * rejects with `KeenableAuthError` (code `missing_api_key`). A key the API
+   * does not accept (`invalid_api_key`) or a revoked one
+   * (`credentials_forbidden`) rejects with it too.
+   */
+  async identity(options: RequestOptions = {}): Promise<Identity> {
+    if (this.keyless) throw missingKey("identity() needs");
+    const { data, requestId } = await this.request("auth/user", { method: "GET" }, options);
+    return {
+      userId: text(data.user_id),
+      email: nonEmpty(data.email) ?? null,
+      displayName: nonEmpty(data.display_name) ?? null,
+      orgId: text(data.org_id),
+      orgName: nonEmpty(data.org_name) ?? null,
+      requestId,
+      raw: data,
+    };
+  }
+
+  /**
    * Send a request, retrying what can be retried, and return the decoded body
    * with the request id.
    *
@@ -988,7 +1050,7 @@ export class Keenable {
     url: string = this.url(endpoint),
     extraHeaders: Record<string, string> = {},
     safe = true,
-  ): Promise<{ data: Record<string, unknown>; requestId?: string }> {
+  ): Promise<{ data: Record<string, unknown>; requestId?: string; status: number }> {
     const timeoutMs =
       options.timeoutMs === undefined
         ? this.timeoutMs
@@ -1022,7 +1084,7 @@ export class Keenable {
     init: RequestInit,
     timeoutMs: number,
     callerSignal: AbortSignal | undefined,
-  ): Promise<{ data: Record<string, unknown>; requestId?: string }> {
+  ): Promise<{ data: Record<string, unknown>; requestId?: string; status: number }> {
     // An already-aborted call sends nothing, whatever the fetch implementation
     // does with the signal; Go's canceled ctx sends nothing either.
     if (callerSignal?.aborted) throw callerSignal.reason;
@@ -1098,7 +1160,7 @@ export class Keenable {
         { requestId },
       );
     }
-    return { data, requestId: nonEmpty(data.request_id) ?? requestId };
+    return { data, requestId: nonEmpty(data.request_id) ?? requestId, status: response.status };
   }
 }
 

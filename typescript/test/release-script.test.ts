@@ -11,6 +11,8 @@ import {
   highestVersion,
   newestPerCheck,
   nextVersion,
+  parseTarget,
+  readyToAsk,
   summarizeChecks,
 } from "../../scripts/release.js";
 
@@ -107,5 +109,43 @@ describe("summarizeChecks", () => {
         { __typename: "StatusContext", context: "ci/x", state: "SUCCESS" },
       ]),
     ).toHaveLength(1);
+  });
+});
+
+describe("parseTarget", () => {
+  it("defaults to every SDK and a patch", () => {
+    expect(parseTarget([])).toEqual({ target: "all", bump: "patch" });
+  });
+
+  it("reads a lone bump or version as a release of every SDK", () => {
+    expect(parseTarget(["minor"])).toEqual({ target: "all", bump: "minor" });
+    expect(parseTarget(["0.4.0"])).toEqual({ target: "all", bump: "0.4.0" });
+  });
+
+  it("keeps the explicit SDK form", () => {
+    expect(parseTarget(["python"])).toEqual({ target: "python", bump: "patch" });
+    expect(parseTarget(["rust", "major"])).toEqual({ target: "rust", bump: "major" });
+    expect(parseTarget(["all", "0.1.5"])).toEqual({ target: "all", bump: "0.1.5" });
+  });
+});
+
+describe("readyToAsk", () => {
+  const t0 = 1_000_000;
+
+  it("does not ask while nothing waits", () => {
+    expect(readyToAsk(["python", "typescript"], [], undefined, t0)).toBe(false);
+  });
+
+  it("holds the question until every publishing SDK waits", () => {
+    expect(readyToAsk(["python", "typescript", "rust"], ["python"], t0, t0 + 30_000)).toBe(false);
+    expect(readyToAsk(["python", "typescript", "rust"], ["python", "rust", "typescript"], t0, t0 + 30_000)).toBe(true);
+  });
+
+  it("asks for what waits once the grace period is over", () => {
+    expect(readyToAsk(["python", "typescript"], ["python"], t0, t0 + 180_000)).toBe(true);
+  });
+
+  it("asks at once for a re-run when nothing else is still publishing", () => {
+    expect(readyToAsk([], ["typescript"], t0, t0)).toBe(true);
   });
 });

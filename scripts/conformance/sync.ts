@@ -196,6 +196,34 @@ function billing(): Obj[] {
   });
 }
 
+function identity(): Obj[] {
+  return (load("identity.json").cases as Obj[]).map((item) => {
+    const name = item.name as string;
+    if (typeof item.keyed !== "boolean") fail(`identity ${name}: keyed must be true or false`);
+    const given = item.expect as Obj;
+    if (("error" in given) === ("identity" in given)) fail(`identity ${name}: give exactly one of "error" and "identity"`);
+    if (item.keyed) {
+      if (given.path !== "/v1/auth/user") fail(`identity ${name}: a keyed case sends GET /v1/auth/user`);
+    } else {
+      if (given.path !== null || given.error !== "auth") fail(`identity ${name}: a keyless case sends nothing (path null) and expects "auth"`);
+      if ("json" in item || "body" in item || "status" in item || "headers" in item) fail(`identity ${name}: a keyless case has no reply`);
+    }
+    return {
+      name,
+      keyed: item.keyed,
+      status: (item.status as number | undefined) ?? 200,
+      headers: headers(item),
+      body: item.keyed ? bodyText(item, `identity ${name}`) : null,
+      expect: {
+        path: given.path,
+        error: (given.error as Json | undefined) ?? null,
+        request_id: (given.request_id as Json | undefined) ?? null,
+        identity: (given.identity as Json | undefined) ?? null,
+      },
+    };
+  });
+}
+
 const OPTIONS = new Set(["max_retries", "timeout", "headers", "query", "url", "disable_cards"]);
 
 function options(): Obj[] {
@@ -222,6 +250,29 @@ function searchBodies(): Obj[] {
     sent: item.sent as Obj,
     skip: (item.skip as Obj | undefined) ?? {},
   }));
+}
+
+function sessionIds(): Obj[] {
+  return (load("session-id.json").cases as Obj[]).map((item) => {
+    const name = item.name as string;
+    if (item.endpoint !== "search" && item.endpoint !== "fetch") fail(`session_id ${name}: endpoint must be search or fetch`);
+    if (typeof item.keyed !== "boolean") fail(`session_id ${name}: keyed must be true or false`);
+    const invalid = item.invalid === true;
+    if (invalid === ("header" in item)) fail(`session_id ${name}: give exactly one of "header" and "invalid"`);
+    if (invalid === ("path" in item)) fail(`session_id ${name}: a valid case names its path, an invalid one none`);
+    return {
+      name,
+      endpoint: item.endpoint as string,
+      keyed: item.keyed,
+      value: (item.value as Json | undefined) ?? null,
+      headers: headers(item),
+      default_headers: (item.default_headers as Record<string, string> | undefined) ?? {},
+      invalid,
+      header: (item.header as Json | undefined) ?? null,
+      path: (item.path as Json | undefined) ?? null,
+      skip: (item.skip as Obj | undefined) ?? {},
+    };
+  });
 }
 
 function toolCalls(): Obj[] {
@@ -266,6 +317,10 @@ function deadline(): Obj {
 }
 
 const WEBHOOK_HEADERS = ["webhook-id", "webhook-timestamp", "webhook-signature"];
+const WEBHOOK_MONITOR_KEYS: Record<string, string[]> = {
+  v1: ["version", "id", "status", "type", "schedule"],
+  v2: ["version", "id", "status", "schedule", "max_results", "min_importance", "snippet_max_length", "deleted_at", "restorable_until"],
+};
 
 function webhooks(): Obj[] {
   const source = load("webhook.json");
@@ -287,6 +342,14 @@ function webhooks(): Obj[] {
       if (value !== null) sent[upper ? key.toUpperCase() : key] = value;
     }
     if (item.valid === true && typeof item.type !== "string") fail(`webhook ${name}: a valid case names its type`);
+    const monitor = (item.monitor as Obj | undefined) ?? null;
+    if (monitor !== null) {
+      if (item.valid !== true) fail(`webhook ${name}: only a valid case expects a monitor`);
+      const keys = WEBHOOK_MONITOR_KEYS[monitor.version as string];
+      if (!keys) fail(`webhook ${name}: monitor.version is v1 or v2`);
+      const given = Object.keys(monitor).sort().join(",");
+      if (given !== [...keys].sort().join(",")) fail(`webhook ${name}: a ${monitor.version} monitor names ${keys.join(", ")}`);
+    }
     return {
       name,
       secret: (item.secret ?? source.secret) as string,
@@ -296,6 +359,7 @@ function webhooks(): Obj[] {
       tolerance: (item.tolerance as number | undefined) ?? 300,
       valid: item.valid as boolean,
       type: (item.type as string | undefined) ?? null,
+      monitor,
     };
   });
 }
@@ -341,8 +405,10 @@ export function buildConformance(): string {
     errors: errors(),
     responses: responses(),
     billing: billing(),
+    identity: identity(),
     options: options(),
     search_body: searchBodies(),
+    session_id: sessionIds(),
     tool_call: toolCalls(),
     deadline: deadline(),
     webhook: webhooks(),

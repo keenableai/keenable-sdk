@@ -4841,6 +4841,191 @@
       }
     }
   ],
+  "identity": [
+    {
+      "name": "keyless: nothing is sent",
+      "keyed": false,
+      "status": 200,
+      "headers": {},
+      "body": null,
+      "expect": {
+        "path": null,
+        "error": "auth",
+        "request_id": null,
+        "identity": null
+      }
+    },
+    {
+      "name": "every field",
+      "keyed": true,
+      "status": 200,
+      "headers": {
+        "X-Request-Id": " req-1 "
+      },
+      "body": "{\"user_id\":\"6f1c2a9e-3b7d-4e1a-9c2f-8d4b5a6e7f10\",\"email\":\"ada@example.com\",\"display_name\":\"Ada Lovelace\",\"org_id\":\"0b9e4d2c-5a7f-4c3e-8b1d-2e6f9a0c4d7b\",\"org_name\":\"Analytical Engines\"}",
+      "expect": {
+        "path": "/v1/auth/user",
+        "error": null,
+        "request_id": "req-1",
+        "identity": {
+          "user_id": "6f1c2a9e-3b7d-4e1a-9c2f-8d4b5a6e7f10",
+          "email": "ada@example.com",
+          "display_name": "Ada Lovelace",
+          "org_id": "0b9e4d2c-5a7f-4c3e-8b1d-2e6f9a0c4d7b",
+          "org_name": "Analytical Engines"
+        }
+      }
+    },
+    {
+      "name": "nulls the API sends when a name or email is not available",
+      "keyed": true,
+      "status": 200,
+      "headers": {},
+      "body": "{\"user_id\":\"u1\",\"email\":null,\"display_name\":null,\"org_id\":\"o1\",\"org_name\":null}",
+      "expect": {
+        "path": "/v1/auth/user",
+        "error": null,
+        "request_id": null,
+        "identity": {
+          "user_id": "u1",
+          "email": null,
+          "display_name": null,
+          "org_id": "o1",
+          "org_name": null
+        }
+      }
+    },
+    {
+      "name": "an empty object",
+      "keyed": true,
+      "status": 200,
+      "headers": {},
+      "body": "{}",
+      "expect": {
+        "path": "/v1/auth/user",
+        "error": null,
+        "request_id": null,
+        "identity": {
+          "user_id": "",
+          "email": null,
+          "display_name": null,
+          "org_id": "",
+          "org_name": null
+        }
+      }
+    },
+    {
+      "name": "mistyped and blank fields fall back, unknown fields are ignored",
+      "keyed": true,
+      "status": 200,
+      "headers": {},
+      "body": "{\"user_id\":5,\"email\":\" \",\"display_name\":[\"Ada\"],\"org_id\":null,\"org_name\":true,\"key_id\":\"k1\"}",
+      "expect": {
+        "path": "/v1/auth/user",
+        "error": null,
+        "request_id": null,
+        "identity": {
+          "user_id": "",
+          "email": null,
+          "display_name": null,
+          "org_id": "",
+          "org_name": null
+        }
+      }
+    },
+    {
+      "name": "text is kept as sent",
+      "keyed": true,
+      "status": 200,
+      "headers": {},
+      "body": "{\"user_id\":\" u1 \",\"email\":\" ada@example.com\",\"display_name\":\"Ada \",\"org_id\":\"o1\",\"org_name\":\" Engines \"}",
+      "expect": {
+        "path": "/v1/auth/user",
+        "error": null,
+        "request_id": null,
+        "identity": {
+          "user_id": " u1 ",
+          "email": " ada@example.com",
+          "display_name": "Ada ",
+          "org_id": "o1",
+          "org_name": " Engines "
+        }
+      }
+    },
+    {
+      "name": "the body's request id over the header's",
+      "keyed": true,
+      "status": 200,
+      "headers": {
+        "X-Request-Id": "hdr"
+      },
+      "body": "{\"request_id\":\"body\",\"user_id\":\"u1\",\"org_id\":\"o1\"}",
+      "expect": {
+        "path": "/v1/auth/user",
+        "error": null,
+        "request_id": "body",
+        "identity": {
+          "user_id": "u1",
+          "email": null,
+          "display_name": null,
+          "org_id": "o1",
+          "org_name": null
+        }
+      }
+    },
+    {
+      "name": "an unknown key: 401 invalid_api_key",
+      "keyed": true,
+      "status": 401,
+      "headers": {},
+      "body": "{\"error\":\"Invalid API key\",\"message\":\"Invalid API key\",\"type\":\"authentication_error\",\"code\":\"invalid_api_key\"}",
+      "expect": {
+        "path": "/v1/auth/user",
+        "error": "auth",
+        "request_id": null,
+        "identity": null
+      }
+    },
+    {
+      "name": "a revoked key: 403",
+      "keyed": true,
+      "status": 403,
+      "headers": {},
+      "body": "{\"error\":\"Key revoked\",\"message\":\"Key revoked\",\"type\":\"permission_error\",\"code\":\"credentials_forbidden\"}",
+      "expect": {
+        "path": "/v1/auth/user",
+        "error": "auth",
+        "request_id": null,
+        "identity": null
+      }
+    },
+    {
+      "name": "a JSON array body",
+      "keyed": true,
+      "status": 200,
+      "headers": {},
+      "body": "[]",
+      "expect": {
+        "path": "/v1/auth/user",
+        "error": "api",
+        "request_id": null,
+        "identity": null
+      }
+    },
+    {
+      "name": "a JSON null body",
+      "keyed": true,
+      "status": 200,
+      "headers": {},
+      "body": "null",
+      "expect": {
+        "path": "/v1/auth/user",
+        "error": "api",
+        "request_id": null,
+        "identity": null
+      }
+    }
+  ],
   "options": [
     {
       "name": "max_retries 0",
@@ -5446,8 +5631,7 @@
       "query": "q",
       "options": {},
       "sent": {
-        "query": "q",
-        "mode": "pro"
+        "query": "q"
       },
       "skip": {}
     },
@@ -5492,14 +5676,25 @@
       "skip": {}
     },
     {
-      "name": "an empty mode is pro",
+      "name": "pro mode is sent",
+      "query": "q",
+      "options": {
+        "mode": "pro"
+      },
+      "sent": {
+        "query": "q",
+        "mode": "pro"
+      },
+      "skip": {}
+    },
+    {
+      "name": "an empty mode is not sent",
       "query": "q",
       "options": {
         "mode": ""
       },
       "sent": {
-        "query": "q",
-        "mode": "pro"
+        "query": "q"
       },
       "skip": {}
     },
@@ -5515,8 +5710,7 @@
         "query_time": ""
       },
       "sent": {
-        "query": "q",
-        "mode": "pro"
+        "query": "q"
       },
       "skip": {}
     },
@@ -5528,7 +5722,6 @@
       },
       "sent": {
         "query": "q",
-        "mode": "pro",
         "snippet_max_length": 0
       },
       "skip": {}
@@ -5541,7 +5734,6 @@
       },
       "sent": {
         "query": "q",
-        "mode": "pro",
         "max_results": 0
       },
       "skip": {
@@ -5553,8 +5745,7 @@
       "query": "  spaced query  ",
       "options": {},
       "sent": {
-        "query": "  spaced query  ",
-        "mode": "pro"
+        "query": "  spaced query  "
       },
       "skip": {}
     },
@@ -5569,7 +5760,6 @@
       },
       "sent": {
         "query": "q",
-        "mode": "pro",
         "exclude_domains": [
           "pinterest.com",
           "quora.com"
@@ -5585,7 +5775,6 @@
       },
       "sent": {
         "query": "q",
-        "mode": "pro",
         "exclude_domains": []
       },
       "skip": {}
@@ -5604,7 +5793,6 @@
       },
       "sent": {
         "query": "q",
-        "mode": "pro",
         "exclude_domains": [
           " https://WWW.Spam.com/ ",
           "spam.com",
@@ -5623,7 +5811,6 @@
       },
       "sent": {
         "query": "q",
-        "mode": "pro",
         "exclude_domains": [
           "spam.com"
         ]
@@ -5641,7 +5828,6 @@
       },
       "sent": {
         "query": "q",
-        "mode": "pro",
         "exclude_domains": [
           ""
         ]
@@ -5661,7 +5847,6 @@
       },
       "sent": {
         "query": "q",
-        "mode": "pro",
         "exclude_domains": [
           ""
         ]
@@ -5679,7 +5864,6 @@
       },
       "sent": {
         "query": "q",
-        "mode": "pro",
         "site": "arxiv.org",
         "exclude_domains": [
           "export.arxiv.org"
@@ -5695,7 +5879,6 @@
       },
       "sent": {
         "query": "q",
-        "mode": "pro",
         "disable_cards": true
       },
       "skip": {}
@@ -5707,8 +5890,7 @@
         "disable_cards": false
       },
       "sent": {
-        "query": "q",
-        "mode": "pro"
+        "query": "q"
       },
       "skip": {}
     },
@@ -5734,7 +5916,6 @@
       },
       "sent": {
         "query": "q",
-        "mode": "pro",
         "moderation": "moderate"
       },
       "skip": {}
@@ -5760,10 +5941,390 @@
         "moderation": ""
       },
       "sent": {
-        "query": "q",
-        "mode": "pro"
+        "query": "q"
       },
       "skip": {}
+    }
+  ],
+  "session_id": [
+    {
+      "name": "search sends it as the header",
+      "endpoint": "search",
+      "keyed": true,
+      "value": "agent-run-42",
+      "headers": {},
+      "default_headers": {},
+      "invalid": false,
+      "header": "agent-run-42",
+      "path": "/v1/search",
+      "skip": {}
+    },
+    {
+      "name": "a keyless search sends it too",
+      "endpoint": "search",
+      "keyed": false,
+      "value": "agent-run-42",
+      "headers": {},
+      "default_headers": {},
+      "invalid": false,
+      "header": "agent-run-42",
+      "path": "/v1/search/public",
+      "skip": {}
+    },
+    {
+      "name": "fetch sends it as the header",
+      "endpoint": "fetch",
+      "keyed": true,
+      "value": "agent-run-42",
+      "headers": {},
+      "default_headers": {},
+      "invalid": false,
+      "header": "agent-run-42",
+      "path": "/v1/fetch",
+      "skip": {}
+    },
+    {
+      "name": "a keyless fetch sends it too",
+      "endpoint": "fetch",
+      "keyed": false,
+      "value": "agent-run-42",
+      "headers": {},
+      "default_headers": {},
+      "invalid": false,
+      "header": "agent-run-42",
+      "path": "/v1/fetch/public",
+      "skip": {}
+    },
+    {
+      "name": "search: unset sends no header",
+      "endpoint": "search",
+      "keyed": true,
+      "value": null,
+      "headers": {},
+      "default_headers": {},
+      "invalid": false,
+      "header": null,
+      "path": "/v1/search",
+      "skip": {}
+    },
+    {
+      "name": "fetch: unset sends no header",
+      "endpoint": "fetch",
+      "keyed": true,
+      "value": null,
+      "headers": {},
+      "default_headers": {},
+      "invalid": false,
+      "header": null,
+      "path": "/v1/fetch",
+      "skip": {}
+    },
+    {
+      "name": "search: empty is unset",
+      "endpoint": "search",
+      "keyed": true,
+      "value": "",
+      "headers": {},
+      "default_headers": {},
+      "invalid": false,
+      "header": null,
+      "path": "/v1/search",
+      "skip": {}
+    },
+    {
+      "name": "fetch: empty is unset",
+      "endpoint": "fetch",
+      "keyed": true,
+      "value": "",
+      "headers": {},
+      "default_headers": {},
+      "invalid": false,
+      "header": null,
+      "path": "/v1/fetch",
+      "skip": {}
+    },
+    {
+      "name": "all spaces is unset",
+      "endpoint": "search",
+      "keyed": true,
+      "value": "   ",
+      "headers": {},
+      "default_headers": {},
+      "invalid": false,
+      "header": null,
+      "path": "/v1/search",
+      "skip": {}
+    },
+    {
+      "name": "surrounding spaces are dropped",
+      "endpoint": "search",
+      "keyed": true,
+      "value": "  run 7  ",
+      "headers": {},
+      "default_headers": {},
+      "invalid": false,
+      "header": "run 7",
+      "path": "/v1/search",
+      "skip": {}
+    },
+    {
+      "name": "punctuation is sent as given",
+      "endpoint": "fetch",
+      "keyed": true,
+      "value": "user:42/run#7?a=b&c=\"d\"",
+      "headers": {},
+      "default_headers": {},
+      "invalid": false,
+      "header": "user:42/run#7?a=b&c=\"d\"",
+      "path": "/v1/fetch",
+      "skip": {}
+    },
+    {
+      "name": "a value over 128 characters is sent whole",
+      "endpoint": "search",
+      "keyed": true,
+      "value": "abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyz",
+      "headers": {},
+      "default_headers": {},
+      "invalid": false,
+      "header": "abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyz",
+      "path": "/v1/search",
+      "skip": {}
+    },
+    {
+      "name": "it replaces an extra header of the same name",
+      "endpoint": "search",
+      "keyed": true,
+      "value": "from-option",
+      "headers": {
+        "x-keenable-session-id": "from-header"
+      },
+      "default_headers": {},
+      "invalid": false,
+      "header": "from-option",
+      "path": "/v1/search",
+      "skip": {}
+    },
+    {
+      "name": "an extra header is sent when it is unset",
+      "endpoint": "fetch",
+      "keyed": true,
+      "value": null,
+      "headers": {
+        "X-Keenable-Session-Id": "from-header"
+      },
+      "default_headers": {},
+      "invalid": false,
+      "header": "from-header",
+      "path": "/v1/fetch",
+      "skip": {}
+    },
+    {
+      "name": "it replaces a default header of the same name",
+      "endpoint": "search",
+      "keyed": true,
+      "value": "from-option",
+      "headers": {},
+      "default_headers": {
+        "x-keenable-session-id": "from-default"
+      },
+      "invalid": false,
+      "header": "from-option",
+      "path": "/v1/search",
+      "skip": {}
+    },
+    {
+      "name": "fetch: it replaces a default header in any letter case",
+      "endpoint": "fetch",
+      "keyed": false,
+      "value": "from-option",
+      "headers": {},
+      "default_headers": {
+        "x-KEENABLE-session-ID": "from-default"
+      },
+      "invalid": false,
+      "header": "from-option",
+      "path": "/v1/fetch/public",
+      "skip": {}
+    },
+    {
+      "name": "a default header is sent when it is unset",
+      "endpoint": "search",
+      "keyed": false,
+      "value": null,
+      "headers": {},
+      "default_headers": {
+        "X-Keenable-Session-Id": "from-default"
+      },
+      "invalid": false,
+      "header": "from-default",
+      "path": "/v1/search/public",
+      "skip": {}
+    },
+    {
+      "name": "fetch: a default header is sent when it is unset",
+      "endpoint": "fetch",
+      "keyed": true,
+      "value": null,
+      "headers": {},
+      "default_headers": {
+        "X-Keenable-Session-Id": "from-default"
+      },
+      "invalid": false,
+      "header": "from-default",
+      "path": "/v1/fetch",
+      "skip": {}
+    },
+    {
+      "name": "a header name matching only under Unicode case folding is refused, not replaced",
+      "endpoint": "search",
+      "keyed": true,
+      "value": "from-option",
+      "headers": {
+        "X-Keenable-Session-Id": "from-header"
+      },
+      "default_headers": {},
+      "invalid": true,
+      "header": null,
+      "path": null,
+      "skip": {}
+    },
+    {
+      "name": "fetch: a header name matching only under Unicode case folding is refused",
+      "endpoint": "fetch",
+      "keyed": false,
+      "value": "from-option",
+      "headers": {
+        "X-Keenable-ſession-Id": "from-header"
+      },
+      "default_headers": {},
+      "invalid": true,
+      "header": null,
+      "path": null,
+      "skip": {}
+    },
+    {
+      "name": "search: CRLF is refused",
+      "endpoint": "search",
+      "keyed": true,
+      "value": "a\r\nX-Evil: 1",
+      "headers": {},
+      "default_headers": {},
+      "invalid": true,
+      "header": null,
+      "path": null,
+      "skip": {}
+    },
+    {
+      "name": "fetch: CRLF is refused",
+      "endpoint": "fetch",
+      "keyed": true,
+      "value": "a\r\nX-Evil: 1",
+      "headers": {},
+      "default_headers": {},
+      "invalid": true,
+      "header": null,
+      "path": null,
+      "skip": {}
+    },
+    {
+      "name": "LF is refused",
+      "endpoint": "search",
+      "keyed": false,
+      "value": "a\nb",
+      "headers": {},
+      "default_headers": {},
+      "invalid": true,
+      "header": null,
+      "path": null,
+      "skip": {}
+    },
+    {
+      "name": "NUL is refused",
+      "endpoint": "search",
+      "keyed": true,
+      "value": "a\u0000b",
+      "headers": {},
+      "default_headers": {},
+      "invalid": true,
+      "header": null,
+      "path": null,
+      "skip": {}
+    },
+    {
+      "name": "a tab is refused",
+      "endpoint": "fetch",
+      "keyed": true,
+      "value": "a\tb",
+      "headers": {},
+      "default_headers": {},
+      "invalid": true,
+      "header": null,
+      "path": null,
+      "skip": {}
+    },
+    {
+      "name": "a surrounding tab is refused, not dropped",
+      "endpoint": "search",
+      "keyed": true,
+      "value": "\trun\t",
+      "headers": {},
+      "default_headers": {},
+      "invalid": true,
+      "header": null,
+      "path": null,
+      "skip": {}
+    },
+    {
+      "name": "DEL is refused",
+      "endpoint": "search",
+      "keyed": true,
+      "value": "ab",
+      "headers": {},
+      "default_headers": {},
+      "invalid": true,
+      "header": null,
+      "path": null,
+      "skip": {}
+    },
+    {
+      "name": "a non-ASCII letter is refused",
+      "endpoint": "search",
+      "keyed": true,
+      "value": "café",
+      "headers": {},
+      "default_headers": {},
+      "invalid": true,
+      "header": null,
+      "path": null,
+      "skip": {}
+    },
+    {
+      "name": "fetch: a non-ASCII letter is refused",
+      "endpoint": "fetch",
+      "keyed": false,
+      "value": "セッション",
+      "headers": {},
+      "default_headers": {},
+      "invalid": true,
+      "header": null,
+      "path": null,
+      "skip": {}
+    },
+    {
+      "name": "a number is refused",
+      "endpoint": "search",
+      "keyed": true,
+      "value": 42,
+      "headers": {},
+      "default_headers": {},
+      "invalid": true,
+      "header": null,
+      "path": null,
+      "skip": {
+        "go": "a string",
+        "rust": "an Option<String>"
+      }
     }
   ],
   "tool_call": [
@@ -5772,7 +6333,6 @@
       "arguments": "{\"query\":\"q\",\"exclude_domains\":[\"pinterest.com\",\"quora.com\"]}",
       "sent": {
         "query": "q",
-        "mode": "pro",
         "exclude_domains": [
           "pinterest.com",
           "quora.com"
@@ -5785,7 +6345,6 @@
       "arguments": "{\"query\":\"q\",\"exclude_domains\":[]}",
       "sent": {
         "query": "q",
-        "mode": "pro",
         "exclude_domains": []
       },
       "invalid": false
@@ -5795,7 +6354,6 @@
       "arguments": "{\"query\":\"q\",\"exclude_domains\":\"spam.com\"}",
       "sent": {
         "query": "q",
-        "mode": "pro",
         "exclude_domains": [
           "spam.com"
         ]
@@ -5807,7 +6365,6 @@
       "arguments": "{\"query\":\"q\",\"exclude_domains\":\" a.com,b.com \"}",
       "sent": {
         "query": "q",
-        "mode": "pro",
         "exclude_domains": [
           " a.com,b.com "
         ]
@@ -5819,7 +6376,6 @@
       "arguments": "{\"query\":\"q\",\"exclude_domains\":\"   \"}",
       "sent": {
         "query": "q",
-        "mode": "pro",
         "exclude_domains": [
           "   "
         ]
@@ -5830,8 +6386,7 @@
       "name": "an empty string is unset",
       "arguments": "{\"query\":\"q\",\"exclude_domains\":\"\"}",
       "sent": {
-        "query": "q",
-        "mode": "pro"
+        "query": "q"
       },
       "invalid": false
     },
@@ -5839,8 +6394,7 @@
       "name": "null is unset",
       "arguments": "{\"query\":\"q\",\"exclude_domains\":null}",
       "sent": {
-        "query": "q",
-        "mode": "pro"
+        "query": "q"
       },
       "invalid": false
     },
@@ -5848,8 +6402,7 @@
       "name": "an absent list is unset",
       "arguments": "{\"query\":\"q\"}",
       "sent": {
-        "query": "q",
-        "mode": "pro"
+        "query": "q"
       },
       "invalid": false
     },
@@ -5858,7 +6411,6 @@
       "arguments": "{\"query\":\"q\",\"exclude_domains\":[\"\",\" \"]}",
       "sent": {
         "query": "q",
-        "mode": "pro",
         "exclude_domains": [
           "",
           " "
@@ -5871,7 +6423,6 @@
       "arguments": "{\"query\":\"q\",\"exclude_domains\":[\"a.com\",7]}",
       "sent": {
         "query": "q",
-        "mode": "pro",
         "exclude_domains": [
           "a.com",
           7
@@ -5884,7 +6435,6 @@
       "arguments": "{\"query\":\"q\",\"exclude_domains\":5}",
       "sent": {
         "query": "q",
-        "mode": "pro",
         "exclude_domains": 5
       },
       "invalid": false
@@ -5894,7 +6444,6 @@
       "arguments": "{\"query\":\"q\",\"exclude_domains\":{\"a.com\":true}}",
       "sent": {
         "query": "q",
-        "mode": "pro",
         "exclude_domains": {
           "a.com": true
         }
@@ -5906,7 +6455,6 @@
       "arguments": "{\"query\":\"q\",\"site\":\"arxiv.org\",\"exclude_domains\":[\"export.arxiv.org\"]}",
       "sent": {
         "query": "q",
-        "mode": "pro",
         "site": "arxiv.org",
         "exclude_domains": [
           "export.arxiv.org"
@@ -5931,7 +6479,6 @@
       "arguments": "{\"query\":\"q\",\"disable_cards\":true}",
       "sent": {
         "query": "q",
-        "mode": "pro",
         "disable_cards": true
       },
       "invalid": false
@@ -5940,8 +6487,7 @@
       "name": "disable_cards false is unset",
       "arguments": "{\"query\":\"q\",\"disable_cards\":false}",
       "sent": {
-        "query": "q",
-        "mode": "pro"
+        "query": "q"
       },
       "invalid": false
     },
@@ -5949,8 +6495,7 @@
       "name": "disable_cards null is unset",
       "arguments": "{\"query\":\"q\",\"disable_cards\":null}",
       "sent": {
-        "query": "q",
-        "mode": "pro"
+        "query": "q"
       },
       "invalid": false
     },
@@ -5958,8 +6503,7 @@
       "name": "disable_cards an empty string is unset",
       "arguments": "{\"query\":\"q\",\"disable_cards\":\"\"}",
       "sent": {
-        "query": "q",
-        "mode": "pro"
+        "query": "q"
       },
       "invalid": false
     },
@@ -5980,7 +6524,6 @@
       "arguments": "{\"query\":\"q\",\"site\":\"arxiv.org\",\"disable_cards\":true}",
       "sent": {
         "query": "q",
-        "mode": "pro",
         "site": "arxiv.org",
         "disable_cards": true
       },
@@ -5991,7 +6534,6 @@
       "arguments": "{\"query\":\"q\",\"moderation\":\"strict\"}",
       "sent": {
         "query": "q",
-        "mode": "pro",
         "moderation": "strict"
       },
       "invalid": false
@@ -6001,7 +6543,6 @@
       "arguments": "{\"query\":\"q\",\"moderation\":\"off\"}",
       "sent": {
         "query": "q",
-        "mode": "pro",
         "moderation": "off"
       },
       "invalid": false
@@ -6010,8 +6551,7 @@
       "name": "moderation an empty string is unset",
       "arguments": "{\"query\":\"q\",\"moderation\":\"\"}",
       "sent": {
-        "query": "q",
-        "mode": "pro"
+        "query": "q"
       },
       "invalid": false
     },
@@ -6019,8 +6559,7 @@
       "name": "moderation null is unset",
       "arguments": "{\"query\":\"q\",\"moderation\":null}",
       "sent": {
-        "query": "q",
-        "mode": "pro"
+        "query": "q"
       },
       "invalid": false
     }
@@ -6086,6 +6625,100 @@
   },
   "webhook": [
     {
+      "name": "a signed v2 delivery with a result cursor",
+      "secret": "whsec_a2VlbmFibGUtbW9uaXRvcnMtd2ViaG9vay10ZXN0ISE=",
+      "headers": {
+        "webhook-id": "msg_2nY8kTestVector01",
+        "webhook-timestamp": "1763400000",
+        "webhook-signature": "v1,6JKtupGDUfpF6+kFxZR1YquLyg0Tj6weVQZzHWrKnHY="
+      },
+      "body": "{\"id\":\"msg_2nY8kTestVector01\",\"type\":\"monitor.delivered\",\"created_at\":\"2026-11-17T17:20:00Z\",\"data\":{\"monitor_id\":\"mon_test01\",\"delivery\":{\"id\":\"dlv_41\",\"delivered_at\":\"2026-11-17T17:20:00Z\",\"results\":[{\"id\":\"r1\",\"url\":\"https://example.com/news/1\",\"title\":\"Launch report\",\"snippet\":\"First report of the launch.\",\"matched_at\":\"2026-11-17T17:20:00Z\",\"importance\":\"regular\",\"duplicates\":2,\"source_url\":\"https://example.com/feed\"}],\"truncated\":false,\"next_cursor\":\"dlv_41.50\",\"next_url\":\"https://api.keenable.ai/v2/monitors/mon_test01/deliveries/dlv_41?cursor=dlv_41.50\",\"reason\":null,\"usage\":{\"items\":[{\"sku\":\"monitors.delivery\",\"quantity\":1,\"price\":{\"amount\":0.002,\"amount_decimal\":\"0.002\",\"currency\":\"usd\"}},null,\"monitors.unknown\",{\"sku\":\"monitors.extra_result\",\"quantity\":5,\"price\":{\"amount\":0.001,\"amount_decimal\":\"0.001\",\"currency\":\"usd\"}}],\"total\":{\"amount\":0.007,\"amount_decimal\":\"0.007\",\"currency\":\"usd\"}},\"webhook_status\":\"pending\",\"webhook_status_code\":null}},\"metadata\":{\"team\":\"research\"}}",
+      "now": 1763400000,
+      "tolerance": 300,
+      "valid": true,
+      "type": "monitor.delivered",
+      "monitor": null
+    },
+    {
+      "name": "a signed v2 monitor.restored with a live schedule",
+      "secret": "whsec_a2VlbmFibGUtbW9uaXRvcnMtd2ViaG9vay10ZXN0ISE=",
+      "headers": {
+        "webhook-id": "msg_2nY8kTestVector01",
+        "webhook-timestamp": "1763400000",
+        "webhook-signature": "v1,kQusTQqIniM9DIZesvD9R2C2JO7jZc36SfIIJ0LJDvM="
+      },
+      "body": "{\"id\":\"msg_2nY8kTestVector01\",\"type\":\"monitor.restored\",\"created_at\":\"2026-11-17T17:20:00Z\",\"metadata\":{\"team\":\"research\"},\"data\":{\"monitor_id\":\"mon_test01\",\"monitor\":{\"id\":\"mon_test01\",\"name\":\"Markets\",\"search\":{\"query\":\"rates\",\"objective\":\"decisions\",\"exclude_domains\":null,\"moderation\":\"moderate\"},\"status\":\"active\",\"schedule\":\"live\",\"webhook\":{\"url\":\"https://example.com/hook\",\"events\":[\"monitor.delivered\",\"monitor.restored\"]},\"max_results\":15,\"min_importance\":\"notable\",\"snippet_max_length\":500,\"deduplicate\":true,\"metadata\":{\"team\":\"research\"},\"last_delivery_at\":\"2026-11-17T17:20:00Z\",\"next_delivery_at\":null,\"created_at\":\"2026-11-17T17:20:00Z\",\"updated_at\":\"2026-11-17T17:20:00Z\"}}}",
+      "now": 1763400000,
+      "tolerance": 300,
+      "valid": true,
+      "type": "monitor.restored",
+      "monitor": {
+        "version": "v2",
+        "id": "mon_test01",
+        "status": "active",
+        "schedule": "live",
+        "max_results": 15,
+        "min_importance": "notable",
+        "snippet_max_length": 500,
+        "deleted_at": null,
+        "restorable_until": null
+      }
+    },
+    {
+      "name": "a signed v2 monitor.deleted with a cron schedule",
+      "secret": "whsec_a2VlbmFibGUtbW9uaXRvcnMtd2ViaG9vay10ZXN0ISE=",
+      "headers": {
+        "webhook-id": "msg_2nY8kTestVector01",
+        "webhook-timestamp": "1763400000",
+        "webhook-signature": "v1,EiZAg0wgBRRoK++Vj7P4NbOzLrf/OptIrgWWhekisWY="
+      },
+      "body": "{\"id\":\"msg_2nY8kTestVector01\",\"type\":\"monitor.deleted\",\"created_at\":\"2026-11-17T17:20:00Z\",\"metadata\":{\"team\":\"research\"},\"data\":{\"monitor_id\":\"mon_test01\",\"monitor\":{\"id\":\"mon_test01\",\"name\":\"Markets\",\"search\":{\"query\":\"rates\",\"objective\":\"decisions\",\"exclude_domains\":null,\"moderation\":\"moderate\"},\"status\":\"deleted\",\"schedule\":{\"cron\":\"0 9 * * 1-5\",\"timezone\":\"UTC\"},\"max_results\":null,\"min_importance\":\"notable\",\"snippet_max_length\":null,\"deduplicate\":true,\"metadata\":{\"team\":\"research\"},\"last_delivery_at\":\"2026-11-17T17:20:00Z\",\"next_delivery_at\":null,\"created_at\":\"2026-11-17T17:20:00Z\",\"updated_at\":\"2026-11-17T17:20:00Z\",\"deleted_at\":\"2026-11-17T17:20:00Z\",\"restorable_until\":\"2026-12-17T17:20:00Z\"}}}",
+      "now": 1763400000,
+      "tolerance": 300,
+      "valid": true,
+      "type": "monitor.deleted",
+      "monitor": {
+        "version": "v2",
+        "id": "mon_test01",
+        "status": "deleted",
+        "schedule": {
+          "interval": null,
+          "cron": "0 9 * * 1-5",
+          "timezone": "UTC"
+        },
+        "max_results": null,
+        "min_importance": "notable",
+        "snippet_max_length": null,
+        "deleted_at": "2026-11-17T17:20:00Z",
+        "restorable_until": "2026-12-17T17:20:00Z"
+      }
+    },
+    {
+      "name": "a signed v1 monitor.deleted",
+      "secret": "whsec_a2VlbmFibGUtbW9uaXRvcnMtd2ViaG9vay10ZXN0ISE=",
+      "headers": {
+        "webhook-id": "msg_2nY8kTestVector01",
+        "webhook-timestamp": "1763400000",
+        "webhook-signature": "v1,ufYlNqwOYe+6efd5ntkGHgL2gET84OPajSqpUCnsI0M="
+      },
+      "body": "{\"id\":\"msg_2nY8kTestVector01\",\"type\":\"monitor.deleted\",\"created_at\":\"2026-11-17T17:20:00Z\",\"metadata\":{\"team\":\"research\"},\"data\":{\"monitor_id\":\"mon_test02\",\"monitor\":{\"id\":\"mon_test02\",\"object\":\"monitor\",\"name\":\"LLM releases\",\"type\":\"search\",\"status\":\"paused\",\"disabled_reason\":null,\"search\":{\"query\":\"new open-weights LLM releases\",\"max_results\":10,\"include_domains\":null,\"exclude_domains\":null,\"content\":{\"text\":false}},\"page\":null,\"schedule\":{\"type\":\"interval\",\"value\":\"1h\",\"timezone\":null},\"output_schema\":null,\"webhook\":{\"url\":\"https://hooks.example.com/k\",\"events\":[\"monitor.deleted\"]},\"metadata\":{\"team\":\"research\"},\"last_run_at\":\"2026-11-17T17:00:00Z\",\"next_run_at\":null,\"upcoming_runs\":[],\"created_at\":\"2026-11-17T16:00:00Z\",\"updated_at\":\"2026-11-17T17:20:00Z\"}}}",
+      "now": 1763400000,
+      "tolerance": 300,
+      "valid": true,
+      "type": "monitor.deleted",
+      "monitor": {
+        "version": "v1",
+        "id": "mon_test02",
+        "status": "paused",
+        "type": "search",
+        "schedule": {
+          "type": "interval",
+          "value": "1h",
+          "timezone": null
+        }
+      }
+    },
+    {
       "name": "a valid signature",
       "secret": "whsec_a2VlbmFibGUtbW9uaXRvcnMtd2ViaG9vay10ZXN0ISE=",
       "headers": {
@@ -6097,7 +6730,8 @@
       "now": 1763400000,
       "tolerance": 300,
       "valid": true,
-      "type": "monitor.result.found"
+      "type": "monitor.result.found",
+      "monitor": null
     },
     {
       "name": "the timestamp 300 s ago is within the default tolerance",
@@ -6111,7 +6745,8 @@
       "now": 1763400300,
       "tolerance": 300,
       "valid": true,
-      "type": "monitor.result.found"
+      "type": "monitor.result.found",
+      "monitor": null
     },
     {
       "name": "the timestamp 300 s ahead is within the default tolerance",
@@ -6125,7 +6760,8 @@
       "now": 1763399700,
       "tolerance": 300,
       "valid": true,
-      "type": "monitor.result.found"
+      "type": "monitor.result.found",
+      "monitor": null
     },
     {
       "name": "the timestamp 301 s ago is refused",
@@ -6139,7 +6775,8 @@
       "now": 1763400301,
       "tolerance": 300,
       "valid": false,
-      "type": null
+      "type": null,
+      "monitor": null
     },
     {
       "name": "the timestamp 301 s ahead is refused",
@@ -6153,7 +6790,8 @@
       "now": 1763399699,
       "tolerance": 300,
       "valid": false,
-      "type": null
+      "type": null,
+      "monitor": null
     },
     {
       "name": "a wider tolerance takes an older timestamp",
@@ -6167,7 +6805,8 @@
       "now": 1763400500,
       "tolerance": 600,
       "valid": true,
-      "type": "monitor.result.found"
+      "type": "monitor.result.found",
+      "monitor": null
     },
     {
       "name": "one of several signatures matches",
@@ -6181,7 +6820,8 @@
       "now": 1763400000,
       "tolerance": 300,
       "valid": true,
-      "type": "monitor.result.found"
+      "type": "monitor.result.found",
+      "monitor": null
     },
     {
       "name": "a signature of another version is not read",
@@ -6195,7 +6835,8 @@
       "now": 1763400000,
       "tolerance": 300,
       "valid": false,
-      "type": null
+      "type": null,
+      "monitor": null
     },
     {
       "name": "a wrong signature",
@@ -6209,7 +6850,8 @@
       "now": 1763400000,
       "tolerance": 300,
       "valid": false,
-      "type": null
+      "type": null,
+      "monitor": null
     },
     {
       "name": "a signature without its version",
@@ -6223,7 +6865,8 @@
       "now": 1763400000,
       "tolerance": 300,
       "valid": false,
-      "type": null
+      "type": null,
+      "monitor": null
     },
     {
       "name": "a changed body",
@@ -6237,7 +6880,8 @@
       "now": 1763400000,
       "tolerance": 300,
       "valid": false,
-      "type": null
+      "type": null,
+      "monitor": null
     },
     {
       "name": "a changed webhook-id",
@@ -6251,7 +6895,8 @@
       "now": 1763400000,
       "tolerance": 300,
       "valid": false,
-      "type": null
+      "type": null,
+      "monitor": null
     },
     {
       "name": "a missing webhook-id",
@@ -6264,7 +6909,8 @@
       "now": 1763400000,
       "tolerance": 300,
       "valid": false,
-      "type": null
+      "type": null,
+      "monitor": null
     },
     {
       "name": "a missing webhook-timestamp",
@@ -6277,7 +6923,8 @@
       "now": 1763400000,
       "tolerance": 300,
       "valid": false,
-      "type": null
+      "type": null,
+      "monitor": null
     },
     {
       "name": "a missing webhook-signature",
@@ -6290,7 +6937,8 @@
       "now": 1763400000,
       "tolerance": 300,
       "valid": false,
-      "type": null
+      "type": null,
+      "monitor": null
     },
     {
       "name": "a timestamp that is not a number",
@@ -6304,7 +6952,8 @@
       "now": 1763400000,
       "tolerance": 300,
       "valid": false,
-      "type": null
+      "type": null,
+      "monitor": null
     },
     {
       "name": "a 400-digit timestamp is refused",
@@ -6318,7 +6967,8 @@
       "now": 1763400000,
       "tolerance": 300,
       "valid": false,
-      "type": null
+      "type": null,
+      "monitor": null
     },
     {
       "name": "a 13-digit timestamp is refused even when its value is now and it is signed",
@@ -6332,7 +6982,8 @@
       "now": 1763400000,
       "tolerance": 300,
       "valid": false,
-      "type": null
+      "type": null,
+      "monitor": null
     },
     {
       "name": "header names in any case",
@@ -6346,7 +6997,8 @@
       "now": 1763400000,
       "tolerance": 300,
       "valid": true,
-      "type": "monitor.result.found"
+      "type": "monitor.result.found",
+      "monitor": null
     },
     {
       "name": "a secret without the whsec_ prefix",
@@ -6360,7 +7012,8 @@
       "now": 1763400000,
       "tolerance": 300,
       "valid": true,
-      "type": "monitor.result.found"
+      "type": "monitor.result.found",
+      "monitor": null
     },
     {
       "name": "a secret that is not base64 is used as its bytes",
@@ -6374,7 +7027,8 @@
       "now": 1763400000,
       "tolerance": 300,
       "valid": true,
-      "type": "monitor.result.found"
+      "type": "monitor.result.found",
+      "monitor": null
     },
     {
       "name": "a secret of only whsec_ has no key and is refused, even signed with the empty key",
@@ -6388,7 +7042,8 @@
       "now": 1763400000,
       "tolerance": 300,
       "valid": false,
-      "type": null
+      "type": null,
+      "monitor": null
     },
     {
       "name": "a signed body that is not JSON is refused",
@@ -6402,7 +7057,8 @@
       "now": 1763400000,
       "tolerance": 300,
       "valid": false,
-      "type": null
+      "type": null,
+      "monitor": null
     },
     {
       "name": "a signed JSON body that is not an object is refused",
@@ -6416,7 +7072,8 @@
       "now": 1763400000,
       "tolerance": 300,
       "valid": false,
-      "type": null
+      "type": null,
+      "monitor": null
     }
   ],
   "user_agent": {
