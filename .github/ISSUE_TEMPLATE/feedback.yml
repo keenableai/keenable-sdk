@@ -1,7 +1,6 @@
 name: Feedback
 description: Tell us what was hard, confusing or missing when you used a Keenable SDK.
 title: "[Feedback] "
-labels: ["feedback"]
 body:
   - type: markdown
     attributes:
