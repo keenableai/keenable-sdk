@@ -2,10 +2,20 @@
 
 from __future__ import annotations
 
+import builtins
 import sys
 from collections.abc import AsyncIterator, Callable, Iterator, Mapping
 from dataclasses import asdict, dataclass, field, fields, is_dataclass
-from typing import TYPE_CHECKING, Any, Literal, TypedDict, TypeVar, Union
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    ClassVar,
+    Literal,
+    Protocol,
+    TypedDict,
+    TypeVar,
+    Union,
+)
 from uuid import uuid4
 
 if sys.version_info >= (3, 11):
@@ -27,11 +37,15 @@ from .monitors import (
 )
 
 if TYPE_CHECKING:
-    from _typeshed import DataclassInstance
-
     from .client import AsyncKeenable, Keenable
 
-_M = TypeVar("_M", bound="DataclassInstance")
+
+# _typeshed.DataclassInstance, which pdoc cannot import at runtime.
+class _Dataclass(Protocol):
+    __dataclass_fields__: ClassVar[dict[str, Any]]
+
+
+_M = TypeVar("_M", bound=_Dataclass)
 
 LIVE: Literal["live"] = "live"
 """The ``schedule`` that delivers each result as soon as it is found."""
@@ -388,13 +402,14 @@ class Monitors:
 
     def create_many(
         self,
-        monitors: list[Mapping[str, Any]],
+        # builtins: the class's own list() method shadows the type here.
+        monitors: builtins.list[Mapping[str, Any]],
         *,
         idempotency_key: str | None = None,
         timeout: Timeout = None,
         max_retries: int | None = None,
         extra_headers: Mapping[str, str] | None = None,
-    ) -> list[Monitor]:
+    ) -> builtins.list[Monitor]:
         call = _Call(
             "POST",
             _path(),
@@ -656,13 +671,14 @@ class AsyncMonitors:
 
     async def create_many(
         self,
-        monitors: list[Mapping[str, Any]],
+        # builtins: the class's own list() method shadows the type here.
+        monitors: builtins.list[Mapping[str, Any]],
         *,
         idempotency_key: str | None = None,
         timeout: Timeout = None,
         max_retries: int | None = None,
         extra_headers: Mapping[str, str] | None = None,
-    ) -> list[Monitor]:
+    ) -> builtins.list[Monitor]:
         call = _Call(
             "POST",
             _path(),

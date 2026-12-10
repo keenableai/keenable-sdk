@@ -37,15 +37,18 @@ on:
 permissions:
   contents: read
 
+# Only runs that can deploy share the pages group, so a build-only run never
+# replaces a queued deploy. A deploy in flight is never cancelled half way.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || 'pages' }}
-  # A Pages deploy in flight is never cancelled half way; PR builds are.
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ${{ github.workflow }}-${{ (github.event_name != 'pull_request' && github.ref == 'refs/heads/main') && 'pages' || github.ref }}
+  cancel-in-progress: ${{ !(github.event_name != 'pull_request' && github.ref == 'refs/heads/main') }}
 
 jobs:
   build:
     name: Build API reference
     runs-on: ubuntu-latest
+    outputs:
+      artifact: ${{ steps.artifact.outputs.name }}
     steps:
       - uses: actions/checkout@v7
 
@@ -55,11 +58,13 @@ jobs:
           cache-dependency-glob: "**/pyproject.toml"
       # pdoc reports a docstring it cannot render as a Python warning;
       # PYTHONWARNINGS=error turns that into a failed build.
+      # keenable.live_monitors is listed on its own: keenable re-exports its
+      # classes under Live* names, which pdoc only links to that module's page.
       - name: Python (pdoc)
         working-directory: python
         env:
           PYTHONWARNINGS: error
-        run: uv run --group dev pdoc keenable --docformat google --no-show-source -e keenable=https://github.com/keenableai/keenable-sdk/blob/main/python/keenable/ -o api-docs
+        run: uv run --group dev pdoc keenable keenable.live_monitors --docformat google --no-show-source -e keenable=https://github.com/keenableai/keenable-sdk/blob/main/python/keenable/ -o api-docs
 
       - uses: actions/setup-node@v7
         with:
@@ -98,10 +103,16 @@ jobs:
           </html>
           EOF
 
+      # One name per attempt: on "Re-run all jobs" an earlier attempt's
+      # artifact is still in the run, and deploy-pages rejects two matches.
+      - if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        id: artifact
+        run: echo "name=github-pages-${{ github.run_attempt }}" >> "$GITHUB_OUTPUT"
       - if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         uses: actions/upload-pages-artifact@v5
         with:
           path: site
+          name: ${{ steps.artifact.outputs.name }}
 
   deploy:
     name: Deploy to GitHub Pages
@@ -117,3 +128,5 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v5
+        with:
+          artifact_name: ${{ needs.build.outputs.artifact }}

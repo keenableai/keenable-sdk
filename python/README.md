@@ -487,7 +487,7 @@ generated from the docstrings with [pdoc](https://pdoc.dev) and published on
 pushes to `main` only. To build it locally (from `python/`):
 
 ```bash
-uv run --group dev pdoc keenable --docformat google --no-show-source -o api-docs
+uv run --group dev pdoc keenable keenable.live_monitors --docformat google --no-show-source -o api-docs
 ```
 
 ## License
