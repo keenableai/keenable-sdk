@@ -547,11 +547,7 @@ describe("runToolCall", () => {
   });
 
   it("passes the caller's signal to search and fetch", async () => {
-    const signals: AbortSignal[] = [];
-    const { client } = mockClient((_url, init) => {
-      if (init.signal) signals.push(init.signal);
-      return slowJson(FETCH_BODY, 100, init.signal);
-    });
+    const { client, seen } = mockClient((_url, init) => slowJson(FETCH_BODY, 100, init.signal));
     for (const [name, args] of [
       ["keenable_search", { query: "q" }],
       ["keenable_fetch", { urls: ["https://example.com"] }],
@@ -563,8 +559,8 @@ describe("runToolCall", () => {
         runToolCall(client, name, args, { signal: caller.signal, maxRetries: 0 }),
       ).rejects.toThrow("stopped");
     }
-    expect(signals).toHaveLength(2);
-    expect(signals.every((signal) => signal.aborted)).toBe(true);
+    expect(seen).toHaveLength(2);
+    for (const { init } of seen) expect(init.signal?.aborted).toBe(true);
   });
 
   it("forwards only transport settings from a reused options object", async () => {
