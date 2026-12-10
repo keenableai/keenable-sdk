@@ -11,7 +11,8 @@
 # into a scratch directory the way a user would, then smoke.py, smoke.ts,
 # main.go or main.rs runs one search and one fetch of https://example.com.
 #
-# Needs network access. KEENABLE_API_KEY is cleared: the test is keyless.
+# Needs network access. KEENABLE_API_KEY and KEENABLE_API_URL are cleared: the
+# test is keyless and always calls production.
 set -euo pipefail
 
 usage="usage: run.sh <python|typescript|go|rust> <repo|registry|build>"
@@ -24,7 +25,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-unset KEENABLE_API_KEY
+unset KEENABLE_API_KEY KEENABLE_API_URL
 export PIP_DISABLE_PIP_VERSION_CHECK=1
 
 echo "== $lang SDK from $source"

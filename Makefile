@@ -36,7 +36,7 @@ test-go:
 
 lint-go:
 	cd go && go vet ./...
-	@out=$$(cd go && gofmt -l . && cd .. && gofmt -l scripts/smoke); \
+	@out=$$(gofmt -l go scripts/smoke) || exit 1; \
 	if [ -n "$$out" ]; then echo "gofmt needed:"; echo "$$out"; exit 1; fi
 
 test-rust:
@@ -49,12 +49,15 @@ sync:
 	node scripts/conformance/sync.ts --check
 	node scripts/error-contract/sync.ts --check
 
-# Type checks examples/ and scripts/smoke against this checkout's SDKs.
+# Type checks examples/ and builds scripts/smoke against this checkout's SDKs.
+# The Rust build is heavy, like the Rust targets.
 examples: typescript-deps
 	cd python && uv run --group dev python -m py_compile ../examples/*/*.py ../scripts/smoke/*.py
 	cd python && uv run --group dev mypy --config-file ../examples/mypy.ini ../examples ../scripts/smoke
 	cd typescript && npx tsc -p ../examples
 	scripts/smoke/run.sh go build
+	rustfmt --check --edition 2021 scripts/smoke/main.rs
+	scripts/smoke/run.sh rust build
 
 smoke:
 	scripts/smoke/run.sh python repo

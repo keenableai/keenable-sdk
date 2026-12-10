@@ -220,3 +220,10 @@ jobs:
       - name: Package
         if: matrix.rust == 'stable'
         run: cargo package --locked
+      # scripts/smoke/main.rs is outside the crate, so build it here against
+      # this checkout; the nightly smoke workflow is the only thing that runs it.
+      - name: Smoke program builds
+        if: matrix.rust == 'stable'
+        run: |
+          rustfmt --check --edition 2021 ../scripts/smoke/main.rs
+          ../scripts/smoke/run.sh rust build
