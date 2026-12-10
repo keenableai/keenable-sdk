@@ -245,6 +245,39 @@ tools render the same numbered, citable block, so the model can cite a fetched
 page the way it cites a search result. `arun_tool_call` is the async
 counterpart, for use with `AsyncKeenable`.
 
+The same two tools come in Anthropic's and Gemini's shapes, and
+`run_tool_call` takes their calls as they come: the name and the decoded
+arguments dict.
+
+```python
+from keenable import ANTHROPIC_TOOLS, GEMINI_TOOLS
+
+# Anthropic Messages API: name, description, input_schema.
+response = anthropic.messages.create(..., tools=ANTHROPIC_TOOLS)
+for block in response.content:
+    if block.type == "tool_use":
+        text = run_tool_call(keenable, block.name, block.input)
+
+# Gemini Interactions API: type "function", name, description, parameters.
+interaction = genai.interactions.create(..., tools=GEMINI_TOOLS)
+for step in interaction.steps or []:
+    if step.type == "function_call":
+        text = run_tool_call(keenable, step.name, step.arguments)
+```
+
+For Gemini's `generate_content`, make a function declaration of each
+`GEMINI_TOOLS` entry's `name`, `description` and `parameters`, the last as
+`parameters_json_schema` (it is JSON Schema, not Gemini's `Schema`).
+
+Each of `TOOLS`, `ANTHROPIC_TOOLS` and `GEMINI_TOOLS` has its own copy of the
+schemas, so changing one in place leaves the others as they are.
+
+They are typed as Keenable's own TypedDicts (`ToolDefinition`,
+`AnthropicToolDefinition`, `GeminiToolDefinition`). The provider SDKs' tool
+param types have extra optional keys, so a type checker wants a `cast` when you
+pass them there, for example
+`cast("list[anthropic.types.ToolParam]", ANTHROPIC_TOOLS)`.
+
 The model may set `site`, `exclude_domains`, `published_after`, `objective`,
 `disable_cards` and `moderation` on search. The other filters stay on
 `search()` for you to set yourself.

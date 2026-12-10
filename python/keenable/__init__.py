@@ -119,7 +119,20 @@ from .monitors import (
     RunList,
     VersionList,
 )
-from .tools import FETCH_TOOL, SEARCH_TOOL, TOOLS, arun_tool_call, run_tool_call
+from .tools import (
+    ANTHROPIC_TOOLS,
+    FETCH_TOOL,
+    GEMINI_TOOLS,
+    SEARCH_TOOL,
+    TOOLS,
+    AnthropicToolDefinition,
+    GeminiToolDefinition,
+    ToolDefinition,
+    ToolFunction,
+    ToolInputSchema,
+    arun_tool_call,
+    run_tool_call,
+)
 from .webhooks import (
     DEFAULT_WEBHOOK_TOLERANCE,
     WebhookEvent,
@@ -128,6 +141,8 @@ from .webhooks import (
 )
 
 __all__ = [
+    "ANTHROPIC_TOOLS",
+    "AnthropicToolDefinition",
     "AsyncKeenable",
     "AsyncMonitors",
     "Billing",
@@ -144,6 +159,8 @@ __all__ = [
     "FETCH_TOOL",
     "FetchError",
     "FetchResponse",
+    "GEMINI_TOOLS",
+    "GeminiToolDefinition",
     "Identity",
     "JSONObject",
     "JSONValue",
@@ -204,6 +221,9 @@ __all__ = [
     "SearchResult",
     "SearchWarning",
     "TOOLS",
+    "ToolDefinition",
+    "ToolFunction",
+    "ToolInputSchema",
     "VersionList",
     "WebhookEvent",
     "WebhookEventData",

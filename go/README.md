@@ -296,6 +296,18 @@ tools render the same numbered, citable block, so the model can cite a fetched
 page the way it cites a search result. Arguments may be a JSON string,
 `[]byte`, `json.RawMessage`, or `map[string]any`.
 
+`AnthropicTools` is the same two tools in the Anthropic Messages shape (`name`,
+`description`, `input_schema`) and `GeminiTools` in the Gemini Interactions
+shape (`type: "function"`, `name`, `description`, `parameters`). Both marshal
+to the JSON those APIs take. Pass an Anthropic `tool_use` block's `Input`
+(`json.RawMessage`) or a Gemini Interactions `FunctionCallStep`'s `Arguments`
+(`map[string]any`) to `RunToolCall` as it comes; `generateContent`'s
+`FunctionCall.Args` works the same way. For Gemini's `generateContent`, make a function
+declaration of `Name`, `Description` and `Parameters`, the last as
+`ParametersJsonSchema` (it is JSON Schema, not Gemini's `Schema`). Each of
+`Tools`, `AnthropicTools` and `GeminiTools` has its own copy of the schemas, so
+changing one in place leaves the others as they are.
+
 The model may set `site`, `exclude_domains`, `published_after`, `objective`,
 `disable_cards` and `moderation` on search. The other filters stay on
 `Search` for you to set yourself.

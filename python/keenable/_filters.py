@@ -128,7 +128,7 @@ def _schema(f: Filter) -> JSONObject:
     return schema
 
 
-def tool_properties() -> JSONObject:
+def tool_properties() -> dict[str, dict[str, JSONValue]]:
     """The JSON-schema ``properties`` entries for the tool-exposed filters."""
     return {f.name: _schema(f) for f in TOOL_FILTERS}
 
