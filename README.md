@@ -107,7 +107,9 @@ async fn main() -> Result<(), keenable::Error> {
 </details>
 
 Pass `objective` when the search serves a larger task or the query alone is
-ambiguous, and keep `query` short (`objective=` in Python, `objective` in
+ambiguous. Keep `query` short but keep its essential search terms: retrieval
+reads only `query`, and `objective` only helps rank what it finds
+(`objective=` in Python, `objective` in
 TypeScript, `Objective` in Go, `objective` on `SearchOptions` in Rust). Optional; one to
 three plain sentences on what the search is for, what the query leaves out and what
 earlier searches found, at most 1,000 characters:
@@ -117,6 +119,16 @@ results = keenable.search(
     "vercel pro seat price",
     objective="I am comparing hosting costs for a 5-person team; need the current per-seat price, not older blog posts.",
 )
+```
+
+```bash
+curl -X POST https://api.keenable.ai/v1/search/public \
+  -H "Content-Type: application/json" \
+  -H "X-Keenable-Title: My App" \
+  -d '{
+    "query": "vercel pro seat price",
+    "objective": "I am comparing hosting costs for a 5-person team; need the current per-seat price, not older blog posts."
+  }'
 ```
 
 Keep sites out of a search with `exclude_domains` (`excludeDomains` in

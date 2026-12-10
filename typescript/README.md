@@ -71,7 +71,8 @@ const results = await keenable.search("post-training quantization results", {
 | `signal` | An `AbortSignal` to cancel the request |
 
 Pass `objective` when the search serves a larger task or the query alone is
-ambiguous, and keep `query` short:
+ambiguous. Keep `query` short but keep its essential search terms: retrieval
+reads only `query`, and `objective` only helps rank what it finds:
 
 ```ts
 const results = await keenable.search("vercel pro seat price", {

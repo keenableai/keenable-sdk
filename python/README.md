@@ -59,7 +59,8 @@ results = keenable.search(
 | `session_id` | Your own ID for grouping related requests, such as one agent run's searches and fetches. Sent as the `X-Keenable-Session-Id` header, never in the body. Printable ASCII; surrounding spaces are dropped, and `None` or `""` is unset. The API keeps the first 128 characters. To send it on every call, put the header in `default_headers` |
 
 Pass `objective` when the search serves a larger task or the query alone is
-ambiguous, and keep `query` short:
+ambiguous. Keep `query` short but keep its essential search terms: retrieval
+reads only `query`, and `objective` only helps rank what it finds:
 
 ```python
 results = keenable.search(

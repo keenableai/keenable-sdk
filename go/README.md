@@ -85,10 +85,11 @@ results, err := client.Search(context.Background(), "post-training quantization 
 | `SessionID` | Your own ID for grouping related requests, such as one agent run's searches and fetches. Sent as the `X-Keenable-Session-Id` header, never in the body. Printable ASCII; surrounding spaces are dropped, and empty means unset. The API keeps the first 128 characters. To send it on every call, put the header in `Options.Headers` |
 
 Pass `Objective` when the search serves a larger task or the query alone is
-ambiguous, and keep the query short:
+ambiguous. Keep the query short but keep its essential search terms: retrieval
+reads only the query, and `Objective` only helps rank what it finds:
 
 ```go
-results, err := client.Search(ctx, "vercel pro seat price", &keenable.SearchOptions{
+results, err := client.Search(context.Background(), "vercel pro seat price", &keenable.SearchOptions{
 	Objective: "I am comparing hosting costs for a 5-person team; need the current per-seat price, not older blog posts.",
 })
 ```

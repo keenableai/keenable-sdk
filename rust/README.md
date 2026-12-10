@@ -62,21 +62,6 @@ let client = keenable::Client::with_options(keenable::Options {
 })?;
 ```
 
-Pass `objective` when the search serves a larger task or the query alone is
-ambiguous, and keep the query short (full program: `examples/objective.rs`):
-
-```rust
-let results = client
-    .search_with(
-        "vercel pro seat price",
-        &keenable::SearchOptions {
-            objective: Some("I am comparing hosting costs for a 5-person team; need the current per-seat price, not older blog posts.".into()),
-            ..Default::default()
-        },
-    )
-    .await?;
-```
-
 | Field | What it does |
 |---|---|
 | `api_key` | `None` reads `KEENABLE_API_KEY`; `Some("")` forces the keyless tier |
@@ -125,6 +110,23 @@ for result in &results {
 | `moderation` | Filter unsafe results: `"moderate"` or `"strict"`. `None` is no moderation. Works in `"pro"` and `"realtime"` modes, and not when the query is a URL (the API answers 400). With `mode` unset, the organization's default mode must be `"pro"` or `"realtime"`; set `mode` explicitly to be sure. |
 | `session_id` | Your own ID for grouping related requests, such as one agent run's searches and fetches. Sent as the `X-Keenable-Session-Id` header, never in the body. Printable ASCII; surrounding spaces are dropped, and `None` or `""` is unset. The API keeps the first 128 characters. To send it on every call, put the header in `Options::headers` |
 | `request` | This call's timeout, retry budget and headers (`RequestOptions`) |
+
+Pass `objective` when the search serves a larger task or the query alone is
+ambiguous. Keep the query short but keep its essential search terms: retrieval
+reads only the query, and `objective` only helps rank what it finds (full
+program: `examples/objective.rs`):
+
+```rust
+let results = client
+    .search_with(
+        "vercel pro seat price",
+        &keenable::SearchOptions {
+            objective: Some("I am comparing hosting costs for a 5-person team; need the current per-seat price, not older blog posts.".into()),
+            ..Default::default()
+        },
+    )
+    .await?;
+```
 
 An empty string is unset and is not sent. When the API rejects an
 `exclude_domains` entry, the error is an `Error::Api` whose `ApiError` has
