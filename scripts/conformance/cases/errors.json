@@ -14,6 +14,8 @@
     {"name": "a JSON number body on a 429", "status": 429, "body": "4242", "expect": {"kind": "rate_limit", "type": "rate_limit_error", "message_excludes": ["4242"]}},
     {"name": "a JSON array body on a 401", "status": 401, "body": "[\"x\"]", "expect": {"kind": "auth", "type": "authentication_error", "message_excludes": ["[\"x\"]"]}},
     {"name": "a JSON boolean body on a 403", "status": 403, "body": "true", "expect": {"kind": "auth", "type": "permission_error"}},
+    {"name": "a docs link from the body, sent as json", "status": 400, "json": {"code": "invalid_parameter", "docs_url": "https://docs.keenable.ai/errors#400"}, "expect": {"kind": "api", "type": "invalid_request_error", "code": "invalid_parameter"}},
+    {"name": "a docs link from the body, sent as raw text", "status": 400, "body": "{\"code\":\"invalid_parameter\",\"docs_url\":\"https://docs.keenable.ai/errors#400\"}", "expect": {"kind": "api", "type": "invalid_request_error", "code": "invalid_parameter"}},
     {"name": "a JSON number too large for a double", "status": 500, "body": "1e400", "expect": {"kind": "api", "type": "api_error", "message_excludes": ["1e400"]}},
     {"name": "an HTML body is the detail", "status": 502, "body": "<html>Bad Gateway</html>", "expect": {"kind": "api", "type": "api_error", "detail": "<html>Bad Gateway</html>", "message_contains": ["<html>Bad Gateway</html>"]}},
     {"name": "a plain-text body is trimmed", "status": 400, "body": "  plain text \n", "expect": {"kind": "api", "type": "invalid_request_error", "detail": "plain text"}},

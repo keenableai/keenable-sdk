@@ -238,12 +238,14 @@ def test_search_and_tool_call_accept_an_array_like() -> None:
 )
 def test_an_unencodable_domain_list_is_an_invalid_request(value: Any) -> None:
     keenable, seen = _client(_routed)
-    with pytest.raises(KeenableInvalidRequestError, match="could not encode"):
+    with pytest.raises(KeenableInvalidRequestError, match="could not encode") as direct:
         keenable.search("q", exclude_domains=value)
-    with pytest.raises(KeenableInvalidRequestError, match="could not encode"):
+    assert direct.value.param == "exclude_domains"
+    with pytest.raises(KeenableInvalidRequestError, match="could not encode") as tool:
         run_tool_call(
             keenable, "keenable_search", {"query": "q", "exclude_domains": value}
         )
+    assert tool.value.param == "exclude_domains"
     assert seen == []
 
 

@@ -2116,6 +2116,56 @@
       }
     },
     {
+      "name": "a docs link from the body, sent as json",
+      "status": 400,
+      "headers": {},
+      "body": "{\"code\":\"invalid_parameter\",\"docs_url\":\"https://docs.keenable.ai/errors#400\"}",
+      "expect": {
+        "kind": "api",
+        "detail": null,
+        "code": "invalid_parameter",
+        "type": "invalid_request_error",
+        "error": null,
+        "fix": null,
+        "retryable": null,
+        "retry_after_seconds": null,
+        "request_id": null,
+        "param": null,
+        "value": null,
+        "reason": null,
+        "limit": null,
+        "docs_url": "https://docs.keenable.ai/errors#400",
+        "message_contains": [],
+        "message_excludes": [],
+        "absent": []
+      }
+    },
+    {
+      "name": "a docs link from the body, sent as raw text",
+      "status": 400,
+      "headers": {},
+      "body": "{\"code\":\"invalid_parameter\",\"docs_url\":\"https://docs.keenable.ai/errors#400\"}",
+      "expect": {
+        "kind": "api",
+        "detail": null,
+        "code": "invalid_parameter",
+        "type": "invalid_request_error",
+        "error": null,
+        "fix": null,
+        "retryable": null,
+        "retry_after_seconds": null,
+        "request_id": null,
+        "param": null,
+        "value": null,
+        "reason": null,
+        "limit": null,
+        "docs_url": "https://docs.keenable.ai/errors#400",
+        "message_contains": [],
+        "message_excludes": [],
+        "absent": []
+      }
+    },
+    {
       "name": "a JSON number too large for a double",
       "status": 500,
       "headers": {},

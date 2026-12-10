@@ -813,10 +813,11 @@ func TestEmptyQuerySendsNothing(t *testing.T) {
 
 func TestNilContext(t *testing.T) {
 	c, seen := startKeyless(t, jsonHandler(http.StatusOK, searchBody), nil)
-	if _, err := c.Search(nil, "q", nil); !errors.As(err, new(*keenable.InvalidRequestError)) {
+	var bad *keenable.InvalidRequestError
+	if _, err := c.Search(nil, "q", nil); !errors.As(err, &bad) || bad.Param != "ctx" {
 		t.Fatal(err)
 	}
-	if _, err := c.Fetch(nil, []string{"https://example.com"}); !errors.As(err, new(*keenable.InvalidRequestError)) {
+	if _, err := c.Fetch(nil, []string{"https://example.com"}); !errors.As(err, &bad) || bad.Param != "ctx" {
 		t.Fatal(err)
 	}
 	if len(*seen) != 0 {

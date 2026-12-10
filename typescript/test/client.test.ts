@@ -571,6 +571,18 @@ describe("runToolCall", () => {
     expect((error as KeenableAPIError).docsUrl).toBeUndefined();
   });
 
+  it("names the fetch option when it is not a function", () => {
+    const error = (() => {
+      try {
+        return new Keenable({ fetch: 42 as unknown as typeof fetch });
+      } catch (e) {
+        return e;
+      }
+    })();
+    expect(error).toBeInstanceOf(KeenableInvalidRequestError);
+    expect((error as KeenableInvalidRequestError).param).toBe("fetch");
+  });
+
   it("names the filter whose value JSON would drop", async () => {
     const { client, seen } = mockClient(routed);
     const error = await client.search("q", { maxResults: NaN }).catch((e: unknown) => e);

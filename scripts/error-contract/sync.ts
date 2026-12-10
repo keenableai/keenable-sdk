@@ -212,7 +212,8 @@ function withPublicExpect(item: ContractCase): ContractCase {
   const sentDocs = item.body.docs_url;
   expect.absent = [
     ...UNEXPOSED_FIELDS.map((key) => item.body[key]),
-    typeof sentDocs === "string" && sentDocs !== docsUrl ? sentDocs : null,
+    // A rejected link that the replacement starts with is checked by docs_url alone.
+    typeof sentDocs === "string" && !(docsUrl ?? "").startsWith(sentDocs) ? sentDocs : null,
   ].filter((value): value is string => typeof value === "string");
   return { ...item, expect };
 }

@@ -52,6 +52,16 @@ function bodyText(item: Obj, where: string): string {
   return JSON.stringify(item.json);
 }
 
+/** The response body as JSON: `json`, or a raw `body` that parses. */
+function sentJson(item: Obj): Json | undefined {
+  if ("json" in item) return item.json;
+  try {
+    return JSON.parse(item.body as string) as Json;
+  } catch {
+    return undefined;
+  }
+}
+
 function headers(item: Obj): Record<string, string> {
   return (item.headers as Record<string, string> | undefined) ?? {};
 }
@@ -158,7 +168,7 @@ function errors(): Obj[] {
     }
     const expect: Obj = { kind: given.kind };
     for (const key of ERROR_FIELDS) expect[key] = given[key] ?? null;
-    if (!("docs_url" in given)) expect.docs_url = docsUrl(item.json, given.code);
+    if (!("docs_url" in given)) expect.docs_url = docsUrl(sentJson(item), given.code);
     for (const key of ERROR_LISTS) expect[key] = (given[key] as Json[] | undefined) ?? [];
     return {
       name,

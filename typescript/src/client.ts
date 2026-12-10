@@ -826,6 +826,7 @@ export class Keenable {
     if (typeof fetchImpl !== "function") {
       throw new KeenableInvalidRequestError(
         "no global fetch available; pass one via the `fetch` option (Node 18+ has it built in)",
+        { param: "fetch" },
       );
     }
     this.fetchImpl = fetchImpl;

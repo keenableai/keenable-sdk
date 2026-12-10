@@ -333,9 +333,20 @@ def _search_payload(query: str, mode: str | None, **filters: Any) -> dict[str, A
     except (TypeError, ValueError) as exc:
         raise KeenableInvalidRequestError(
             f"could not encode the search request: {exc}. "
-            "Pass JSON-encodable arguments."
+            "Pass JSON-encodable arguments.",
+            param=_unencodable(payload),
         ) from exc
     return payload
+
+
+def _unencodable(payload: dict[str, Any]) -> str | None:
+    """The first top-level field JSON cannot encode."""
+    for name, value in payload.items():
+        try:
+            jsonlib.dumps(value, allow_nan=False)
+        except (TypeError, ValueError):
+            return name
+    return None
 
 
 def _fetch_payload(

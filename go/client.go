@@ -452,7 +452,7 @@ func requireClient(c *Client) error {
 
 func requireContext(ctx context.Context) error {
 	if ctx == nil {
-		return &InvalidRequestError{msg: "nil context: pass context.Background() or a request context"}
+		return &InvalidRequestError{msg: "nil context: pass context.Background() or a request context", Param: "ctx"}
 	}
 	return nil
 }
