@@ -884,6 +884,10 @@ func TestEveryErrorIsAKeenableErrorWithItsCode(t *testing.T) {
 		if !errors.As(err, &ke) || ke.SDKCode() != tc.code || !strings.HasSuffix(err.Error(), "("+tc.code+")") {
 			t.Fatalf("%d: %T %v", tc.status, err, err)
 		}
+		//lint:ignore SA1019 the deprecated alias must still report real 401 and 429 categories.
+		if got := ke.Code(); got != tc.code {
+			t.Fatalf("%d: Code() = %q, want %q", tc.status, got, tc.code)
+		}
 		// Each typed error unwraps to the APIError underneath.
 		if api := errors.Unwrap(err); tc.status != 500 && api == nil {
 			t.Fatalf("%d: %T does not unwrap", tc.status, err)
