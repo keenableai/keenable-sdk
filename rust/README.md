@@ -408,7 +408,7 @@ Every call returns `keenable::Error`:
 
 | Variant | When |
 |---|---|
-| `Error::RateLimit` | HTTP 429, rate limit exceeded |
+| `Error::RateLimit` | HTTP 429: your rate limit, or, with `code` `target_rate_limited`, the fetched site's own limit (never retried) |
 | `Error::Auth` | HTTP 401 or 403, key rejected |
 | `Error::InsufficientCredits` | HTTP 402, out of credits |
 | `Error::Api` | Any other non-2xx response |

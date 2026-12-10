@@ -268,7 +268,7 @@ alive.
 
 | Exception (Python / Node) | When |
 |---|---|
-| `KeenableRateLimitError` | HTTP 429, your account's rate limit |
+| `KeenableRateLimitError` | HTTP 429: your account's rate limit, or, with `code` `target_rate_limited`, the fetched site's own limit (never retried) |
 | `KeenableAuthError` | HTTP 401/403, the key was rejected |
 | `KeenableInsufficientCreditsError` | HTTP 402, no credits left; retrying will not help |
 | `KeenableAPIError` | Any other non-2xx response; carries `status_code` |

@@ -202,7 +202,7 @@ async fn retry() {
                 Err(e) if n == 1 && waits.is_empty() && kind_matches(e, kind) => {
                     let want = case["error_retryable"].as_bool();
                     let have = e.api_error().and_then(|api| api.retryable);
-                    (case["checks_retryable"].as_bool().unwrap() && have != want)
+                    (kind != "redirect" && have != want)
                         .then(|| format!("retryable {have:?}, want {want:?}"))
                 }
                 _ => Some(format!("{got:?} requests={n} waits={waits:?}, want {kind}")),

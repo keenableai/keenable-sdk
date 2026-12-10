@@ -409,8 +409,9 @@ try {
   const results = await keenable.search("wafer scale engine");
 } catch (err) {
   if (err instanceof KeenableRateLimitError) {
-    // Only reaches you when the wait is over a minute (e.g. the keyless
-    // hourly cap) or the retries ran out.
+    // Reaches you when the wait is over a minute (e.g. the keyless hourly
+    // cap) or the retries ran out. A fetched site's own 429 (code
+    // "target_rate_limited") is not your Keenable limit and is never retried.
     console.log(`rate limited, retry in ${err.retryAfterSeconds}s:`, err.fix);
   } else if (err instanceof KeenableAPIError) {
     console.log(err.code, err.fix, err.requestId);

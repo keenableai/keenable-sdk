@@ -51,7 +51,6 @@ interface Fixture {
     retried: boolean;
     wait: number | "backoff" | null;
     kind: string | null;
-    checks_retryable: boolean;
     error_retryable: boolean | null;
   })[];
   errors: (Reply & { name: string; expect: Record<string, Json> })[];
@@ -293,9 +292,7 @@ describe("the retry decision", () => {
         expect((outcome.error as Error).message).toContain("redirect");
       } else {
         expect((outcome.error as Error).constructor).toBe(kind);
-        if (c.checks_retryable) {
-          expect((outcome.error as KeenableAPIError).retryable ?? null).toBe(c.error_retryable);
-        }
+        expect((outcome.error as KeenableAPIError).retryable).toBe(c.error_retryable ?? undefined);
       }
       expect(outcome.requests).toHaveLength(1);
       expect(waits).toEqual([]);

@@ -1,5 +1,5 @@
 {
-  "_comment": "The retry decision. A search with max_retries (default 1) gets this response first and a 200 search body after it. retried: whether the second attempt was made. wait: the seconds slept before it, or \"backoff\" for the first backoff step (0.375 to 0.5 s with jitter), or null when nothing was retried. kind: the error class when the call failed. error_retryable, when given, is the `retryable` the returned error must still carry (null: none), checked even though the SDK did not retry. `json` is sent as its JSON text; `body` is sent as is.",
+  "_comment": "The retry decision. A search with max_retries (default 1) gets this response first and a 200 search body after it. retried: whether the second attempt was made. wait: the seconds slept before it, or \"backoff\" for the first backoff step (0.375 to 0.5 s with jitter), or null when nothing was retried. kind: the error class when the call failed. error_retryable: for an API error that was not retried, the `retryable` the returned error must carry (null: none, the default). `json` is sent as its JSON text; `body` is sent as is.",
   "cases": [
     {"name": "500", "status": 500, "json": {}, "retried": true, "wait": "backoff"},
     {"name": "502 with no body", "status": 502, "body": "", "retried": true, "wait": "backoff"},
@@ -31,7 +31,7 @@
     {"name": "404", "status": 404, "json": {}, "retried": false, "wait": null, "kind": "api"},
     {"name": "409", "status": 409, "json": {}, "retried": false, "wait": null, "kind": "api"},
     {"name": "422", "status": 422, "json": {}, "retried": false, "wait": null, "kind": "api"},
-    {"name": "retryable false overrides a 500", "status": 500, "json": {"retryable": false}, "retried": false, "wait": null, "kind": "api"},
+    {"name": "retryable false overrides a 500", "status": 500, "json": {"retryable": false}, "retried": false, "wait": null, "error_retryable": false, "kind": "api"},
     {"name": "retryable true overrides a 400", "status": 400, "json": {"retryable": true}, "retried": true, "wait": "backoff"},
     {"name": "retryable true with a delay", "status": 400, "json": {"retryable": true, "retry_after_seconds": 4}, "retried": true, "wait": 4},
     {"name": "retryable as a string is ignored", "status": 400, "json": {"retryable": "true"}, "retried": false, "wait": null, "kind": "api"},
@@ -48,6 +48,7 @@
     {"name": "payment_facilitator_error is not retried though marked retryable", "status": 502, "headers": {"Retry-After": "2"}, "json": {"type": "api_error", "code": "payment_facilitator_error", "retryable": true}, "retried": false, "wait": null, "error_retryable": true, "kind": "api"},
     {"name": "payment_verification_unavailable is not retried", "status": 502, "json": {"type": "api_error", "code": "payment_verification_unavailable", "retryable": true}, "retried": false, "wait": null, "error_retryable": true, "kind": "api"},
     {"name": "a payment_ code is not retried on a 503", "status": 503, "json": {"code": "payment_anything"}, "retried": false, "wait": null, "error_retryable": null, "kind": "api"},
+    {"name": "payments_unavailable is not a payment_ code and is retried", "status": 503, "headers": {"Retry-After": "1"}, "json": {"type": "api_error", "code": "payments_unavailable", "retryable": true}, "retried": true, "wait": 1},
     {"name": "another code on a 502 is still retried", "status": 502, "json": {"type": "api_error", "code": "search_upstream_error", "retryable": true}, "retried": true, "wait": "backoff"},
     {"name": "a non-JSON 500", "status": 500, "body": "<html>oops</html>", "retried": true, "wait": "backoff"},
     {"name": "a JSON array 500", "status": 500, "body": "[]", "retried": true, "wait": "backoff"},

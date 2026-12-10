@@ -401,8 +401,9 @@ keenable = Keenable()
 try:
     results = keenable.search("wafer scale engine")
 except KeenableRateLimitError as err:
-    # Only reaches you when the wait is over a minute (e.g. the keyless
-    # hourly cap) or the retries ran out.
+    # Reaches you when the wait is over a minute (e.g. the keyless hourly
+    # cap) or the retries ran out. A fetched site's own 429 (code
+    # "target_rate_limited") is not your Keenable limit and is never retried.
     print(f"rate limited, retry in {err.retry_after_seconds}s:", err.fix)
 except KeenableAPIError as err:
     print(err.code, err.fix, err.request_id)

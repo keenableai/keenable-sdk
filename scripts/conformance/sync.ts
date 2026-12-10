@@ -113,7 +113,6 @@ function retries(): Obj[] {
       retried: item.retried as boolean,
       wait: (item.wait as Json) ?? null,
       kind: (item.kind as string | undefined) ?? null,
-      checks_retryable: "error_retryable" in item,
       error_retryable: (item.error_retryable as boolean | null | undefined) ?? null,
     };
   });
