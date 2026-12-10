@@ -6,6 +6,7 @@ All notable changes to the `keenable` Python package. Versions follow
 ## Unreleased
 
 - **Changed (behaviour):** `search()`, `fetch()` and the other calls (sync and async) no longer retry a target error other than `target_timeout` (such as `target_unreachable` or the site's own `target_rate_limited`), or a `payment_*` error, even when the API marks it `retryable`. The API has already tried the site before answering, so each SDK retry read the site again, and a site that had just answered 429 was read once more. `KeenableAPIError.retryable` still carries the API's value, so you can try again later yourself. Other errors are retried as before.
+- **Changed:** public types are now precise instead of `Any`. JSON from the API (`raw`, `usage`, `Page.structured`, `MonitorRunOutput.structured` and `grounding`, ...) is typed as the new `keenable.JSONValue` and `keenable.JSONObject`, mappings you pass in (`schema`, `output_schema`, Live Monitors `search`, `webhook` and selectors) as `Mapping[str, object]`, and `create_many()` takes any sequence of them. Nothing changes at runtime; type checkers now ask you to narrow a `raw` value (`isinstance(...)`) before you use it.
 - **Changed:** the README links the Keenable Discord community and X account.
 
 ## 0.6.0
