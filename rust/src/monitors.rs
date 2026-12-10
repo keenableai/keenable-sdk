@@ -1,5 +1,9 @@
-//! Keenable Monitors: standing searches that report new results as they
-//! appear, and page monitors that report changes to one page.
+//! Keenable Monitors v1 (`client.monitors_v1()`): standing searches that
+//! report new results as they appear, and page monitors that report changes
+//! to one page.
+//!
+//! Deprecated: Monitors v1 is removed on 9 March 2027. Use `client.monitors()`
+//! (Live Monitors v2), which returns [`LiveMonitor`](crate::LiveMonitor).
 
 use std::collections::{HashMap, VecDeque};
 
@@ -351,8 +355,12 @@ fn default_type() -> String {
     "search".into()
 }
 
-/// A monitor as the API returns it. Its Debug leaves out `raw`, which holds
-/// the webhook secret in the response to [`Monitors::create`].
+/// A v1 monitor as `client.monitors_v1()` returns it. Its Debug leaves out
+/// `raw`, which holds the webhook secret in the response to
+/// [`Monitors::create`].
+///
+/// **Deprecated:** Monitors v1 is removed on 9 March 2027. `client.monitors()`
+/// (v2) returns [`LiveMonitor`](crate::LiveMonitor).
 #[derive(Clone, Default, PartialEq, Deserialize)]
 #[serde(default)]
 #[non_exhaustive]
@@ -444,7 +452,11 @@ pub struct MonitorResultChange {
     pub removed: Option<Vec<String>>,
 }
 
-/// A result a monitor found: in a run, a webhook event or [`Monitors::results`].
+/// A result a v1 monitor found: in a run, a webhook event or
+/// [`Monitors::results`].
+///
+/// **Deprecated:** Monitors v1 is removed on 9 March 2027. A v2 delivery's
+/// results are [`LiveResult`](crate::LiveResult).
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(default)]
 #[non_exhaustive]
@@ -679,7 +691,10 @@ pub struct MonitorRun {
     pub raw: Map<String, Value>,
 }
 
-/// One webhook event and its delivery attempts.
+/// One v1 webhook event and its delivery attempts.
+///
+/// **Deprecated:** Monitors v1 is removed on 9 March 2027. A v2 delivery is
+/// [`LiveDelivery`](crate::LiveDelivery).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
 #[serde(default)]
 #[non_exhaustive]
@@ -837,6 +852,9 @@ impl<T: DeserializeOwned> Response for List<T> {
 /// cannot make a second monitor. [`Monitors::update`], [`Monitors::trigger`]
 /// and [`Monitors::bulk`] are retried only on a 429, which the API sends
 /// before it does anything.
+///
+/// **Deprecated:** Monitors v1 is removed on 9 March 2027. Use
+/// `client.monitors()` ([`LiveMonitors`](crate::LiveMonitors)).
 ///
 /// ```no_run
 /// # async fn run() -> Result<(), keenable::Error> {
