@@ -178,22 +178,29 @@ and the [cookbook](https://docs.keenable.ai/cookbook) cover more patterns.
 
 ## Monitors
 
-Use the primary monitors client to create a v2 topic subscription, choose a delivery schedule, and read the results it delivers.
+A Live Monitor is a standing search: it watches the web for a topic and
+delivers the new results, by webhook and in a list you read when you like.
+`client.monitors` is the Live Monitors client in every SDK.
 
 ```python
 from keenable import Keenable
 
 with Keenable() as client:
-    monitor = client.monitors.create(
-        search={"query": "New battery plants in Europe"}, schedule={"interval": "6h"}
-    )
-    page = client.monitors.deliveries(monitor.id)
-    for delivery in page.data:
+    funding = client.monitors.create(
+        search={"query": "Funding rounds for AI infrastructure startups"}
+    )  # no schedule: a delivery every 10 minutes
+    breaches = client.monitors.create(
+        search={"query": "Data breaches and zero-day exploits"}, schedule="live"
+    )  # each result as soon as it is found
+    for delivery in client.monitors.deliveries(funding.id).data:
         for result in delivery.results:
             print(result.title, result.url)
 ```
 
-Existing v1 topic and page monitors are available through `monitors_v1` (Python), `monitorsV1` (TypeScript), `MonitorsV1` (Go) and `monitors_v1()` (Rust). See each SDK's README for the full list and [the examples](./examples/monitors).
+Each SDK's README covers schedules, deliveries, webhooks and the full list of
+methods. The v1 Monitors client (`monitors_v1` in Python, `monitorsV1` in
+TypeScript, `MonitorsV1` in Go, `monitors_v1()` in Rust) is deprecated and will
+be removed on 9 March 2027.
 
 ## Examples
 
@@ -201,12 +208,11 @@ Existing v1 topic and page monitors are available through `monitors_v1` (Python)
   live web results, and letting it call Keenable as a tool. Python and Node.
 - [`examples/domain-filters/`](./examples/domain-filters) - keeping sites out
   of the results with `exclude_domains`. Python and TypeScript.
-- [`examples/monitors/`](./examples/monitors) - a monitor that reads new results
-  and a webhook receiver that verifies deliveries, and a page monitor that
-  watches a pricing page (`pricing_page.py`, `pricing_page.ts`). Python and
-  TypeScript; Go
-  in [`go/example/monitors`](./go/example/monitors), Rust in
-  [`rust/examples/monitors.rs`](./rust/examples/monitors.rs).
+- [`examples/monitors/`](./examples/monitors) - a Live Monitor whose
+  deliveries are read after a saved delivery ID. Python and TypeScript; Go in
+  [`go/example/monitors`](./go/example/monitors) and Rust in
+  [`rust/examples/monitors.rs`](./rust/examples/monitors.rs), with a webhook
+  handler that verifies deliveries.
 
 ## Documentation for partners
 

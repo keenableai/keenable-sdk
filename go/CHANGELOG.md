@@ -2,7 +2,15 @@
 
 ## Unreleased
 
+## 0.6.0
+
 - **Changed (breaking):** The primary monitors client now uses Live Monitors v2. Use `MonitorsV1` for v1 topic and page monitors. V2 supports bulk operations, delivery usage and result pagination.
+- **Changed (breaking):** Live Monitors v2 schedules read and write `"live"`: `ScheduleLive()` makes one and `LiveSchedule.IsLive()` tells it apart; decoding a monitor with `"schedule":"live"` no longer fails. A nil `LiveCreateParams.Schedule` is left out and delivers every 10 minutes; nothing sends a null schedule.
+- **Added:** `LiveCreateParams.SnippetMaxLength` and `LiveMonitor.SnippetMaxLength` (180 to 10,000 characters; nil for the snippet's own length), and `snippet_max_length` in `Update` and `UpdateMany`.
+- **Added:** `LiveMonitor.DeletedAt`; `Status` can be `deleted`. `Delete` returns the deleted monitor with `DeletedAt` and `RestorableUntil`; `Restore` brings it back until then.
+- **Changed (breaking):** `DeleteMany` returns a `LiveBulkDeleteResult` with `Data`, the deleted monitors; `UpdateMany` returns a `LiveBulkUpdateResult` (it was `LiveBulkResult`).
+- **Changed (breaking):** `LiveDelivery.Usage` is a `*LiveUsage` (`Items` of `SKU`, `Quantity`, `Price`, and `Total`, as `Money`), not raw JSON. Delivery ids are strings such as `dlv_123`, and so are the `after` cursor and a delivery's result cursor (`dlv_123.50`, with its `next_url`).
+- **Changed (breaking):** a v2 webhook event's monitor is `WebhookEventData.LiveMonitor`, the whole v2 monitor; `Monitor` is set only for v1 monitors. The v2 fields added to `Monitor`, `MonitorSearch` and `MonitorSchedule` for signed events are gone.
 
 ## 0.5.0
 

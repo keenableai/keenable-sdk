@@ -545,17 +545,63 @@ def test_webhook(case: dict[str, Any]) -> None:
         assert event.type == case["type"]
         if event.type == "monitor.delivered":
             delivery = event.data.delivery
-            assert delivery is not None and delivery.id == "41"
-            from keenable.live_monitors import Monitor as LiveMonitor
-
-            assert isinstance(event.data.monitor, LiveMonitor)
-            assert (
-                event.data.monitor.max_results,
-                event.data.monitor.paused_reason,
-            ) == (15, "insufficient_credits")
+            assert delivery is not None and delivery.id == "dlv_41"
+            assert event.data.monitor is None
             assert delivery.results[0].source_url == "https://example.com/feed"
             assert delivery.results[0].duplicates == 2
-            assert delivery.next_cursor == "41.50"
+            assert delivery.next_cursor == "dlv_41.50"
+            assert delivery.next_url == (
+                "https://api.keenable.ai/v2/monitors/mon_test01/deliveries/dlv_41"
+                "?cursor=dlv_41.50"
+            )
+            assert delivery.usage is not None
+            assert [(i.sku, i.quantity) for i in delivery.usage.items] == [
+                ("monitors.delivery", 1),
+                ("monitors.extra_result", 5),
+            ]
+            assert delivery.usage.total.amount_decimal == "0.007"
+        assert _webhook_monitor(event.data.monitor) == case["monitor"]
+
+
+def _webhook_monitor(monitor: Any) -> dict[str, Any] | None:
+    from keenable.live_monitors import Monitor as LiveMonitor
+    from keenable.monitors import Monitor as V1Monitor
+
+    if monitor is None:
+        return None
+    schedule = monitor.schedule
+    if isinstance(monitor, LiveMonitor):
+        return {
+            "version": "v2",
+            "id": monitor.id,
+            "status": monitor.status,
+            "schedule": schedule
+            if schedule is None or schedule == "live"
+            else {
+                "interval": schedule.interval,
+                "cron": schedule.cron,
+                "timezone": schedule.timezone,
+            },
+            "max_results": monitor.max_results,
+            "min_importance": monitor.min_importance,
+            "snippet_max_length": monitor.snippet_max_length,
+            "deleted_at": monitor.deleted_at,
+            "restorable_until": monitor.restorable_until,
+        }
+    assert isinstance(monitor, V1Monitor)
+    return {
+        "version": "v1",
+        "id": monitor.id,
+        "status": monitor.status,
+        "type": monitor.type,
+        "schedule": None
+        if schedule is None
+        else {
+            "type": schedule.type,
+            "value": schedule.value,
+            "timezone": schedule.timezone,
+        },
+    }
 
 
 # --- the whole-attempt deadline -----------------------------------------------

@@ -1,9 +1,10 @@
 //! Live Monitors v2 topic subscriptions, settings and deliveries.
 use super::*;
+use crate::Money;
 use reqwest::Method;
 
 /// The standing query: the `/v1/search` parameters a monitor uses.
-#[derive(Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct LiveSearch {
     /// What to watch, in plain words.
     pub query: String,
@@ -18,23 +19,71 @@ pub struct LiveSearch {
     pub moderation: Option<String>,
 }
 
-/// When deliveries happen: `interval` ("6h", "90m"; from 5m), or `cron` with
-/// an optional `timezone`. Without a schedule the monitor is live.
-#[derive(Clone, Default, Serialize, Deserialize)]
-pub struct LiveSchedule {
-    /// A delivery every N, one unit: `m`, `h`, `d` or `w`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub interval: Option<String>,
-    /// Five-field cron expression.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub cron: Option<String>,
-    /// IANA time zone for `cron`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub timezone: Option<String>,
+/// When deliveries happen. A monitor created without a schedule delivers
+/// every 10 minutes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "ScheduleWire", into = "ScheduleWire")]
+pub enum LiveSchedule {
+    /// Each result as soon as it is found; sent and read as `"live"`.
+    Live,
+    /// A delivery every N, one unit: `m`, `h`, `d` or `w` ("6h", "90m"; from 5m).
+    Interval(String),
+    /// At the times of a five-field cron expression.
+    Cron {
+        /// The cron expression.
+        cron: String,
+        /// IANA time zone; UTC when `None`. Responses always carry it.
+        timezone: Option<String>,
+    },
+}
+
+impl LiveSchedule {
+    /// Whether this is live delivery.
+    pub fn is_live(&self) -> bool {
+        matches!(self, LiveSchedule::Live)
+    }
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+enum ScheduleWire {
+    Text(String),
+    Interval {
+        interval: String,
+    },
+    Cron {
+        cron: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        timezone: Option<String>,
+    },
+}
+
+impl TryFrom<ScheduleWire> for LiveSchedule {
+    type Error = String;
+    fn try_from(wire: ScheduleWire) -> std::result::Result<Self, String> {
+        match wire {
+            ScheduleWire::Text(text) if text == "live" => Ok(LiveSchedule::Live),
+            ScheduleWire::Text(text) => Err(format!(
+                "schedule {text:?} is not \"live\" or an object with interval or cron"
+            )),
+            ScheduleWire::Interval { interval } => Ok(LiveSchedule::Interval(interval)),
+            ScheduleWire::Cron { cron, timezone } => Ok(LiveSchedule::Cron { cron, timezone }),
+        }
+    }
+}
+
+impl From<LiveSchedule> for ScheduleWire {
+    fn from(schedule: LiveSchedule) -> Self {
+        match schedule {
+            LiveSchedule::Live => ScheduleWire::Text("live".into()),
+            LiveSchedule::Interval(interval) => ScheduleWire::Interval { interval },
+            LiveSchedule::Cron { cron, timezone } => ScheduleWire::Cron { cron, timezone },
+        }
+    }
 }
 
 /// Webhook destination and event selection.
-#[derive(Clone, Default, Serialize, Deserialize)]
+#[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct LiveWebhook {
     /// Public HTTPS destination.
     pub url: String,
@@ -47,6 +96,15 @@ pub struct LiveWebhook {
     /// Signing secret, returned only by the call that made it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub secret: Option<String>,
+}
+
+impl std::fmt::Debug for LiveWebhook {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("LiveWebhook")
+            .field("url", &self.url)
+            .field("events", &self.events)
+            .finish_non_exhaustive()
+    }
 }
 
 fn result_cap<'de, D: serde::Deserializer<'de>>(
@@ -66,7 +124,8 @@ pub struct LiveCreateParams {
     /// Display name; defaults to `search.query`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
-    /// Delivery schedule; `None` for live delivery.
+    /// Delivery schedule; `None` delivers every 10 minutes and
+    /// [`LiveSchedule::Live`] each result as soon as it is found.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub schedule: Option<LiveSchedule>,
     /// Webhook settings.
@@ -80,6 +139,10 @@ pub struct LiveCreateParams {
         skip_serializing_if = "Option::is_none"
     )]
     pub max_results: Option<Option<u32>>,
+    /// Most characters of a result's snippet, 180 to 10,000. `None` keeps
+    /// the snippet's own length.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub snippet_max_length: Option<u32>,
     /// Deliver only results of this importance or higher: `regular`,
     /// `notable` or `major`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -124,12 +187,54 @@ pub struct LiveResult {
     pub importance: String,
 }
 
+/// One SKU billed for a delivery.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LiveUsageItem {
+    /// The SKU, such as `monitors.delivery`.
+    pub sku: String,
+    /// How many units.
+    pub quantity: u32,
+    /// The price of one unit.
+    pub price: Money,
+}
+
+/// What a delivery was billed: one item per SKU, and the total.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LiveUsage {
+    /// One entry per SKU; entries that are not objects are skipped.
+    #[serde(default, deserialize_with = "usage_items")]
+    pub items: Vec<LiveUsageItem>,
+    /// The cost of the whole delivery.
+    pub total: Money,
+}
+
+fn page_rows(page: &Map<String, Value>) -> Option<&'static str> {
+    match page.get("data") {
+        Some(Value::Array(rows)) if rows.iter().all(Value::is_object) => None,
+        Some(Value::Array(_)) => Some("each entry of data must be an object"),
+        _ => Some("data must be a list"),
+    }
+}
+
+fn usage_items<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> std::result::Result<Vec<LiveUsageItem>, D::Error> {
+    use serde::de::Error as _;
+    let items = Option::<Vec<Value>>::deserialize(d)?.unwrap_or_default();
+    items
+        .into_iter()
+        .filter(Value::is_object)
+        .map(|item| serde_json::from_value(item).map_err(D::Error::custom))
+        .collect()
+}
+
 /// A delivery and its results.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct LiveDelivery {
-    /// Frozen cost and SKU quantities for this delivery.
-    pub usage: Option<Value>,
-    /// Ascending delivery ID; the `after` cursor.
+    /// What this delivery was billed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub usage: Option<LiveUsage>,
+    /// `dlv_` and a growing number; pass it as `after`.
     pub id: String,
     /// Delivery timestamp.
     pub delivered_at: String,
@@ -157,7 +262,7 @@ pub struct LiveDelivery {
 }
 
 /// A v2 monitor returned by the API.
-#[derive(Clone, Default, Serialize, Deserialize)]
+#[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct LiveMonitor {
     /// Group reports about the same event.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -170,12 +275,13 @@ pub struct LiveMonitor {
     /// The standing query.
     #[serde(default)]
     pub search: LiveSearch,
-    /// Active or paused.
+    /// `active`, `paused` or `deleted`.
     pub status: String,
     /// Why it is paused: `client`, `internal_error` or `insufficient_credits`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub paused_reason: Option<String>,
-    /// Delivery schedule; `None` when live.
+    /// Delivery schedule, [`LiveSchedule::Live`] when live; `None` only when
+    /// the API sent none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub schedule: Option<LiveSchedule>,
     /// Webhook settings, when set.
@@ -184,7 +290,11 @@ pub struct LiveMonitor {
     /// Most results per delivery; `None` means no limit.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_results: Option<u32>,
-    /// Minimum result importance.
+    /// Most characters of a result's snippet; `None` means the snippet's
+    /// own length.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub snippet_max_length: Option<u32>,
+    /// Minimum result importance: `regular`, `notable` or `major`.
     #[serde(default)]
     pub min_importance: String,
     /// User metadata.
@@ -202,6 +312,9 @@ pub struct LiveMonitor {
     /// Update timestamp.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub updated_at: Option<String>,
+    /// When it was deleted, on a deleted monitor.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub deleted_at: Option<String>,
     /// Restoration deadline, on a deleted monitor.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub restorable_until: Option<String>,
@@ -215,18 +328,60 @@ pub struct LiveMonitor {
 
 response!(LiveMonitor);
 
-/// Outcome of a collection update or delete.
+impl std::fmt::Debug for LiveMonitor {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("LiveMonitor")
+            .field("deduplicate", &self.deduplicate)
+            .field("id", &self.id)
+            .field("name", &self.name)
+            .field("search", &self.search)
+            .field("status", &self.status)
+            .field("paused_reason", &self.paused_reason)
+            .field("schedule", &self.schedule)
+            .field("webhook", &self.webhook)
+            .field("max_results", &self.max_results)
+            .field("snippet_max_length", &self.snippet_max_length)
+            .field("min_importance", &self.min_importance)
+            .field("metadata", &self.metadata)
+            .field("last_delivery_at", &self.last_delivery_at)
+            .field("next_delivery_at", &self.next_delivery_at)
+            .field("created_at", &self.created_at)
+            .field("updated_at", &self.updated_at)
+            .field("deleted_at", &self.deleted_at)
+            .field("restorable_until", &self.restorable_until)
+            .field("request_id", &self.request_id)
+            .finish_non_exhaustive()
+    }
+}
+
+/// Outcome of [`LiveMonitors::update_many`].
 #[derive(Clone, Default, Deserialize)]
-pub struct LiveBulkResult {
+pub struct LiveBulkUpdateResult {
     /// IDs changed by this call.
     pub affected: Vec<String>,
     /// IDs outside the selection.
+    #[serde(default)]
     pub not_found: Vec<String>,
-    /// New webhook secrets returned by updates.
+    /// `{"id", "webhook": {"secret"}}` for each monitor given its first webhook.
     #[serde(default)]
     pub secrets: Vec<Value>,
 }
-impl Response for LiveBulkResult {}
+impl Response for LiveBulkUpdateResult {}
+
+/// Outcome of [`LiveMonitors::delete_many`]. An unknown ID fails the whole
+/// call with a not-found error and deletes nothing.
+#[derive(Clone, Default, Deserialize)]
+pub struct LiveBulkDeleteResult {
+    /// IDs deleted by this call.
+    pub affected: Vec<String>,
+    /// Always empty.
+    #[serde(default)]
+    pub not_found: Vec<String>,
+    /// The deleted monitors.
+    #[serde(default)]
+    pub data: Vec<LiveMonitor>,
+}
+impl Response for LiveBulkDeleteResult {}
 
 /// One continuation page from a delivery.
 #[derive(Clone, Deserialize)]
@@ -305,26 +460,28 @@ impl<'a> LiveMonitors<'a> {
         &self,
         mut selector: Map<String, Value>,
         changes: Map<String, Value>,
-    ) -> Result<LiveBulkResult> {
+    ) -> Result<LiveBulkUpdateResult> {
         selector.insert("set".into(), Value::Object(changes));
         self.mutate_many(Method::PATCH, selector).await
     }
-    /// Delete the monitors selected by ids or filter.
-    pub async fn delete_many(&self, selector: Map<String, Value>) -> Result<LiveBulkResult> {
+    /// Delete the monitors selected by ids or filter, and return them.
+    pub async fn delete_many(&self, selector: Map<String, Value>) -> Result<LiveBulkDeleteResult> {
         self.mutate_many(Method::DELETE, selector).await
     }
-    async fn mutate_many(
+    async fn mutate_many<T: Response>(
         &self,
         method: Method,
         selector: Map<String, Value>,
-    ) -> Result<LiveBulkResult> {
+    ) -> Result<T> {
         let mut call = Call::new(method, "monitors".into(), false);
         call.body = Some(Value::Object(selector));
         self.0.send_version(call, "v2").await
     }
     /// List this organization's monitors.
     pub async fn list(&self, p: &MonitorListParams) -> Result<List<LiveMonitor>> {
-        self.0.send_version(list_call(p), "v2").await
+        let mut call = list_call(p);
+        call.check = Some(page_rows);
+        self.0.send_version(call, "v2").await
     }
     /// Iterate through monitors in server order.
     pub fn list_all(&self, p: &MonitorListParams) -> LivePager<'a> {
@@ -335,13 +492,16 @@ impl<'a> LiveMonitors<'a> {
             done: false,
         }
     }
-    /// Apply a partial update. Explicit JSON null clears a nullable setting.
+    /// Apply a partial update: only the fields sent change. `schedule` takes
+    /// `"live"` or an object with `interval` or `cron`, never null; an
+    /// explicit null clears `max_results` (no limit), `snippet_max_length`
+    /// (the snippet's own length) or `webhook`.
     pub async fn update(&self, id: &str, fields: Map<String, Value>) -> Result<LiveMonitor> {
         let mut call = Call::new(Method::PATCH, monitor_path(id, &[])?, false);
         call.body = Some(Value::Object(fields));
         self.0.send_version(call, "v2").await
     }
-    /// Read deliveries after the last processed ID.
+    /// Read deliveries after the last processed ID, such as `dlv_123`.
     pub async fn deliveries(
         &self,
         id: &str,
@@ -355,6 +515,7 @@ impl<'a> LiveMonitors<'a> {
         if let Some(n) = limit {
             call.query.push(("limit".into(), n.to_string()));
         }
+        call.check = Some(page_rows);
         self.0.send_version(call, "v2").await
     }
     /// Get a monitor by ID.
@@ -381,7 +542,9 @@ impl<'a> LiveMonitors<'a> {
             )
             .await
     }
-    /// Delete a monitor by ID.
+    /// Delete a monitor by ID. It comes back with status `deleted`,
+    /// `deleted_at` and `restorable_until`; [`LiveMonitors::restore`] brings
+    /// it back until then.
     pub async fn delete(&self, id: &str) -> Result<LiveMonitor> {
         self.0
             .send_version(

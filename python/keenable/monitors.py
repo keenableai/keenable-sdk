@@ -265,10 +265,10 @@ class MonitorWebhook:
 
     url: str
     events: list[str]
-    secret: str | None = None
+    secret: str | None = field(default=None, repr=False)
     """The signing secret (``whsec_...``), only in the response to
     :meth:`Monitors.create`. Keep it: :func:`keenable.verify_webhook` needs
-    it."""
+    it. Left out of ``repr()``."""
 
     @classmethod
     def _from_json(cls, data: dict[str, Any]) -> MonitorWebhook:
@@ -833,6 +833,10 @@ class _Call:
     headers: dict[str, str] | None = None
     safe: bool = True
     version: str = "v1"
+    status: int = 200
+
+    def record(self, response: httpx.Response) -> None:
+        self.status = response.status_code
 
 
 def _segment(name: str, value: Any) -> str:

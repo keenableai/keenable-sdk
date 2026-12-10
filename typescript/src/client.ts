@@ -24,6 +24,7 @@ import {
   objects,
   readEnv,
   timestamp,
+  toMoney,
 } from "./internal.js";
 import type {
   Billing,
@@ -607,29 +608,6 @@ function optionalMoney(value: unknown): Money | undefined {
   return isRecord(value) ? toMoney(value) : undefined;
 }
 
-function toMoney(value: unknown): Money {
-  const data = isRecord(value) ? value : {};
-  const sent = num(data.amount) ?? 0;
-  return {
-    amount: sent,
-    amountDecimal: amountDecimal(data.amount_decimal, sent),
-    currency: text(data.currency),
-  };
-}
-
-const DECIMAL = /^-?[0-9]+(\.[0-9]{1,9})?$/;
-
-/**
- * The API's exact decimal string when it is one, else `amount` as one: at most
- * nine decimal places, trailing zeros trimmed, "0" for zero (an older server
- * sends no `amount_decimal`).
- */
-function amountDecimal(value: unknown, dollars: number): string {
-  if (typeof value === "string" && DECIMAL.test(value)) return value;
-  const fixed = dollars.toFixed(9).replace(/0+$/, "").replace(/\.$/, "");
-  return fixed === "-0" ? "0" : fixed;
-}
-
 function toBillingPrice(data: Record<string, unknown>): BillingPrice {
   return {
     sku: text(data.sku),
@@ -858,7 +836,7 @@ export class Keenable {
   private async monitorsRequest(
     call: MonitorCall,
     options: RequestOptions,
-  ): Promise<{ data: Record<string, unknown>; requestId?: string }> {
+  ): Promise<{ data: Record<string, unknown>; requestId?: string; status: number }> {
     if (this.keyless) throw missingKey("Monitors need");
     const target = new URL(`${this.baseUrl}/${call.version ?? "v1"}/${call.path}`);
     for (const [key, value] of Object.entries(call.query ?? {})) {
@@ -1074,7 +1052,7 @@ export class Keenable {
     url: string = this.url(endpoint),
     extraHeaders: Record<string, string> = {},
     safe = true,
-  ): Promise<{ data: Record<string, unknown>; requestId?: string }> {
+  ): Promise<{ data: Record<string, unknown>; requestId?: string; status: number }> {
     const timeoutMs =
       options.timeoutMs === undefined
         ? this.timeoutMs
@@ -1108,7 +1086,7 @@ export class Keenable {
     init: RequestInit,
     timeoutMs: number,
     callerSignal: AbortSignal | undefined,
-  ): Promise<{ data: Record<string, unknown>; requestId?: string }> {
+  ): Promise<{ data: Record<string, unknown>; requestId?: string; status: number }> {
     // An already-aborted call sends nothing, whatever the fetch implementation
     // does with the signal; Go's canceled ctx sends nothing either.
     if (callerSignal?.aborted) throw callerSignal.reason;
@@ -1184,7 +1162,7 @@ export class Keenable {
         { requestId },
       );
     }
-    return { data, requestId: nonEmpty(data.request_id) ?? requestId };
+    return { data, requestId: nonEmpty(data.request_id) ?? requestId, status: response.status };
   }
 }
 

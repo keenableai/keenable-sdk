@@ -255,10 +255,6 @@ struct WireContent {
 #[serde(from = "WireSearch")]
 #[non_exhaustive]
 pub struct MonitorSearch {
-    /// V2 search objective.
-    pub objective: Option<String>,
-    /// V2 moderation setting.
-    pub moderation: Option<String>,
     /// The topic in plain words, as written when the monitor was made.
     pub query: String,
     /// Results a run returns at most.
@@ -274,8 +270,6 @@ pub struct MonitorSearch {
 #[derive(Deserialize, Default)]
 #[serde(default)]
 struct WireSearch {
-    objective: Option<String>,
-    moderation: Option<String>,
     query: String,
     max_results: u32,
     include_domains: Option<Vec<String>>,
@@ -287,8 +281,6 @@ impl From<WireSearch> for MonitorSearch {
     fn from(w: WireSearch) -> Self {
         MonitorSearch {
             query: w.query,
-            objective: w.objective,
-            moderation: w.moderation,
             max_results: w.max_results,
             include_domains: w.include_domains,
             exclude_domains: w.exclude_domains,
@@ -302,10 +294,6 @@ impl From<WireSearch> for MonitorSearch {
 #[serde(default)]
 #[non_exhaustive]
 pub struct MonitorSchedule {
-    /// Interval for v2 deliveries.
-    pub interval: Option<String>,
-    /// Cron expression for v2 deliveries.
-    pub cron: Option<String>,
     /// "cron", "interval" or "once".
     #[serde(rename = "type")]
     pub schedule_type: String,
@@ -315,8 +303,8 @@ pub struct MonitorSchedule {
     pub timezone: Option<String>,
 }
 
-/// Where a monitor's events go.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+/// Where a monitor's events go. Its Debug leaves out the secret.
+#[derive(Clone, Default, PartialEq, Eq, Deserialize)]
 #[serde(default)]
 #[non_exhaustive]
 pub struct MonitorWebhook {
@@ -327,6 +315,15 @@ pub struct MonitorWebhook {
     /// The signing secret (`whsec_...`), only in the response to
     /// [`Monitors::create`]. Keep it for [`verify_webhook`](crate::verify_webhook).
     pub secret: Option<String>,
+}
+
+impl std::fmt::Debug for MonitorWebhook {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("MonitorWebhook")
+            .field("url", &self.url)
+            .field("events", &self.events)
+            .finish_non_exhaustive()
+    }
 }
 
 /// Why Keenable disabled a monitor.
@@ -354,25 +351,12 @@ fn default_type() -> String {
     "search".into()
 }
 
-/// A monitor as the API returns it.
-#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+/// A monitor as the API returns it. Its Debug leaves out `raw`, which holds
+/// the webhook secret in the response to [`Monitors::create`].
+#[derive(Clone, Default, PartialEq, Deserialize)]
 #[serde(default)]
 #[non_exhaustive]
 pub struct Monitor {
-    /// Why a v2 monitor paused.
-    pub paused_reason: Option<String>,
-    /// Most results in a v2 delivery.
-    pub max_results: Option<u32>,
-    /// Last v2 delivery time.
-    pub last_delivery_at: Option<String>,
-    /// Next v2 delivery time.
-    pub next_delivery_at: Option<String>,
-    /// Minimum v2 result importance.
-    pub min_importance: Option<String>,
-    /// Whether the v2 monitor folds repeated news.
-    pub deduplicate: Option<bool>,
-    /// Last time at which the deleted monitor can be restored.
-    pub restorable_until: Option<String>,
     /// Its id.
     pub id: String,
     /// "monitor".
@@ -414,6 +398,31 @@ pub struct Monitor {
     /// The unmodified JSON object.
     #[serde(skip)]
     pub raw: Map<String, Value>,
+}
+
+impl std::fmt::Debug for Monitor {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Monitor")
+            .field("id", &self.id)
+            .field("object", &self.object)
+            .field("name", &self.name)
+            .field("monitor_type", &self.monitor_type)
+            .field("status", &self.status)
+            .field("disabled_reason", &self.disabled_reason)
+            .field("search", &self.search)
+            .field("page", &self.page)
+            .field("schedule", &self.schedule)
+            .field("output_schema", &self.output_schema)
+            .field("webhook", &self.webhook)
+            .field("metadata", &self.metadata)
+            .field("last_run_at", &self.last_run_at)
+            .field("next_run_at", &self.next_run_at)
+            .field("upcoming_runs", &self.upcoming_runs)
+            .field("created_at", &self.created_at)
+            .field("updated_at", &self.updated_at)
+            .field("request_id", &self.request_id)
+            .finish_non_exhaustive()
+    }
 }
 
 /// How a page that came back changed since the version the monitor sent.
@@ -739,8 +748,10 @@ pub struct BulkResult {
     pub raw: Map<String, Value>,
 }
 
-/// One page of a list; `next_cursor` fetches the next.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+/// One page of a list; `next_cursor` fetches the next. Its Debug leaves out
+/// `raw`, which holds every webhook secret in the response to
+/// [`LiveMonitors::create_many`](crate::LiveMonitors::create_many).
+#[derive(Clone, PartialEq, Deserialize)]
 #[serde(default)]
 #[non_exhaustive]
 pub struct List<T> {
@@ -756,6 +767,17 @@ pub struct List<T> {
     /// The unmodified JSON object.
     #[serde(skip)]
     pub raw: Map<String, Value>,
+}
+
+impl<T: std::fmt::Debug> std::fmt::Debug for List<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("List")
+            .field("data", &self.data)
+            .field("has_more", &self.has_more)
+            .field("next_cursor", &self.next_cursor)
+            .field("request_id", &self.request_id)
+            .finish_non_exhaustive()
+    }
 }
 
 impl<T> Default for List<T> {
@@ -847,7 +869,11 @@ struct Call {
     body: Option<Value>,
     headers: HashMap<String, String>,
     safe: bool,
+    check: Option<BodyCheck>,
 }
+
+/// Names what a 2xx body lacks, before it is decoded.
+type BodyCheck = fn(&Map<String, Value>) -> Option<&'static str>;
 
 impl Call {
     fn new(method: reqwest::Method, path: String, safe: bool) -> Self {
@@ -858,8 +884,22 @@ impl Call {
             body: None,
             headers: HashMap::new(),
             safe,
+            check: None,
         }
     }
+}
+
+fn unexpected(status: u16, request_id: Option<String>, what: &str, safe: bool) -> Error {
+    let advice = if safe {
+        "Retry the request. If it keeps failing, confirm KEENABLE_API_URL."
+    } else {
+        "The change may have been applied: read the monitors with list() or get() before you send it again."
+    };
+    Error::Api(Box::new(ApiError::plain(
+        status,
+        format!("Unexpected response from the Keenable API: {what}. {advice}"),
+        request_id,
+    )))
 }
 
 fn segment(name: &str, value: &str) -> Result<String> {
@@ -955,9 +995,9 @@ impl<'a> Monitors<'a> {
             })?),
             None => None,
         };
-        let (data, id) = self
+        let (data, id, status) = self
             .client
-            .send_url(
+            .send_url_status(
                 call.method,
                 url,
                 body,
@@ -967,13 +1007,11 @@ impl<'a> Monitors<'a> {
             )
             .await?;
         let request_id = crate::models::non_blank(data.get("request_id")).or(id);
-        let mut out: T = serde_json::from_value(Value::Object(data.clone())).map_err(|e| {
-            Error::Api(Box::new(ApiError::plain(
-                200,
-                format!("Unexpected response from the Keenable API: {e}. Retry the request. If it keeps failing, confirm KEENABLE_API_URL."),
-                request_id.clone(),
-            )))
-        })?;
+        if let Some(what) = call.check.and_then(|check| check(&data)) {
+            return Err(unexpected(status, request_id, what, call.safe));
+        }
+        let mut out: T = serde_json::from_value(Value::Object(data.clone()))
+            .map_err(|e| unexpected(status, request_id.clone(), &e.to_string(), call.safe))?;
         out.attach(request_id, data);
         Ok(out)
     }

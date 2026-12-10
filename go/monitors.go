@@ -264,8 +264,6 @@ type MonitorBulkParams struct {
 
 // MonitorSearch is what a monitor watches for.
 type MonitorSearch struct {
-	Objective      *string  `json:"objective,omitempty"`
-	Moderation     string   `json:"moderation,omitempty"`
 	Query          string   `json:"query"`
 	MaxResults     int      `json:"max_results"`
 	IncludeDomains []string `json:"include_domains"`
@@ -293,8 +291,6 @@ func (s *MonitorSearch) UnmarshalJSON(raw []byte) error {
 
 // MonitorSchedule is when a monitor's runs happen.
 type MonitorSchedule struct {
-	Interval string  `json:"interval,omitempty"`
-	Cron     string  `json:"cron,omitempty"`
 	Type     string  `json:"type"`
 	Value    *string `json:"value"`
 	Timezone *string `json:"timezone"`
@@ -320,17 +316,9 @@ type MonitorDisabledReason struct {
 
 // Monitor is a monitor as the API returns it.
 type Monitor struct {
-	// Live Monitors v2 lifecycle and delivery settings carried by signed events.
-	PausedReason    *string `json:"paused_reason,omitempty"`
-	MaxResults      *int    `json:"max_results,omitempty"`
-	LastDeliveryAt  *string `json:"last_delivery_at,omitempty"`
-	NextDeliveryAt  *string `json:"next_delivery_at,omitempty"`
-	MinImportance   string  `json:"min_importance,omitempty"`
-	Deduplicate     *bool   `json:"deduplicate,omitempty"`
-	RestorableUntil *string `json:"restorable_until,omitempty"`
-	ID              string  `json:"id"`
-	Object          string  `json:"object"`
-	Name            *string `json:"name"`
+	ID     string  `json:"id"`
+	Object string  `json:"object"`
+	Name   *string `json:"name"`
 	// Type is search (new results about a topic) or page (changes to one page);
 	// search when the response leaves it out.
 	Type string `json:"type"`
@@ -354,8 +342,17 @@ type Monitor struct {
 	UpdatedAt    string   `json:"updated_at"`
 	// RequestID is the X-Request-Id of the response.
 	RequestID string `json:"-"`
-	// Raw is the unmodified JSON object.
+	// Raw is the unmodified JSON object. fmt leaves it out: in the response
+	// to Create it holds the webhook secret.
 	Raw map[string]any `json:"-"`
+}
+
+// Format prints the monitor without Raw, so formatting it with fmt (%v,
+// %+v, %#v) never prints the webhook secret Raw holds after Create.
+func (m Monitor) Format(f fmt.State, verb rune) {
+	type redacted Monitor
+	m.Raw = nil
+	fmt.Fprintf(f, fmt.FormatString(f, verb), redacted(m))
 }
 
 // UnmarshalJSON reads a missing, null or empty type as search, the API's
@@ -593,6 +590,14 @@ type List[T any] struct {
 	Raw        map[string]any `json:"-"`
 }
 
+// Format prints the page without Raw, so formatting it with fmt never
+// prints the webhook secrets Raw holds after LiveMonitorsService.CreateMany.
+func (l List[T]) Format(f fmt.State, verb rune) {
+	type redacted List[T]
+	l.Raw = nil
+	fmt.Fprintf(f, fmt.FormatString(f, verb), redacted(l))
+}
+
 // MonitorList is a page of monitors.
 type MonitorList = List[Monitor]
 
@@ -617,6 +622,8 @@ type monitorCall struct {
 	headers map[string]string
 	safe    bool
 	opts    *RequestOptions
+	// status, when set, receives the reply's HTTP status.
+	status *int
 }
 
 func (m *MonitorsService) call(ctx context.Context, call monitorCall, out any) (map[string]any, string, error) {
@@ -652,15 +659,28 @@ func (m *MonitorsService) call(ctx context.Context, call monitorCall, out any) (
 			return nil, "", &InvalidRequestError{msg: "could not encode the request: " + err.Error() + ". Pass JSON-encodable arguments."}
 		}
 	}
-	data, id, err := c.send(ctx, call.method, u.String(), body, call.opts, call.headers, call.safe)
+	data, id, status, err := c.sendStatus(ctx, call.method, u.String(), body, call.opts, call.headers, call.safe)
 	if err != nil {
 		return nil, "", err
 	}
+	if call.status != nil {
+		*call.status = status
+	}
 	raw, _ := json.Marshal(data)
 	if err := json.Unmarshal(raw, out); err != nil {
-		return nil, "", &APIError{StatusCode: 200, RequestID: id, code: CodeAPI, msg: "Unexpected response from the Keenable API: " + err.Error() + ". Retry the request. If it keeps failing, confirm KEENABLE_API_URL."}
+		return nil, "", unexpected(status, requestID(data, id), err.Error(), call.safe)
 	}
 	return data, requestID(data, id), nil
+}
+
+// unexpected is the error for a 2xx body the SDK cannot read. A write may
+// have been applied, so it is not to be sent again blindly.
+func unexpected(status int, requestID, what string, safe bool) *APIError {
+	advice := "Retry the request. If it keeps failing, confirm KEENABLE_API_URL."
+	if !safe {
+		advice = "The change may have been applied: read the monitors with Get or List before you send it again."
+	}
+	return &APIError{StatusCode: status, RequestID: requestID, code: CodeAPI, msg: "Unexpected response from the Keenable API: " + what + ". " + advice}
 }
 
 func segment(name, value string) (string, error) {

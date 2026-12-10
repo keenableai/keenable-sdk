@@ -20,7 +20,7 @@ export interface WebhookEventData {
   /** On the v2 monitor.delivered event. */
   delivery?: LiveDelivery;
   monitorId: string;
-  /** On monitor.created, updated, deleted and disabled. */
+  /** On monitor.created, updated, deleted and disabled; on v2 also monitor.restored, paused and resumed, as the whole v2 monitor (`LiveMonitor`). */
   monitor?: Monitor | LiveMonitor;
   /** On monitor.run.created, completed and failed, and on a page monitor's monitor.page.changed (its run, with its `changes`). */
   run?: MonitorRun;

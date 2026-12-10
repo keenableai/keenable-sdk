@@ -1,8 +1,10 @@
 package keenable
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/url"
 	"strconv"
 )
@@ -19,11 +21,57 @@ type LiveSearch struct {
 }
 
 // LiveSchedule sets when deliveries happen: Interval ("6h", "90m"; from 5m),
-// or Cron with an optional Timezone. Without a schedule the monitor is live.
+// or Cron with an optional Timezone (UTC when not sent), or live delivery,
+// each result as soon as it is found: [ScheduleLive], sent as "live". A
+// monitor created without a schedule delivers every 10 minutes.
 type LiveSchedule struct {
 	Interval string `json:"interval,omitempty"`
 	Cron     string `json:"cron,omitempty"`
 	Timezone string `json:"timezone,omitempty"`
+	live     bool
+}
+
+// ScheduleLive is the schedule that delivers each result as soon as it is
+// found. It is sent, and read back, as the string "live".
+func ScheduleLive() *LiveSchedule { return &LiveSchedule{live: true} }
+
+// IsLive reports whether the schedule is live delivery.
+func (s *LiveSchedule) IsLive() bool { return s != nil && s.live }
+
+// MarshalJSON writes "live" for [ScheduleLive], else the object. A live
+// schedule that also has Interval, Cron or Timezone set is an error.
+func (s LiveSchedule) MarshalJSON() ([]byte, error) {
+	if s.live {
+		if s.Interval != "" || s.Cron != "" || s.Timezone != "" {
+			return nil, fmt.Errorf("keenable: a live schedule takes no Interval, Cron or Timezone; use ScheduleLive() alone")
+		}
+		return []byte(`"live"`), nil
+	}
+	type plain LiveSchedule
+	return json.Marshal(plain(s))
+}
+
+// UnmarshalJSON reads "live" or an object with interval or cron.
+func (s *LiveSchedule) UnmarshalJSON(data []byte) error {
+	data = bytes.TrimSpace(data)
+	if len(data) > 0 && data[0] == '"' {
+		var text string
+		if err := json.Unmarshal(data, &text); err != nil {
+			return err
+		}
+		if text != "live" {
+			return fmt.Errorf("keenable: schedule %q is not \"live\" or an object", text)
+		}
+		*s = LiveSchedule{live: true}
+		return nil
+	}
+	type plain LiveSchedule
+	var out plain
+	if err := json.Unmarshal(data, &out); err != nil {
+		return err
+	}
+	*s = LiveSchedule(out)
+	return nil
 }
 
 // LiveWebhook is where deliveries go. Headers (up to 10) are sent with every
@@ -35,20 +83,32 @@ type LiveWebhook struct {
 	Secret  string            `json:"secret,omitempty"`
 }
 
+// Format prints the webhook without Secret and Headers, so formatting it
+// with fmt never prints the signing secret or a header's credentials.
+func (w LiveWebhook) Format(f fmt.State, verb rune) {
+	type redacted LiveWebhook
+	w.Secret, w.Headers = "", nil
+	fmt.Fprintf(f, fmt.FormatString(f, verb), redacted(w))
+}
+
 // LiveCreateParams creates a monitor. MaxResults 0 leaves the server default
 // (10); NoResultLimit sends null, so every result found is delivered.
+// Schedule nil delivers every 10 minutes; [ScheduleLive] delivers each result
+// as soon as it is found. SnippetMaxLength (180 to 10,000) caps a result's
+// snippet; nil keeps the snippet's own length.
 type LiveCreateParams struct {
-	Deduplicate    *bool `json:"deduplicate,omitempty"`
-	RequestOptions `json:"-"`
-	IdempotencyKey string            `json:"-"`
-	Search         LiveSearch        `json:"search"`
-	Name           string            `json:"name,omitempty"`
-	Schedule       *LiveSchedule     `json:"schedule,omitempty"`
-	Webhook        *LiveWebhook      `json:"webhook,omitempty"`
-	MaxResults     int               `json:"-"`
-	NoResultLimit  bool              `json:"-"`
-	MinImportance  string            `json:"min_importance,omitempty"`
-	Metadata       map[string]string `json:"metadata,omitempty"`
+	Deduplicate      *bool `json:"deduplicate,omitempty"`
+	RequestOptions   `json:"-"`
+	IdempotencyKey   string            `json:"-"`
+	Search           LiveSearch        `json:"search"`
+	Name             string            `json:"name,omitempty"`
+	Schedule         *LiveSchedule     `json:"schedule,omitempty"`
+	Webhook          *LiveWebhook      `json:"webhook,omitempty"`
+	MaxResults       int               `json:"-"`
+	NoResultLimit    bool              `json:"-"`
+	SnippetMaxLength *int              `json:"snippet_max_length,omitempty"`
+	MinImportance    string            `json:"min_importance,omitempty"`
+	Metadata         map[string]string `json:"metadata,omitempty"`
 }
 
 // MarshalJSON writes max_results: the number, null for NoResultLimit, or
@@ -92,25 +152,52 @@ func (p *LiveCreateParams) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-// LiveMonitor is a v2 monitor. MaxResults nil means no limit.
+// LiveMonitor is a v2 monitor. MaxResults nil means no limit;
+// SnippetMaxLength nil means the snippet's own length. Status is active,
+// paused or deleted; a deleted monitor has DeletedAt and RestorableUntil.
+// Schedule is live when Schedule.IsLive().
 type LiveMonitor struct {
-	Deduplicate     *bool             `json:"deduplicate,omitempty"`
-	ID              string            `json:"id"`
-	Name            string            `json:"name"`
-	Search          LiveSearch        `json:"search"`
-	Status          string            `json:"status"`
-	PausedReason    string            `json:"paused_reason"`
-	Schedule        *LiveSchedule     `json:"schedule"`
-	Webhook         *LiveWebhook      `json:"webhook"`
-	MaxResults      *int              `json:"max_results"`
-	MinImportance   string            `json:"min_importance"`
-	Metadata        map[string]string `json:"metadata"`
-	LastDeliveryAt  *string           `json:"last_delivery_at"`
-	NextDeliveryAt  *string           `json:"next_delivery_at"`
-	CreatedAt       string            `json:"created_at"`
-	UpdatedAt       string            `json:"updated_at"`
-	RestorableUntil *string           `json:"restorable_until"`
-	RequestID       string            `json:"-"`
+	Deduplicate      *bool             `json:"deduplicate,omitempty"`
+	ID               string            `json:"id"`
+	Name             string            `json:"name"`
+	Search           LiveSearch        `json:"search"`
+	Status           string            `json:"status"`
+	PausedReason     string            `json:"paused_reason"`
+	Schedule         *LiveSchedule     `json:"schedule"`
+	Webhook          *LiveWebhook      `json:"webhook"`
+	MaxResults       *int              `json:"max_results"`
+	SnippetMaxLength *int              `json:"snippet_max_length"`
+	MinImportance    string            `json:"min_importance"`
+	Metadata         map[string]string `json:"metadata"`
+	LastDeliveryAt   *string           `json:"last_delivery_at"`
+	NextDeliveryAt   *string           `json:"next_delivery_at"`
+	CreatedAt        string            `json:"created_at"`
+	UpdatedAt        string            `json:"updated_at"`
+	DeletedAt        *string           `json:"deleted_at"`
+	RestorableUntil  *string           `json:"restorable_until"`
+	RequestID        string            `json:"-"`
+}
+
+// liveMonitorWire is the monitor as the API returns it: search always has
+// objective and exclude_domains, null when empty, which LiveSearch, the
+// request's shape, leaves out. It is a function, not a MarshalJSON method,
+// so a struct that embeds LiveMonitor keeps its own fields when encoded.
+func liveMonitorWire(m *LiveMonitor) any {
+	type plain LiveMonitor
+	search := struct {
+		Query          string   `json:"query"`
+		Objective      *string  `json:"objective"`
+		ExcludeDomains []string `json:"exclude_domains"`
+		Moderation     string   `json:"moderation,omitempty"`
+	}{Query: m.Search.Query, ExcludeDomains: m.Search.ExcludeDomains, Moderation: m.Search.Moderation}
+	if m.Search.Objective != "" {
+		objective := m.Search.Objective
+		search.Objective = &objective
+	}
+	return struct {
+		plain
+		Search any `json:"search"`
+	}{plain: plain(*m), Search: search}
 }
 
 // LiveResult is one page in a delivery: a /v1/search result plus ID,
@@ -129,19 +216,53 @@ type LiveResult struct {
 	Importance  string  `json:"importance"`
 }
 
-// LiveDelivery is one delivery and its results.
-type LiveDelivery struct {
-	Usage             json.RawMessage `json:"usage,omitempty"`
-	ID                string          `json:"id"`
-	DeliveredAt       string          `json:"delivered_at"`
-	Results           []LiveResult    `json:"results"`
-	Truncated         bool            `json:"truncated"`
-	NextCursor        *string         `json:"next_cursor"`
-	NextURL           *string         `json:"next_url"`
-	Reason            *string         `json:"reason"`
-	WebhookStatus     *string         `json:"webhook_status"`
-	WebhookStatusCode *int            `json:"webhook_status_code"`
+// LiveUsageItem is one SKU billed for a delivery.
+type LiveUsageItem struct {
+	SKU      string `json:"sku"`
+	Quantity int    `json:"quantity"`
+	Price    Money  `json:"price"`
 }
+
+// LiveUsage is what a delivery was billed: one item per SKU, and the total.
+type LiveUsage struct {
+	Items []LiveUsageItem `json:"items"`
+	Total Money           `json:"total"`
+}
+
+// UnmarshalJSON reads the amounts as [Money] is read elsewhere: a missing
+// amount_decimal is Amount written as a decimal.
+func (u *LiveUsage) UnmarshalJSON(data []byte) error {
+	var raw any
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	m := objectOrEmpty(raw)
+	out := LiveUsage{Items: make([]LiveUsageItem, 0), Total: moneyFromJSON(m["total"])}
+	for _, item := range objects(m["items"]) {
+		quantity, _ := item["quantity"].(float64)
+		out.Items = append(out.Items, LiveUsageItem{SKU: asString(item["sku"]), Quantity: int(quantity), Price: moneyFromJSON(item["price"])})
+	}
+	*u = out
+	return nil
+}
+
+// LiveDelivery is one delivery and its results. ID is "dlv_" and a number,
+// growing: pass it as LiveDeliveryParams.After.
+type LiveDelivery struct {
+	Usage             *LiveUsage   `json:"usage,omitempty"`
+	ID                string       `json:"id"`
+	DeliveredAt       string       `json:"delivered_at"`
+	Results           []LiveResult `json:"results"`
+	Truncated         bool         `json:"truncated"`
+	NextCursor        *string      `json:"next_cursor"`
+	NextURL           *string      `json:"next_url"`
+	Reason            *string      `json:"reason"`
+	WebhookStatus     *string      `json:"webhook_status"`
+	WebhookStatusCode *int         `json:"webhook_status_code"`
+}
+
+// LiveDeliveryParams reads the deliveries after After, a delivery ID such as
+// "dlv_123".
 type LiveDeliveryParams struct {
 	RequestOptions
 	After string
@@ -208,7 +329,9 @@ type LiveBulkSelector struct {
 	Filter map[string]any `json:"filter,omitempty"`
 }
 
-type LiveBulkResult struct {
+// LiveBulkUpdateResult is the outcome of UpdateMany. Secrets holds the
+// signing secret of each monitor given its first webhook.
+type LiveBulkUpdateResult struct {
 	Affected []string `json:"affected"`
 	NotFound []string `json:"not_found"`
 	Secrets  []struct {
@@ -217,30 +340,48 @@ type LiveBulkResult struct {
 	} `json:"secrets,omitempty"`
 }
 
-func (m *LiveMonitorsService) UpdateMany(ctx context.Context, selector LiveBulkSelector, changes map[string]any, opts *RequestOptions) (*LiveBulkResult, error) {
+// LiveBulkDeleteResult is the outcome of DeleteMany: Data holds the deleted
+// monitors. An unknown ID fails the whole call with a not-found error.
+type LiveBulkDeleteResult struct {
+	Affected []string      `json:"affected"`
+	NotFound []string      `json:"not_found"`
+	Data     []LiveMonitor `json:"data"`
+}
+
+// UpdateMany changes the monitors selected by IDs or Filter. changes takes
+// the fields Update takes.
+func (m *LiveMonitorsService) UpdateMany(ctx context.Context, selector LiveBulkSelector, changes map[string]any, opts *RequestOptions) (*LiveBulkUpdateResult, error) {
 	body := struct {
 		LiveBulkSelector
 		Set map[string]any `json:"set"`
 	}{selector, changes}
-	return m.mutateMany(ctx, "PATCH", body, opts)
-}
-func (m *LiveMonitorsService) DeleteMany(ctx context.Context, selector LiveBulkSelector, opts *RequestOptions) (*LiveBulkResult, error) {
-	return m.mutateMany(ctx, "DELETE", selector, opts)
-}
-func (m *LiveMonitorsService) mutateMany(ctx context.Context, method string, body any, opts *RequestOptions) (*LiveBulkResult, error) {
-	var out LiveBulkResult
-	_, _, err := m.transport.call(ctx, monitorCall{version: "v2", method: method, path: "monitors", body: body, opts: opts}, &out)
-	if err != nil {
+	var out LiveBulkUpdateResult
+	if err := m.mutateMany(ctx, "PATCH", body, opts, &out); err != nil {
 		return nil, err
 	}
 	return &out, nil
+}
+
+// DeleteMany deletes the monitors selected by IDs or Filter and returns them.
+func (m *LiveMonitorsService) DeleteMany(ctx context.Context, selector LiveBulkSelector, opts *RequestOptions) (*LiveBulkDeleteResult, error) {
+	var out LiveBulkDeleteResult
+	if err := m.mutateMany(ctx, "DELETE", selector, opts, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+func (m *LiveMonitorsService) mutateMany(ctx context.Context, method string, body any, opts *RequestOptions, out any) error {
+	_, _, err := m.transport.call(ctx, monitorCall{version: "v2", method: method, path: "monitors", body: body, opts: opts}, out)
+	return err
 }
 
 func (m *LiveMonitorsService) List(ctx context.Context, p *MonitorListParams) (*List[LiveMonitor], error) {
 	if p == nil {
 		p = &MonitorListParams{}
 	}
-	return listCall[LiveMonitor](ctx, m.transport, monitorCall{version: "v2", method: "GET", path: "monitors", query: monitorListQuery(p), safe: true, opts: &p.RequestOptions})
+	var status int
+	out, err := listCall[LiveMonitor](ctx, m.transport, monitorCall{version: "v2", method: "GET", path: "monitors", query: monitorListQuery(p), safe: true, opts: &p.RequestOptions, status: &status})
+	return livePage(out, status, err)
 }
 func (m *LiveMonitorsService) resource(ctx context.Context, id, method, suffix string, body any, opts *RequestOptions) (*LiveMonitor, error) {
 	path, err := monitorPath(id)
@@ -250,7 +391,11 @@ func (m *LiveMonitorsService) resource(ctx context.Context, id, method, suffix s
 	return m.monitor(ctx, monitorCall{method: method, path: path + suffix, body: body, opts: opts, safe: method == "GET"})
 }
 
-// Update sends exactly the supplied fields. Use nil for an explicit JSON null.
+// Update sends exactly the supplied fields: name, search, schedule ("live",
+// a *LiveSchedule or an object with interval or cron; never nil), webhook,
+// max_results, snippet_max_length, min_importance, deduplicate, metadata and
+// status. Use nil for an explicit JSON null, as for max_results (no limit) or
+// snippet_max_length (the snippet's own length).
 func (m *LiveMonitorsService) Update(ctx context.Context, id string, fields map[string]any, opts *RequestOptions) (*LiveMonitor, error) {
 	return m.resource(ctx, id, "PATCH", "", fields, opts)
 }
@@ -269,7 +414,25 @@ func (m *LiveMonitorsService) Deliveries(ctx context.Context, id string, p *Live
 	if p.Limit != 0 {
 		q.Set("limit", strconv.Itoa(p.Limit))
 	}
-	return listCall[LiveDelivery](ctx, m.transport, monitorCall{version: "v2", method: "GET", path: path, query: q, opts: &p.RequestOptions, safe: true})
+	var status int
+	out, err := listCall[LiveDelivery](ctx, m.transport, monitorCall{version: "v2", method: "GET", path: path, query: q, opts: &p.RequestOptions, safe: true, status: &status})
+	return livePage(out, status, err)
+}
+
+func livePage[T any](out *List[T], status int, err error) (*List[T], error) {
+	if err != nil {
+		return nil, err
+	}
+	rows, ok := out.Raw["data"].([]any)
+	if !ok {
+		return nil, unexpected(status, out.RequestID, "data must be a list", true)
+	}
+	for _, row := range rows {
+		if _, ok := row.(map[string]any); !ok {
+			return nil, unexpected(status, out.RequestID, "each entry of data must be an object", true)
+		}
+	}
+	return out, nil
 }
 func (m *LiveMonitorsService) Get(ctx context.Context, id string, opts *RequestOptions) (*LiveMonitor, error) {
 	return m.resource(ctx, id, "GET", "", nil, opts)
@@ -291,6 +454,8 @@ func (m *LiveMonitorsService) Restore(ctx context.Context, id string, opts *Requ
 	return m.resource(ctx, id, "POST", "/restore", nil, opts)
 }
 
+// Delete deletes a monitor and returns it with Status "deleted", DeletedAt
+// and RestorableUntil; Restore brings it back until then.
 func (m *LiveMonitorsService) Delete(ctx context.Context, id string, opts *RequestOptions) (*LiveMonitor, error) {
 	return m.resource(ctx, id, "DELETE", "", nil, opts)
 }

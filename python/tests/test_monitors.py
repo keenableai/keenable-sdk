@@ -156,6 +156,17 @@ def test_create_sends_the_body_and_an_idempotency_key() -> None:
     assert not hasattr(monitor, "agent_run_id")
 
 
+def test_repr_leaves_out_the_webhook_secret() -> None:
+    keenable, _ = _client([httpx.Response(201, json=MONITOR)])
+    monitor = keenable.monitors_v1.create(search={"query": "q"})
+    assert monitor.webhook is not None and monitor.webhook.secret == "whsec_abc"
+    assert monitor.raw["webhook"]["secret"] == "whsec_abc"
+    url = monitor.webhook.url
+    for printed in (repr(monitor), str(monitor), repr(monitor.webhook)):
+        assert "whsec_abc" not in printed
+        assert repr(url) in printed
+
+
 def test_create_retries_with_the_same_idempotency_key() -> None:
     keenable, seen = _client(
         [httpx.Response(503, json={}), httpx.Response(201, json=MONITOR)], retries=2
