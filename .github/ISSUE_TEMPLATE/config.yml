@@ -10,5 +10,5 @@ contact_links:
     url: https://x.com/KeenableAI
     about: Releases and news from the Keenable team.
   - name: Report a vulnerability
-    url: https://github.com/keenableai/keenable-sdk/security/advisories/new
-    about: Report security problems privately, not as an issue.
+    url: https://github.com/keenableai/keenable-sdk/blob/main/SECURITY.md
+    about: Report security problems privately, by email or a private advisory, not as an issue.

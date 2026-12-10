@@ -60,21 +60,22 @@ servers send live in `scripts/error-contract/before-v1.json`.
 
 ## Run the tests
 
-Run the suite of every SDK you change.
+Run the suite of every SDK you change, from the repository root. Each
+line runs in a subshell, so the block can be pasted whole.
 
 ```bash
 # Python
-cd python && uv run --group dev pytest -q && uv run --group dev ruff check . \
-  && uv run --group dev ruff format --check . && uv run --group dev mypy keenable
+(cd python && uv run --group dev pytest -q && uv run --group dev ruff check . \
+  && uv run --group dev ruff format --check . && uv run --group dev mypy keenable)
 
 # TypeScript
-cd typescript && npm install --legacy-peer-deps && npx vitest run && npx tsc --noEmit
+(cd typescript && npm install --legacy-peer-deps && npx vitest run && npx tsc --noEmit)
 
 # Go
-cd go && go test ./... && go vet ./... && gofmt -l .
+(cd go && go test ./... && go vet ./... && gofmt -l .)
 
 # Rust
-cd rust && cargo test --locked && cargo clippy --locked --all-targets -- -D warnings && cargo fmt --check
+(cd rust && cargo test --locked && cargo clippy --locked --all-targets -- -D warnings && cargo fmt --check)
 ```
 
 The Rust build is the heaviest: the first `cargo test` compiles the whole
