@@ -132,23 +132,26 @@ export interface GeminiToolDefinition {
 /**
  * `TOOLS` in the Anthropic Messages API shape, for `messages.create({ tools })`.
  * Pass each `tool_use` block's `name` and `input` to `runToolCall`.
+ * Each of `TOOLS`, `ANTHROPIC_TOOLS` and `GEMINI_TOOLS` has its own copy of
+ * the schemas, so changing one in place leaves the others as they are.
  */
 export const ANTHROPIC_TOOLS: AnthropicToolDefinition[] = SPECS.map((spec) => ({
   name: spec.name,
   description: spec.description,
-  input_schema: spec.parameters,
+  input_schema: structuredClone(spec.parameters),
 }));
 
 /**
  * `TOOLS` in the Gemini Interactions API shape, for `interactions.create({ tools })`.
  * Pass each `function_call` step's `name` and `arguments` to `runToolCall`.
- * For `generateContent`, drop `type` and pass the rest as `functionDeclarations`.
+ * For `generateContent`, make a function declaration of each entry's `name`,
+ * `description` and `parameters`, the last as `parametersJsonSchema`.
  */
 export const GEMINI_TOOLS: GeminiToolDefinition[] = SPECS.map((spec) => ({
   type: "function",
   name: spec.name,
   description: spec.description,
-  parameters: spec.parameters,
+  parameters: structuredClone(spec.parameters),
 }));
 
 function parseArguments(args: unknown): Record<string, unknown> {

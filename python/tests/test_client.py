@@ -116,19 +116,28 @@ def test_search_parses_results_and_prefers_snippet() -> None:
     assert response[0].published_at == "2026-05-31T23:57:19Z"
 
 
-def test_search_sends_filters_and_defaults_to_pro() -> None:
+def test_search_sends_filters_and_no_mode_when_unset() -> None:
     keenable, seen = _client(_ok(SEARCH_BODY))
     keenable.search(
         "wafer scale engine", site="cerebras.ai", published_after="2026-01-01"
     )
 
+    # No mode is sent, so the organization's default search mode applies.
     payload = json.loads(seen[0].content)
     assert payload == {
         "query": "wafer scale engine",
-        "mode": "pro",
         "site": "cerebras.ai",
         "published_after": "2026-01-01",
     }
+
+
+async def test_async_search_sends_mode_only_when_set() -> None:
+    keenable, seen = _aclient(_routed)
+    async with keenable:
+        await keenable.search("q")
+        await keenable.search("q", mode="pro")
+    assert json.loads(seen[0].content) == {"query": "q"}
+    assert json.loads(seen[1].content) == {"query": "q", "mode": "pro"}
 
 
 def test_search_sends_max_results_and_query_time() -> None:
@@ -552,6 +561,16 @@ def test_gemini_tools_are_tools_in_the_interactions_shape() -> None:
     )
 
 
+def test_each_tool_format_has_its_own_schemas() -> None:
+    search = TOOLS[0]["function"]["parameters"]
+    anthropic = ANTHROPIC_TOOLS[0]["input_schema"]
+    gemini = GEMINI_TOOLS[0]["parameters"]
+    assert search is not anthropic and search is not gemini and anthropic is not gemini
+    assert search["properties"] is not anthropic["properties"]
+    assert search["properties"] is not gemini["properties"]
+    assert search["required"] is not anthropic["required"]
+
+
 def test_run_tool_call_takes_anthropic_and_gemini_calls() -> None:
     keenable, seen = _client(_routed)
     # An Anthropic tool_use block's input and a Gemini function_call's
@@ -636,7 +655,7 @@ def test_disable_cards_is_sent_only_as_true() -> None:
     keenable.search("q", disable_cards=False)
     keenable.search("q")
     sent = [json.loads(request.content) for request in seen]
-    assert sent[0] == {"query": "q", "mode": "pro", "disable_cards": True}
+    assert sent[0] == {"query": "q", "disable_cards": True}
     assert "disable_cards" not in sent[1]
     assert "disable_cards" not in sent[2]
 
@@ -667,7 +686,7 @@ def test_search_sends_moderation_only_when_set() -> None:
     keenable.search("q", moderation=None)
     keenable.search("q")
     sent = [json.loads(request.content) for request in seen]
-    assert sent[0] == {"query": "q", "mode": "pro", "moderation": "strict"}
+    assert sent[0] == {"query": "q", "moderation": "strict"}
     assert sent[1] == {"query": "q", "mode": "realtime", "moderation": "moderate"}
     assert "moderation" not in sent[2]
     assert "moderation" not in sent[3]
@@ -679,7 +698,6 @@ async def test_async_search_sends_moderation() -> None:
         await keenable.search("q", moderation="moderate")
     assert json.loads(seen[0].content) == {
         "query": "q",
-        "mode": "pro",
         "moderation": "moderate",
     }
 
@@ -797,3 +815,51 @@ def test_billing_retries_and_sends_the_call_headers(
     assert [r.url.path for r in seen] == ["/v1/billing", "/v1/billing"]
     assert seen[-1].headers["X-Trace"] == "t"
     assert seen[-1].headers["X-API-Key"] == "sk-test"
+
+
+def test_identity_reads_the_key_owner(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("keenable.client.time.sleep", lambda _: None)
+    replies = iter(
+        [
+            httpx.Response(503, json={"error": "busy"}),
+            httpx.Response(
+                200,
+                json={
+                    "user_id": "u1",
+                    "email": "ada@example.com",
+                    "display_name": None,
+                    "org_id": "o1",
+                    "org_name": "Analytical Engines",
+                },
+                headers={"X-Request-Id": "req-9"},
+            ),
+        ]
+    )
+    client, seen = _client(lambda _: next(replies), api_key="sk-test")
+    identity = client.identity(max_retries=1, extra_headers={"X-Trace": "t"})
+    assert (identity.user_id, identity.email, identity.display_name) == (
+        "u1",
+        "ada@example.com",
+        None,
+    )
+    assert (identity.org_id, identity.org_name) == ("o1", "Analytical Engines")
+    assert identity.request_id == "req-9"
+    assert [r.url.path for r in seen] == ["/v1/auth/user", "/v1/auth/user"]
+    assert seen[-1].method == "GET"
+    assert seen[-1].headers["X-Trace"] == "t"
+    assert seen[-1].headers["X-API-Key"] == "sk-test"
+
+
+async def test_identity_without_a_key_sends_nothing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("KEENABLE_API_KEY", raising=False)
+    client, seen = _client(lambda _: httpx.Response(200, json={}))
+    with pytest.raises(KeenableAuthError) as raised:
+        client.identity()
+    assert raised.value.code == "missing_api_key"
+    assert "identity() needs an API key" in str(raised.value)
+    aclient, aseen = _aclient(lambda _: httpx.Response(200, json={}))
+    with pytest.raises(KeenableAuthError):
+        await aclient.identity()
+    assert seen == [] and aseen == []

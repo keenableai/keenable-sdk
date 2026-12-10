@@ -6,7 +6,7 @@
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
-use serde_json::{Map, Value};
+use serde_json::{json, Map, Value};
 
 use super::server::{deadline_server, start, Reply, Script, Server};
 use super::*;
@@ -429,6 +429,74 @@ async fn billing() {
 }
 
 #[tokio::test]
+async fn identity() {
+    let fixture = fixture();
+    let mut failures = Vec::new();
+    for case in cases(&fixture, "identity") {
+        let keyed_case = case["keyed"].as_bool().unwrap();
+        let replies = if case["body"].is_null() {
+            Vec::new()
+        } else {
+            vec![reply_for(case)]
+        };
+        let server = start(Script::Replies(replies)).await;
+        let client = Client::with_options(Options {
+            api_key: Some(if keyed_case { "k" } else { "" }.into()),
+            base_url: Some(server.base_url.clone()),
+            max_retries: Some(0),
+            ..Default::default()
+        })
+        .unwrap();
+        let want = &case["expect"];
+        let result = client.identity().await;
+        let seen = server.requests();
+        let problem = match want["path"].as_str() {
+            None => match (&result, seen.is_empty()) {
+                (Err(e @ Error::Auth(api)), true)
+                    if kind_matches(e, want["error"].as_str().unwrap())
+                        && api.code.as_deref() == Some("missing_api_key") =>
+                {
+                    None
+                }
+                _ => Some(format!("sent {} requests, got {result:?}", seen.len())),
+            },
+            Some(path) => {
+                let sent_ok = seen.len() == 1
+                    && seen[0].method == "GET"
+                    && seen[0].path == path
+                    && seen[0].query.is_empty()
+                    && seen[0].body.is_empty()
+                    && seen[0].header("X-API-Key") == Some("k");
+                if !sent_ok {
+                    Some(format!(
+                        "sent {:?}",
+                        seen.iter()
+                            .map(|r| (r.method.clone(), r.path.clone()))
+                            .collect::<Vec<_>>()
+                    ))
+                } else {
+                    match (result, want["error"].as_str()) {
+                        (Err(e), Some(kind)) => (!kind_matches(&e, kind)).then(|| format!("{e:?}")),
+                        (Ok(identity), None) => {
+                            let mut got = serde_json::to_value(&identity).unwrap();
+                            let request_id = got.as_object_mut().unwrap().remove("request_id");
+                            (got != want["identity"]
+                                || request_id.as_ref() != Some(&want["request_id"]))
+                            .then(|| format!("got {got} with request id {request_id:?}"))
+                        }
+                        (got, _) => Some(format!("{got:?}")),
+                    }
+                }
+            }
+        };
+        if let Some(p) = problem {
+            failures.push(format!("{}: {p}, want {want}", name(case)));
+        }
+    }
+    report("identity", failures);
+}
+
+#[tokio::test]
 async fn options() {
     let fixture = fixture();
     let mut failures = Vec::new();
@@ -457,6 +525,10 @@ async fn options() {
             }
             "timeout" => {
                 let t = value.as_f64().map(Duration::from_secs_f64);
+                // No retries: a 1 ms deadline can time out after reaching the
+                // server, and a retry would count a second request. This
+                // checks the value is accepted, not the retries.
+                client_opts.max_retries = Some(0);
                 if client_scope {
                     client_opts.timeout = t;
                 } else {
@@ -561,6 +633,81 @@ async fn search_body() {
     report("search_body", failures);
 }
 
+#[tokio::test]
+async fn session_id() {
+    let fixture = fixture();
+    let mut failures = Vec::new();
+    for case in cases(&fixture, "session_id") {
+        if skipped(case).is_some() {
+            continue;
+        }
+        let server = start(ok_both()).await;
+        let keyed_case = case["keyed"].as_bool().unwrap();
+        let client = Client::with_options(Options {
+            api_key: Some(if keyed_case { "k" } else { "" }.into()),
+            base_url: Some(server.base_url.clone()),
+            headers: serde_json::from_value(case["default_headers"].clone()).unwrap(),
+            ..Default::default()
+        })
+        .unwrap();
+        let request = RequestOptions {
+            headers: serde_json::from_value(case["headers"].clone()).unwrap(),
+            ..Default::default()
+        };
+        let session_id = opt_string(&case["value"]);
+        let got = if case["endpoint"] == "fetch" {
+            let opts = FetchOptions {
+                session_id,
+                request,
+                ..Default::default()
+            };
+            client
+                .fetch_with(["https://example.com/"], &opts)
+                .await
+                .map(|_| ())
+        } else {
+            let opts = SearchOptions {
+                session_id,
+                request,
+                ..Default::default()
+            };
+            client.search_with("q", &opts).await.map(|_| ())
+        };
+        let seen = server.requests();
+        let ok = if case["invalid"].as_bool().unwrap() {
+            is_invalid(&got) && seen.is_empty()
+        } else {
+            let sent: Vec<&str> = seen
+                .first()
+                .map(|r| {
+                    r.headers
+                        .iter()
+                        .filter(|(k, _)| k.eq_ignore_ascii_case("x-keenable-session-id"))
+                        .map(|(_, v)| v.as_str())
+                        .collect()
+                })
+                .unwrap_or_default();
+            let want: Vec<&str> = case["header"].as_str().into_iter().collect();
+            got.is_ok()
+                && seen.len() == 1
+                && seen[0].path == case["path"].as_str().unwrap()
+                && sent == want
+                && only_body(&server).get("session_id").is_none()
+        };
+        if !ok {
+            failures.push(format!(
+                "{}: {:?} sent {:?}",
+                name(case),
+                got.err(),
+                seen.iter()
+                    .map(|r| (r.path.clone(), r.headers.clone()))
+                    .collect::<Vec<_>>()
+            ));
+        }
+    }
+    report("session_id", failures);
+}
+
 fn only_body(server: &Server) -> Value {
     let seen = server.requests();
     match seen.as_slice() {
@@ -657,6 +804,36 @@ async fn deadline() {
     report("deadline", failures);
 }
 
+fn webhook_monitor(data: &crate::WebhookEventData) -> Value {
+    match (&data.monitor, &data.live_monitor) {
+        (None, None) => Value::Null,
+        (None, Some(m)) => {
+            let schedule = match &m.schedule {
+                None => Value::Null,
+                Some(crate::LiveSchedule::Live) => json!("live"),
+                Some(crate::LiveSchedule::Interval(interval)) => {
+                    json!({"interval": interval, "cron": null, "timezone": null})
+                }
+                Some(crate::LiveSchedule::Cron { cron, timezone }) => {
+                    json!({"interval": null, "cron": cron, "timezone": timezone})
+                }
+            };
+            json!({
+                "version": "v2", "id": m.id, "status": m.status, "schedule": schedule,
+                "max_results": m.max_results, "min_importance": m.min_importance, "snippet_max_length": m.snippet_max_length,
+                "deleted_at": m.deleted_at, "restorable_until": m.restorable_until,
+            })
+        }
+        (Some(m), None) => json!({
+            "version": "v1", "id": m.id, "status": m.status, "type": m.monitor_type,
+            "schedule": m.schedule.as_ref().map(|s| json!({
+                "type": s.schedule_type, "value": s.value, "timezone": s.timezone,
+            })),
+        }),
+        (Some(_), Some(_)) => panic!("an event decoded both a v1 and a v2 monitor"),
+    }
+}
+
 #[test]
 fn webhook() {
     let fixture = fixture();
@@ -680,7 +857,41 @@ fn webhook() {
             &opts,
         );
         let ok = match (&got, case["valid"].as_bool().unwrap()) {
-            (Ok(event), true) => case["type"].as_str() == Some(event.event_type.as_str()),
+            (Ok(event), true) => {
+                if event.event_type == "monitor.delivered" {
+                    let d = event.data.delivery.as_ref().expect("delivery");
+                    assert!(event.data.monitor.is_none() && event.data.live_monitor.is_none());
+                    assert_eq!(d.id, "dlv_41");
+                    assert_eq!(
+                        d.results[0].source_url.as_deref(),
+                        Some("https://example.com/feed")
+                    );
+                    assert_eq!(d.results[0].duplicates, 2);
+                    assert_eq!(d.next_cursor.as_deref(), Some("dlv_41.50"));
+                    assert_eq!(
+                            d.next_url.as_deref(),
+                            Some("https://api.keenable.ai/v2/monitors/mon_test01/deliveries/dlv_41?cursor=dlv_41.50")
+                        );
+                    let usage = d.usage.as_ref().expect("usage");
+                    let items: Vec<_> = usage
+                        .items
+                        .iter()
+                        .map(|i| (i.sku.as_str(), i.quantity))
+                        .collect();
+                    assert_eq!(
+                        items,
+                        vec![("monitors.delivery", 1), ("monitors.extra_result", 5)]
+                    );
+                    assert_eq!(usage.total.amount_decimal, "0.007");
+                }
+                assert_eq!(
+                    webhook_monitor(&event.data),
+                    case["monitor"],
+                    "{}",
+                    name(case)
+                );
+                case["type"].as_str() == Some(event.event_type.as_str())
+            }
             (Err(Error::WebhookVerification(_)), false) => true,
             _ => false,
         };

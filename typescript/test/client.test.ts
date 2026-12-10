@@ -12,6 +12,7 @@ import {
   runToolCall,
   SEARCH_TOOL,
   TOOLS,
+  VERSION,
 } from "../src/index.js";
 import type { KeenableOptions } from "../src/index.js";
 
@@ -112,7 +113,7 @@ describe("search", () => {
     expect([...response].map((r) => r.title)).toEqual(["How Cerebras works", "MoE guide"]);
   });
 
-  it("sends filters snake_cased and defaults to pro mode", async () => {
+  it("sends filters snake_cased and no mode when none is set", async () => {
     const { client, seen } = mockClient(() => json(SEARCH_BODY));
     await client.search("wafer scale engine", {
       site: "cerebras.ai",
@@ -122,7 +123,6 @@ describe("search", () => {
 
     expect(JSON.parse(String(seen[0]?.init.body))).toEqual({
       query: "wafer scale engine",
-      mode: "pro",
       site: "cerebras.ai",
       published_after: "2026-01-01",
       snippet_max_length: 200,
@@ -518,6 +518,18 @@ describe("tool formats", () => {
     }
   });
 
+  it("each tool format has its own schemas", () => {
+    const search = TOOLS[0]!.function.parameters as Record<string, unknown>;
+    const anthropic = ANTHROPIC_TOOLS[0]!.input_schema;
+    const gemini = GEMINI_TOOLS[0]!.parameters;
+    expect(anthropic).not.toBe(search);
+    expect(gemini).not.toBe(search);
+    expect(gemini).not.toBe(anthropic);
+    expect(anthropic.properties).not.toBe(search.properties);
+    expect(gemini.properties).not.toBe(search.properties);
+    expect(anthropic.required).not.toBe(search.required);
+  });
+
   it("GEMINI_TOOLS is TOOLS in the Interactions shape", () => {
     expect(GEMINI_TOOLS).toEqual(
       TOOLS.map((t) => ({
@@ -657,8 +669,8 @@ describe("runToolCall", () => {
     await client.search("q", { disableCards: false });
     await client.search("q", { mode: "realtime", disableCards: true });
     const [on, off, realtime] = seen.map((r) => JSON.parse(String(r.init.body)));
-    expect(on).toEqual({ query: "q", mode: "pro", disable_cards: true });
-    expect(off).toEqual({ query: "q", mode: "pro" });
+    expect(on).toEqual({ query: "q", disable_cards: true });
+    expect(off).toEqual({ query: "q" });
     expect(realtime).toEqual({ query: "q", mode: "realtime", disable_cards: true });
   });
 
@@ -689,9 +701,9 @@ describe("runToolCall", () => {
     await client.search("q", { mode: "realtime", moderation: "moderate" });
     await client.search("q", { moderation: undefined });
     const [strict, realtime, unset] = seen.map((r) => JSON.parse(String(r.init.body)));
-    expect(strict).toEqual({ query: "q", mode: "pro", moderation: "strict" });
+    expect(strict).toEqual({ query: "q", moderation: "strict" });
     expect(realtime).toEqual({ query: "q", mode: "realtime", moderation: "moderate" });
-    expect(unset).toEqual({ query: "q", mode: "pro" });
+    expect(unset).toEqual({ query: "q" });
   });
 
   it("passes a tool call's moderation", async () => {
@@ -746,5 +758,53 @@ describe("billing", () => {
     const headers = new Headers(seen[1]?.init.headers);
     expect(headers.get("X-Trace")).toBe("t");
     expect(headers.get("X-API-Key")).toBe("sk-test");
+  });
+});
+
+describe("identity", () => {
+  it("reads the key's owner from GET /v1/auth/user, retrying like any GET", async () => {
+    let n = 0;
+    const { client, seen } = mockClient(
+      () =>
+        n++ === 0
+          ? json({ error: "busy", retry_after_seconds: 0 }, 503)
+          : json({
+              user_id: "u1",
+              email: "ada@example.com",
+              display_name: null,
+              org_id: "o1",
+              org_name: "Analytical Engines",
+            }),
+      { apiKey: "sk-test" },
+    );
+    const identity = await client.identity({ maxRetries: 1, headers: { "X-Trace": "t" } });
+    expect(identity).toMatchObject({
+      userId: "u1",
+      email: "ada@example.com",
+      displayName: null,
+      orgId: "o1",
+      orgName: "Analytical Engines",
+    });
+    expect(seen.map((s) => new URL(s.url).pathname)).toEqual(["/v1/auth/user", "/v1/auth/user"]);
+    expect(seen[1]?.init.method).toBe("GET");
+    const headers = new Headers(seen[1]?.init.headers);
+    expect(headers.get("X-Trace")).toBe("t");
+    expect(headers.get("X-API-Key")).toBe("sk-test");
+  });
+
+  it("sends nothing without a key", async () => {
+    const { client, seen } = mockClient(() => json({}), { apiKey: "" });
+    const error = await client.identity().catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(KeenableAuthError);
+    expect((error as KeenableAuthError).code).toBe("missing_api_key");
+    expect((error as Error).message).toContain("identity() needs an API key");
+    expect(seen).toHaveLength(0);
+  });
+});
+
+describe("VERSION", () => {
+  it("is exported as a non-empty string", () => {
+    expect(typeof VERSION).toBe("string");
+    expect(VERSION.length).toBeGreaterThan(0);
   });
 });

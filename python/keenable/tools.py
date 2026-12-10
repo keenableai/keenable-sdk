@@ -22,6 +22,7 @@ and the arguments as a JSON string or a decoded dict (an Anthropic
 
 from __future__ import annotations
 
+import copy
 import json
 from typing import Any, Callable, NamedTuple
 
@@ -121,33 +122,38 @@ FETCH_TOOL: dict[str, Any] = {
 
 TOOLS: list[dict[str, Any]] = [SEARCH_TOOL, FETCH_TOOL]
 
-ANTHROPIC_TOOLS: list[dict[str, Any]] = [
+ANTHROPIC_TOOLS: list[Any] = [
     {
         "name": tool["function"]["name"],
         "description": tool["function"]["description"],
-        "input_schema": tool["function"]["parameters"],
+        "input_schema": copy.deepcopy(tool["function"]["parameters"]),
     }
     for tool in TOOLS
 ]
 """``TOOLS`` in the Anthropic Messages API shape, for ``messages.create``.
 
 Pass each ``tool_use`` block's ``name`` and ``input`` to :func:`run_tool_call`.
+Typed ``list[Any]`` so it type-checks as the Anthropic SDK's tool params. Each
+schema is a copy, so changing it leaves ``TOOLS`` and ``GEMINI_TOOLS`` alone.
 """
 
-GEMINI_TOOLS: list[dict[str, Any]] = [
+GEMINI_TOOLS: list[Any] = [
     {
         "type": "function",
         "name": tool["function"]["name"],
         "description": tool["function"]["description"],
-        "parameters": tool["function"]["parameters"],
+        "parameters": copy.deepcopy(tool["function"]["parameters"]),
     }
     for tool in TOOLS
 ]
 """``TOOLS`` in the Gemini Interactions API shape, for ``interactions.create``.
 
 Pass each ``function_call`` step's ``name`` and ``arguments`` to
-:func:`run_tool_call`. For ``generate_content``, drop ``"type"`` and pass the
-rest as ``function_declarations``.
+:func:`run_tool_call`. For ``generate_content``, make a function declaration
+of each entry's ``name``, ``description`` and ``parameters`` as
+``parameters_json_schema``. Typed ``list[Any]`` so it type-checks as the Gemini
+SDK's tool params. Each schema is a copy, so changing it leaves ``TOOLS`` and
+``ANTHROPIC_TOOLS`` alone.
 """
 
 

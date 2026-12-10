@@ -20,6 +20,7 @@ export {
   Keenable,
   Page,
   SearchResponse,
+  VERSION,
 } from "./client.js";
 export type { FetchError, FetchResponse } from "./client.js";
 export {
@@ -53,6 +54,7 @@ export type {
   Billing,
   BillingAccount,
   BillingPrice,
+  Identity,
   Money,
   KeenableOptions,
   FetchOptions,
@@ -117,3 +119,5 @@ export type {
   WebhookEventData,
   WebhookHeaders,
 } from "./webhooks.js";
+
+export * from "./live-monitors.js";

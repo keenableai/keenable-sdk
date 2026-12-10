@@ -7,6 +7,10 @@ plus a fetch endpoint that returns any URL as clean markdown.
 **Keyless by default.** Every call works with no account and no key. An optional
 `KEENABLE_API_KEY` only lifts the hourly rate limit.
 
+**For agents:** every docs page is listed in
+[docs.keenable.ai/llms.txt](https://docs.keenable.ai/llms.txt), and the SDK
+reference for all four languages is at [docs.keenable.ai/sdks](https://docs.keenable.ai/sdks).
+
 ```bash
 go get github.com/keenableai/keenable-sdk/go@latest
 ```
@@ -75,9 +79,10 @@ results, err := client.Search(context.Background(), "post-training quantization 
 | `MaxResults` | How many results to return, 1 to 50. Zero means the API default of 10 |
 | `QueryTime` | Search the index as it stood at that moment (`YYYY-MM-DD`, ISO 8601, or `"7d"`); not a recency filter |
 | `Objective` | What the search is for, in two or three sentences (up to 1,000 characters); the ranker scores results for it together with the query (retrieval reads only the query), same price. Not sent when empty |
-| `Mode` | Search mode: `"pro"` does deeper retrieval; `"realtime"` gives the fastest response, for latency-sensitive agent loops. Empty means `"pro"` |
-| `DisableCards` | `true` returns ordinary web pages in place of Keenable's cards (results Keenable writes for prices, exchange rates or company facts, whose URLs expire after one day). False, the default, is not sent. In the next release after `v0.1.1` |
-| `Moderation` | Filter unsafe results: `"moderate"` or `"strict"`. Empty, the default, is no moderation and is not sent. Works in `"pro"` and `"realtime"` modes, and not when the query is a URL (the API answers 400) |
+| `Mode` | Search mode: `"pro"` does deeper retrieval; `"realtime"` gives the fastest response, for latency-sensitive agent loops. Empty, the default, sends no mode, so your organization's default search mode applies: `"pro"` unless Keenable set another |
+| `DisableCards` | `true` returns ordinary web pages in place of Keenable's cards (results Keenable writes for prices, exchange rates or company facts, whose URLs expire after one day). False, the default, is not sent. Works in `"pro"` and `"realtime"` modes; with `Mode` unset, the organization's default mode must be `"pro"` or `"realtime"`, so set `Mode` explicitly to be sure. In the next release after `v0.1.1` |
+| `Moderation` | Filter unsafe results: `"moderate"` or `"strict"`. Empty, the default, is no moderation and is not sent. Works in `"pro"` and `"realtime"` modes, and not when the query is a URL (the API answers 400). With `Mode` unset, the organization's default mode must be `"pro"` or `"realtime"`; set `Mode` explicitly to be sure. |
+| `SessionID` | Your own ID for grouping related requests, such as one agent run's searches and fetches. Sent as the `X-Keenable-Session-Id` header, never in the body. Printable ASCII; surrounding spaces are dropped, and empty means unset. The API keeps the first 128 characters. To send it on every call, put the header in `Options.Headers` |
 
 ### Excluding domains
 
@@ -188,6 +193,7 @@ fields are sent only when set (the API checks their values):
 | `Links` | The most links per page to return, in `page.Links` |
 | `Images` | The most images per page to return, in `page.Images` |
 | `MaxAgeHours` | Use a stored copy only if younger than this many hours; `0` reads every page live; `-1` reads only the stored copy, never the live page (no stored copy: a 404 error entry) |
+| `SessionID` | Your own ID for grouping related requests, such as one agent run's searches and fetches. Sent as the `X-Keenable-Session-Id` header, never in the body. Printable ASCII; surrounding spaces are dropped, and empty means unset. The API keeps the first 128 characters. To send it on every call, put the header in `Options.Headers` |
 
 Internal hosts and private addresses are refused before a request is sent:
 `localhost` and names under `.localhost`, `metadata.google.internal`, and IP
@@ -232,6 +238,27 @@ fmt.Println(total.FloatString(9))
 
 `opts` is a `*RequestOptions` and may be nil.
 
+## Key identity
+
+```go
+me, err := client.Identity(ctx, nil)
+if err != nil {
+	log.Fatal(err)
+}
+fmt.Println(me.OrgID, me.UserID)
+if me.OrgName != nil { // nil when the API doesn't have it
+	fmt.Println(*me.OrgName)
+}
+```
+
+`Identity` reads `GET /v1/auth/user`: who the API key belongs to. `OrgID` is
+the organization whose balance and rate limit the key uses, `UserID` the user
+who created the key; `Email`, `DisplayName` and `OrgName` are nil when the API
+doesn't have them. It is read-only and free, and it needs an API key: without
+one it returns an `*AuthError` with `APICode` `"missing_api_key"` without
+sending anything. A key the API does not accept is an `*AuthError` too, so it
+is a cheap way to check a key. `opts` is a `*RequestOptions` and may be nil.
+
 ## Tool calling
 
 The SDK ships OpenAI-compatible tool definitions, so any inference API that
@@ -263,8 +290,11 @@ page the way it cites a search result. Arguments may be a JSON string,
 shape (`type: "function"`, `name`, `description`, `parameters`). Both marshal
 to the JSON those APIs take. Pass an Anthropic `tool_use` block's `Input`
 (`json.RawMessage`) or a Gemini function call's `Args` (`map[string]any`) to
-`RunToolCall` as it comes. For Gemini's `generateContent`, send `Name`,
-`Description` and `Parameters` as a function declaration.
+`RunToolCall` as it comes. For Gemini's `generateContent`, make a function
+declaration of `Name`, `Description` and `Parameters`, the last as
+`ParametersJsonSchema` (it is JSON Schema, not Gemini's `Schema`). Each of
+`Tools`, `AnthropicTools` and `GeminiTools` has its own copy of the schemas, so
+changing one in place leaves the others as they are.
 
 The model may set `site`, `exclude_domains`, `published_after`, `objective`,
 `disable_cards` and `moderation` on search. The other filters stay on
@@ -297,92 +327,121 @@ this SDK created, and does nothing when you passed your own `http.Client`.
 
 ## Monitors
 
-A search monitor is a standing search: it watches the web for a topic and
-hands over every new result that matches, by webhook, in scheduled runs, or when
-you poll it. A page monitor (`Type: "page"`) reads one page on a schedule and
-reports the changes worth telling. Monitors need an API key
-(`KEENABLE_API_KEY`); without one, every call returns an `*AuthError` with
-`APICode == "missing_api_key"` and sends nothing. An organization can have 100 active monitors.
+A Live Monitor is a standing search: it watches the web for a topic and
+delivers the new results, by webhook and in a list you read when you like.
+Monitors need an API key (`KEENABLE_API_KEY`); without one, every call returns
+an `*AuthError` with `APICode == "missing_api_key"` and sends nothing. An
+organization can have 20 active monitors.
 
 ```go
-ctx := context.Background()
-monitor, err := client.Monitors.Create(ctx, &keenable.MonitorCreateParams{
-	Search:   keenable.MonitorSearchParams{Query: "new open-weights LLM releases", MaxResults: 20},
-	Schedule: &keenable.MonitorScheduleParams{Type: "cron", Value: "0 9 * * 1-5", Timezone: "Europe/Paris"},
-	Webhook:  &keenable.MonitorWebhookParams{URL: "https://example.com/keenable"},
-	Metadata: map[string]string{"team": "research"},
-})
-if err != nil {
-	log.Fatal(err)
-}
-secret := *monitor.Webhook.Secret // whsec_..., returned by Create only
+package main
 
-results, err := client.Monitors.Results(ctx, monitor.ID, &keenable.MonitorResultsParams{MinImportance: 4})
-if err != nil {
-	log.Fatal(err)
-}
-for _, result := range results.Data {
-	fmt.Println(result.URL)
-}
-```
+import (
+	"context"
+	"fmt"
+	"log"
 
-A page monitor watches one page, here a pricing page every 6 hours:
+	"github.com/keenableai/keenable-sdk/go"
+)
 
-```go
-pricing, err := client.Monitors.Create(ctx, &keenable.MonitorCreateParams{
-	Type: "page",
-	Page: &keenable.MonitorPageTarget{
-		URL:         "https://example.com/pricing",
-		WatchFor:    "plan prices and new plans",
-		Sensitivity: "meaningful", // or "any": every change that is not cosmetic
-	},
-	Schedule: &keenable.MonitorScheduleParams{Type: "interval", Value: "6h"},
-})
-if err != nil {
-	log.Fatal(err)
-}
-versions, err := client.Monitors.Versions(ctx, pricing.ID, &keenable.MonitorVersionsParams{Limit: 10})
-if err != nil {
-	log.Fatal(err)
-}
-for _, v := range versions.Data {
-	if v.Diff != nil {
-		fmt.Println(v.Version, v.Diff.Added)
+func main() {
+	client, err := keenable.New(nil)
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer client.Close()
+	ctx := context.Background()
+
+	funding, err := client.Monitors.Create(ctx, &keenable.LiveCreateParams{
+		Search:        keenable.LiveSearch{Query: "Funding rounds for AI infrastructure startups"},
+		MinImportance: "notable",
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	breaches, err := client.Monitors.Create(ctx, &keenable.LiveCreateParams{
+		Search:   keenable.LiveSearch{Query: "Data breaches and zero-day exploits"},
+		Schedule: keenable.ScheduleLive(),
+		Webhook:  &keenable.LiveWebhook{URL: "https://example.com/keenable"},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	secret := breaches.Webhook.Secret // whsec_..., returned by Create only
+	_ = secret
+
+	after := "" // the last delivery you handled, such as "dlv_123"
+	page, err := client.Monitors.Deliveries(ctx, funding.ID, &keenable.LiveDeliveryParams{After: after})
+	if err != nil {
+		log.Fatal(err)
+	}
+	for _, d := range page.Data {
+		for _, r := range d.Results {
+			fmt.Println(r.Importance, r.Title, r.URL)
+		}
+		for cursor := d.NextCursor; cursor != nil; { // more results than MaxResults
+			rest, err := client.Monitors.DeliveryPage(ctx, funding.ID, d.ID, *cursor, nil)
+			if err != nil {
+				log.Fatal(err)
+			}
+			for _, r := range rest.Results {
+				fmt.Println(r.Importance, r.Title, r.URL)
+			}
+			cursor = rest.NextCursor
+		}
+		after = d.ID
 	}
 }
 ```
 
-Schedules: `cron` (runs at least 10 minutes apart, in `Timezone`), `interval`
-(`"10m"` to `"90d"`) or `once`. Without one, a search monitor runs only on
-`Trigger` and a page monitor every hour. The API checks the schedule and the
-`OutputSchema`: one that breaks a rule returns an `*APIError` with status 400,
-`APICode == "invalid_request"` and a message that names the rule.
+`Schedule` is when deliveries happen. Leave it nil for a delivery every 10
+minutes, use `keenable.ScheduleLive()` to get each result as soon as it is
+found (sent as `"live"`), or `&keenable.LiveSchedule{Interval: "6h"}` (5
+minutes or more) or `&keenable.LiveSchedule{Cron: "0 9 * * 1-5", Timezone:
+"Europe/Paris"}`. A monitor's `Schedule.IsLive()` tells a live one apart.
+Deliveries are ordered by ID: save the last one you handled and pass it as
+`After` to read on from there. The API checks every field; one that breaks a
+rule returns an `*APIError` with status 400, `APICode == "invalid_request"`
+and a message that names the rule.
 
-| Method | What it does |
+| `LiveCreateParams` field | What it does |
 |---|---|
-| `Create(ctx, *MonitorCreateParams)` | Make a search monitor (`Search`) or a page monitor (`Type: "page"`, `Page`) (`POST /v1/monitors`) |
-| `List(ctx, *MonitorListParams)` / `ListAll(ctx, *MonitorListParams)` | One page of monitors / a `*MonitorIterator` over all of them |
-| `Get(ctx, id, *RequestOptions)`, `Update(ctx, id, *MonitorUpdateParams)`, `Delete(ctx, id, *RequestOptions)` | Read, change (only what is set; `Search`, `Page` and `Webhook` are merged; `RemoveName`, `RemoveSchedule`, `RemoveWebhook`, `RemovePageWatchFor`, ... send null and win over the value), delete |
-| `Pause(ctx, id, *RequestOptions)`, `Resume(ctx, id, *RequestOptions)` | Update with Status "paused" / "active" |
-| `Trigger(ctx, id, *RequestOptions)` | Start a run now; returns the queued `*MonitorRun` |
-| `Runs(ctx, id, *MonitorPageParams)`, `Run(ctx, id, runID, *RequestOptions)` | A monitor's runs |
-| `Results(ctx, id, *MonitorResultsParams)` | The results a search monitor accepted, newest first, one per story (`GET /v1/monitors/{id}/results`) |
-| `Versions(ctx, id, *MonitorVersionsParams)` | A page monitor's history, newest first: each version whose text changed, with its `Diff` |
-| `Deliveries(ctx, id, *MonitorPageParams)` | Webhook events of the last 7 days, with attempts and errors |
-| `Stats(ctx, *RequestOptions)` | Counts by status and by kind of schedule |
-| `Bulk(ctx, action, *MonitorBulkParams)` | Pause, resume or delete many; a dry run unless `DryRun` points to false |
+| `Search` | `Query` (what to watch, in plain words), `Objective` (what the results are for; the monitor's judge reads it), `ExcludeDomains`, `Moderation` (`"moderate"`, the default, or `"strict"`) |
+| `Schedule` | nil for every 10 minutes; `ScheduleLive()`, `Interval` or `Cron` with `Timezone` |
+| `Webhook` | `URL`, `Events` (default `monitor.delivered`) and `Headers` (up to 10, never returned) |
+| `MaxResults`, `NoResultLimit` | Most results in a delivery (0 for the default, 10); `NoResultLimit` for no limit |
+| `SnippetMaxLength` | Most characters of a result's snippet, 180 to 10,000; nil keeps the snippet's own length |
+| `MinImportance` | `"regular"` (the default), `"notable"` or `"major"` |
+| `Deduplicate` | One result per news item (default true) |
+| `Name`, `Metadata`, `IdempotencyKey` | Your label, tags and retry key |
 
-Every params struct embeds `RequestOptions`. Reads and deletes are retried like
-a search; `Create` sends an `Idempotency-Key` (yours, or a new one per call), so
-its retries cannot make a second monitor; `Update`, `Trigger` and `Bulk` are
-retried only on a 429.
+| Method on `client.Monitors` | What it does |
+|---|---|
+| `Create(ctx, *LiveCreateParams)` / `CreateMany(ctx, []LiveCreateParams, key, *RequestOptions)` | Make one monitor / up to 500 at once, all or none |
+| `List(ctx, *MonitorListParams)` / `ListAll(ctx, *MonitorListParams)` | One page of monitors / a `*LiveMonitorIterator` over all of them; `Status: "deleted"` lists the deleted ones |
+| `Get(ctx, id, *RequestOptions)`, `Update(ctx, id, map[string]any, *RequestOptions)` | Read; change only the fields in the map (`"schedule"`, `"snippet_max_length"`, ...) |
+| `Pause`, `Resume`, `Trigger` (`ctx, id, *RequestOptions`) | Stop and start deliveries; deliver now |
+| `Delete`, `Restore` (`ctx, id, *RequestOptions`) | Delete (the monitor comes back with `Status == "deleted"`, `DeletedAt` and `RestorableUntil`); bring it back within 30 days |
+| `UpdateMany(ctx, LiveBulkSelector, map[string]any, *RequestOptions)`, `DeleteMany(ctx, LiveBulkSelector, *RequestOptions)` | Change or delete the monitors a selector names: `IDs` or `Filter` (`status`, `name`, `metadata`) |
+| `Deliveries(ctx, id, *LiveDeliveryParams)` | The deliveries after `After`, oldest first |
+| `DeliveryPage(ctx, id, deliveryID, cursor, *RequestOptions)` | The next results of one delivery |
 
-A `Monitor` has `Type` ("search" or "page"), `Search` (nil for a page monitor),
-`Page` (nil for a search monitor), `DisabledReason` (`Code` `runs_failed`,
-`webhook_unreachable` or `data_policy` (a page monitor whose organization turned on zero data retention), while it is disabled).
-A completed `MonitorRun` has, for a page monitor, `Changes` (`Changed`,
-`Notified`, `Baseline`, `Version`, `Source`, `Summary`, `Items`, `Diff`). With
-an output schema, `Output` has `Structured`, `Fresh` and `Error`.
+Reads, and `Create` and `CreateMany`, are retried like a search: the creates
+send an `Idempotency-Key` (yours, or a new one per call), so their retries
+cannot make a second monitor. Every other call, deletes included, is retried
+only when rate limited (429).
+
+A `LiveDelivery` has `ID` (`dlv_` and a number), `DeliveredAt`, `Results`,
+`Truncated`, `NextCursor` and `NextURL` (the rest of its results),
+`WebhookStatus` and `Usage` (what it was billed). A `LiveResult` has `URL`,
+`Title`, `Snippet`, `PublishedAt`, `MatchedAt`, `Importance` and `Duplicates`
+(other reports of the same news item).
+
+### Legacy v1 monitors
+
+`client.MonitorsV1` is the v1 Monitors API (`/v1/monitors`, topic and page
+monitors). It is deprecated and will be removed on 9 March 2027: move to
+`client.Monitors`.
 
 ### Verify webhooks
 
@@ -398,18 +457,19 @@ func hook(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch event.Type {
-	case "monitor.result.found":
-		if event.Data.Result != nil {
-			fmt.Println(event.Data.Result.URL)
+	case "monitor.delivered":
+		for _, r := range event.Data.Delivery.Results {
+			fmt.Println(r.Title, r.URL)
 		}
-	case "monitor.page.changed": // a page monitor's change worth telling
-		if run := event.Data.Run; run != nil && run.Changes != nil && run.Changes.Summary != nil {
-			fmt.Println(*run.Changes.Summary)
-		}
+	case "monitor.paused", "monitor.deleted":
+		fmt.Println(event.Data.LiveMonitor.Status)
 	}
 }
 ```
 
+The events are `monitor.delivered`, `monitor.created`, `monitor.updated`,
+`monitor.deleted`, `monitor.restored`, `monitor.paused` and `monitor.resumed`;
+all but `monitor.delivered` carry the whole monitor in `Data.LiveMonitor`.
 `VerifyWebhook` checks the HMAC-SHA256 signature in constant time and refuses
 a timestamp more than 5 minutes from now (`WebhookOptions.Tolerance` changes
 it). It returns a `*WebhookVerificationError`. Drop repeats by `event.ID`,

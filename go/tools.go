@@ -80,8 +80,9 @@ type AnthropicToolDefinition struct {
 }
 
 // GeminiToolDefinition is a function tool in the Gemini Interactions API
-// shape: flat, with Type "function". For generateContent, pass Name,
-// Description and Parameters as a function declaration instead.
+// shape: flat, with Type "function". For generateContent, make a function
+// declaration of Name, Description and Parameters, the last as
+// ParametersJsonSchema.
 type GeminiToolDefinition struct {
 	Type        string         `json:"type"`
 	Name        string         `json:"name"`
@@ -90,17 +91,19 @@ type GeminiToolDefinition struct {
 }
 
 // AnthropicTools is [Tools] in the Anthropic Messages API shape. Pass each
-// tool_use block's name and input to [RunToolCall].
+// tool_use block's name and input to [RunToolCall]. Its schemas are copies, so
+// changing one leaves [Tools] and [GeminiTools] as they are.
 var AnthropicTools = anthropicTools(Tools)
 
 // GeminiTools is [Tools] in the Gemini Interactions API shape. Pass each
-// function_call step's name and arguments to [RunToolCall].
+// function_call step's name and arguments to [RunToolCall]. Its schemas are
+// copies, so changing one leaves [Tools] and [AnthropicTools] as they are.
 var GeminiTools = geminiTools(Tools)
 
 func anthropicTools(tools []ToolDefinition) []AnthropicToolDefinition {
 	out := make([]AnthropicToolDefinition, len(tools))
 	for i, t := range tools {
-		out[i] = AnthropicToolDefinition{Name: t.Function.Name, Description: t.Function.Description, InputSchema: t.Function.Parameters}
+		out[i] = AnthropicToolDefinition{Name: t.Function.Name, Description: t.Function.Description, InputSchema: cloneSchema(t.Function.Parameters)}
 	}
 	return out
 }
@@ -108,9 +111,34 @@ func anthropicTools(tools []ToolDefinition) []AnthropicToolDefinition {
 func geminiTools(tools []ToolDefinition) []GeminiToolDefinition {
 	out := make([]GeminiToolDefinition, len(tools))
 	for i, t := range tools {
-		out[i] = GeminiToolDefinition{Type: "function", Name: t.Function.Name, Description: t.Function.Description, Parameters: t.Function.Parameters}
+		out[i] = GeminiToolDefinition{Type: "function", Name: t.Function.Name, Description: t.Function.Description, Parameters: cloneSchema(t.Function.Parameters)}
 	}
 	return out
+}
+
+func cloneSchema(schema map[string]any) map[string]any {
+	out := make(map[string]any, len(schema))
+	for k, v := range schema {
+		out[k] = cloneSchemaValue(v)
+	}
+	return out
+}
+
+func cloneSchemaValue(v any) any {
+	switch v := v.(type) {
+	case map[string]any:
+		return cloneSchema(v)
+	case []any:
+		out := make([]any, len(v))
+		for i, e := range v {
+			out[i] = cloneSchemaValue(e)
+		}
+		return out
+	case []string:
+		return append([]string(nil), v...)
+	default:
+		return v
+	}
 }
 
 func newSearchTool() ToolDefinition {

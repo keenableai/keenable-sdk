@@ -183,7 +183,8 @@ pub struct AnthropicToolDefinition {
 
 /// A function tool in the Gemini Interactions API shape: flat, with `type`
 /// "function". For `generateContent`, send `name`, `description` and
-/// `parameters` as a function declaration instead.
+/// `parameters` as a function declaration, the last as
+/// `parametersJsonSchema`.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[non_exhaustive]
 pub struct GeminiToolDefinition {
