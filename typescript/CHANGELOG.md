@@ -7,6 +7,7 @@ All notable changes to the `keenable` npm package. Versions follow
 
 - **Deprecated:** `monitorsV1` and the v1 `Monitor`, `Monitors`, `MonitorResult`, `MonitorDelivery`, `MonitorList`, `DeliveryList`, `ResultList`, `RunList` and `VersionList` types carry `@deprecated`: the v1 Monitors API is removed on 9 March 2027. Each names the v2 type to use (`LiveMonitor`, `LiveMonitors`, `LiveResult`, `LiveDelivery`, `LiveResultPage`), or says v2 has no equivalent (runs, page versions).
 - **Changed:** the README says which type names are v1 and which are v2 (`LiveMonitor`, `LiveDelivery`, `LiveResult`).
+- **Changed:** the README links the Keenable Discord community and X account.
 
 ## 0.6.0
 

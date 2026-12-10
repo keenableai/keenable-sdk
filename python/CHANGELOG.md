@@ -7,6 +7,7 @@ All notable changes to the `keenable` Python package. Versions follow
 
 - **Deprecated:** `monitors_v1` emits a `DeprecationWarning` on its first use on each client. The v1 Monitors API is removed on 9 March 2027; use `monitors`. The docstrings of the v1 `Monitor`, `Monitors`, `AsyncMonitors`, `MonitorResult` and `MonitorDelivery` say so and name the v2 type to use (`LiveMonitor`, `LiveMonitors`, `AsyncLiveMonitors`, `LiveResult`, `LiveDelivery`).
 - **Changed:** the README names the v2 types as `keenable` exports them: `LiveMonitor`, `LiveDelivery`, `LiveResult` (it said `Delivery` and `Result`, which do not import from `keenable`; `from keenable import Monitor` is the v1 monitor).
+- **Changed:** the README links the Keenable Discord community and X account.
 
 ## 0.6.0
 

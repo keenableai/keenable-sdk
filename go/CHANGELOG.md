@@ -4,6 +4,7 @@
 
 - **Deprecated:** `Client.MonitorsV1` and the v1 `MonitorsService`, `Monitor`, `MonitorResult` and `MonitorDelivery` have `Deprecated:` notes: the v1 Monitors API is removed on 9 March 2027. Each names the v2 type to use (`LiveMonitorsService`, `LiveMonitor`, `LiveResult`, `LiveDelivery`).
 - **Changed:** the README says which type names are v1 and which are v2 (`LiveMonitor`, `LiveDelivery`, `LiveResult`).
+- **Changed:** the README links the Keenable Discord community and X account.
 
 ## 0.6.0
 
