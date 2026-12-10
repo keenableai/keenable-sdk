@@ -78,11 +78,22 @@ results, err := client.Search(context.Background(), "post-training quantization 
 | `SnippetMaxLength` | Cap the page text returned per result. Nil means unset; a pointer to zero is sent |
 | `MaxResults` | How many results to return, 1 to 50. Zero means the API default of 10 |
 | `QueryTime` | Search the index as it stood at that moment (`YYYY-MM-DD`, ISO 8601, or `"7d"`); not a recency filter |
-| `Objective` | What the search is for, in two or three sentences (up to 1,000 characters); the ranker scores results for it together with the query (retrieval reads only the query), same price. Not sent when empty |
+| `Objective` | Strongly encouraged: always fill this in. Write 2-3 natural sentences, with no field labels and no line breaks, that cover: the facts, figures, dates or names a useful page would state (only ones you actually know; never guess); task context the query does not state (who, where, when, eligibility, date window); which kinds of sources count or must be excluded; what is already established from earlier steps; and what is still unknown. Do not paste the conversation. At most 1,000 characters. Not sent when empty |
 | `Mode` | Search mode: `"pro"` does deeper retrieval; `"realtime"` gives the fastest response, for latency-sensitive agent loops. Empty, the default, sends no mode, so your organization's default search mode applies: `"pro"` unless Keenable set another |
 | `DisableCards` | `true` returns ordinary web pages in place of Keenable's cards (results Keenable writes for prices, exchange rates or company facts, whose URLs expire after one day). False, the default, is not sent. Works in `"pro"` and `"realtime"` modes; with `Mode` unset, the organization's default mode must be `"pro"` or `"realtime"`, so set `Mode` explicitly to be sure. In the next release after `v0.1.1` |
 | `Moderation` | Filter unsafe results: `"moderate"` or `"strict"`. Empty, the default, is no moderation and is not sent. Works in `"pro"` and `"realtime"` modes, and not when the query is a URL (the API answers 400). With `Mode` unset, the organization's default mode must be `"pro"` or `"realtime"`; set `Mode` explicitly to be sure. |
 | `SessionID` | Your own ID for grouping related requests, such as one agent run's searches and fetches. Sent as the `X-Keenable-Session-Id` header, never in the body. Printable ASCII; surrounding spaces are dropped, and empty means unset. The API keeps the first 128 characters. To send it on every call, put the header in `Options.Headers` |
+
+Always pass `Objective`. Keep the query short but keep its essential search terms: retrieval
+reads only the query, and `Objective` only helps rank what it finds:
+
+```go
+results, err := client.Search(context.Background(), "vercel pro seat price", &keenable.SearchOptions{
+	Objective: "I am comparing hosting costs for a 5-person team; need the current per-seat price, not older blog posts.",
+})
+```
+
+Don't put personal or confidential details in objective; it is sent to Keenable with the query.
 
 ### Excluding domains
 
