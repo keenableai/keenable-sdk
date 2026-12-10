@@ -6,6 +6,24 @@ All notable changes to the `keenable` npm package. Versions follow
 ## Unreleased
 
 - **Added:** a generated API reference at https://keenableai.github.io/keenable-sdk/typescript/ (TypeDoc, rebuilt and published on pushes to `main` only, not on release tags; `npm run docs` builds it locally), linked from the README. `SearchResponse.query`, `results`, `mode`, `raw` and `length`, and `KeenableAPIError.statusCode` and `body`, now have doc comments.
+
+## 0.6.0
+
+- **Changed (breaking):** The primary monitors client now uses Live Monitors v2. Use `monitorsV1` for v1 topic and page monitors. V2 supports bulk operations, delivery usage and result pagination.
+- **Changed (breaking):** Live Monitors v2 `schedule` is `"live"` or a `LiveSchedule` (`interval`, or `cron` with `timezone`), never `null` (`LiveScheduleValue`). Send `schedule: "live"` for live delivery; a `create()` without a schedule delivers every 10 minutes.
+- **Changed:** `update()` and `updateMany()` take a partial `search`: only the search fields you send change, and the rest keep their values.
+- **Added:** `snippetMaxLength` on `create()`, `update()`, `updateMany()` and `LiveMonitor`: 180 to 10,000 characters, `null` for the snippet's own length.
+- **Added:** `LiveMonitor.deletedAt`; `status` can be `"deleted"`. `delete()` returns the deleted monitor with `deletedAt` and `restorableUntil`; `restore()` brings it back until then.
+- **Changed (breaking):** `deleteMany()` returns a `LiveBulkDeleteResult` (`affected`, `notFound`, `data`: the deleted monitors); `updateMany()` returns a `LiveBulkUpdateResult`. `deliveryPage()` returns a `LiveResultPage`.
+- **Changed:** `LiveDelivery.usage` is a `LiveUsage` with `Money` amounts. Delivery ids are strings such as `dlv_123`, and so are the `after` cursor and a delivery's result cursor (`dlv_123.50`, with its `next_url`).
+- **Changed:** a v2 webhook event's `data.monitor` is the whole `LiveMonitor` (`monitor.created`, `updated`, `deleted`, `restored`, `paused`, `resumed`).
+- **Added:** `VERSION`, the installed SDK version as a string, the same value the `User-Agent` header carries. Python (`__version__`), Go (`Version`) and Rust (`VERSION`) already export it.
+
+## 0.5.0
+
+- **Added:** `sessionId` on `SearchOptions` and `FetchOptions`: your own ID for grouping related requests, such as one agent run's searches and fetches. It is sent as the `X-Keenable-Session-Id` header, keyed or keyless, never in the body, and replaces a header of that name from `defaultHeaders` or `headers`. Printable ASCII only (U+0020 to U+007E): anything else throws `KeenableInvalidRequestError` and sends nothing. Surrounding spaces are dropped and an empty value is unset. The API keeps the first 128 characters. Put the header in `defaultHeaders` to send it on every call.
+- **Changed (behaviour):** `search()` and the `keenable_search` tool no longer send `mode: "pro"` when `mode` is unset or `""`; they leave `mode` out, so the API applies your organization's default search mode. `search()` calls that set `mode` are unchanged. The `keenable_search` tool takes no mode, so its searches now always use the organization default; to pin a mode, call `search()` with `mode` set. `search()` calls that did not now follow the organization default, which is `"pro"` unless Keenable set another for your organization, so most results stay the same. `disableCards` and `moderation` work only in `"pro"` and `"realtime"`; with an unset mode the API checks them against the organization default and answers 400 if it is neither.
+- **Added:** `identity(options?)` reads `GET /v1/auth/user` (read-only, free) as an `Identity`: who the API key belongs to, with `userId` and `orgId` (the organization whose balance and rate limit the key uses), and `email`, `displayName` and `orgName`, each null when the API doesn't have it. It needs an API key: without one it rejects with `KeenableAuthError` (code `missing_api_key`) and sends nothing, as Monitors calls do. Takes the usual `RequestOptions`. New exported type `Identity`.
 - **Added:** `SearchResponse.usage` and an exported `Usage` type: what the search cost and, with a key, `cost` and `balance` in US dollars. Undefined on keyless calls.
 - **Changed:** the `keenable_search` tool's `moderation` description: supported for a URL query when `exclude_domains` is set.
 - **Added:** `Page.usage.cost` and `Page.usage.balance` (`Money`, US dollars): what the page cost and the organization's balance after it. Each carries `amountDecimal`, the exact decimal string, as in `billing()`: add costs with it rather than with `amount`.

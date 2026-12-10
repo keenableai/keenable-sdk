@@ -889,3 +889,41 @@ class Billing:
             request_id=_str_or_none(data.get("request_id")) or request_id,
             raw=data,
         )
+
+
+@dataclass
+class Identity:
+    """Who an API key belongs to, from :meth:`Keenable.identity`."""
+
+    user_id: str
+    """The ID of the user who created the key."""
+
+    email: str | None
+    """That user's email address, or None when it isn't available."""
+
+    display_name: str | None
+    """That user's first and last name, or None when neither is set."""
+
+    org_id: str
+    """The organization the key belongs to. Calls made with the key draw on
+    this organization's balance and rate limit."""
+
+    org_name: str | None
+    """The organization's name, or None when it isn't available."""
+
+    request_id: str | None = None
+    """The API's id for this request. Quote it when reporting a problem."""
+
+    raw: dict[str, Any] = field(default_factory=dict, repr=False)
+
+    @classmethod
+    def _from_json(cls, data: dict[str, Any], request_id: str | None) -> Identity:
+        return cls(
+            user_id=_str_or_empty(data.get("user_id")),
+            email=_str_or_none(data.get("email")),
+            display_name=_str_or_none(data.get("display_name")),
+            org_id=_str_or_empty(data.get("org_id")),
+            org_name=_str_or_none(data.get("org_name")),
+            request_id=_str_or_none(data.get("request_id")) or request_id,
+            raw=data,
+        )
