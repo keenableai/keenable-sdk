@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -756,5 +757,43 @@ func TestLiveScheduleRefusesLiveWithOtherFields(t *testing.T) {
 	out, err := json.Marshal(keenable.ScheduleLive())
 	if err != nil || string(out) != `"live"` {
 		t.Fatalf("live alone: %s %v", out, err)
+	}
+}
+
+func TestFormattingLeavesOutWebhookSecrets(t *testing.T) {
+	c, _ := monitorServer(t, "k", mreply{201, monitorBody},
+		mreply{201, map[string]any{"data": []any{liveMonitorBody}}})
+	ctx := context.Background()
+	m, err := c.MonitorsV1.Create(ctx, &keenable.MonitorCreateParams{Search: keenable.MonitorSearchParams{Query: "q"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.Webhook == nil || m.Webhook.Secret == nil || *m.Webhook.Secret != "whsec_abc" {
+		t.Fatalf("webhook %+v", m.Webhook)
+	}
+	hook, _ := m.Raw["webhook"].(map[string]any)
+	if hook["secret"] != "whsec_abc" {
+		t.Fatalf("raw %v", m.Raw)
+	}
+	printed := fmt.Sprintf("%v %+v %#v %v %+v %s", m, m, m, *m, m.Webhook, m)
+	if strings.Contains(printed, "whsec_abc") || !strings.Contains(printed, "mon_1") {
+		t.Fatalf("printed %s", printed)
+	}
+	page, err := c.Monitors.CreateMany(ctx, []keenable.LiveCreateParams{{Search: keenable.LiveSearch{Query: "banks"}}}, "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	printed = fmt.Sprintf("%v %+v %#v %v", page, page, page, *page)
+	if strings.Contains(printed, "whsec_x") || !strings.Contains(printed, "banks") {
+		t.Fatalf("printed %s", printed)
+	}
+	hookIn := keenable.LiveWebhook{URL: "https://example.com/hook", Secret: "whsec_y", Headers: map[string]string{"Authorization": "Bearer token-1"}}
+	params := keenable.LiveCreateParams{Search: keenable.LiveSearch{Query: "banks"}, Webhook: &hookIn}
+	printed = fmt.Sprintf("%v %+v %#v %v %+v", hookIn, hookIn, hookIn, &hookIn, params)
+	if strings.Contains(printed, "whsec_y") || strings.Contains(printed, "token-1") || !strings.Contains(printed, "example.com/hook") {
+		t.Fatalf("printed %s", printed)
+	}
+	if hookIn.Secret != "whsec_y" || hookIn.Headers["Authorization"] != "Bearer token-1" {
+		t.Fatal("formatting changed the webhook")
 	}
 }

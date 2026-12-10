@@ -83,6 +83,14 @@ type LiveWebhook struct {
 	Secret  string            `json:"secret,omitempty"`
 }
 
+// Format prints the webhook without Secret and Headers, so formatting it
+// with fmt never prints the signing secret or a header's credentials.
+func (w LiveWebhook) Format(f fmt.State, verb rune) {
+	type redacted LiveWebhook
+	w.Secret, w.Headers = "", nil
+	fmt.Fprintf(f, fmt.FormatString(f, verb), redacted(w))
+}
+
 // LiveCreateParams creates a monitor. MaxResults 0 leaves the server default
 // (10); NoResultLimit sends null, so every result found is delivered.
 // Schedule nil delivers every 10 minutes; [ScheduleLive] delivers each result

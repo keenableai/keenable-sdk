@@ -1211,3 +1211,65 @@ async fn live_list_refuses_a_page_without_a_data_list() {
         .unwrap();
     assert!(page.data.is_empty() && !page.has_more);
 }
+
+#[tokio::test]
+async fn v1_monitor_debug_leaves_out_the_webhook_secret() {
+    let server = start(Script::Replies(vec![
+        ok(201, monitor()),
+        ok(200, json!({"data": [monitor()], "has_more": false})),
+    ]))
+    .await;
+    let client = keyed(&server);
+    let monitor = client
+        .monitors_v1()
+        .create(&MonitorCreateParams {
+            search: MonitorSearchParams::new("q"),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    assert_eq!(monitor.raw["webhook"]["secret"], "whsec_abc");
+    assert_eq!(
+        monitor.webhook.as_ref().unwrap().secret.as_deref(),
+        Some("whsec_abc")
+    );
+    let printed = format!("{monitor:?} {monitor:#?} {:?}", monitor.webhook);
+    assert!(!printed.contains("whsec_abc"), "{printed}");
+    assert!(printed.contains("mon_1"), "{printed}");
+    assert!(printed.contains("hooks.example.com"), "{printed}");
+    let page = client
+        .monitors_v1()
+        .list(&MonitorListParams::default())
+        .await
+        .unwrap();
+    let printed = format!("{page:?}");
+    assert!(!printed.contains("whsec_abc"), "{printed}");
+    assert!(printed.contains("mon_1"), "{printed}");
+}
+
+#[tokio::test]
+async fn live_create_many_debug_leaves_out_the_webhook_secrets() {
+    let server = start(Script::Replies(vec![ok(
+        201,
+        json!({"data": [live_monitor()]}),
+    )]))
+    .await;
+    let page = keyed(&server)
+        .monitors()
+        .create_many(
+            &[crate::LiveCreateParams {
+                search: crate::LiveSearch {
+                    query: "bank openings".into(),
+                    ..Default::default()
+                },
+                ..Default::default()
+            }],
+            None,
+        )
+        .await
+        .unwrap();
+    assert_eq!(page.raw["data"][0]["webhook"]["secret"], "whsec_x");
+    let printed = format!("{page:?}");
+    assert!(!printed.contains("whsec_x"), "{printed}");
+    assert!(printed.contains("mon_a"), "{printed}");
+}

@@ -342,8 +342,17 @@ type Monitor struct {
 	UpdatedAt    string   `json:"updated_at"`
 	// RequestID is the X-Request-Id of the response.
 	RequestID string `json:"-"`
-	// Raw is the unmodified JSON object.
+	// Raw is the unmodified JSON object. fmt leaves it out: in the response
+	// to Create it holds the webhook secret.
 	Raw map[string]any `json:"-"`
+}
+
+// Format prints the monitor without Raw, so formatting it with fmt (%v,
+// %+v, %#v) never prints the webhook secret Raw holds after Create.
+func (m Monitor) Format(f fmt.State, verb rune) {
+	type redacted Monitor
+	m.Raw = nil
+	fmt.Fprintf(f, fmt.FormatString(f, verb), redacted(m))
 }
 
 // UnmarshalJSON reads a missing, null or empty type as search, the API's
@@ -579,6 +588,14 @@ type List[T any] struct {
 	NextCursor string         `json:"next_cursor"`
 	RequestID  string         `json:"-"`
 	Raw        map[string]any `json:"-"`
+}
+
+// Format prints the page without Raw, so formatting it with fmt never
+// prints the webhook secrets Raw holds after LiveMonitorsService.CreateMany.
+func (l List[T]) Format(f fmt.State, verb rune) {
+	type redacted List[T]
+	l.Raw = nil
+	fmt.Fprintf(f, fmt.FormatString(f, verb), redacted(l))
 }
 
 // MonitorList is a page of monitors.
