@@ -193,6 +193,24 @@ export function decodeLiveDelivery(raw: Record<string, unknown>): LiveDelivery {
   return delivery;
 }
 
+function livePage<T>(
+  data: Record<string, unknown>,
+  requestId: string | undefined,
+  decode: (row: Record<string, unknown>) => T,
+): LivePage<T> {
+  const { data: rows, ...meta } = data;
+  if (!Array.isArray(rows)) {
+    throw new KeenableAPIError(
+      "Unexpected response from the Keenable API: data must be a list. Retry the request. If it keeps failing, confirm KEENABLE_API_URL.",
+      200,
+      undefined,
+      { requestId },
+    );
+  }
+  const page = convert(meta, false) as Omit<LivePage<T>, "data">;
+  return { ...page, data: objects(rows).map(decode), ...(requestId && { requestId }) };
+}
+
 const path = (id: string, suffix = "") =>
   "monitors/" + segment("monitor id", id) + suffix;
 export class LiveMonitors {
@@ -297,7 +315,8 @@ export class LiveMonitors {
       if (v !== undefined) q[k] = String(v);
     for (const [k, v] of Object.entries(metadata ?? {}))
       q["metadata[" + k + "]"] = v;
-    return this.call("GET", "monitors", opts, undefined, q);
+    const { data, requestId } = await this.wire("GET", "monitors", opts, undefined, q);
+    return livePage(data, requestId, decodeLiveMonitor);
   }
   async *listAll(params: ListOptions = {}): AsyncGenerator<LiveMonitor> {
     let cursor = params.cursor;
@@ -343,20 +362,6 @@ export class LiveMonitors {
     if (after !== undefined) q.after = after;
     if (limit !== undefined) q.limit = String(limit);
     const { data, requestId } = await this.wire("GET", path(id, "/deliveries"), options, undefined, q);
-    const { data: rows, ...meta } = data;
-    if (!Array.isArray(rows)) {
-      throw new KeenableAPIError(
-        "Unexpected response from the Keenable API: data must be a list. Retry the request. If it keeps failing, confirm KEENABLE_API_URL.",
-        200,
-        undefined,
-        { requestId },
-      );
-    }
-    const page = convert(meta, false) as Omit<LivePage<LiveDelivery>, "data">;
-    return {
-      ...page,
-      data: objects(rows).map(decodeLiveDelivery),
-      ...(requestId && { requestId }),
-    };
+    return livePage(data, requestId, decodeLiveDelivery);
   }
 }

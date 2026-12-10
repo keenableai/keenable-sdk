@@ -331,3 +331,25 @@ it("refuses a deliveries page whose data is not a list and reads an empty one", 
   expect(page.hasMore).toBe(false);
   expect(page.nextCursor).toBeNull();
 });
+
+it("refuses a monitor list page whose data is not a list and reads an empty one", async () => {
+  for (const data of [null, undefined, { id: "m" }]) {
+    const client = new Keenable({
+      apiKey: "test",
+      fetch: async () =>
+        Response.json({ data, has_more: true }, { headers: { "x-request-id": "req-1" } }),
+    });
+    const err = await client.monitors.list().catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(KeenableAPIError);
+    expect((err as KeenableAPIError).requestId).toBe("req-1");
+    expect((err as KeenableAPIError).message).toContain("data must be a list");
+  }
+  const client = new Keenable({
+    apiKey: "test",
+    fetch: async () => Response.json({ data: [], has_more: false, next_cursor: null }),
+  });
+  const page = await client.monitors.list();
+  expect(page.data).toEqual([]);
+  expect(page.hasMore).toBe(false);
+  expect(page.nextCursor).toBeNull();
+});

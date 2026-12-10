@@ -208,6 +208,17 @@ pub struct LiveUsage {
     pub total: Money,
 }
 
+fn live_page<T>(page: List<T>) -> Result<List<T>> {
+    if page.raw.get("data").is_some_and(Value::is_array) {
+        return Ok(page);
+    }
+    Err(Error::Api(Box::new(ApiError::plain(
+        200,
+        "Unexpected response from the Keenable API: data must be a list. Retry the request. If it keeps failing, confirm KEENABLE_API_URL.".into(),
+        page.request_id,
+    ))))
+}
+
 fn usage_items<'de, D: serde::Deserializer<'de>>(
     d: D,
 ) -> std::result::Result<Vec<LiveUsageItem>, D::Error> {
@@ -471,7 +482,7 @@ impl<'a> LiveMonitors<'a> {
     }
     /// List this organization's monitors.
     pub async fn list(&self, p: &MonitorListParams) -> Result<List<LiveMonitor>> {
-        self.0.send_version(list_call(p), "v2").await
+        live_page(self.0.send_version(list_call(p), "v2").await?)
     }
     /// Iterate through monitors in server order.
     pub fn list_all(&self, p: &MonitorListParams) -> LivePager<'a> {
@@ -505,15 +516,7 @@ impl<'a> LiveMonitors<'a> {
         if let Some(n) = limit {
             call.query.push(("limit".into(), n.to_string()));
         }
-        let page: List<LiveDelivery> = self.0.send_version(call, "v2").await?;
-        if !page.raw.get("data").is_some_and(Value::is_array) {
-            return Err(Error::Api(Box::new(ApiError::plain(
-                200,
-                "Unexpected response from the Keenable API: data must be a list. Retry the request. If it keeps failing, confirm KEENABLE_API_URL.".into(),
-                page.request_id,
-            ))));
-        }
-        Ok(page)
+        live_page(self.0.send_version(call, "v2").await?)
     }
     /// Get a monitor by ID.
     pub async fn get(&self, id: &str) -> Result<LiveMonitor> {

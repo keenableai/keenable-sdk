@@ -1180,3 +1180,34 @@ fn live_usage_skips_items_that_are_not_objects() {
     .unwrap();
     assert!(none.items.is_empty());
 }
+
+#[tokio::test]
+async fn live_list_refuses_a_page_without_a_data_list() {
+    for page in [
+        json!({"has_more": true}),
+        json!({"data": null, "has_more": true}),
+        json!({"data": {"id": "mon_a"}}),
+    ] {
+        let server = start(Script::Replies(vec![ok(200, page.clone())])).await;
+        let err = keyed(&server)
+            .monitors()
+            .list(&MonitorListParams::default())
+            .await
+            .unwrap_err();
+        match err {
+            Error::Api(e) => assert_eq!(e.status_code, 200, "{page}"),
+            other => panic!("{page}: {other:?}"),
+        }
+    }
+    let server = start(Script::Replies(vec![ok(
+        200,
+        json!({"data": [], "has_more": false}),
+    )]))
+    .await;
+    let page = keyed(&server)
+        .monitors()
+        .list(&MonitorListParams::default())
+        .await
+        .unwrap();
+    assert!(page.data.is_empty() && !page.has_more);
+}

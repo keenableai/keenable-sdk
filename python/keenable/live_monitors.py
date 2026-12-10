@@ -284,10 +284,10 @@ def _optional_list(
     return list(value)
 
 
-def _deliveries(obj: dict[str, Any], request_id: str | None) -> ListPage[Delivery]:
+def _page(obj: dict[str, Any], request_id: str | None, item: Any) -> ListPage[Any]:
     if not isinstance(obj.get("data"), list):
         raise _unexpected("data must be a list", request_id)
-    return _list(obj, request_id, _delivery)
+    return _list(obj, request_id, item)
 
 
 def _bulk_update(obj: Mapping[str, Any], request_id: str | None) -> BulkUpdateResult:
@@ -431,7 +431,7 @@ class Monitors:
         data, rid = self._client._monitors_request(
             call, timeout=timeout, max_retries=max_retries, extra_headers=extra_headers
         )
-        return _list(data, rid, _monitor)
+        return _page(data, rid, _monitor)
 
     def get(
         self,
@@ -504,7 +504,7 @@ class Monitors:
         data, rid = self._client._monitors_request(
             call, timeout=timeout, max_retries=max_retries, extra_headers=extra_headers
         )
-        return _deliveries(data, rid)
+        return _page(data, rid, _delivery)
 
     def pause(
         self,
@@ -699,7 +699,7 @@ class AsyncMonitors:
         data, rid = await self._client._monitors_request(
             call, timeout=timeout, max_retries=max_retries, extra_headers=extra_headers
         )
-        return _list(data, rid, _monitor)
+        return _page(data, rid, _monitor)
 
     async def get(
         self,
@@ -772,7 +772,7 @@ class AsyncMonitors:
         data, rid = await self._client._monitors_request(
             call, timeout=timeout, max_retries=max_retries, extra_headers=extra_headers
         )
-        return _deliveries(data, rid)
+        return _page(data, rid, _delivery)
 
     async def pause(
         self,

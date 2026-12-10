@@ -370,7 +370,7 @@ func (m *LiveMonitorsService) List(ctx context.Context, p *MonitorListParams) (*
 	if p == nil {
 		p = &MonitorListParams{}
 	}
-	return listCall[LiveMonitor](ctx, m.transport, monitorCall{version: "v2", method: "GET", path: "monitors", query: monitorListQuery(p), safe: true, opts: &p.RequestOptions})
+	return livePage(listCall[LiveMonitor](ctx, m.transport, monitorCall{version: "v2", method: "GET", path: "monitors", query: monitorListQuery(p), safe: true, opts: &p.RequestOptions}))
 }
 func (m *LiveMonitorsService) resource(ctx context.Context, id, method, suffix string, body any, opts *RequestOptions) (*LiveMonitor, error) {
 	path, err := monitorPath(id)
@@ -403,7 +403,10 @@ func (m *LiveMonitorsService) Deliveries(ctx context.Context, id string, p *Live
 	if p.Limit != 0 {
 		q.Set("limit", strconv.Itoa(p.Limit))
 	}
-	out, err := listCall[LiveDelivery](ctx, m.transport, monitorCall{version: "v2", method: "GET", path: path, query: q, opts: &p.RequestOptions, safe: true})
+	return livePage(listCall[LiveDelivery](ctx, m.transport, monitorCall{version: "v2", method: "GET", path: path, query: q, opts: &p.RequestOptions, safe: true}))
+}
+
+func livePage[T any](out *List[T], err error) (*List[T], error) {
 	if err != nil {
 		return nil, err
 	}

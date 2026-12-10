@@ -466,6 +466,44 @@ def test_deliveries_accept_an_empty_page():
     assert page.data == [] and page.has_more is False
 
 
+@pytest.mark.parametrize(
+    "body",
+    [{"has_more": True}, {"data": None, "has_more": True}, {"data": {"id": "m"}}],
+)
+def test_list_refuses_a_page_without_a_data_list(body):
+    def handle(req):
+        return httpx.Response(200, json=body, headers={"X-Request-Id": "req-1"})
+
+    with httpx.Client(transport=httpx.MockTransport(handle)) as hc:
+        monitors = Keenable(api_key="test", client=hc).monitors
+        with pytest.raises(KeenableAPIError) as err:
+            monitors.list()
+    assert err.value.request_id == "req-1"
+    assert "data must be a list" in str(err.value)
+
+
+def test_list_accepts_an_empty_page():
+    def handle(req):
+        return httpx.Response(200, json={"data": [], "has_more": False})
+
+    with httpx.Client(transport=httpx.MockTransport(handle)) as hc:
+        page = Keenable(api_key="test", client=hc).monitors.list()
+    assert page.data == [] and page.has_more is False
+
+
+def test_async_list_refuses_a_page_without_a_data_list():
+    async def run():
+        def handle(req):
+            return httpx.Response(200, json={"data": None, "has_more": True})
+
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handle)) as hc:
+            monitors = AsyncKeenable(api_key="test", client=hc).monitors
+            with pytest.raises(KeenableAPIError):
+                await monitors.list()
+
+    asyncio.run(run())
+
+
 def test_async_deliveries_refuse_a_page_without_a_data_list():
     async def run():
         def handle(req):
