@@ -52,8 +52,11 @@ fixtures are generated from it and must stay identical. After the API adds or
 changes an error code, refresh them (Node 22.18+):
 
 ```bash
-node scripts/error-contract/sync.ts <path to the backend's docs/error-catalog.json>
+node scripts/error-contract/sync.ts ../keenable-backend-ts/docs/error-catalog.json
 ```
+
+Adjust the path to where your keenable-backend-ts checkout is. Without a path
+the script only regenerates the fixtures from the copy already here.
 
 `--check` reports a stale fixture without writing. Error bodies that older
 servers send live in `scripts/error-contract/before-v1.json`.
@@ -92,8 +95,9 @@ The public docs at [docs.keenable.ai](https://docs.keenable.ai) live in
 [keenable-external-docs](https://github.com/keenableai/keenable-external-docs),
 and their code samples use these SDKs. When you change public behaviour (a new
 or removed option, a renamed method, a changed signature, a new model field or
-error type), open a docs pull request there and link the two pull requests both
-ways. An option or method that the public docs don't describe must not ship:
+error type, a version bump), open a docs pull request there and link the two
+pull requests both ways. Install commands in the docs take the latest release,
+so don't add a version pin there. An option or method that the public docs don't describe must not ship:
 document it, or remove it.
 
 Also update this repo's [`examples/`](./examples) and
