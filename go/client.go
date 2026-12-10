@@ -655,11 +655,7 @@ func (c *Client) sendStatus(ctx context.Context, method, rawURL string, body []b
 		started := time.Now()
 		data, id, status, err := c.attempt(ctx, method, rawURL, body, header, timeout)
 		if err == nil {
-			requestID := id
-			if s, ok := data["request_id"].(string); ok && strings.TrimSpace(s) != "" {
-				requestID = s
-			}
-			c.logAttempt(ctx, rawURL, attemptLog{method: method, attempt: retry + 1, status: status, requestID: requestID}, started)
+			c.logAttempt(ctx, rawURL, attemptLog{method: method, attempt: retry + 1, status: status, requestID: requestID(data, id)}, started)
 			return data, id, status, nil
 		}
 		wait, retrying := retryWait(ctx, err, retry, retries, safe)

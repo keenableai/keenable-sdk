@@ -707,6 +707,15 @@ function failure(error: unknown): [number | null, string | null, string | undefi
   return [null, "canceled", undefined];
 }
 
+/** Whether an async logger returned a promise, which may still reject. */
+function isThenable(value: unknown): value is PromiseLike<unknown> {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    typeof (value as { then?: unknown }).then === "function"
+  );
+}
+
 /** A 429: the API refused the request before acting on it. */
 function isRateLimited(error: unknown): boolean {
   return error instanceof KeenableAPIError && error.statusCode === 429;
@@ -1129,10 +1138,12 @@ export class Keenable {
       waitMs: delay ?? null,
       requestId: requestId ?? null,
     });
+    // A logger that fails, now or later, must not change the outcome of a call.
     try {
-      this.logger.debug(line);
+      const pending: unknown = this.logger.debug(line);
+      if (isThenable(pending)) Promise.resolve(pending).catch(() => undefined);
     } catch {
-      // A logger that fails must not change the outcome of a call that already has one.
+      // Ignored, as above.
     }
   }
 

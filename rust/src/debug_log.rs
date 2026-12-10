@@ -27,7 +27,8 @@ pub(crate) struct AttemptLog<'a> {
     pub(crate) attempt: u32,
     /// The HTTP status, when one counts.
     pub(crate) status: Option<u16>,
-    /// What failed when there is no status: timeout, redirect or connection.
+    /// What failed when there is no status: timeout, redirect, canceled or
+    /// connection.
     pub(crate) error: Option<&'a str>,
     pub(crate) elapsed_ms: u128,
     /// The wait before the next attempt, when it is retried.
@@ -35,10 +36,12 @@ pub(crate) struct AttemptLog<'a> {
     pub(crate) request_id: Option<&'a str>,
 }
 
-/// Whether a `KEENABLE_LOG` value turns debug logging on: `debug`, trimmed,
-/// in any letter case.
+/// Whether a `KEENABLE_LOG` value turns debug logging on: `debug`, trimmed
+/// of ASCII whitespace only, in any letter case.
 pub(crate) fn env_enabled(value: &str) -> bool {
-    value.trim().eq_ignore_ascii_case("debug")
+    value
+        .trim_matches(|c| matches!(c, ' ' | '\t' | '\n' | '\x0b' | '\x0c' | '\r'))
+        .eq_ignore_ascii_case("debug")
 }
 
 /// Whether `KEENABLE_LOG` asks for debug lines on stderr.
@@ -87,7 +90,7 @@ pub(crate) fn failure(err: &Error) -> (Option<u16>, Option<&'static str>, Option
 /// Whether anything takes the lines: the `log` facade at debug level for the
 /// `keenable` target, or stderr.
 pub(crate) fn wanted(stderr: bool) -> bool {
-    stderr || recording() || log::log_enabled!(target: "keenable", log::Level::Debug)
+    stderr || log::log_enabled!(target: "keenable", log::Level::Debug)
 }
 
 /// Logs one attempt. `started` is when it began.
@@ -95,10 +98,6 @@ pub(crate) fn emit(stderr: bool, mut a: AttemptLog<'_>, started: Instant) {
     a.elapsed_ms = started.elapsed().as_millis();
     let line = fields(&a);
     log::debug!(target: "keenable", "{line}");
-    #[cfg(test)]
-    if crate::test_hooks::record_log(&line) {
-        return;
-    }
     if stderr {
         // Unlike `eprintln!`, a failed write to stderr (a closed pipe) does
         // not panic: the call's outcome stands.
@@ -106,12 +105,38 @@ pub(crate) fn emit(stderr: bool, mut a: AttemptLog<'_>, started: Instant) {
     }
 }
 
-#[cfg(test)]
-fn recording() -> bool {
-    crate::test_hooks::recording_logs()
+/// An attempt in flight. Dropped while armed, because the caller dropped the
+/// call's future, it logs the attempt as canceled.
+pub(crate) struct InFlight<'a> {
+    stderr: bool,
+    log: Option<AttemptLog<'a>>,
+    started: Instant,
 }
 
-#[cfg(not(test))]
-fn recording() -> bool {
-    false
+impl<'a> InFlight<'a> {
+    /// `log` is `None` when nothing takes the lines.
+    pub(crate) fn arm(stderr: bool, log: Option<AttemptLog<'a>>, started: Instant) -> Self {
+        Self {
+            stderr,
+            log,
+            started,
+        }
+    }
+
+    /// The attempt finished; the caller logs its outcome.
+    pub(crate) fn disarm(mut self) {
+        self.log = None;
+    }
+}
+
+impl Drop for InFlight<'_> {
+    fn drop(&mut self) {
+        if let Some(a) = self.log.take() {
+            let canceled = AttemptLog {
+                error: Some("canceled"),
+                ..a
+            };
+            emit(self.stderr, canceled, self.started);
+        }
+    }
 }

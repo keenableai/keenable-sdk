@@ -119,6 +119,68 @@ describe("debug logging", () => {
     expect(calls).toBe(2);
   });
 
+  it("an async logger that rejects does not change the call's outcome", async () => {
+    const rejected: unknown[] = [];
+    const onRejection = (reason: unknown) => rejected.push(reason);
+    process.on("unhandledRejection", onRejection);
+    try {
+      let calls = 0;
+      const logger = {
+        debug: async () => {
+          calls += 1;
+          throw new Error("append failed");
+        },
+      };
+      const result = await scripted([busy, ok], { logger }).search("q");
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      expect(result.query).toBe("q");
+      expect(calls).toBe(2);
+      expect(rejected).toEqual([]);
+    } finally {
+      process.off("unhandledRejection", onRejection);
+    }
+  });
+
+  it("never logs webhook secrets or headers, or a query string", async () => {
+    const hookHeader = "hook-header-must-not-appear";
+    const hookSecret = "whsec_hook-secret-must-not-appear";
+    const listName = "list-name-must-not-appear";
+    const monitor = {
+      id: "m",
+      name: "n",
+      search: { query: "q" },
+      status: "active",
+      webhook: { url: "https://example.com/hook", secret: hookSecret },
+      created_at: "2026-12-07T02:00:00Z",
+      updated_at: "2026-12-07T02:00:00Z",
+    };
+    const sent: Array<{ url: string; body: string }> = [];
+    const { lines, logger } = capture();
+    const client = new Keenable({
+      apiKey: SECRET,
+      logger,
+      fetch: (async (url: string | URL | Request, init?: RequestInit) => {
+        sent.push({ url: String(url), body: String(init?.body ?? "") });
+        if (sent.length % 2) return json({ message: hookSecret }, 503, { "Retry-After": "0" });
+        if (init?.method === "POST") return json(monitor, 201);
+        return json({ data: [monitor], has_more: false });
+      }) as typeof globalThis.fetch,
+    });
+    await client.monitors.create({
+      search: { query: "q" },
+      webhook: { url: "https://example.com/hook", headers: { Authorization: `Bearer ${hookHeader}` } },
+    });
+    await client.monitors.list({ name: listName, metadata: { team: listName } });
+    expect(sent[0]?.body).toContain(hookHeader);
+    expect(sent[2]?.url).toContain(listName);
+    expect(lines).toHaveLength(4);
+    for (const line of lines) expect(line).toContain(" path=/v2/monitors ");
+    const text = lines.join("\n");
+    for (const secret of [SECRET, hookHeader, hookSecret, listName, "?"]) {
+      expect(text).not.toContain(secret);
+    }
+  });
+
   it("KEENABLE_LOG=debug writes the lines to stderr with console.error, never stdout", async () => {
     vi.stubEnv("KEENABLE_LOG", "debug");
     const error = vi.spyOn(console, "error").mockImplementation(() => undefined);

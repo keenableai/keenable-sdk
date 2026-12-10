@@ -29,9 +29,12 @@ export interface AttemptLog {
 const MAX_REQUEST_ID = 128;
 const PRINTABLE = /^[\x21-\x7e]+$/;
 
+/** The ASCII whitespace `KEENABLE_LOG` is trimmed of; `trim()` would also take U+FEFF. */
+const ASCII_SPACE = /^[ \t\n\v\f\r]+|[ \t\n\v\f\r]+$/g;
+
 /** Whether a `KEENABLE_LOG` value turns debug logging on: `debug`, in any case. */
 export function debugEnabled(value: string | undefined): boolean {
-  return value !== undefined && value.trim().toLowerCase() === "debug";
+  return value !== undefined && value.replace(ASCII_SPACE, "").toLowerCase() === "debug";
 }
 
 /**

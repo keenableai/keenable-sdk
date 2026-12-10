@@ -35,9 +35,9 @@ type attemptLog struct {
 }
 
 // debugEnabled reports whether a KEENABLE_LOG value turns debug logging on:
-// "debug", trimmed, in any letter case.
+// "debug", trimmed of ASCII whitespace only, in any letter case.
 func debugEnabled(value string) bool {
-	return strings.EqualFold(strings.TrimSpace(value), "debug")
+	return strings.EqualFold(strings.Trim(value, " \t\n\v\f\r"), "debug")
 }
 
 // resolveLogger is the logger a client uses: Options.Logger, else a stderr

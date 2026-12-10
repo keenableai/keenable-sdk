@@ -7094,6 +7094,26 @@
         "enabled": true
       },
       {
+        "name": "ASCII whitespace: space, tab, LF, VT, FF, CR: \"\\t\\u000b\\fdebug\\r\\n\"",
+        "value": "\t\u000b\fdebug\r\n",
+        "enabled": true
+      },
+      {
+        "name": "a byte order mark is not trimmed: \"﻿debug\"",
+        "value": "﻿debug",
+        "enabled": false
+      },
+      {
+        "name": "a next line (U+0085) is not trimmed: \"debug\"",
+        "value": "debug",
+        "enabled": false
+      },
+      {
+        "name": "a no-break space is not trimmed: \"debug \"",
+        "value": "debug ",
+        "enabled": false
+      },
+      {
         "name": "empty: \"\"",
         "value": "",
         "enabled": false

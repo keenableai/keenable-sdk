@@ -1547,21 +1547,24 @@ class Keenable(_BaseClient):
                 if on_response is not None:
                     on_response(response)
             except KeenableError as error:
-                delay = (
-                    _retry_delay(error, retry)
-                    if retry < retries and (safe or _rate_limited(error))
-                    else None
-                )
-                _log_failure(verb, target, retry + 1, started, error, delay)
-                if delay is None:
-                    raise
-                time.sleep(delay)
-                retry += 1
+                failed = error
             else:
                 _log_success(
                     verb, target, retry + 1, started, response, body, request_id
                 )
                 return body, request_id
+            delay = (
+                _retry_delay(failed, retry)
+                if retry < retries and (safe or _rate_limited(failed))
+                else None
+            )
+            # Outside the except block, so a failing log handler's traceback
+            # never chains the API error and its response text.
+            _log_failure(verb, target, retry + 1, started, failed, delay)
+            if delay is None:
+                raise failed
+            time.sleep(delay)
+            retry += 1
 
     def search(
         self,
@@ -1911,21 +1914,22 @@ class AsyncKeenable(_BaseClient):
                 _log_failure(verb, target, retry + 1, started, error, None)
                 raise
             except KeenableError as error:
-                delay = (
-                    _retry_delay(error, retry)
-                    if retry < retries and (safe or _rate_limited(error))
-                    else None
-                )
-                _log_failure(verb, target, retry + 1, started, error, delay)
-                if delay is None:
-                    raise
-                await asyncio.sleep(delay)
-                retry += 1
+                failed = error
             else:
                 _log_success(
                     verb, target, retry + 1, started, response, body, request_id
                 )
                 return body, request_id
+            delay = (
+                _retry_delay(failed, retry)
+                if retry < retries and (safe or _rate_limited(failed))
+                else None
+            )
+            _log_failure(verb, target, retry + 1, started, failed, delay)
+            if delay is None:
+                raise failed
+            await asyncio.sleep(delay)
+            retry += 1
 
     async def search(
         self,

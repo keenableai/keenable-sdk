@@ -168,3 +168,51 @@ func TestDebugLogNothingAboveDebug(t *testing.T) {
 		t.Errorf("logged at info level: %q", out.String())
 	}
 }
+
+func TestDebugLogNeverHoldsWebhookSecretsOrTheQueryString(t *testing.T) {
+	const (
+		hookHeader = "hook-header-must-not-appear"
+		hookSecret = "whsec_hook-secret-must-not-appear"
+		listName   = "list-name-must-not-appear"
+	)
+	monitor := `{"id":"m","name":"n","status":"active","search":{"query":"q"},` +
+		`"webhook":{"url":"https://example.com/hook","secret":"` + hookSecret + `"},` +
+		`"created_at":"2026-12-07T08:00:00Z","updated_at":"2026-12-07T08:00:00Z"}`
+	failed := reply(503, `{"message":"`+hookSecret+`"}`)
+	out := &syncBuffer{}
+	key := debugSecret
+	c, _, seen := scripted(t, &keenable.Options{
+		APIKey: &key,
+		Logger: slog.New(slog.NewTextHandler(out, &slog.HandlerOptions{Level: slog.LevelDebug})),
+	},
+		failed, reply(201, monitor),
+		failed, reply(200, `{"data":[`+monitor+`],"has_more":false}`),
+	)
+	ctx := context.Background()
+	if _, err := c.Monitors.Create(ctx, &keenable.LiveCreateParams{
+		Search:  keenable.LiveSearch{Query: "q"},
+		Webhook: &keenable.LiveWebhook{URL: "https://example.com/hook", Headers: map[string]string{"Authorization": "Bearer " + hookHeader}},
+	}); err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	if _, err := c.Monitors.List(ctx, &keenable.MonitorListParams{Name: listName, Metadata: map[string]string{"team": listName}}); err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	if !strings.Contains(string((*seen)[0].Body), hookHeader) || (*seen)[2].Query.Get("name") != listName {
+		t.Fatalf("requests %+v", *seen)
+	}
+	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
+	if len(lines) != 4 {
+		t.Fatalf("lines = %q", lines)
+	}
+	for _, line := range lines {
+		if !strings.Contains(line, " path=/v2/monitors ") {
+			t.Errorf("record = %q", line)
+		}
+	}
+	for _, secret := range []string{debugSecret, hookHeader, hookSecret, listName, "?"} {
+		if strings.Contains(out.String(), secret) {
+			t.Errorf("the log holds %q", secret)
+		}
+	}
+}

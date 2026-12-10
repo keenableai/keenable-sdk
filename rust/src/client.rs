@@ -692,10 +692,16 @@ impl Client {
                 attempt: retry + 1,
                 ..AttemptLog::default()
             };
-            let err = match self
+            let in_flight = crate::debug_log::InFlight::arm(
+                stderr,
+                log_path.is_some().then(|| logged.clone()),
+                started,
+            );
+            let outcome = self
                 .attempt(method.clone(), &url, body.clone(), headers.clone(), timeout)
-                .await
-            {
+                .await;
+            in_flight.disarm();
+            let err = match outcome {
                 Ok((obj, id, status)) => {
                     if log_path.is_some() {
                         let request_id = obj

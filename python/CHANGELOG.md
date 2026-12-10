@@ -5,7 +5,7 @@ All notable changes to the `keenable` Python package. Versions follow
 
 ## Unreleased
 
-- **Added:** debug logging. Every attempt logs one line on the standard `logging` logger `keenable` at `DEBUG`: method, path, attempt number, status (or `error=timeout`, `redirect` or `connection`), `elapsed_ms`, the retry decision and `wait_ms`, and `request_id`. Never the API key, other headers, the query string or a body. `KEENABLE_LOG=debug` attaches a stderr handler; otherwise enable the logger in your own logging setup.
+- **Added:** debug logging. Every attempt logs one line on the standard `logging` logger `keenable` at `DEBUG`: method, path, attempt number, status (or `error=timeout`, `redirect`, `canceled` or `connection`), `elapsed_ms`, the retry decision and `wait_ms`, and `request_id`. Never the API key, other headers, the query string or a body. `KEENABLE_LOG=debug` attaches a stderr handler; otherwise enable the logger in your own logging setup.
 
 ## 0.6.0
 

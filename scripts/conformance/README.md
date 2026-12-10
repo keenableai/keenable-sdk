@@ -316,7 +316,8 @@ delivery as a Standard Webhook:
 ## Debug logging (`debug_log`)
 
 Debug logging is off unless the environment variable `KEENABLE_LOG` is
-`debug` (trimmed, any letter case) or the caller passes a logger where the
+`debug` (trimmed of ASCII whitespace only: space, tab, LF, VT, FF and CR;
+any letter case) or the caller passes a logger where the
 language has one (TypeScript `logger`, Go `Options.Logger`; Python and Rust
 log to the `keenable` logger or log target, which the application can turn
 on itself). Every other value of `KEENABLE_LOG` is off.

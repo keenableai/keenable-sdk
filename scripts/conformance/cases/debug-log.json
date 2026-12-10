@@ -1,9 +1,13 @@
 {
-  "_comment": "Debug logging. `env`: values of KEENABLE_LOG, each [value, whether it turns debug logging on, why]; only \"debug\", trimmed and in any letter case, does. `lines`: one attempt and the line logged for it. The fields come in this order: method, path (the URL's path as sent, never the host or query), attempt (1 for the first), then status (the HTTP status) or error (timeout, redirect, canceled or connection, when no status counts), elapsed_ms (whole milliseconds, truncated), retry (true or false), wait_ms (only when retry is true; whole milliseconds, truncated), request_id (left out when there is none, or when it is longer than 128 characters or has a character outside printable ASCII, 0x21 to 0x7E). Python and Rust log the part after \"keenable: \" as the message of the `keenable` logger (log target); Go logs the same fields as slog attributes with the message \"keenable\". Never logged: the API key, any header, the query string, a body.",
+  "_comment": "Debug logging. `env`: values of KEENABLE_LOG, each [value, whether it turns debug logging on, why]; only \"debug\", trimmed of ASCII whitespace (space, tab, LF, VT, FF, CR; nothing else) and in any letter case, does. `lines`: one attempt and the line logged for it. The fields come in this order: method, path (the URL's path as sent, never the host or query), attempt (1 for the first), then status (the HTTP status) or error (timeout, redirect, canceled or connection, when no status counts), elapsed_ms (whole milliseconds, truncated), retry (true or false), wait_ms (only when retry is true; whole milliseconds, truncated), request_id (left out when there is none, or when it is longer than 128 characters or has a character outside printable ASCII, 0x21 to 0x7E). Python and Rust log the part after \"keenable: \" as the message of the `keenable` logger (log target); Go logs the same fields as slog attributes with the message \"keenable\". Never logged: the API key, any header, the query string, a body.",
   "env": [
     ["debug", true, "the one value"],
     ["DEBUG", true, "any letter case"],
     [" Debug\n", true, "surrounding whitespace"],
+    ["\t\u000b\u000cdebug\r\n", true, "ASCII whitespace: space, tab, LF, VT, FF, CR"],
+    ["\ufeffdebug", false, "a byte order mark is not trimmed"],
+    ["\u0085debug", false, "a next line (U+0085) is not trimmed"],
+    ["debug\u00a0", false, "a no-break space is not trimmed"],
     ["", false, "empty"],
     ["info", false, "another level"],
     ["trace", false, "a finer level"],

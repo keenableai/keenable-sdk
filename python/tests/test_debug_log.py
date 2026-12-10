@@ -9,6 +9,7 @@ import subprocess
 import sys
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 import httpx
 import pytest
@@ -289,3 +290,116 @@ def test_the_path_is_logged_as_sent(
     (message,) = [r.getMessage() for r in caplog.records if r.name == "keenable"]
     assert seen[0].url.raw_path.decode() in message
     assert "path=/team%20one/v1/billing " in message
+
+
+HOOK_HEADER = "hook-header-must-not-appear"
+HOOK_SECRET = "whsec_hook-secret-must-not-appear"
+LIST_NAME = "list-name-must-not-appear"
+
+
+def test_monitor_webhook_secrets_and_query_strings_are_never_logged(
+    waits: list[float], caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.DEBUG, logger="keenable")
+    monitor = {
+        "id": "m",
+        "name": "n",
+        "search": {"query": "q"},
+        "status": "active",
+        "webhook": {"url": "https://example.com/hook", "secret": HOOK_SECRET},
+        "created_at": "2026-12-07T02:00:00Z",
+        "updated_at": "2026-12-07T02:00:00Z",
+    }
+    seen: list[httpx.Request] = []
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        if len(seen) % 2:
+            return httpx.Response(503, json={"message": HOOK_SECRET})
+        if request.method == "POST":
+            return httpx.Response(201, json=monitor)
+        return httpx.Response(200, json={"data": [monitor], "has_more": False})
+
+    client = Keenable(
+        api_key=SECRET, client=httpx.Client(transport=httpx.MockTransport(handle))
+    )
+    client.monitors.create(
+        {"query": "q"},
+        idempotency_key="k",
+        webhook={
+            "url": "https://example.com/hook",
+            "headers": {"Authorization": f"Bearer {HOOK_HEADER}"},
+        },
+    )
+    client.monitors.list(name=LIST_NAME, metadata={"team": LIST_NAME})
+    assert HOOK_HEADER.encode() in seen[0].content
+    assert LIST_NAME in str(seen[2].url)
+    messages = [r.getMessage() for r in caplog.records if r.name == "keenable"]
+    assert len(messages) == 4, messages
+    assert all(" path=/v2/monitors " in m for m in messages), messages
+    text = caplog.text + "\n".join(messages)
+    for secret in (SECRET, HOOK_HEADER, HOOK_SECRET, LIST_NAME, "?"):
+        assert secret not in text
+
+
+class _Failing(logging.Handler):
+    def emit(self, record: logging.LogRecord) -> None:
+        raise FileNotFoundError("log directory is gone")
+
+    def handle(self, record: logging.LogRecord) -> bool:
+        self.emit(record)
+        return True
+
+
+def test_a_failing_handler_never_changes_the_outcome(waits: list[float]) -> None:
+    handler = _Failing(logging.DEBUG)
+    level = _debug.logger.level
+    _debug.logger.addHandler(handler)
+    _debug.logger.setLevel(logging.DEBUG)
+    try:
+        seen: list[httpx.Request] = []
+        client = sync_client([busy, ok], seen)
+        assert client.search("q").request_id == "req-2"
+        assert len(seen) == 2 and len(waits) == 1
+    finally:
+        _debug.logger.removeHandler(handler)
+        _debug.logger.setLevel(level)
+
+
+def test_a_handler_error_never_prints_the_response(
+    waits: list[float], tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    closed = (tmp_path / "log").open("w")
+    closed.close()
+    handler = logging.StreamHandler(closed)
+    level = _debug.logger.level
+    _debug.logger.addHandler(handler)
+    _debug.logger.setLevel(logging.DEBUG)
+
+    def private(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(503, json={"message": HOOK_SECRET})
+
+    try:
+        client = sync_client([private, ok], [])
+        client.search("q")
+    finally:
+        _debug.logger.removeHandler(handler)
+        _debug.logger.setLevel(level)
+    assert HOOK_SECRET not in capsys.readouterr().err
+
+
+def test_the_env_handler_drops_a_failed_write(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    class Closed:
+        def write(self, text: str) -> int:
+            raise BrokenPipeError
+
+        def flush(self) -> None:
+            raise BrokenPipeError
+
+    monkeypatch.setattr(sys, "stderr", Closed())
+    handler = _debug._StderrHandler()
+    handler.handle(logging.LogRecord("keenable", logging.DEBUG, "", 0, "x", (), None))
+    monkeypatch.undo()
+    assert capsys.readouterr().err == ""

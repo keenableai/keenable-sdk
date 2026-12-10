@@ -11,6 +11,7 @@ same in every Keenable SDK: scripts/conformance/README.md.
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import sys
 import threading
@@ -25,10 +26,22 @@ _ENV_LOCK = threading.Lock()
 
 _MAX_REQUEST_ID = 128
 
+_ASCII_SPACE = " \t\n\r\f\v"
+"""What KEENABLE_LOG is trimmed of: the same set in every SDK."""
+
+
+class _StderrHandler(logging.Handler):
+    """Writes to the current ``sys.stderr``; a failed write is dropped silently."""
+
+    def emit(self, record: logging.LogRecord) -> None:
+        with contextlib.suppress(Exception):
+            sys.stderr.write(self.format(record) + "\n")
+            sys.stderr.flush()
+
 
 def env_enabled(value: str | None) -> bool:
     """Whether a KEENABLE_LOG value turns debug logging on: ``debug``, any case."""
-    return value is not None and value.strip().lower() == "debug"
+    return value is not None and value.strip(_ASCII_SPACE).lower() == "debug"
 
 
 def enable_from_env() -> None:
@@ -38,7 +51,7 @@ def enable_from_env() -> None:
     with _ENV_LOCK:
         if _ENV_HANDLER:
             return
-        handler = logging.StreamHandler(sys.stderr)
+        handler = _StderrHandler()
         handler.setFormatter(logging.Formatter("%(name)s: %(message)s"))
         logger.addHandler(handler)
         logger.setLevel(logging.DEBUG)
@@ -96,18 +109,20 @@ def log_attempt(
     wait: float | None,
     request_id: str | None,
 ) -> None:
-    """Log one attempt on the ``keenable`` logger, at debug level."""
-    logger.debug(
-        "%s",
-        attempt_fields(
-            method=method,
-            path=path,
-            attempt=attempt,
-            status=status,
-            error=error,
-            elapsed_ms=int(elapsed * 1000),
-            retry=wait is not None,
-            wait_ms=int(wait * 1000) if wait is not None else None,
-            request_id=request_id,
-        ),
+    """Log one attempt on the ``keenable`` logger, at debug level.
+
+    A handler that raises is ignored: the call's outcome stands.
+    """
+    line = attempt_fields(
+        method=method,
+        path=path,
+        attempt=attempt,
+        status=status,
+        error=error,
+        elapsed_ms=int(elapsed * 1000),
+        retry=wait is not None,
+        wait_ms=int(wait * 1000) if wait is not None else None,
+        request_id=request_id,
     )
+    with contextlib.suppress(Exception):
+        logger.debug("%s", line)
