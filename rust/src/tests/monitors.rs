@@ -1131,3 +1131,52 @@ fn live_schedule_round_trips_as_the_literal() {
     assert!(schedule.is_live());
     assert_eq!(serde_json::to_value(schedule).unwrap(), json!("live"));
 }
+
+#[tokio::test]
+async fn live_deliveries_refuse_a_page_without_a_data_list() {
+    for page in [
+        json!({"has_more": true}),
+        json!({"data": null, "has_more": true}),
+        json!({"data": {"id": "dlv_1"}}),
+    ] {
+        let server = start(Script::Replies(vec![ok(200, page.clone())])).await;
+        let err = keyed(&server)
+            .monitors()
+            .deliveries("mon_a", None, None)
+            .await
+            .unwrap_err();
+        match err {
+            Error::Api(e) => assert_eq!(e.status_code, 200, "{page}"),
+            other => panic!("{page}: {other:?}"),
+        }
+    }
+    let server = start(Script::Replies(vec![ok(
+        200,
+        json!({"data": [], "has_more": false}),
+    )]))
+    .await;
+    let page = keyed(&server)
+        .monitors()
+        .deliveries("mon_a", None, None)
+        .await
+        .unwrap();
+    assert!(page.data.is_empty() && !page.has_more);
+}
+
+#[test]
+fn live_usage_skips_items_that_are_not_objects() {
+    let usage: crate::LiveUsage = serde_json::from_value(json!({
+        "items": [null, {"sku": "monitors.delivery", "quantity": 1,
+                         "price": {"amount": 0.002, "amount_decimal": "0.002", "currency": "usd"}}, "x"],
+        "total": {"amount": 0.002, "amount_decimal": "0.002", "currency": "usd"}
+    }))
+    .unwrap();
+    assert_eq!(usage.items.len(), 1);
+    assert_eq!(usage.items[0].sku, "monitors.delivery");
+    let none: crate::LiveUsage = serde_json::from_value(json!({
+        "items": null,
+        "total": {"amount": 0, "amount_decimal": "0", "currency": "usd"}
+    }))
+    .unwrap();
+    assert!(none.items.is_empty());
+}

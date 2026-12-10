@@ -170,6 +170,27 @@ type LiveMonitor struct {
 	RequestID        string            `json:"-"`
 }
 
+// MarshalJSON writes the monitor as the API returns it: search always has
+// objective and exclude_domains, null when empty, which LiveSearch, the
+// request's shape, leaves out.
+func (m LiveMonitor) MarshalJSON() ([]byte, error) {
+	type plain LiveMonitor
+	search := struct {
+		Query          string   `json:"query"`
+		Objective      *string  `json:"objective"`
+		ExcludeDomains []string `json:"exclude_domains"`
+		Moderation     string   `json:"moderation,omitempty"`
+	}{Query: m.Search.Query, ExcludeDomains: m.Search.ExcludeDomains, Moderation: m.Search.Moderation}
+	if m.Search.Objective != "" {
+		search.Objective = &m.Search.Objective
+	}
+	wire := struct {
+		plain
+		Search any `json:"search"`
+	}{plain: plain(m), Search: search}
+	return json.Marshal(wire)
+}
+
 // LiveResult is one page in a delivery: a /v1/search result plus ID,
 // MatchedAt and Importance.
 type LiveResult struct {
@@ -382,7 +403,14 @@ func (m *LiveMonitorsService) Deliveries(ctx context.Context, id string, p *Live
 	if p.Limit != 0 {
 		q.Set("limit", strconv.Itoa(p.Limit))
 	}
-	return listCall[LiveDelivery](ctx, m.transport, monitorCall{version: "v2", method: "GET", path: path, query: q, opts: &p.RequestOptions, safe: true})
+	out, err := listCall[LiveDelivery](ctx, m.transport, monitorCall{version: "v2", method: "GET", path: path, query: q, opts: &p.RequestOptions, safe: true})
+	if err != nil {
+		return nil, err
+	}
+	if _, ok := out.Raw["data"].([]any); !ok {
+		return nil, &APIError{StatusCode: 200, RequestID: out.RequestID, code: CodeAPI, msg: "Unexpected response from the Keenable API: data must be a list. Retry the request. If it keeps failing, confirm KEENABLE_API_URL."}
+	}
+	return out, nil
 }
 func (m *LiveMonitorsService) Get(ctx context.Context, id string, opts *RequestOptions) (*LiveMonitor, error) {
 	return m.resource(ctx, id, "GET", "", nil, opts)

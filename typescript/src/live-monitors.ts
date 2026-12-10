@@ -1,5 +1,6 @@
 import type { Money, RequestOptions } from "./types.js";
-import { toMoney } from "./internal.js";
+import { KeenableAPIError } from "./errors.js";
+import { objects, toMoney } from "./internal.js";
 import { newKey, segment, type MonitorCall, type Send } from "./monitors.js";
 
 export type LiveImportance = "regular" | "notable" | "major";
@@ -178,10 +179,8 @@ export function decodeLiveDelivery(raw: Record<string, unknown>): LiveDelivery {
   const usage = raw.usage;
   if (usage !== null && typeof usage === "object" && !Array.isArray(usage)) {
     const wire = usage as Record<string, unknown>;
-    const items = Array.isArray(wire.items) ? wire.items : [];
     delivery.usage = {
-      items: items.map((item) => {
-        const entry = (item ?? {}) as Record<string, unknown>;
+      items: objects(wire.items).map((entry) => {
         return {
           sku: typeof entry.sku === "string" ? entry.sku : "",
           quantity: typeof entry.quantity === "number" ? entry.quantity : 0,
@@ -344,9 +343,20 @@ export class LiveMonitors {
     if (after !== undefined) q.after = after;
     if (limit !== undefined) q.limit = String(limit);
     const { data, requestId } = await this.wire("GET", path(id, "/deliveries"), options, undefined, q);
-    const page = convert(data, false) as LivePage<LiveDelivery>;
-    const rows = Array.isArray(data.data) ? data.data : [];
-    page.data = rows.map((row) => decodeLiveDelivery((row ?? {}) as Record<string, unknown>));
-    return { ...page, ...(requestId && { requestId }) };
+    const { data: rows, ...meta } = data;
+    if (!Array.isArray(rows)) {
+      throw new KeenableAPIError(
+        "Unexpected response from the Keenable API: data must be a list. Retry the request. If it keeps failing, confirm KEENABLE_API_URL.",
+        200,
+        undefined,
+        { requestId },
+      );
+    }
+    const page = convert(meta, false) as Omit<LivePage<LiveDelivery>, "data">;
+    return {
+      ...page,
+      data: objects(rows).map(decodeLiveDelivery),
+      ...(requestId && { requestId }),
+    };
   }
 }

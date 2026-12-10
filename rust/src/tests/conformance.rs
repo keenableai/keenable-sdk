@@ -820,7 +820,7 @@ fn webhook_monitor(data: &crate::WebhookEventData) -> Value {
             };
             json!({
                 "version": "v2", "id": m.id, "status": m.status, "schedule": schedule,
-                "max_results": m.max_results, "snippet_max_length": m.snippet_max_length,
+                "max_results": m.max_results, "min_importance": m.min_importance, "snippet_max_length": m.snippet_max_length,
                 "deleted_at": m.deleted_at, "restorable_until": m.restorable_until,
             })
         }

@@ -1,6 +1,6 @@
 import { it, expect } from "vitest";
 import { createHmac } from "node:crypto";
-import { Keenable, verifyWebhook } from "../src/index.js";
+import { Keenable, KeenableAPIError, verifyWebhook } from "../src/index.js";
 
 const monitor = {
   id: "m",
@@ -273,4 +273,61 @@ it("fills amountDecimal on a delivery's usage when the server sends none", async
     { now: 1765094400 },
   );
   expect(event.data.delivery?.usage).toEqual(olderMoney);
+});
+
+it("skips usage items that are not objects, in REST and webhook deliveries", async () => {
+  const usage = {
+    items: [null, { sku: "monitors.delivery", quantity: 1, price: { amount: 0.002, amount_decimal: "0.002", currency: "usd" } }, "x"],
+    total: { amount: 0.002, amount_decimal: "0.002", currency: "usd" },
+  };
+  const want = [{ sku: "monitors.delivery", quantity: 1, price: { amount: 0.002, amountDecimal: "0.002", currency: "usd" } }];
+  const client = new Keenable({
+    apiKey: "test",
+    fetch: async () =>
+      Response.json({
+        data: [{ id: "dlv_2", delivered_at: "2026-12-07T08:00:00Z", results: [], truncated: false, usage }],
+        has_more: false,
+      }),
+  });
+  expect((await client.monitors.deliveries("m")).data[0]?.usage?.items).toEqual(want);
+
+  const secret = "whsec_" + Buffer.from("live-usage-test-key").toString("base64");
+  const body = JSON.stringify({
+    id: "msg_1",
+    type: "monitor.delivered",
+    created_at: "2026-12-07T08:00:00Z",
+    data: { monitor_id: "m", delivery: { id: "dlv_3", delivered_at: "2026-12-07T08:00:00Z", results: [], usage } },
+  });
+  const signature = createHmac("sha256", Buffer.from("live-usage-test-key"))
+    .update(`msg_1.1765094400.${body}`)
+    .digest("base64");
+  const event = await verifyWebhook(
+    body,
+    { "webhook-id": "msg_1", "webhook-timestamp": "1765094400", "webhook-signature": "v1," + signature },
+    secret,
+    { now: 1765094400 },
+  );
+  expect(event.data.delivery?.usage?.items).toEqual(want);
+});
+
+it("refuses a deliveries page whose data is not a list and reads an empty one", async () => {
+  for (const data of [null, undefined, { id: "dlv_1" }]) {
+    const client = new Keenable({
+      apiKey: "test",
+      fetch: async () =>
+        Response.json({ data, has_more: true }, { headers: { "x-request-id": "req-1" } }),
+    });
+    const err = await client.monitors.deliveries("m").catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(KeenableAPIError);
+    expect((err as KeenableAPIError).requestId).toBe("req-1");
+    expect((err as KeenableAPIError).message).toContain("data must be a list");
+  }
+  const client = new Keenable({
+    apiKey: "test",
+    fetch: async () => Response.json({ data: [], has_more: false, next_cursor: null }),
+  });
+  const page = await client.monitors.deliveries("m");
+  expect(page.data).toEqual([]);
+  expect(page.hasMore).toBe(false);
+  expect(page.nextCursor).toBeNull();
 });

@@ -6658,6 +6658,7 @@
         "status": "active",
         "schedule": "live",
         "max_results": 15,
+        "min_importance": "notable",
         "snippet_max_length": 500,
         "deleted_at": null,
         "restorable_until": null
@@ -6686,6 +6687,7 @@
           "timezone": "UTC"
         },
         "max_results": null,
+        "min_importance": "notable",
         "snippet_max_length": null,
         "deleted_at": "2026-11-17T17:20:00Z",
         "restorable_until": "2026-12-17T17:20:00Z"

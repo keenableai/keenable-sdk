@@ -421,6 +421,64 @@ def test_bulk_results_refuse_missing_arrays(method, body):
                 monitors.delete_many({"ids": ["m"]})
 
 
+def test_malformed_bulk_update_error_leaves_out_the_body():
+    secret = "whsec_c2lnbmluZy1zZWNyZXQ="
+
+    def handle(req):
+        return httpx.Response(
+            200,
+            json={"affected": ["m"], "secrets": [{"id": "m", "secret": secret}]},
+            headers={"X-Request-Id": "req-1"},
+        )
+
+    with httpx.Client(transport=httpx.MockTransport(handle)) as hc:
+        monitors = Keenable(api_key="test", client=hc).monitors
+        with pytest.raises(KeenableAPIError) as err:
+            monitors.update_many({"ids": ["m"]}, {"status": "paused"})
+    text = str(err.value) + repr(err.value) + repr(err.value.args)
+    assert secret not in text and "c2lnbmluZy1zZWNyZXQ" not in text
+    assert "not_found must be a list of IDs" in str(err.value)
+    assert err.value.request_id == "req-1"
+
+
+@pytest.mark.parametrize(
+    "body",
+    [{"has_more": True}, {"data": None, "has_more": True}, {"data": {"id": "dlv_1"}}],
+)
+def test_deliveries_refuse_a_page_without_a_data_list(body):
+    def handle(req):
+        return httpx.Response(200, json=body, headers={"X-Request-Id": "req-1"})
+
+    with httpx.Client(transport=httpx.MockTransport(handle)) as hc:
+        monitors = Keenable(api_key="test", client=hc).monitors
+        with pytest.raises(KeenableAPIError) as err:
+            monitors.deliveries("m")
+    assert err.value.request_id == "req-1"
+    assert "data must be a list" in str(err.value)
+
+
+def test_deliveries_accept_an_empty_page():
+    def handle(req):
+        return httpx.Response(200, json={"data": [], "has_more": False})
+
+    with httpx.Client(transport=httpx.MockTransport(handle)) as hc:
+        page = Keenable(api_key="test", client=hc).monitors.deliveries("m")
+    assert page.data == [] and page.has_more is False
+
+
+def test_async_deliveries_refuse_a_page_without_a_data_list():
+    async def run():
+        def handle(req):
+            return httpx.Response(200, json={"data": None, "has_more": True})
+
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handle)) as hc:
+            monitors = AsyncKeenable(api_key="test", client=hc).monitors
+            with pytest.raises(KeenableAPIError):
+                await monitors.deliveries("m")
+
+    asyncio.run(run())
+
+
 def test_async_delivery_page_refuses_missing_results():
     async def run():
         def handle(req):

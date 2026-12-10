@@ -250,11 +250,10 @@ def _delivery(obj: Mapping[str, Any]) -> Delivery:
     )
 
 
-def _unexpected(
-    what: str, obj: Mapping[str, Any], request_id: str | None
-) -> KeenableAPIError:
+def _unexpected(what: str, request_id: str | None) -> KeenableAPIError:
     return KeenableAPIError(
-        f"Unexpected response from the Keenable API: {what}: {dict(obj)!r}",
+        f"Unexpected response from the Keenable API: {what}. Retry the request. "
+        "If it keeps failing, confirm KEENABLE_API_URL.",
         200,
         request_id=request_id,
     )
@@ -263,14 +262,14 @@ def _unexpected(
 def _result_page(obj: Mapping[str, Any], request_id: str | None) -> ResultPage:
     results = obj.get("results")
     if not isinstance(results, list):
-        raise _unexpected("results must be a list", obj, request_id)
+        raise _unexpected("results must be a list", request_id)
     return _model(ResultPage, obj, results=_results(results))
 
 
 def _ids(obj: Mapping[str, Any], key: str, request_id: str | None) -> list[str]:
     value = obj.get(key)
     if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
-        raise _unexpected(f"{key} must be a list of IDs", obj, request_id)
+        raise _unexpected(f"{key} must be a list of IDs", request_id)
     return list(value)
 
 
@@ -281,8 +280,14 @@ def _optional_list(
     if value is None:
         return []
     if not isinstance(value, list):
-        raise _unexpected(f"{key} must be a list", obj, request_id)
+        raise _unexpected(f"{key} must be a list", request_id)
     return list(value)
+
+
+def _deliveries(obj: dict[str, Any], request_id: str | None) -> ListPage[Delivery]:
+    if not isinstance(obj.get("data"), list):
+        raise _unexpected("data must be a list", request_id)
+    return _list(obj, request_id, _delivery)
 
 
 def _bulk_update(obj: Mapping[str, Any], request_id: str | None) -> BulkUpdateResult:
@@ -499,7 +504,7 @@ class Monitors:
         data, rid = self._client._monitors_request(
             call, timeout=timeout, max_retries=max_retries, extra_headers=extra_headers
         )
-        return _list(data, rid, _delivery)
+        return _deliveries(data, rid)
 
     def pause(
         self,
@@ -767,7 +772,7 @@ class AsyncMonitors:
         data, rid = await self._client._monitors_request(
             call, timeout=timeout, max_retries=max_retries, extra_headers=extra_headers
         )
-        return _list(data, rid, _delivery)
+        return _deliveries(data, rid)
 
     async def pause(
         self,

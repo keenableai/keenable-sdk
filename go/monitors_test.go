@@ -506,6 +506,22 @@ func TestLiveDeliveryCursorAndRestore(t *testing.T) {
 	}
 }
 
+func TestLiveDeliveriesRefuseAPageWithoutADataList(t *testing.T) {
+	for _, body := range []map[string]any{{"has_more": true}, {"data": nil, "has_more": true}, {"data": map[string]any{"id": "dlv_1"}}} {
+		c, _ := monitorServer(t, "key", mreply{200, body})
+		_, err := c.Monitors.Deliveries(context.Background(), "m", nil)
+		var apiErr *keenable.APIError
+		if !errors.As(err, &apiErr) || apiErr.StatusCode != 200 || !strings.Contains(err.Error(), "data") {
+			t.Fatalf("%v: err %v", body, err)
+		}
+	}
+	c, _ := monitorServer(t, "key", mreply{200, map[string]any{"data": []any{}, "has_more": false}})
+	page, err := c.Monitors.Deliveries(context.Background(), "m", nil)
+	if err != nil || len(page.Data) != 0 || page.HasMore {
+		t.Fatalf("empty page %+v %v", page, err)
+	}
+}
+
 func TestLiveBulkCreateAndDeliveryCursor(t *testing.T) {
 	c, seen := monitorServer(t, "key",
 		mreply{201, map[string]any{"data": []any{liveMonitorBody}}},

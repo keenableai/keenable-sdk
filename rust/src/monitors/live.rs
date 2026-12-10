@@ -201,11 +201,23 @@ pub struct LiveUsageItem {
 /// What a delivery was billed: one item per SKU, and the total.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct LiveUsage {
-    /// One entry per SKU.
-    #[serde(default)]
+    /// One entry per SKU; entries that are not objects are skipped.
+    #[serde(default, deserialize_with = "usage_items")]
     pub items: Vec<LiveUsageItem>,
     /// The cost of the whole delivery.
     pub total: Money,
+}
+
+fn usage_items<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> std::result::Result<Vec<LiveUsageItem>, D::Error> {
+    use serde::de::Error as _;
+    let items = Option::<Vec<Value>>::deserialize(d)?.unwrap_or_default();
+    items
+        .into_iter()
+        .filter(Value::is_object)
+        .map(|item| serde_json::from_value(item).map_err(D::Error::custom))
+        .collect()
 }
 
 /// A delivery and its results.
@@ -493,7 +505,15 @@ impl<'a> LiveMonitors<'a> {
         if let Some(n) = limit {
             call.query.push(("limit".into(), n.to_string()));
         }
-        self.0.send_version(call, "v2").await
+        let page: List<LiveDelivery> = self.0.send_version(call, "v2").await?;
+        if !page.raw.get("data").is_some_and(Value::is_array) {
+            return Err(Error::Api(Box::new(ApiError::plain(
+                200,
+                "Unexpected response from the Keenable API: data must be a list. Retry the request. If it keeps failing, confirm KEENABLE_API_URL.".into(),
+                page.request_id,
+            ))));
+        }
+        Ok(page)
     }
     /// Get a monitor by ID.
     pub async fn get(&self, id: &str) -> Result<LiveMonitor> {

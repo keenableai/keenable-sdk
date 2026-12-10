@@ -705,6 +705,7 @@ function webhookMonitor(monitor: Monitor | LiveMonitor | undefined): Record<stri
               timezone: schedule.timezone ?? null,
             },
       max_results: monitor.maxResults,
+      min_importance: monitor.minImportance,
       snippet_max_length: monitor.snippetMaxLength,
       deleted_at: monitor.deletedAt ?? null,
       restorable_until: monitor.restorableUntil ?? null,

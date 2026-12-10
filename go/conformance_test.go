@@ -1089,7 +1089,7 @@ func checkWebhookMonitor(t *testing.T, want map[string]any, data keenable.Webhoo
 			schedule = map[string]any{"interval": blankAsNull(m.Schedule.Interval), "cron": blankAsNull(m.Schedule.Cron), "timezone": blankAsNull(m.Schedule.Timezone)}
 		}
 		got = map[string]any{"version": "v2", "id": m.ID, "status": m.Status, "schedule": schedule,
-			"max_results": wireInt(m.MaxResults), "snippet_max_length": wireInt(m.SnippetMaxLength),
+			"max_results": wireInt(m.MaxResults), "min_importance": m.MinImportance, "snippet_max_length": wireInt(m.SnippetMaxLength),
 			"deleted_at": wireText(m.DeletedAt), "restorable_until": wireText(m.RestorableUntil)}
 	case want["version"] == "v1":
 		m := data.Monitor
@@ -1146,9 +1146,40 @@ func TestConformanceWebhook(t *testing.T) {
 				}
 			}
 			checkWebhookMonitor(t, tc.Monitor, event.Data)
+			if event.Data.LiveMonitor != nil {
+				checkMarshaledSearch(t, tc.Body, event.Data)
+			}
 			if event.Type != *tc.Type {
 				t.Fatalf("type %q, want %q", event.Type, *tc.Type)
 			}
 		})
+	}
+}
+
+func checkMarshaledSearch(t *testing.T, body string, data keenable.WebhookEventData) {
+	t.Helper()
+	type wire struct {
+		Data struct {
+			Monitor struct {
+				Search map[string]any `json:"search"`
+			} `json:"monitor"`
+		} `json:"data"`
+	}
+	var sent wire
+	if err := json.Unmarshal([]byte(body), &sent); err != nil {
+		t.Fatal(err)
+	}
+	out, err := json.Marshal(struct {
+		Data keenable.WebhookEventData `json:"data"`
+	}{data})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var again wire
+	if err := json.Unmarshal(out, &again); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(sent.Data.Monitor.Search, again.Data.Monitor.Search) {
+		t.Fatalf("marshaled search %v, the event sent %v", again.Data.Monitor.Search, sent.Data.Monitor.Search)
 	}
 }

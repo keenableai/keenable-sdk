@@ -319,7 +319,7 @@ function deadline(): Obj {
 const WEBHOOK_HEADERS = ["webhook-id", "webhook-timestamp", "webhook-signature"];
 const WEBHOOK_MONITOR_KEYS: Record<string, string[]> = {
   v1: ["version", "id", "status", "type", "schedule"],
-  v2: ["version", "id", "status", "schedule", "max_results", "snippet_max_length", "deleted_at", "restorable_until"],
+  v2: ["version", "id", "status", "schedule", "max_results", "min_importance", "snippet_max_length", "deleted_at", "restorable_until"],
 };
 
 function webhooks(): Obj[] {

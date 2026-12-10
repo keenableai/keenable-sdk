@@ -14,7 +14,7 @@ All notable changes to the `keenable` Python package. Versions follow
 - **Changed (breaking):** `delete_many()` returns a `LiveBulkDeleteResult` (`affected`, `not_found`, `data`: the deleted monitors), `update_many()` a `LiveBulkUpdateResult` (`affected`, `not_found`, `secrets`) and `delivery_page()` a `LiveResultPage` (`results`, `next_cursor`, `next_url`), in place of dicts.
 - **Changed:** `LiveDelivery.usage` is a `LiveUsage` (`items` of `sku`, `quantity`, `price`, and `total`, as `Money`). Delivery ids are strings such as `dlv_123`, and so are the `after` cursor and a delivery's result cursor (`dlv_123.50`, with its `next_url`).
 - **Changed:** a v2 webhook event's `data.monitor` is the whole `LiveMonitor` (`monitor.created`, `updated`, `deleted`, `restored`, `paused`, `resumed`), with `schedule`, `snippet_max_length` and `deleted_at`.
-- **Changed:** on Python 3.9 and 3.10 the package depends on `typing_extensions` (4.7 or later), so the `Unpack[...]` keyword annotations of `create()` and `update()` resolve at runtime, for example with `typing.get_type_hints()`.
+- **Changed:** on Python 3.9 and 3.10 the package depends on `typing_extensions` (4.7 or later) for the `Unpack[...]` keyword annotations of `create()` and `update()`. On Python 3.10 and later those annotations resolve at runtime, for example with `typing.get_type_hints()`; on 3.9 they don't, because the signatures use `X | None`.
 
 ## 0.5.0
 

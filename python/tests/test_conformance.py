@@ -583,6 +583,7 @@ def _webhook_monitor(monitor: Any) -> dict[str, Any] | None:
                 "timezone": schedule.timezone,
             },
             "max_results": monitor.max_results,
+            "min_importance": monitor.min_importance,
             "snippet_max_length": monitor.snippet_max_length,
             "deleted_at": monitor.deleted_at,
             "restorable_until": monitor.restorable_until,
