@@ -3,6 +3,7 @@
 ## Unreleased
 
 - **Added:** debug logging. Every attempt logs one line through the `log` facade (debug level, target `keenable`): method, path, attempt number, status (or `error=timeout`, `redirect`, `canceled` or `connection`), `elapsed_ms`, the retry decision and `wait_ms`, and `request_id`. Never the API key, other headers, the query string or a body. `KEENABLE_LOG=debug` also prints the lines to stderr. The new `log` dependency was already in the tree through `reqwest`.
+- **Changed:** the README links the Keenable Discord community and X account.
 
 ## 0.6.0
 

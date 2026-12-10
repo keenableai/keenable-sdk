@@ -3,6 +3,7 @@
 ## Unreleased
 
 - **Added:** debug logging through `log/slog`. `Options.Logger` (`*slog.Logger`) gets one debug record per attempt, message `keenable`, with `method`, `path`, `attempt`, `status` (or `error`: `timeout`, `redirect`, `canceled` or `connection`), `elapsed_ms`, `retry`, `wait_ms` and `request_id`. Never the API key, other headers, the query string or a body. With no `Logger`, `KEENABLE_LOG=debug` sends the records to stderr through a `slog.TextHandler`.
+- **Changed:** the README links the Keenable Discord community and X account.
 
 ## 0.6.0
 

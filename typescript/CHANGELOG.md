@@ -6,6 +6,7 @@ All notable changes to the `keenable` npm package. Versions follow
 ## Unreleased
 
 - **Added:** debug logging. Every attempt logs one line: method, path, attempt number, status (or `error=timeout`, `redirect`, `canceled` or `connection`), `elapsed_ms`, the retry decision and `wait_ms`, and `request_id`. Never the API key, other headers, the query string or a body. `KEENABLE_LOG=debug` writes the lines to stderr (`console.error`), as the other SDKs do; the new `logger` option (`KeenableLogger`, any object with `debug(message)`) sends them to your own logger instead.
+- **Changed:** the README links the Keenable Discord community and X account.
 
 ## 0.6.0
 
