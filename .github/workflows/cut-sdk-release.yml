@@ -281,7 +281,7 @@ jobs:
             fi
           }
 
-          # Previous released version of the same SDK, empty for the first one.
+          # Highest tag of the same SDK below <version>, empty if none.
           prev_tag() { # <tag prefix> <version>
             git tag --list "$1[0-9]*" | sed "s|^$1||" |
               { grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' || true; echo "$2"; } | sort -uV |
@@ -292,7 +292,7 @@ jobs:
           # Notes: pinned registry install, links, the changelog section, then
           # the install from GitHub. The pinned commands live here, not in the
           # README (whose install commands stay unpinned).
-          release_notes() { # <tag> <changelog> <version>
+          release_notes() { # <tag> <changelog> <version> <version before the push>
             repo="https://github.com/$GITHUB_REPOSITORY"
             case "$1" in
               python-v*)
@@ -309,7 +309,13 @@ jobs:
                 gh_cmd="cargo add keenable --git $repo --tag $1" ;;
             esac
             links="[Docs](https://docs.keenable.ai/sdks) · [Changelog]($repo/blob/main/$2)"
-            prev=$(prev_tag "${1%"$3"}" "$3")
+            # The version before this push is the previous release even when
+            # its tag job, running concurrently, has not pushed the tag yet.
+            if [ -n "$4" ] && [ "$4" != "$3" ]; then
+              prev="${1%"$3"}$4"
+            else
+              prev=$(prev_tag "${1%"$3"}" "$3")
+            fi
             if [ -n "$prev" ]; then
               links="$links · [Diff from $prev]($repo/compare/$prev...$1)"
             fi
@@ -327,23 +333,23 @@ jobs:
           # commit), then start the publish workflow, if any, unless one
           # already succeeded or is running for the tag. Each step checks its
           # own state, so a re-run finishes what a failed run left undone.
-          publish() { # <tag> <title> <changelog> <version> [<publish workflow>]
+          publish() { # <tag> <title> <changelog> <version> <previous version> [<publish workflow>]
             check_tag "$1"
             if ! gh release view "$1" >/dev/null 2>&1; then
-              release_notes "$1" "$3" "$4" > notes.md
+              release_notes "$1" "$3" "$4" "$5" > notes.md
               # Go has no assets and no publish workflow, and its release must
               # not take "Latest" from the SDKs that ship packages.
               latest=()
-              [ -n "${5:-}" ] || latest=(--latest=false)
+              [ -n "${6:-}" ] || latest=(--latest=false)
               gh release create "$1" --target "$GITHUB_SHA" --title "$2" --notes-file notes.md "${latest[@]}"
             fi
-            [ -n "${5:-}" ] || return 0
-            started=$(gh run list --workflow "$5" --branch "$1" --json status,conclusion \
+            [ -n "${6:-}" ] || return 0
+            started=$(gh run list --workflow "$6" --branch "$1" --json status,conclusion \
               --jq '[.[] | select(.status != "completed" or .conclusion == "success")] | length')
             if [ "$started" != "0" ]; then
-              echo "$5 already running or succeeded for $1"
+              echo "$6 already running or succeeded for $1"
             else
-              gh workflow run "$5" --ref "$1"
+              gh workflow run "$6" --ref "$1"
             fi
           }
 
@@ -365,16 +371,16 @@ jobs:
           # These files also change for dependency and metadata edits; only a
           # version change is a release.
           if [ "$py" != "$py_prev" ]; then
-            publish "python-v$py" "keenable (Python) $py" python/CHANGELOG.md "$py" publish-python.yml
+            publish "python-v$py" "keenable (Python) $py" python/CHANGELOG.md "$py" "$py_prev" publish-python.yml
           fi
           if [ "$ts" != "$ts_prev" ]; then
-            publish "ts-v$ts" "keenable (TypeScript) $ts" typescript/CHANGELOG.md "$ts" publish-typescript.yml
+            publish "ts-v$ts" "keenable (TypeScript) $ts" typescript/CHANGELOG.md "$ts" "$ts_prev" publish-typescript.yml
           fi
           if [ "$rs" != "$rs_prev" ]; then
-            publish "rust-v$rs" "keenable (Rust) $rs" rust/CHANGELOG.md "$rs" publish-rust.yml
+            publish "rust-v$rs" "keenable (Rust) $rs" rust/CHANGELOG.md "$rs" "$rs_prev" publish-rust.yml
           fi
           # The release creates the go/v tag, which is all the module proxy
           # needs; the release puts the version on the Releases page.
           if [ "$go" != "$go_prev" ]; then
-            publish "go/v$go" "keenable (Go) $go" go/CHANGELOG.md "$go"
+            publish "go/v$go" "keenable (Go) $go" go/CHANGELOG.md "$go" "$go_prev"
           fi
