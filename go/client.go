@@ -574,7 +574,7 @@ func missingAPIKey(what string) error {
 		Type:       TypeAuthenticationError,
 		Retryable:  &retryable,
 		code:       CodeAuth,
-		msg:        "Keenable authentication failed (401): " + what + " an API key. Set Options.APIKey or KEENABLE_API_KEY; create one at https://app.keenable.ai/console/api-keys.",
+		msg:        "Keenable: " + what + " an API key. Set Options.APIKey or KEENABLE_API_KEY; create one at https://app.keenable.ai/console/api-keys.",
 	}}
 }
 

@@ -1314,7 +1314,7 @@ class _BaseClient:
         sent and the missing-key error names ``what`` needs the key."""
         if self.keyless:
             raise KeenableAuthError(
-                f"Keenable authentication failed (401): {what} an API key. "
+                f"Keenable: {what} an API key. "
                 "Pass api_key or set KEENABLE_API_KEY; create one at "
                 "https://app.keenable.ai/console/api-keys. (code: missing_api_key)",
                 401,

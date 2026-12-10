@@ -527,6 +527,29 @@ def test_run_tool_call_dispatches_search_and_fetch() -> None:
         run_tool_call(keenable, "nope", "{}")
 
 
+def test_a_refused_fetch_tool_target_names_urls() -> None:
+    keenable, seen = _client(_routed)
+    with pytest.raises(KeenableInvalidRequestError) as direct:
+        keenable.fetch(["ftp://example.com"])
+    assert direct.value.param == "url"
+    with pytest.raises(KeenableInvalidRequestError) as tool:
+        run_tool_call(keenable, "keenable_fetch", {"urls": ["ftp://example.com"]})
+    assert tool.value.param == "urls"
+    assert str(tool.value) == str(direct.value)
+    assert seen == []
+
+
+async def test_async_a_refused_fetch_tool_target_names_urls() -> None:
+    keenable, seen = _aclient(_routed)
+    async with keenable:
+        with pytest.raises(KeenableInvalidRequestError) as tool:
+            await arun_tool_call(
+                keenable, "keenable_fetch", {"urls": ["ftp://example.com"]}
+            )
+    assert tool.value.param == "urls"
+    assert seen == []
+
+
 def test_fetch_tool_reads_several_urls_and_keeps_a_failed_one_as_a_block() -> None:
     failed = {"url": "https://e.com/x", "error": {"status": 404, "error": "Not found"}}
     keenable, seen = _client(_ok({"results": [PAGE_BODY, failed]}))

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -946,6 +947,15 @@ func TestRunToolCall(t *testing.T) {
 	var syntax *json.SyntaxError
 	if _, err := keenable.RunToolCall(context.Background(), c, "keenable_search", "not json"); errors.As(err, &syntax) {
 		t.Fatal("leaked json.SyntaxError")
+	}
+	var bad *keenable.InvalidRequestError
+	_, err = keenable.RunToolCall(context.Background(), c, "keenable_fetch", map[string]any{"urls": []any{"ftp://example.com"}})
+	if !errors.As(err, &bad) || bad.Param != "urls" {
+		t.Fatalf("refused target: %v", err)
+	}
+	_, err = keenable.RunToolCall(context.Background(), c, "keenable_search", map[string]any{"query": "q", "exclude_domains": []any{math.NaN()}})
+	if !errors.As(err, &bad) || bad.Param != "exclude_domains" {
+		t.Fatalf("unencodable filter: %v", err)
 	}
 }
 

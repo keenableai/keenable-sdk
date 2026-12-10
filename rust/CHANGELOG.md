@@ -4,7 +4,7 @@
 
 - **Added:** `ApiError::docs_url`: the error's entry in the error reference, `https://docs.keenable.ai/errors#<code>` with `_` written as `-` (e.g. `#rate-limit-per-second`). It is the body's `docs_url` when that is such a link, else built from `code`; `None` when there is no code. Any other URL in the body's `docs_url` is not passed on. It is not added to the text.
 - **Added:** `InvalidRequestError::code()` (always `invalid_request`) and `InvalidRequestError::param()`, the argument at fault as the API spells it (`query`, `url`, `base_url`, `timeout`, `headers`, a filter's name, `monitor_id`, ...), the same value as in the other SDKs; `None` when no single argument is.
-- **Changed:** the missing-API-key messages and the key links now point to https://app.keenable.ai/console/api-keys, the page the API's own messages name, in place of https://keenable.ai/console.
+- **Changed:** the missing-API-key messages and the key links now point to https://app.keenable.ai/console/api-keys, the page the API's own messages name, in place of https://keenable.ai/console. The missing-API-key message, raised before anything is sent, starts with "Keenable: " in place of "Keenable authentication failed (401): ", since no request got a 401.
 
 ## 0.6.0
 

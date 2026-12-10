@@ -6,7 +6,13 @@
  * `chat.completions.create({ tools })` call.
  */
 
-import { DEFAULT_CONTEXT_MAX_CHARS, type FetchError, type Keenable, type Page } from "./client.js";
+import {
+  DEFAULT_CONTEXT_MAX_CHARS,
+  type FetchError,
+  type FetchResponse,
+  type Keenable,
+  type Page,
+} from "./client.js";
 import { KeenableAPIError, KeenableInvalidRequestError } from "./errors.js";
 import { type Filter, TOOL_FILTERS, toolProperties } from "./filters.js";
 import { nonEmpty } from "./internal.js";
@@ -226,7 +232,16 @@ export async function runToolCall(
       const value = parsed[wire];
       if (value !== undefined && value !== null && value !== "") options[option] = value;
     }
-    const response = await client.fetch(fetchUrls(parsed), options as FetchOptions);
+    let response: FetchResponse;
+    try {
+      response = await client.fetch(fetchUrls(parsed), options as FetchOptions);
+    } catch (error) {
+      // A refused target is in the tool's urls, not fetch()'s url.
+      if (error instanceof KeenableInvalidRequestError && error.param === "url") {
+        throw new KeenableInvalidRequestError(error.message, { param: "urls" });
+      }
+      throw error;
+    }
     return pagesContext(response.results, options.maxChars);
   }
 

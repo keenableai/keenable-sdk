@@ -117,9 +117,10 @@ const CODE = /^[a-z0-9_]+$/;
  * code. Only a link into https://docs.keenable.ai/errors is passed on, so the
  * error never carries another URL from the response.
  */
-function docsUrlFor(sent: string | undefined, code: string | undefined): string | undefined {
-  if (sent !== undefined && DOCS_URL.test(sent)) return sent;
-  if (code !== undefined && CODE.test(code)) {
+function docsUrlFor(sent: unknown, code: unknown): string | undefined {
+  // A per-page fetch error is not type-checked, so either may not be a string.
+  if (typeof sent === "string" && DOCS_URL.test(sent)) return sent;
+  if (typeof code === "string" && CODE.test(code)) {
     return `https://docs.keenable.ai/errors#${code.split("_").join("-")}`;
   }
   return undefined;

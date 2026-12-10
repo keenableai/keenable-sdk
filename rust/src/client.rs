@@ -24,7 +24,7 @@ use crate::{json, types, VERSION};
 pub(crate) fn missing_api_key(what: &str) -> Error {
     let mut api = ApiError::plain(
         401,
-        format!("Keenable authentication failed (401): {what} an API key. Set Options::api_key or KEENABLE_API_KEY; create one at https://app.keenable.ai/console/api-keys."),
+        format!("Keenable: {what} an API key. Set Options::api_key or KEENABLE_API_KEY; create one at https://app.keenable.ai/console/api-keys."),
         None,
     );
     api.code = Some("missing_api_key".into());
@@ -585,34 +585,35 @@ impl Client {
     /// different key or turn a keyless call keyed.
     fn headers(&self, json_body: bool, extra: &HashMap<String, String>) -> Result<HeaderMap> {
         let mut h = HeaderMap::new();
-        let mut set = |name: &str, value: &str| -> Result<()> {
+        // `param` is the option the value came from.
+        let mut set = |name: &str, value: &str, param: &str| -> Result<()> {
             let name = HeaderName::from_bytes(name.as_bytes())
-                .map_err(|_| Error::invalid(format!("header name {name:?} is not a valid HTTP header name. Use letters, digits and -.")).with_param("headers"))?;
+                .map_err(|_| Error::invalid(format!("header name {name:?} is not a valid HTTP header name. Use letters, digits and -.")).with_param(param))?;
             let value = HeaderValue::from_bytes(value.as_bytes()).map_err(|_| {
                 Error::invalid(format!(
                     "header {name:?} has a character HTTP does not allow in its value. Remove it."
                 ))
-                .with_param("headers")
+                .with_param(param)
             })?;
             h.insert(name, value);
             Ok(())
         };
-        set("Accept", "application/json")?;
-        set("User-Agent", &format!("keenable-rust/{VERSION}"))?;
+        set("Accept", "application/json", "headers")?;
+        set("User-Agent", &format!("keenable-rust/{VERSION}"), "headers")?;
         // The public tier rejects requests without this header.
-        set("X-Keenable-Title", &self.inner.client_source)?;
+        set("X-Keenable-Title", &self.inner.client_source, "client_source")?;
         for src in [&self.inner.headers, extra] {
             for (k, v) in src {
                 if !k.eq_ignore_ascii_case("x-api-key") {
-                    set(k, v)?;
+                    set(k, v, "headers")?;
                 }
             }
         }
         if !self.inner.api_key.is_empty() {
-            set("X-API-Key", &self.inner.api_key)?;
+            set("X-API-Key", &self.inner.api_key, "api_key")?;
         }
         if json_body {
-            set("Content-Type", "application/json")?;
+            set("Content-Type", "application/json", "headers")?;
         }
         Ok(h)
     }

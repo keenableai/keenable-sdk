@@ -633,7 +633,7 @@ function toBillingAccount(data: Record<string, unknown>): BillingAccount {
  */
 function missingKey(what: string): KeenableAuthError {
   return new KeenableAuthError(
-    `Keenable authentication failed (401): ${what} an API key. Pass apiKey or set KEENABLE_API_KEY; create one at https://app.keenable.ai/console/api-keys. (code: missing_api_key)`,
+    `Keenable: ${what} an API key. Pass apiKey or set KEENABLE_API_KEY; create one at https://app.keenable.ai/console/api-keys. (code: missing_api_key)`,
     401,
     undefined,
     { code: "missing_api_key", type: "authentication_error", retryable: false },
@@ -931,7 +931,7 @@ export class Keenable {
       }
       payload[filter.wire] = filter.jsonType === "array" ? asList(value) : value;
     }
-    for (const [name, value] of Object.entries(payload)) rejectLossyJson(value, name);
+    for (const [name, value] of Object.entries(payload)) rejectLossyJson(value, name, name);
     let body: string;
     try {
       body = JSON.stringify(payload);
@@ -1425,10 +1425,17 @@ function asList(value: unknown): unknown {
  * non-finite numbers and undefined, function or symbol array entries become
  * null. Anything else encodable goes to the API as is.
  */
-function rejectLossyJson(value: unknown, path: string, seen = new WeakSet<object>()): void {
+/** `param` is the top-level wire name `path` starts at. */
+function rejectLossyJson(
+  value: unknown,
+  path: string,
+  param: string,
+  seen = new WeakSet<object>(),
+): void {
   const refuse = (at: string, what: string): never => {
     throw new KeenableInvalidRequestError(
       `could not encode the search request: ${at} is ${what}, which JSON would send as null. Pass JSON-encodable arguments.`,
+      { param },
     );
   };
   if (typeof value === "number") {
@@ -1446,12 +1453,12 @@ function rejectLossyJson(value: unknown, path: string, seen = new WeakSet<object
       if (item === undefined || typeof item === "function" || typeof item === "symbol") {
         refuse(at, item === undefined ? "undefined" : `a ${typeof item}`);
       }
-      rejectLossyJson(item, at, seen);
+      rejectLossyJson(item, at, param, seen);
     }
     return;
   }
   for (const [key, item] of Object.entries(value)) {
-    rejectLossyJson(item, `${path}.${key}`, seen);
+    rejectLossyJson(item, `${path}.${key}`, param, seen);
   }
 }
 

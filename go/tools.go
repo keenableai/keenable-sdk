@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 )
@@ -138,6 +139,11 @@ func RunToolCall(ctx context.Context, client *Client, name string, arguments any
 		}
 		resp, err := client.FetchWithOptions(ctx, urls, opts)
 		if err != nil {
+			// A refused target is in the tool's urls, not fetch's url.
+			var inv *InvalidRequestError
+			if errors.As(err, &inv) && inv.Param == "url" {
+				return "", &InvalidRequestError{msg: inv.msg, Param: "urls"}
+			}
 			return "", err
 		}
 		return pagesContext(resp.Results, opts.MaxChars)

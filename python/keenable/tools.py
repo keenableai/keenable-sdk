@@ -170,6 +170,11 @@ def _fetch_urls(args: dict[str, Any]) -> list[str]:
     return urls
 
 
+def _urls_error(exc: KeenableInvalidRequestError) -> KeenableInvalidRequestError:
+    """A refused target is in the tool's ``urls``, not fetch()'s ``url``."""
+    return KeenableInvalidRequestError(str(exc), param="urls")
+
+
 def _parse_arguments(arguments: str | dict[str, Any]) -> dict[str, Any]:
     """Accept the model's raw JSON string or an already-decoded dict.
 
@@ -259,7 +264,13 @@ def run_tool_call(
         is raised.
     """
     call = _plan(name, arguments)
-    return call.render(getattr(client, call.method)(*call.args, **call.kwargs))
+    try:
+        result = getattr(client, call.method)(*call.args, **call.kwargs)
+    except KeenableInvalidRequestError as exc:
+        if exc.param != "url":
+            raise
+        raise _urls_error(exc) from exc
+    return call.render(result)
 
 
 async def arun_tool_call(
@@ -269,4 +280,10 @@ async def arun_tool_call(
 ) -> str:
     """Async counterpart of :func:`run_tool_call`."""
     call = _plan(name, arguments)
-    return call.render(await getattr(client, call.method)(*call.args, **call.kwargs))
+    try:
+        result = await getattr(client, call.method)(*call.args, **call.kwargs)
+    except KeenableInvalidRequestError as exc:
+        if exc.param != "url":
+            raise
+        raise _urls_error(exc) from exc
+    return call.render(result)

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   Keenable,
+  KeenableAPIError,
   KeenableAuthError,
   KeenableConnectionError,
   KeenableInvalidRequestError,
@@ -544,6 +545,38 @@ describe("runToolCall", () => {
     });
     expect(out.startsWith("[1] Example Domain (https://example.com/)")).toBe(true);
     expect(out.endsWith("\n\n[2] https://e.com/x - failed: Not found")).toBe(true);
+  });
+
+  it("names urls for a target the fetch tool refuses", async () => {
+    const { client, seen } = mockClient(routed);
+    const direct = await client.fetch(["ftp://example.com"]).catch((e: unknown) => e);
+    expect(direct).toBeInstanceOf(KeenableInvalidRequestError);
+    expect((direct as KeenableInvalidRequestError).param).toBe("url");
+    const tool = await runToolCall(client, "keenable_fetch", { urls: ["ftp://example.com"] }).catch(
+      (e: unknown) => e,
+    );
+    expect(tool).toBeInstanceOf(KeenableInvalidRequestError);
+    expect((tool as KeenableInvalidRequestError).param).toBe("urls");
+    expect((tool as Error).message).toBe((direct as Error).message);
+    expect(seen).toHaveLength(0);
+  });
+
+  it("raises a failed page with a non-string code as the API error", async () => {
+    const failed = { url: "https://e.com/x", error: { status: 403, error: "Blocked", code: 403 } };
+    const { client } = mockClient(() => json({ results: [failed] }));
+    const error = await runToolCall(client, "keenable_fetch", { urls: ["https://e.com/x"] }).catch(
+      (e: unknown) => e,
+    );
+    expect(error).toBeInstanceOf(KeenableAPIError);
+    expect((error as KeenableAPIError).docsUrl).toBeUndefined();
+  });
+
+  it("names the filter whose value JSON would drop", async () => {
+    const { client, seen } = mockClient(routed);
+    const error = await client.search("q", { maxResults: NaN }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(KeenableInvalidRequestError);
+    expect((error as KeenableInvalidRequestError).param).toBe("max_results");
+    expect(seen).toHaveLength(0);
   });
 
   it("lets the fetch tool's max_age_hours be -1", () => {

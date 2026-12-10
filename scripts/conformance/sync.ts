@@ -15,6 +15,7 @@
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { docsUrlFor } from "../error-contract/sync.ts";
 
 const HERE = new URL("./", import.meta.url);
 const ROOT = new URL("../../", HERE);
@@ -133,22 +134,13 @@ const ERROR_FIELDS = [
 ] as const;
 const ERROR_LISTS = ["message_contains", "message_excludes", "absent"] as const;
 
-const DOCS_URL = /^https:\/\/docs\.keenable\.ai\/errors#[a-z0-9-]+$/;
-const CODE = /^[a-z0-9_]+$/;
-
 /**
  * The error reference link an SDK exposes, for a case that does not state it:
- * the body's docs_url when it is a link into https://docs.keenable.ai/errors,
- * else one built from the code (`_` written as `-`), else null.
+ * the error contract's rule applied to the body's docs_url and the code.
  */
 function docsUrl(json: Json | undefined, code: Json | undefined): Json {
   const body: Obj = json !== null && typeof json === "object" && !Array.isArray(json) ? json : {};
-  const sent = body.docs_url;
-  if (typeof sent === "string" && DOCS_URL.test(sent)) return sent;
-  if (typeof code === "string" && CODE.test(code)) {
-    return `https://docs.keenable.ai/errors#${code.split("_").join("-")}`;
-  }
-  return null;
+  return docsUrlFor(body.docs_url, code);
 }
 
 function errors(): Obj[] {

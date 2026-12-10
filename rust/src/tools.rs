@@ -330,6 +330,16 @@ fn tool_fetch_options(args: &Map<String, Value>) -> Result<FetchOptions> {
     Ok(opts)
 }
 
+/// A refused target is in the tool's `urls`, not fetch's `url`.
+fn urls_param(e: Error) -> Error {
+    let refused = matches!(&e, Error::InvalidRequest(inv) if inv.param.as_deref() == Some("url"));
+    if refused {
+        e.with_param("urls")
+    } else {
+        e
+    }
+}
+
 fn page_error(e: FetchError) -> Error {
     let mut err = ApiError::plain(e.status, e.message.unwrap_or(e.error.clone()), None);
     err.code = e.code;
@@ -412,7 +422,7 @@ impl Client {
             FETCH_TOOL_NAME => {
                 let urls = tool_fetch_urls(&args)?;
                 let opts = tool_fetch_options(&args)?;
-                let resp = self.fetch_with(urls, &opts).await?;
+                let resp = self.fetch_with(urls, &opts).await.map_err(urls_param)?;
                 pages_context(resp.results, opts.max_chars)
             }
             other => Err(Error::invalid(format!(

@@ -222,7 +222,7 @@ func toolSearchOptions(args map[string]any) (*SearchOptions, error) {
 			}
 			raw, err := json.Marshal(v)
 			if err != nil {
-				return nil, &InvalidRequestError{msg: "could not encode " + f.wire + ": " + err.Error() + ". Pass JSON-encodable arguments."}
+				return nil, &InvalidRequestError{msg: "could not encode " + f.wire + ": " + err.Error() + ". Pass JSON-encodable arguments.", Param: f.wire}
 			}
 			assignList(opts, f.wire, raw)
 			continue
