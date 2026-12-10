@@ -347,6 +347,10 @@ impl Client {
     }
 
     /// Access existing v1 monitors, page watches and results.
+    ///
+    /// **Deprecated:** Monitors v1 is removed on 9 March 2027. Use
+    /// [`monitors`](Self::monitors) (Live Monitors v2), which returns
+    /// [`LiveMonitor`](crate::LiveMonitor).
     pub fn monitors_v1(&self) -> crate::monitors::Monitors<'_> {
         crate::monitors::Monitors::new(self)
     }

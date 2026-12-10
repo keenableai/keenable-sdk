@@ -7,6 +7,7 @@ import hashlib
 import hmac
 import json
 import math
+import warnings
 from typing import Any
 
 import httpx
@@ -22,6 +23,9 @@ from keenable import (
     verify_webhook,
 )
 from keenable import client as client_module
+
+# These tests exercise v1 on purpose; the warning itself is tested below.
+pytestmark = pytest.mark.filterwarnings("ignore:client.monitors_v1:DeprecationWarning")
 
 MONITOR: dict[str, Any] = {
     "id": "mon_1",
@@ -106,6 +110,21 @@ def no_sleep(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr(client_module.asyncio, "sleep", fake)
     monkeypatch.delenv("KEENABLE_API_URL", raising=False)
+
+
+@pytest.mark.parametrize("cls", [Keenable, AsyncKeenable])
+def test_monitors_v1_warns_once_per_client(cls: type[Keenable | AsyncKeenable]) -> None:
+    keenable = cls(api_key="k")
+    with pytest.warns(DeprecationWarning, match="9 March 2027"):
+        first = keenable.monitors_v1
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        assert keenable.monitors_v1 is first
+        keenable.monitors.create  # noqa: B018 # v2 does not warn
+    assert caught == []
+    replacement = type(first)(keenable)
+    keenable.monitors_v1 = replacement
+    assert keenable.monitors_v1 is replacement
 
 
 def test_create_sends_the_body_and_an_idempotency_key() -> None:
