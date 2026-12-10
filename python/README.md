@@ -334,8 +334,9 @@ search: the creates send an `Idempotency-Key` (yours, or a new one per call),
 so their retries cannot make a second monitor. Every other call, deletes
 included, is retried only when rate limited (429).
 
-`client.monitors` returns `LiveMonitor` objects; `deliveries()` returns
-`LiveDelivery` objects and `delivery_page()` a `LiveResultPage`. All of these
+`client.monitors` returns `LiveMonitor` objects; `deliveries()` returns a
+`ListPage[LiveDelivery]` (the deliveries are in `.data`) and `delivery_page()`
+a `LiveResultPage`. All of these
 import from `keenable`. A `LiveDelivery` has `id` (`dlv_` and a number),
 `delivered_at`, `results`, `truncated`, `next_cursor` and `next_url` (the rest
 of its results), `webhook_status` and `usage` (a `LiveUsage`: what it was

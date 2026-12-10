@@ -1417,6 +1417,10 @@ class Keenable(_BaseClient):
             warnings.warn(_MONITORS_V1_DEPRECATED, DeprecationWarning, stacklevel=2)
         return self._monitors_v1
 
+    @monitors_v1.setter
+    def monitors_v1(self, value: LegacyMonitors) -> None:
+        self._monitors_v1 = value
+
     def _monitors_request(
         self,
         call: _Call,
@@ -1789,6 +1793,10 @@ class AsyncKeenable(_BaseClient):
             self._monitors_v1_warned = True
             warnings.warn(_MONITORS_V1_DEPRECATED, DeprecationWarning, stacklevel=2)
         return self._monitors_v1
+
+    @monitors_v1.setter
+    def monitors_v1(self, value: LegacyAsyncMonitors) -> None:
+        self._monitors_v1 = value
 
     async def _monitors_request(
         self,

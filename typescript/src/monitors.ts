@@ -431,12 +431,16 @@ export interface ListPage<T> {
 
 /** @deprecated Monitors v1, removed on 9 March 2027. `keenable.monitors.list()` returns a `LivePage<LiveMonitor>`. */
 export type MonitorList = ListPage<Monitor>;
-/** @deprecated Monitors v1, removed on 9 March 2027. */
+/** @deprecated Monitors v1, removed on 9 March 2027. v2 has no runs; it sends deliveries. */
 export type RunList = ListPage<MonitorRun>;
-/** @deprecated Monitors v1, removed on 9 March 2027. */
+/**
+ * @deprecated Monitors v1, removed on 9 March 2027. v2 results come in a
+ * delivery's `results`; `keenable.monitors.deliveryPage()` returns the rest as a `LiveResultPage`.
+ */
 export type ResultList = ListPage<MonitorResult>;
 /** @deprecated Monitors v1, removed on 9 March 2027. `keenable.monitors.deliveries()` returns a `LivePage<LiveDelivery>`. */
 export type DeliveryList = ListPage<MonitorDelivery>;
+/** @deprecated Monitors v1, removed on 9 March 2027. v2 has no page versions. */
 export type VersionList = ListPage<MonitorVersion>;
 
 type Json = Record<string, unknown>;
