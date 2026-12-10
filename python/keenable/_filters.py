@@ -9,9 +9,10 @@ that can silently fall out of step.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Any
 
+from ._json import JSONObject, JSONValue
 from .errors import KeenableInvalidRequestError
 
 
@@ -111,27 +112,27 @@ SEARCH_FILTERS: tuple[Filter, ...] = (
 TOOL_FILTERS: tuple[Filter, ...] = tuple(f for f in SEARCH_FILTERS if f.tool_exposed)
 
 
-def _schema(f: Filter) -> dict[str, Any]:
+def _schema(f: Filter) -> JSONObject:
     if f.json_type == "array":
         return {
             "type": "array",
             "items": {"type": "string"},
             "description": f.description,
         }
-    schema: dict[str, Any] = {"type": f.json_type, "description": f.description}
+    schema: JSONObject = {"type": f.json_type, "description": f.description}
     if f.enum is not None:
         schema["enum"] = list(f.enum)
     return schema
 
 
-def tool_properties() -> dict[str, Any]:
+def tool_properties() -> JSONObject:
     """The JSON-schema ``properties`` entries for the tool-exposed filters."""
     return {f.name: _schema(f) for f in TOOL_FILTERS}
 
 
-def tool_filter_kwargs(args: dict[str, Any]) -> dict[str, Any]:
+def tool_filter_kwargs(args: Mapping[str, JSONValue]) -> JSONObject:
     """Keep only the filters the tool schema actually offers the model."""
-    kwargs: dict[str, Any] = {}
+    kwargs: JSONObject = {}
     for f in TOOL_FILTERS:
         value = args.get(f.name)
         # A model's None and "" are unset; search() would send a list's "" as [""].

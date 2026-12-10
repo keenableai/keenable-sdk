@@ -49,7 +49,7 @@ jobs:
       - name: Ruff
         run: uv run --group dev ruff check . && uv run --group dev ruff format --check .
       - name: Mypy
-        run: uv run --group dev mypy keenable
+        run: uv run --group dev mypy keenable tests/typing
       # Report only: no threshold, so coverage can never fail the build.
       - name: Coverage report
         run: uv run --group dev pytest -q --cov=keenable --cov-branch --cov-report=term-missing
