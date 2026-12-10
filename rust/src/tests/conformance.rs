@@ -6,7 +6,7 @@
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
-use serde_json::{Map, Value};
+use serde_json::{json, Map, Value};
 
 use super::server::{deadline_server, start, Reply, Script, Server};
 use super::*;
@@ -804,6 +804,36 @@ async fn deadline() {
     report("deadline", failures);
 }
 
+fn webhook_monitor(data: &crate::WebhookEventData) -> Value {
+    match (&data.monitor, &data.live_monitor) {
+        (None, None) => Value::Null,
+        (None, Some(m)) => {
+            let schedule = match &m.schedule {
+                None => Value::Null,
+                Some(crate::LiveSchedule::Live) => json!("live"),
+                Some(crate::LiveSchedule::Interval(interval)) => {
+                    json!({"interval": interval, "cron": null, "timezone": null})
+                }
+                Some(crate::LiveSchedule::Cron { cron, timezone }) => {
+                    json!({"interval": null, "cron": cron, "timezone": timezone})
+                }
+            };
+            json!({
+                "version": "v2", "id": m.id, "status": m.status, "schedule": schedule,
+                "max_results": m.max_results, "snippet_max_length": m.snippet_max_length,
+                "deleted_at": m.deleted_at, "restorable_until": m.restorable_until,
+            })
+        }
+        (Some(m), None) => json!({
+            "version": "v1", "id": m.id, "status": m.status, "type": m.monitor_type,
+            "schedule": m.schedule.as_ref().map(|s| json!({
+                "type": s.schedule_type, "value": s.value, "timezone": s.timezone,
+            })),
+        }),
+        (Some(_), Some(_)) => panic!("an event decoded both a v1 and a v2 monitor"),
+    }
+}
+
 #[test]
 fn webhook() {
     let fixture = fixture();
@@ -828,58 +858,38 @@ fn webhook() {
         );
         let ok = match (&got, case["valid"].as_bool().unwrap()) {
             (Ok(event), true) => {
-                match event.event_type.as_str() {
-                    "monitor.delivered" => {
-                        let d = event.data.delivery.as_ref().expect("delivery");
-                        assert!(event.data.monitor.is_none() && event.data.live_monitor.is_none());
-                        assert_eq!(d.id, "dlv_41");
-                        assert_eq!(
-                            d.results[0].source_url.as_deref(),
-                            Some("https://example.com/feed")
-                        );
-                        assert_eq!(d.results[0].duplicates, 2);
-                        assert_eq!(d.next_cursor.as_deref(), Some("dlv_41.50"));
-                        assert_eq!(
+                if event.event_type == "monitor.delivered" {
+                    let d = event.data.delivery.as_ref().expect("delivery");
+                    assert!(event.data.monitor.is_none() && event.data.live_monitor.is_none());
+                    assert_eq!(d.id, "dlv_41");
+                    assert_eq!(
+                        d.results[0].source_url.as_deref(),
+                        Some("https://example.com/feed")
+                    );
+                    assert_eq!(d.results[0].duplicates, 2);
+                    assert_eq!(d.next_cursor.as_deref(), Some("dlv_41.50"));
+                    assert_eq!(
                             d.next_url.as_deref(),
                             Some("https://api.keenable.ai/v2/monitors/mon_test01/deliveries/dlv_41?cursor=dlv_41.50")
                         );
-                        let usage = d.usage.as_ref().expect("usage");
-                        let items: Vec<_> = usage
-                            .items
-                            .iter()
-                            .map(|i| (i.sku.as_str(), i.quantity))
-                            .collect();
-                        assert_eq!(
-                            items,
-                            vec![("monitors.delivery", 1), ("monitors.extra_result", 5)]
-                        );
-                        assert_eq!(usage.total.amount_decimal, "0.007");
-                    }
-                    "monitor.restored" => {
-                        assert!(event.data.monitor.is_none());
-                        let m = event.data.live_monitor.as_ref().expect("v2 monitor");
-                        assert_eq!(m.schedule, Some(crate::LiveSchedule::Live));
-                        assert_eq!(m.status, "active");
-                        assert_eq!((m.max_results, m.snippet_max_length), (Some(15), Some(500)));
-                        assert_eq!(m.min_importance, "notable");
-                    }
-                    "monitor.deleted" => {
-                        assert!(event.data.monitor.is_none());
-                        let m = event.data.live_monitor.as_ref().expect("v2 monitor");
-                        assert_eq!(m.status, "deleted");
-                        assert_eq!(
-                            m.schedule,
-                            Some(crate::LiveSchedule::Cron {
-                                cron: "0 9 * * 1-5".into(),
-                                timezone: Some("UTC".into())
-                            })
-                        );
-                        assert_eq!((m.max_results, m.snippet_max_length), (None, None));
-                        assert_eq!(m.deleted_at.as_deref(), Some("2026-11-17T17:20:00Z"));
-                        assert_eq!(m.restorable_until.as_deref(), Some("2026-12-17T17:20:00Z"));
-                    }
-                    _ => {}
+                    let usage = d.usage.as_ref().expect("usage");
+                    let items: Vec<_> = usage
+                        .items
+                        .iter()
+                        .map(|i| (i.sku.as_str(), i.quantity))
+                        .collect();
+                    assert_eq!(
+                        items,
+                        vec![("monitors.delivery", 1), ("monitors.extra_result", 5)]
+                    );
+                    assert_eq!(usage.total.amount_decimal, "0.007");
                 }
+                assert_eq!(
+                    webhook_monitor(&event.data),
+                    case["monitor"],
+                    "{}",
+                    name(case)
+                );
                 case["type"].as_str() == Some(event.event_type.as_str())
             }
             (Err(Error::WebhookVerification(_)), false) => true,

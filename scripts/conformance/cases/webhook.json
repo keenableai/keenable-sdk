@@ -1,5 +1,5 @@
 {
-  "_comment": "verify_webhook (Standard Webhooks). Each case starts from the defaults below and changes what it names: `headers` replaces those headers (null removes one), `header_case` \"upper\" sends the three names in upper case, `now` is the clock in Unix seconds, `tolerance` the allowed clock skew in seconds (default 300). The signature is HMAC-SHA256 over \"<webhook-id>.<webhook-timestamp>.<body>\", keyed by the base64-decoded secret after the whsec_ prefix (its bytes when that is not base64), sent base64-encoded as \"v1,<sig>\". valid: whether verification passes; type: the parsed event's type when it does.",
+  "_comment": "verify_webhook (Standard Webhooks). Each case starts from the defaults below and changes what it names: `headers` replaces those headers (null removes one), `header_case` \"upper\" sends the three names in upper case, `now` is the clock in Unix seconds, `tolerance` the allowed clock skew in seconds (default 300). The signature is HMAC-SHA256 over \"<webhook-id>.<webhook-timestamp>.<body>\", keyed by the base64-decoded secret after the whsec_ prefix (its bytes when that is not base64), sent base64-encoded as \"v1,<sig>\". valid: whether verification passes; type: the parsed event's type when it does. monitor, on an event that carries data.monitor: which monitor it decodes as (version v2, a LiveMonitor, when the object has max_results; v1, a Monitor, otherwise) and the fields it reads: for v2 id, status, schedule (\"live\" or {interval, cron, timezone}, null for one not sent), max_results, snippet_max_length, deleted_at and restorable_until; for v1 id, status, type and schedule ({type, value, timezone}). A case without monitor decodes no monitor.",
   "secret": "whsec_a2VlbmFibGUtbW9uaXRvcnMtd2ViaG9vay10ZXN0ISE=",
   "id": "msg_2nY8kTestVector01",
   "timestamp": "1763400000",
@@ -18,6 +18,7 @@
       "name": "a signed v2 monitor.restored with a live schedule",
       "valid": true,
       "type": "monitor.restored",
+      "monitor": {"version": "v2", "id": "mon_test01", "status": "active", "schedule": "live", "max_results": 15, "snippet_max_length": 500, "deleted_at": null, "restorable_until": null},
       "body": "{\"id\":\"msg_2nY8kTestVector01\",\"type\":\"monitor.restored\",\"created_at\":\"2026-11-17T17:20:00Z\",\"metadata\":{\"team\":\"research\"},\"data\":{\"monitor_id\":\"mon_test01\",\"monitor\":{\"id\":\"mon_test01\",\"name\":\"Markets\",\"search\":{\"query\":\"rates\",\"objective\":\"decisions\",\"exclude_domains\":null,\"moderation\":\"moderate\"},\"status\":\"active\",\"schedule\":\"live\",\"webhook\":{\"url\":\"https://example.com/hook\",\"events\":[\"monitor.delivered\",\"monitor.restored\"]},\"max_results\":15,\"min_importance\":\"notable\",\"snippet_max_length\":500,\"deduplicate\":true,\"metadata\":{\"team\":\"research\"},\"last_delivery_at\":\"2026-11-17T17:20:00Z\",\"next_delivery_at\":null,\"created_at\":\"2026-11-17T17:20:00Z\",\"updated_at\":\"2026-11-17T17:20:00Z\"}}}",
       "signature": "v1,kQusTQqIniM9DIZesvD9R2C2JO7jZc36SfIIJ0LJDvM="
     },
@@ -25,8 +26,17 @@
       "name": "a signed v2 monitor.deleted with a cron schedule",
       "valid": true,
       "type": "monitor.deleted",
+      "monitor": {"version": "v2", "id": "mon_test01", "status": "deleted", "schedule": {"interval": null, "cron": "0 9 * * 1-5", "timezone": "UTC"}, "max_results": null, "snippet_max_length": null, "deleted_at": "2026-11-17T17:20:00Z", "restorable_until": "2026-12-17T17:20:00Z"},
       "body": "{\"id\":\"msg_2nY8kTestVector01\",\"type\":\"monitor.deleted\",\"created_at\":\"2026-11-17T17:20:00Z\",\"metadata\":{\"team\":\"research\"},\"data\":{\"monitor_id\":\"mon_test01\",\"monitor\":{\"id\":\"mon_test01\",\"name\":\"Markets\",\"search\":{\"query\":\"rates\",\"objective\":\"decisions\",\"exclude_domains\":null,\"moderation\":\"moderate\"},\"status\":\"deleted\",\"schedule\":{\"cron\":\"0 9 * * 1-5\",\"timezone\":\"UTC\"},\"max_results\":null,\"min_importance\":\"notable\",\"snippet_max_length\":null,\"deduplicate\":true,\"metadata\":{\"team\":\"research\"},\"last_delivery_at\":\"2026-11-17T17:20:00Z\",\"next_delivery_at\":null,\"created_at\":\"2026-11-17T17:20:00Z\",\"updated_at\":\"2026-11-17T17:20:00Z\",\"deleted_at\":\"2026-11-17T17:20:00Z\",\"restorable_until\":\"2026-12-17T17:20:00Z\"}}}",
       "signature": "v1,EiZAg0wgBRRoK++Vj7P4NbOzLrf/OptIrgWWhekisWY="
+    },
+    {
+      "name": "a signed v1 monitor.deleted",
+      "valid": true,
+      "type": "monitor.deleted",
+      "monitor": {"version": "v1", "id": "mon_test02", "status": "paused", "type": "search", "schedule": {"type": "interval", "value": "1h", "timezone": null}},
+      "body": "{\"id\":\"msg_2nY8kTestVector01\",\"type\":\"monitor.deleted\",\"created_at\":\"2026-11-17T17:20:00Z\",\"metadata\":{\"team\":\"research\"},\"data\":{\"monitor_id\":\"mon_test02\",\"monitor\":{\"id\":\"mon_test02\",\"object\":\"monitor\",\"name\":\"LLM releases\",\"type\":\"search\",\"status\":\"paused\",\"disabled_reason\":null,\"search\":{\"query\":\"new open-weights LLM releases\",\"max_results\":10,\"include_domains\":null,\"exclude_domains\":null,\"content\":{\"text\":false}},\"page\":null,\"schedule\":{\"type\":\"interval\",\"value\":\"1h\",\"timezone\":null},\"output_schema\":null,\"webhook\":{\"url\":\"https://hooks.example.com/k\",\"events\":[\"monitor.deleted\"]},\"metadata\":{\"team\":\"research\"},\"last_run_at\":\"2026-11-17T17:00:00Z\",\"next_run_at\":null,\"upcoming_runs\":[],\"created_at\":\"2026-11-17T16:00:00Z\",\"updated_at\":\"2026-11-17T17:20:00Z\"}}}",
+      "signature": "v1,ufYlNqwOYe+6efd5ntkGHgL2gET84OPajSqpUCnsI0M="
     },
     {
       "name": "a valid signature",

@@ -6636,7 +6636,8 @@
       "now": 1763400000,
       "tolerance": 300,
       "valid": true,
-      "type": "monitor.delivered"
+      "type": "monitor.delivered",
+      "monitor": null
     },
     {
       "name": "a signed v2 monitor.restored with a live schedule",
@@ -6650,7 +6651,17 @@
       "now": 1763400000,
       "tolerance": 300,
       "valid": true,
-      "type": "monitor.restored"
+      "type": "monitor.restored",
+      "monitor": {
+        "version": "v2",
+        "id": "mon_test01",
+        "status": "active",
+        "schedule": "live",
+        "max_results": 15,
+        "snippet_max_length": 500,
+        "deleted_at": null,
+        "restorable_until": null
+      }
     },
     {
       "name": "a signed v2 monitor.deleted with a cron schedule",
@@ -6664,7 +6675,46 @@
       "now": 1763400000,
       "tolerance": 300,
       "valid": true,
-      "type": "monitor.deleted"
+      "type": "monitor.deleted",
+      "monitor": {
+        "version": "v2",
+        "id": "mon_test01",
+        "status": "deleted",
+        "schedule": {
+          "interval": null,
+          "cron": "0 9 * * 1-5",
+          "timezone": "UTC"
+        },
+        "max_results": null,
+        "snippet_max_length": null,
+        "deleted_at": "2026-11-17T17:20:00Z",
+        "restorable_until": "2026-12-17T17:20:00Z"
+      }
+    },
+    {
+      "name": "a signed v1 monitor.deleted",
+      "secret": "whsec_a2VlbmFibGUtbW9uaXRvcnMtd2ViaG9vay10ZXN0ISE=",
+      "headers": {
+        "webhook-id": "msg_2nY8kTestVector01",
+        "webhook-timestamp": "1763400000",
+        "webhook-signature": "v1,ufYlNqwOYe+6efd5ntkGHgL2gET84OPajSqpUCnsI0M="
+      },
+      "body": "{\"id\":\"msg_2nY8kTestVector01\",\"type\":\"monitor.deleted\",\"created_at\":\"2026-11-17T17:20:00Z\",\"metadata\":{\"team\":\"research\"},\"data\":{\"monitor_id\":\"mon_test02\",\"monitor\":{\"id\":\"mon_test02\",\"object\":\"monitor\",\"name\":\"LLM releases\",\"type\":\"search\",\"status\":\"paused\",\"disabled_reason\":null,\"search\":{\"query\":\"new open-weights LLM releases\",\"max_results\":10,\"include_domains\":null,\"exclude_domains\":null,\"content\":{\"text\":false}},\"page\":null,\"schedule\":{\"type\":\"interval\",\"value\":\"1h\",\"timezone\":null},\"output_schema\":null,\"webhook\":{\"url\":\"https://hooks.example.com/k\",\"events\":[\"monitor.deleted\"]},\"metadata\":{\"team\":\"research\"},\"last_run_at\":\"2026-11-17T17:00:00Z\",\"next_run_at\":null,\"upcoming_runs\":[],\"created_at\":\"2026-11-17T16:00:00Z\",\"updated_at\":\"2026-11-17T17:20:00Z\"}}}",
+      "now": 1763400000,
+      "tolerance": 300,
+      "valid": true,
+      "type": "monitor.deleted",
+      "monitor": {
+        "version": "v1",
+        "id": "mon_test02",
+        "status": "paused",
+        "type": "search",
+        "schedule": {
+          "type": "interval",
+          "value": "1h",
+          "timezone": null
+        }
+      }
     },
     {
       "name": "a valid signature",
@@ -6678,7 +6728,8 @@
       "now": 1763400000,
       "tolerance": 300,
       "valid": true,
-      "type": "monitor.result.found"
+      "type": "monitor.result.found",
+      "monitor": null
     },
     {
       "name": "the timestamp 300 s ago is within the default tolerance",
@@ -6692,7 +6743,8 @@
       "now": 1763400300,
       "tolerance": 300,
       "valid": true,
-      "type": "monitor.result.found"
+      "type": "monitor.result.found",
+      "monitor": null
     },
     {
       "name": "the timestamp 300 s ahead is within the default tolerance",
@@ -6706,7 +6758,8 @@
       "now": 1763399700,
       "tolerance": 300,
       "valid": true,
-      "type": "monitor.result.found"
+      "type": "monitor.result.found",
+      "monitor": null
     },
     {
       "name": "the timestamp 301 s ago is refused",
@@ -6720,7 +6773,8 @@
       "now": 1763400301,
       "tolerance": 300,
       "valid": false,
-      "type": null
+      "type": null,
+      "monitor": null
     },
     {
       "name": "the timestamp 301 s ahead is refused",
@@ -6734,7 +6788,8 @@
       "now": 1763399699,
       "tolerance": 300,
       "valid": false,
-      "type": null
+      "type": null,
+      "monitor": null
     },
     {
       "name": "a wider tolerance takes an older timestamp",
@@ -6748,7 +6803,8 @@
       "now": 1763400500,
       "tolerance": 600,
       "valid": true,
-      "type": "monitor.result.found"
+      "type": "monitor.result.found",
+      "monitor": null
     },
     {
       "name": "one of several signatures matches",
@@ -6762,7 +6818,8 @@
       "now": 1763400000,
       "tolerance": 300,
       "valid": true,
-      "type": "monitor.result.found"
+      "type": "monitor.result.found",
+      "monitor": null
     },
     {
       "name": "a signature of another version is not read",
@@ -6776,7 +6833,8 @@
       "now": 1763400000,
       "tolerance": 300,
       "valid": false,
-      "type": null
+      "type": null,
+      "monitor": null
     },
     {
       "name": "a wrong signature",
@@ -6790,7 +6848,8 @@
       "now": 1763400000,
       "tolerance": 300,
       "valid": false,
-      "type": null
+      "type": null,
+      "monitor": null
     },
     {
       "name": "a signature without its version",
@@ -6804,7 +6863,8 @@
       "now": 1763400000,
       "tolerance": 300,
       "valid": false,
-      "type": null
+      "type": null,
+      "monitor": null
     },
     {
       "name": "a changed body",
@@ -6818,7 +6878,8 @@
       "now": 1763400000,
       "tolerance": 300,
       "valid": false,
-      "type": null
+      "type": null,
+      "monitor": null
     },
     {
       "name": "a changed webhook-id",
@@ -6832,7 +6893,8 @@
       "now": 1763400000,
       "tolerance": 300,
       "valid": false,
-      "type": null
+      "type": null,
+      "monitor": null
     },
     {
       "name": "a missing webhook-id",
@@ -6845,7 +6907,8 @@
       "now": 1763400000,
       "tolerance": 300,
       "valid": false,
-      "type": null
+      "type": null,
+      "monitor": null
     },
     {
       "name": "a missing webhook-timestamp",
@@ -6858,7 +6921,8 @@
       "now": 1763400000,
       "tolerance": 300,
       "valid": false,
-      "type": null
+      "type": null,
+      "monitor": null
     },
     {
       "name": "a missing webhook-signature",
@@ -6871,7 +6935,8 @@
       "now": 1763400000,
       "tolerance": 300,
       "valid": false,
-      "type": null
+      "type": null,
+      "monitor": null
     },
     {
       "name": "a timestamp that is not a number",
@@ -6885,7 +6950,8 @@
       "now": 1763400000,
       "tolerance": 300,
       "valid": false,
-      "type": null
+      "type": null,
+      "monitor": null
     },
     {
       "name": "a 400-digit timestamp is refused",
@@ -6899,7 +6965,8 @@
       "now": 1763400000,
       "tolerance": 300,
       "valid": false,
-      "type": null
+      "type": null,
+      "monitor": null
     },
     {
       "name": "a 13-digit timestamp is refused even when its value is now and it is signed",
@@ -6913,7 +6980,8 @@
       "now": 1763400000,
       "tolerance": 300,
       "valid": false,
-      "type": null
+      "type": null,
+      "monitor": null
     },
     {
       "name": "header names in any case",
@@ -6927,7 +6995,8 @@
       "now": 1763400000,
       "tolerance": 300,
       "valid": true,
-      "type": "monitor.result.found"
+      "type": "monitor.result.found",
+      "monitor": null
     },
     {
       "name": "a secret without the whsec_ prefix",
@@ -6941,7 +7010,8 @@
       "now": 1763400000,
       "tolerance": 300,
       "valid": true,
-      "type": "monitor.result.found"
+      "type": "monitor.result.found",
+      "monitor": null
     },
     {
       "name": "a secret that is not base64 is used as its bytes",
@@ -6955,7 +7025,8 @@
       "now": 1763400000,
       "tolerance": 300,
       "valid": true,
-      "type": "monitor.result.found"
+      "type": "monitor.result.found",
+      "monitor": null
     },
     {
       "name": "a secret of only whsec_ has no key and is refused, even signed with the empty key",
@@ -6969,7 +7040,8 @@
       "now": 1763400000,
       "tolerance": 300,
       "valid": false,
-      "type": null
+      "type": null,
+      "monitor": null
     },
     {
       "name": "a signed body that is not JSON is refused",
@@ -6983,7 +7055,8 @@
       "now": 1763400000,
       "tolerance": 300,
       "valid": false,
-      "type": null
+      "type": null,
+      "monitor": null
     },
     {
       "name": "a signed JSON body that is not an object is refused",
@@ -6997,7 +7070,8 @@
       "now": 1763400000,
       "tolerance": 300,
       "valid": false,
-      "type": null
+      "type": null,
+      "monitor": null
     }
   ]
 }

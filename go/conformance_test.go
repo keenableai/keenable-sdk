@@ -174,6 +174,7 @@ type conformance struct {
 		Tolerance float64           `json:"tolerance"`
 		Valid     bool              `json:"valid"`
 		Type      *string           `json:"type"`
+		Monitor   map[string]any    `json:"monitor"`
 	} `json:"webhook"`
 }
 
@@ -1046,6 +1047,66 @@ func TestConformanceDeadline(t *testing.T) {
 	}
 }
 
+func wireText(v *string) any {
+	if v == nil {
+		return nil
+	}
+	return *v
+}
+
+func wireInt(v *int) any {
+	if v == nil {
+		return nil
+	}
+	return float64(*v)
+}
+
+func blankAsNull(v string) any {
+	if v == "" {
+		return nil
+	}
+	return v
+}
+
+func checkWebhookMonitor(t *testing.T, want map[string]any, data keenable.WebhookEventData) {
+	t.Helper()
+	got := map[string]any{}
+	switch {
+	case want == nil:
+		if data.Monitor != nil || data.LiveMonitor != nil {
+			t.Fatalf("want no monitor, got %+v %+v", data.Monitor, data.LiveMonitor)
+		}
+		return
+	case want["version"] == "v2":
+		m := data.LiveMonitor
+		if data.Monitor != nil || m == nil {
+			t.Fatalf("want a v2 monitor, got v1 %+v", data.Monitor)
+		}
+		var schedule any
+		if m.Schedule.IsLive() {
+			schedule = "live"
+		} else if m.Schedule != nil {
+			schedule = map[string]any{"interval": blankAsNull(m.Schedule.Interval), "cron": blankAsNull(m.Schedule.Cron), "timezone": blankAsNull(m.Schedule.Timezone)}
+		}
+		got = map[string]any{"version": "v2", "id": m.ID, "status": m.Status, "schedule": schedule,
+			"max_results": wireInt(m.MaxResults), "snippet_max_length": wireInt(m.SnippetMaxLength),
+			"deleted_at": wireText(m.DeletedAt), "restorable_until": wireText(m.RestorableUntil)}
+	case want["version"] == "v1":
+		m := data.Monitor
+		if data.LiveMonitor != nil || m == nil {
+			t.Fatalf("want a v1 monitor, got v2 %+v", data.LiveMonitor)
+		}
+		var schedule any
+		if m.Schedule != nil {
+			schedule = map[string]any{"type": m.Schedule.Type, "value": wireText(m.Schedule.Value), "timezone": wireText(m.Schedule.Timezone)}
+		}
+		got = map[string]any{"version": "v1", "id": m.ID, "status": m.Status, "type": m.Type, "schedule": schedule}
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("monitor %v, want %v", got, want)
+	}
+}
+
 func TestConformanceWebhook(t *testing.T) {
 	for _, tc := range loadConformance(t).Webhook {
 		t.Run(tc.Name, func(t *testing.T) {
@@ -1083,20 +1144,8 @@ func TestConformanceWebhook(t *testing.T) {
 					u.Items[1].SKU != "monitors.extra_result" || u.Items[1].Quantity != 5 || u.Total.AmountDecimal != "0.007" {
 					t.Fatalf("unexpected v2 usage: %+v", u)
 				}
-			case "monitor.restored":
-				m := event.Data.LiveMonitor
-				if event.Data.Monitor != nil || m == nil || !m.Schedule.IsLive() || m.Status != "active" || m.MaxResults == nil || *m.MaxResults != 15 ||
-					m.SnippetMaxLength == nil || *m.SnippetMaxLength != 500 || m.MinImportance != "notable" {
-					t.Fatalf("unexpected v2 monitor: %+v", m)
-				}
-			case "monitor.deleted":
-				m := event.Data.LiveMonitor
-				if event.Data.Monitor != nil || m == nil || m.Status != "deleted" || m.Schedule.IsLive() || m.Schedule.Cron != "0 9 * * 1-5" || m.Schedule.Timezone != "UTC" ||
-					m.MaxResults != nil || m.SnippetMaxLength != nil || m.DeletedAt == nil || *m.DeletedAt != "2026-11-17T17:20:00Z" ||
-					m.RestorableUntil == nil || *m.RestorableUntil != "2026-12-17T17:20:00Z" {
-					t.Fatalf("unexpected deleted v2 monitor: %+v", m)
-				}
 			}
+			checkWebhookMonitor(t, tc.Monitor, event.Data)
 			if event.Type != *tc.Type {
 				t.Fatalf("type %q, want %q", event.Type, *tc.Type)
 			}

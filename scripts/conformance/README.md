@@ -303,3 +303,9 @@ delivery as a Standard Webhook:
 - A matching signature over a body that is not a JSON object fails too.
 - A failure is the SDK's webhook verification error; a pass returns the parsed
   event, whose `type` the case names.
+- An event whose `data.monitor` is an object with `max_results` carries a v2
+  monitor (`LiveMonitor`); any other `data.monitor` object is a v1 `Monitor`.
+  A case's `monitor` names the version it must decode as and the fields read
+  from it (v2: `id`, `status`, `schedule`, `max_results`,
+  `snippet_max_length`, `deleted_at`, `restorable_until`; v1: `id`, `status`,
+  `type`, `schedule`); a valid case without `monitor` decodes neither.

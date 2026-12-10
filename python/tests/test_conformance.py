@@ -543,9 +543,6 @@ def test_webhook(case: dict[str, Any]) -> None:
     else:
         assert case["valid"]
         assert event.type == case["type"]
-        from keenable.live_monitors import Monitor as LiveMonitor
-        from keenable.live_monitors import Schedule as LiveSchedule
-
         if event.type == "monitor.delivered":
             delivery = event.data.delivery
             assert delivery is not None and delivery.id == "dlv_41"
@@ -563,20 +560,47 @@ def test_webhook(case: dict[str, Any]) -> None:
                 ("monitors.extra_result", 5),
             ]
             assert delivery.usage.total.amount_decimal == "0.007"
-        if event.type == "monitor.restored":
-            monitor = event.data.monitor
-            assert isinstance(monitor, LiveMonitor)
-            assert monitor.schedule == "live" and monitor.status == "active"
-            assert (monitor.max_results, monitor.snippet_max_length) == (15, 500)
-            assert monitor.min_importance == "notable"
-        if event.type == "monitor.deleted":
-            monitor = event.data.monitor
-            assert isinstance(monitor, LiveMonitor)
-            assert monitor.status == "deleted"
-            assert monitor.schedule == LiveSchedule(cron="0 9 * * 1-5", timezone="UTC")
-            assert monitor.deleted_at == "2026-11-17T17:20:00Z"
-            assert monitor.restorable_until == "2026-12-17T17:20:00Z"
-            assert monitor.max_results is None and monitor.snippet_max_length is None
+        assert _webhook_monitor(event.data.monitor) == case["monitor"]
+
+
+def _webhook_monitor(monitor: Any) -> dict[str, Any] | None:
+    from keenable.live_monitors import Monitor as LiveMonitor
+    from keenable.monitors import Monitor as V1Monitor
+
+    if monitor is None:
+        return None
+    schedule = monitor.schedule
+    if isinstance(monitor, LiveMonitor):
+        return {
+            "version": "v2",
+            "id": monitor.id,
+            "status": monitor.status,
+            "schedule": schedule
+            if schedule is None or schedule == "live"
+            else {
+                "interval": schedule.interval,
+                "cron": schedule.cron,
+                "timezone": schedule.timezone,
+            },
+            "max_results": monitor.max_results,
+            "snippet_max_length": monitor.snippet_max_length,
+            "deleted_at": monitor.deleted_at,
+            "restorable_until": monitor.restorable_until,
+        }
+    assert isinstance(monitor, V1Monitor)
+    return {
+        "version": "v1",
+        "id": monitor.id,
+        "status": monitor.status,
+        "type": monitor.type,
+        "schedule": None
+        if schedule is None
+        else {
+            "type": schedule.type,
+            "value": schedule.value,
+            "timezone": schedule.timezone,
+        },
+    }
 
 
 # --- the whole-attempt deadline -----------------------------------------------

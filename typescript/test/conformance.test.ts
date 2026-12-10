@@ -30,6 +30,8 @@ import type {
 } from "../src/index.js";
 import { backoffMs, retryAfterHeader } from "../src/client.js";
 import { SEARCH_FILTERS } from "../src/filters.js";
+import type { LiveMonitor } from "../src/live-monitors.js";
+import type { Monitor } from "../src/monitors.js";
 
 type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 
@@ -117,6 +119,7 @@ interface Fixture {
     tolerance: number;
     valid: boolean;
     type: string | null;
+    monitor: Record<string, unknown> | null;
   }[];
 }
 
@@ -685,6 +688,38 @@ describe("the whole-attempt deadline", () => {
   });
 });
 
+function webhookMonitor(monitor: Monitor | LiveMonitor | undefined): Record<string, unknown> | null {
+  if (monitor === undefined) return null;
+  if ("maxResults" in monitor) {
+    const schedule = monitor.schedule;
+    return {
+      version: "v2",
+      id: monitor.id,
+      status: monitor.status,
+      schedule:
+        schedule === "live" || schedule === undefined || schedule === null
+          ? (schedule ?? null)
+          : {
+              interval: schedule.interval ?? null,
+              cron: schedule.cron ?? null,
+              timezone: schedule.timezone ?? null,
+            },
+      max_results: monitor.maxResults,
+      snippet_max_length: monitor.snippetMaxLength,
+      deleted_at: monitor.deletedAt ?? null,
+      restorable_until: monitor.restorableUntil ?? null,
+    };
+  }
+  const schedule = monitor.schedule;
+  return {
+    version: "v1",
+    id: monitor.id,
+    status: monitor.status,
+    type: monitor.type,
+    schedule: schedule ? { type: schedule.type, value: schedule.value, timezone: schedule.timezone } : null,
+  };
+}
+
 describe("webhook", () => {
   it.each(FIXTURE.webhook.map((c) => [c.name, c] as const))("%s", async (_name, c) => {
     const verify = verifyWebhook(new TextEncoder().encode(c.body), c.headers, c.secret, {
@@ -710,25 +745,7 @@ describe("webhook", () => {
           },
         });
       }
-      if (event.type === "monitor.restored") {
-        expect(event.data.monitor).toMatchObject({
-          status: "active",
-          schedule: "live",
-          maxResults: 15,
-          snippetMaxLength: 500,
-          minImportance: "notable",
-        });
-      }
-      if (event.type === "monitor.deleted") {
-        expect(event.data.monitor).toMatchObject({
-          status: "deleted",
-          schedule: { cron: "0 9 * * 1-5", timezone: "UTC" },
-          maxResults: null,
-          snippetMaxLength: null,
-          deletedAt: "2026-11-17T17:20:00Z",
-          restorableUntil: "2026-12-17T17:20:00Z",
-        });
-      }
+      expect(webhookMonitor(event.data.monitor)).toEqual(c.monitor);
     } else {
       await expect(verify).rejects.toBeInstanceOf(WebhookVerificationError);
     }
