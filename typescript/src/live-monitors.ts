@@ -111,6 +111,10 @@ export interface LiveDelivery {
   webhookStatus: "pending" | "sent" | "failed" | null;
   webhookStatusCode: number | null;
 }
+/**
+ * Which monitors a bulk call changes: `ids`, or a `filter`, never both.
+ * @inline
+ */
 type Selector =
   | { ids: string[]; filter?: never }
   | {
@@ -139,11 +143,15 @@ export interface LivePage<T> {
   nextCursor?: string | null;
   requestId?: string;
 }
-/** Only the fields sent change; inside `search`, the fields left out keep their values. */
+/**
+ * Only the fields sent change; inside `search`, the fields left out keep their values.
+ * @inline
+ */
 type Patch = Omit<LiveFields, "search"> & {
   search?: Partial<LiveSearch>;
   status?: "active" | "paused";
 };
+/** @inline */
 type ListOptions = RequestOptions & {
   status?: "active" | "paused" | "deleted";
   name?: string;

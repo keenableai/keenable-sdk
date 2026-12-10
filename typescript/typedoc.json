@@ -17,7 +17,6 @@
     "GitHub": "https://github.com/keenableai/keenable-sdk"
   },
   "treatWarningsAsErrors": true,
-  "intentionallyNotExported": ["ListOptions", "Patch", "Selector"],
   "validation": {
     "notExported": true,
     "invalidLink": true,
