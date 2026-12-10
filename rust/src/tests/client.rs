@@ -732,6 +732,10 @@ async fn keenable_log_child() {
 
 #[test]
 fn keenable_log_debug_prints_to_stderr() {
+    let line = regex::Regex::new(
+        r"^keenable: method=POST path=/v1/search attempt=1 status=200 elapsed_ms=\d+ retry=false request_id=req-9$",
+    )
+    .unwrap();
     for (value, printed) in [(Some("debug"), true), (None, false)] {
         let mut child = std::process::Command::new(std::env::current_exe().unwrap());
         child
@@ -760,11 +764,7 @@ fn keenable_log_debug_prints_to_stderr() {
             .collect();
         if printed {
             assert_eq!(lines.len(), 1, "{stderr}");
-            let re = regex::Regex::new(
-                r"^keenable: method=POST path=/v1/search attempt=1 status=200 elapsed_ms=\d+ retry=false request_id=req-9$",
-            )
-            .unwrap();
-            assert!(re.is_match(lines[0]), "{stderr}");
+            assert!(line.is_match(lines[0]), "{stderr}");
             assert!(!stderr.contains(SECRET) && !stderr.contains(SECRET_QUERY));
         } else {
             assert!(lines.is_empty(), "{stderr}");
