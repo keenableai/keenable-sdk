@@ -16,6 +16,7 @@ import sys
 import threading
 import time
 import unicodedata
+import warnings
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from datetime import datetime, timezone
@@ -68,6 +69,11 @@ _INITIAL_RETRY_DELAY = 0.5
 _MAX_RETRY_DELAY = 8.0
 # A server-requested wait longer than this (seconds) is not waited out.
 _MAX_RETRY_AFTER_WAIT = 60.0
+
+_MONITORS_V1_DEPRECATED = (
+    "client.monitors_v1 (Monitors v1) is deprecated and is removed on 9 March 2027; "
+    "use client.monitors (Live Monitors v2), which returns LiveMonitor"
+)
 
 # Endpoints are named once; the keyless variant of each is the same path with a
 # `/public` suffix, so a new endpoint is one name rather than two constants.
@@ -1451,9 +1457,27 @@ class Keenable(_BaseClient):
         # the SDK cannot reach into a client you pass, so there it keeps
         # httpx's per-phase meaning.
         self._bounds_attempts = self._owns_client and _bound_by_deadline(self._client)
-        self.monitors_v1 = LegacyMonitors(self)
+        self._monitors_v1 = LegacyMonitors(self)
+        self._monitors_v1_warned = False
         self.monitors = Monitors(self)
         """Keenable Monitors: standing searches that report new results."""
+
+    @property
+    def monitors_v1(self) -> LegacyMonitors:
+        """The v1 Monitors API (``/v1/monitors``).
+
+        Deprecated: v1 is removed on 9 March 2027. Use :attr:`monitors`
+        (Live Monitors v2), which returns :class:`LiveMonitor`. The first
+        access on a client emits a :class:`DeprecationWarning`.
+        """
+        if not self._monitors_v1_warned:
+            self._monitors_v1_warned = True
+            warnings.warn(_MONITORS_V1_DEPRECATED, DeprecationWarning, stacklevel=2)
+        return self._monitors_v1
+
+    @monitors_v1.setter
+    def monitors_v1(self, value: LegacyMonitors) -> None:
+        self._monitors_v1 = value
 
     def _monitors_request(
         self,
@@ -1810,9 +1834,27 @@ class AsyncKeenable(_BaseClient):
         self._use_client_timeout = client is not None and isinstance(timeout, _Unset)
         self._client = client or httpx.AsyncClient(timeout=self._timeout)
         self._owns_client = client is None
-        self.monitors_v1 = LegacyAsyncMonitors(self)
+        self._monitors_v1 = LegacyAsyncMonitors(self)
+        self._monitors_v1_warned = False
         self.monitors = AsyncMonitors(self)
         """Keenable Monitors, with awaitable methods."""
+
+    @property
+    def monitors_v1(self) -> LegacyAsyncMonitors:
+        """The v1 Monitors API (``/v1/monitors``).
+
+        Deprecated: v1 is removed on 9 March 2027. Use :attr:`monitors`
+        (Live Monitors v2), which returns :class:`LiveMonitor`. The first
+        access on a client emits a :class:`DeprecationWarning`.
+        """
+        if not self._monitors_v1_warned:
+            self._monitors_v1_warned = True
+            warnings.warn(_MONITORS_V1_DEPRECATED, DeprecationWarning, stacklevel=2)
+        return self._monitors_v1
+
+    @monitors_v1.setter
+    def monitors_v1(self, value: LegacyAsyncMonitors) -> None:
+        self._monitors_v1 = value
 
     async def _monitors_request(
         self,

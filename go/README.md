@@ -441,7 +441,9 @@ A `LiveDelivery` has `ID` (`dlv_` and a number), `DeliveredAt`, `Results`,
 
 `client.MonitorsV1` is the v1 Monitors API (`/v1/monitors`, topic and page
 monitors). It is deprecated and will be removed on 9 March 2027: move to
-`client.Monitors`.
+`client.Monitors`. `Monitor`, `MonitorsService`, `MonitorResult` and
+`MonitorDelivery` are the v1 types and are marked `Deprecated:`. The v2 client
+returns `LiveMonitor`, `LiveDelivery` and `LiveResult`.
 
 ### Verify webhooks
 

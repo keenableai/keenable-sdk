@@ -812,6 +812,10 @@ export class Keenable {
   private readonly fetchImpl: typeof globalThis.fetch;
   /** Keenable Monitors: standing searches that report new results. Needs an API key. */
   readonly monitors: LiveMonitors;
+  /**
+   * The v1 Monitors API (`/v1/monitors`).
+   * @deprecated Monitors v1, removed on 9 March 2027. Use `monitors` (Live Monitors v2), which returns `LiveMonitor`.
+   */
   readonly monitorsV1: Monitors;
 
   constructor(options: KeenableOptions = {}) {
