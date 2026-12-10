@@ -6,6 +6,7 @@ All notable changes to the `keenable` Python package. Versions follow
 ## Unreleased
 
 - **Added:** a generated API reference at https://keenableai.github.io/keenable-sdk/python/ (pdoc, rebuilt and published on pushes to `main` only, not on release tags), linked from the README and as the package's `Documentation` URL. `SearchResponse.query`, `results`, `mode` and `raw` now have docstrings.
+- **Changed:** the README links the Keenable Discord community and X account.
 
 ## 0.6.0
 

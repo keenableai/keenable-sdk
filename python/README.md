@@ -489,6 +489,11 @@ pushes to `main` only. To build it locally (from `python/`):
 ```bash
 uv run --group dev pdoc keenable keenable.live_monitors --docformat google --no-show-source -o api-docs
 ```
+## Community
+
+Questions, feedback and news: join the [Keenable Discord](https://discord.gg/be3QybVZ2P)
+and follow [@KeenableAI on X](https://x.com/KeenableAI). Report SDK bugs in the
+[issue tracker](https://github.com/keenableai/keenable-sdk/issues).
 
 ## License
 

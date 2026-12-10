@@ -6,6 +6,7 @@ All notable changes to the `keenable` npm package. Versions follow
 ## Unreleased
 
 - **Added:** a generated API reference at https://keenableai.github.io/keenable-sdk/typescript/ (TypeDoc, rebuilt and published on pushes to `main` only, not on release tags; `npm run docs` builds it locally), linked from the README. `SearchResponse.query`, `results`, `mode`, `raw` and `length`, and `KeenableAPIError.statusCode` and `body`, now have doc comments.
+- **Changed:** the README links the Keenable Discord community and X account.
 
 ## 0.6.0
 
