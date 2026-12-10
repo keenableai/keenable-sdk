@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Changed:** the README links the Keenable Discord community and X account.
+
 ## 0.6.0
 
 - **Changed (breaking):** The primary monitors client now uses Live Monitors v2. Use `MonitorsV1` for v1 topic and page monitors. V2 supports bulk operations, delivery usage and result pagination.
