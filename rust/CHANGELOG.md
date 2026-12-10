@@ -3,6 +3,7 @@
 ## Unreleased
 
 - **Added:** `anthropic_tools()` (`Vec<AnthropicToolDefinition>`) and `gemini_tools()` (`Vec<GeminiToolDefinition>`): `keenable_search` and `keenable_fetch` in the Anthropic Messages shape (`name`, `description`, `input_schema`) and the Gemini Interactions API shape (`type: "function"`, `name`, `description`, `parameters`), built from `tools()` so the definitions are the same. `run_tool_call` already takes an Anthropic `tool_use` block's `input` and a Gemini function call's `arguments` as a `serde_json::Value`.
+- **Changed:** the README links the Keenable Discord community and X account.
 
 ## 0.6.0
 

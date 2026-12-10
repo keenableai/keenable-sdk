@@ -3,6 +3,7 @@
 ## Unreleased
 
 - **Added:** `AnthropicTools` (`[]AnthropicToolDefinition`) and `GeminiTools` (`[]GeminiToolDefinition`): `keenable_search` and `keenable_fetch` in the Anthropic Messages shape (`name`, `description`, `input_schema`) and the Gemini Interactions API shape (`type: "function"`, `name`, `description`, `parameters`), built from `Tools` so the definitions are the same. `RunToolCall` already takes an Anthropic `tool_use` block's `Input` (`json.RawMessage`) and a Gemini Interactions `FunctionCallStep`'s `Arguments` (`map[string]any`) as they come.
+- **Changed:** the README links the Keenable Discord community and X account.
 
 ## 0.6.0
 

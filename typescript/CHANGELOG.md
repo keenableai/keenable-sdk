@@ -7,6 +7,7 @@ All notable changes to the `keenable` npm package. Versions follow
 
 - **Added:** `ANTHROPIC_TOOLS` and `GEMINI_TOOLS` (types `AnthropicToolDefinition`, `GeminiToolDefinition`): `keenable_search` and `keenable_fetch` in the Anthropic Messages shape (`name`, `description`, `input_schema`) and the Gemini Interactions API shape (`type: "function"`, `name`, `description`, `parameters`), built from `TOOLS` so the definitions are the same.
 - **Changed:** `runToolCall`'s `args` is typed `unknown`, so an Anthropic `tool_use` block's `input` or a Gemini `function_call`'s `arguments` passes without a cast. What it accepts at run time is unchanged: a JSON object string or an object; anything else throws `KeenableInvalidRequestError`.
+- **Changed:** the README links the Keenable Discord community and X account.
 
 ## 0.6.0
 
