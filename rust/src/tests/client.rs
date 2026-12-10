@@ -530,6 +530,248 @@ async fn billing_retries_and_sends_the_call_headers() {
     assert_eq!(seen[1].header("X-API-Key"), Some("k"));
 }
 
+const SECRET: &str = "sk-secret-key-must-not-appear";
+const SECRET_HEADER: &str = "header-secret-must-not-appear";
+const SECRET_QUERY: &str = "query-text-must-not-appear";
+
+/// A client with a key and a secret default header, recording its waits and
+/// debug lines on this thread.
+fn logged(server: &Server, retries: u32) -> Client {
+    crate::test_hooks::start_recording();
+    crate::test_hooks::start_recording_logs();
+    Client::with_options(Options {
+        api_key: Some(SECRET.into()),
+        base_url: Some(server.base_url.clone()),
+        max_retries: Some(retries),
+        headers: [("X-Proxy-Token".to_string(), SECRET_HEADER.to_string())].into(),
+        ..Default::default()
+    })
+    .unwrap()
+}
+
+fn assert_lines(lines: &[String], patterns: &[&str]) {
+    assert_eq!(lines.len(), patterns.len(), "{lines:?}");
+    for (line, pattern) in lines.iter().zip(patterns) {
+        let re = regex::Regex::new(pattern).unwrap();
+        assert!(re.is_match(line), "{line} does not match {pattern}");
+        for secret in [SECRET, SECRET_HEADER, SECRET_QUERY] {
+            assert!(!line.contains(secret), "{line} holds a secret");
+        }
+    }
+}
+
+#[tokio::test]
+async fn debug_lines_one_per_attempt_without_the_key() {
+    let server = start(Script::Replies(vec![
+        Reply::new(503, r#"{"message":"busy"}"#).header("X-Request-Id", "req-1"),
+        Reply::new(200, r#"{"query":"q","results":[]}"#).header("X-Request-Id", "req-2"),
+    ]))
+    .await;
+    logged(&server, 1).search(SECRET_QUERY).await.unwrap();
+    let waits = crate::test_hooks::take_waits();
+    let lines = crate::test_hooks::take_logs();
+    assert_eq!(waits.len(), 1);
+    let wait = waits[0].as_millis();
+    let first = format!(
+        r"^method=POST path=/v1/search attempt=1 status=503 elapsed_ms=\d+ retry=true wait_ms={wait} request_id=req-1$"
+    );
+    assert_lines(
+        &lines,
+        &[
+            &first,
+            r"^method=POST path=/v1/search attempt=2 status=200 elapsed_ms=\d+ retry=false request_id=req-2$",
+        ],
+    );
+    assert_eq!(server.requests()[0].header("X-API-Key"), Some(SECRET));
+}
+
+#[tokio::test]
+async fn debug_lines_for_a_failure_and_a_redirect() {
+    let server = start(Script::Replies(vec![
+        Reply::new(503, "{}").header("X-Request-Id", "req-1")
+    ]))
+    .await;
+    logged(&server, 0).search("q").await.unwrap_err();
+    assert_lines(
+        &crate::test_hooks::take_logs(),
+        &[
+            r"^method=POST path=/v1/search attempt=1 status=503 elapsed_ms=\d+ retry=false request_id=req-1$",
+        ],
+    );
+
+    let server = start(Script::Replies(vec![
+        Reply::new(302, "").header("Location", "https://elsewhere.example/")
+    ]))
+    .await;
+    logged(&server, 2).billing().await.unwrap_err();
+    assert_lines(
+        &crate::test_hooks::take_logs(),
+        &[r"^method=GET path=/v1/billing attempt=1 error=redirect elapsed_ms=\d+ retry=false$"],
+    );
+}
+
+#[tokio::test]
+async fn debug_lines_never_hold_webhook_secrets_or_the_query_string() {
+    const HOOK_HEADER: &str = "hook-header-must-not-appear";
+    const HOOK_SECRET: &str = "whsec_hook-secret-must-not-appear";
+    const LIST_NAME: &str = "list-name-must-not-appear";
+    let monitor = json!({
+        "id": "m", "name": "n", "status": "active",
+        "search": {"query": "q", "objective": null, "exclude_domains": null, "moderation": "moderate"},
+        "schedule": {"interval": "90m"},
+        "webhook": {"url": "https://example.com/hook", "events": ["monitor.delivered"], "secret": HOOK_SECRET},
+        "max_results": null, "min_importance": "notable",
+        "last_delivery_at": null, "next_delivery_at": null,
+        "created_at": "2026-12-07T08:00:00Z", "updated_at": "2026-12-07T08:00:00Z"
+    });
+    let failed = Reply::new(503, &json!({ "message": HOOK_SECRET }).to_string());
+    let server = start(Script::Replies(vec![
+        failed.clone(),
+        Reply::new(201, &monitor.to_string()),
+        failed,
+        Reply::new(
+            200,
+            &json!({"data": [monitor], "has_more": false}).to_string(),
+        ),
+    ]))
+    .await;
+    let client = logged(&server, 1);
+    let params = crate::LiveCreateParams {
+        search: crate::LiveSearch {
+            query: "q".into(),
+            ..Default::default()
+        },
+        webhook: Some(crate::LiveWebhook {
+            url: "https://example.com/hook".into(),
+            headers: Some([("Authorization".to_string(), format!("Bearer {HOOK_HEADER}"))].into()),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    client.monitors().create(&params, Some("k")).await.unwrap();
+    client
+        .monitors()
+        .list(&crate::MonitorListParams {
+            name: Some(LIST_NAME.into()),
+            metadata: [("team".to_string(), LIST_NAME.to_string())].into(),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    let seen = server.requests();
+    assert!(String::from_utf8_lossy(&seen[0].body).contains(HOOK_HEADER));
+    assert!(seen[2].query.iter().any(|(_, v)| v == LIST_NAME));
+    let lines = crate::test_hooks::take_logs();
+    assert_eq!(lines.len(), 4, "{lines:?}");
+    for line in &lines {
+        assert!(line.contains(" path=/v2/monitors "), "{line}");
+        for secret in [
+            SECRET,
+            SECRET_HEADER,
+            HOOK_HEADER,
+            HOOK_SECRET,
+            LIST_NAME,
+            "?",
+        ] {
+            assert!(!line.contains(secret), "{line} holds a secret");
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_dropped_call_logs_its_attempt_as_canceled() {
+    // A server that accepts and never answers.
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base_url = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move {
+        let mut held = Vec::new();
+        while let Ok((socket, _)) = listener.accept().await {
+            held.push(socket);
+        }
+    });
+    crate::test_hooks::start_recording_logs();
+    let client = Client::with_options(Options {
+        api_key: Some(SECRET.into()),
+        base_url: Some(base_url),
+        ..Default::default()
+    })
+    .unwrap();
+    let outer = std::time::Duration::from_millis(200);
+    tokio::time::timeout(outer, client.search("q"))
+        .await
+        .unwrap_err();
+    assert_lines(
+        &crate::test_hooks::take_logs(),
+        &[r"^method=POST path=/v1/search attempt=1 error=canceled elapsed_ms=\d+ retry=false$"],
+    );
+}
+
+/// The child half of `keenable_log_debug_prints_to_stderr`: one search, with
+/// no `log` logger installed.
+#[tokio::test]
+async fn keenable_log_child() {
+    if std::env::var_os("KEENABLE_LOG_CHILD").is_none() {
+        return;
+    }
+    let server = start(Script::Replies(vec![Reply::new(
+        200,
+        r#"{"query":"q","results":[]}"#,
+    )
+    .header("X-Request-Id", "req-9")]))
+    .await;
+    Client::with_options(Options {
+        api_key: Some(SECRET.into()),
+        base_url: Some(server.base_url.clone()),
+        ..Default::default()
+    })
+    .unwrap()
+    .search(SECRET_QUERY)
+    .await
+    .unwrap();
+}
+
+#[test]
+fn keenable_log_debug_prints_to_stderr() {
+    let line = regex::Regex::new(
+        r"^keenable: method=POST path=/v1/search attempt=1 status=200 elapsed_ms=\d+ retry=false request_id=req-9$",
+    )
+    .unwrap();
+    for (value, printed) in [(Some("debug"), true), (None, false)] {
+        let mut child = std::process::Command::new(std::env::current_exe().unwrap());
+        child
+            .args([
+                "--exact",
+                "tests::client::keenable_log_child",
+                "--nocapture",
+            ])
+            .env("KEENABLE_LOG_CHILD", "1")
+            .env_remove("KEENABLE_LOG");
+        if let Some(value) = value {
+            child.env("KEENABLE_LOG", value);
+        }
+        let out = child.output().unwrap();
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(out.status.success(), "{stderr}");
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        assert!(
+            stdout.contains("1 passed"),
+            "the child test did not run: {stdout}"
+        );
+        assert!(!stdout.contains("keenable: "), "{stdout}");
+        let lines: Vec<&str> = stderr
+            .lines()
+            .filter(|l| l.starts_with("keenable: "))
+            .collect();
+        if printed {
+            assert_eq!(lines.len(), 1, "{stderr}");
+            assert!(line.is_match(lines[0]), "{stderr}");
+            assert!(!stderr.contains(SECRET) && !stderr.contains(SECRET_QUERY));
+        } else {
+            assert!(lines.is_empty(), "{stderr}");
+        }
+    }
+}
+
 #[tokio::test]
 async fn identity_reads_the_key_owner_and_retries() {
     let server = start(Script::Replies(vec![

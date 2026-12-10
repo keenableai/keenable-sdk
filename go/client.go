@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"math"
 	"math/rand/v2"
 	"net"
@@ -98,6 +99,12 @@ type Options struct {
 	// not close it. Redirects are still never followed, whatever its
 	// CheckRedirect says, so X-API-Key goes only to the configured host.
 	HTTPClient *http.Client
+	// Logger receives one debug record per attempt: the method, the URL's
+	// path, the attempt number, the status (or what failed), the elapsed
+	// time, the retry decision and wait, and the request id. Never the API
+	// key, other headers or bodies. Nil logs nothing, unless KEENABLE_LOG is
+	// "debug": then the records go to stderr through a [slog.TextHandler].
+	Logger *slog.Logger
 }
 
 // Client calls the Keenable web search API.
@@ -125,6 +132,8 @@ type Client struct {
 	maxRetries    int
 	// defaultHeaders is a copy of Options.Headers.
 	defaultHeaders map[string]string
+	// logger takes the debug records; nil logs nothing.
+	logger *slog.Logger
 	// Monitors is Keenable Monitors: standing searches that report new results
 	// as they appear. It needs an API key.
 	Monitors *LiveMonitorsService
@@ -312,6 +321,7 @@ func New(opts *Options) (*Client, error) {
 		clientSource:   source,
 		maxRetries:     maxRetries,
 		defaultHeaders: headers,
+		logger:         resolveLogger(opts.Logger),
 	}
 	c.MonitorsV1 = &MonitorsService{client: c}
 	c.Monitors = &LiveMonitorsService{transport: c.MonitorsV1}
@@ -646,21 +656,19 @@ func (c *Client) sendStatus(ctx context.Context, method, rawURL string, body []b
 	timeout = min(timeout, maxTimeout)
 	header := c.headers(body != nil, extra)
 	for retry := 0; ; retry++ {
+		started := time.Now()
 		data, id, status, err := c.attempt(ctx, method, rawURL, body, header, timeout)
 		if err == nil {
+			c.logAttempt(ctx, rawURL, attemptLog{method: method, attempt: retry + 1, status: status, requestID: requestID(data, id)}, started)
 			return data, id, status, nil
 		}
-		if retry >= retries || (!safe && !isRateLimited(err)) {
-			return nil, "", 0, err
-		}
-		wait, ok := retryDelay(err, retry, rand.Float64())
-		if !ok {
-			return nil, "", 0, err
-		}
-		// A wait the caller's deadline cannot outlast would only end in
-		// ctx.Err(); return the error that caused it instead, with its
-		// RetryAfter, Fix and RequestID.
-		if deadline, has := ctx.Deadline(); has && time.Until(deadline) <= wait {
+		wait, retrying := retryWait(ctx, err, retry, retries, safe)
+		failedStatus, failure, requestID := failureOf(err)
+		c.logAttempt(ctx, rawURL, attemptLog{
+			method: method, attempt: retry + 1, status: failedStatus, failure: failure,
+			retry: retrying, waitMS: wait.Milliseconds(), requestID: requestID,
+		}, started)
+		if !retrying {
 			return nil, "", 0, err
 		}
 		if serr := sleep(ctx, wait); serr != nil {
@@ -669,7 +677,27 @@ func (c *Client) sendStatus(ctx context.Context, method, rawURL string, body []b
 	}
 }
 
-// attempt sends one request with its own deadline and decodes the reply.
+// retryWait is how long to wait before retrying after err, and whether to
+// retry at all. When safe is false only a 429 is retried.
+func retryWait(ctx context.Context, err error, retry, retries int, safe bool) (time.Duration, bool) {
+	if retry >= retries || (!safe && !isRateLimited(err)) {
+		return 0, false
+	}
+	wait, ok := retryDelay(err, retry, rand.Float64())
+	if !ok {
+		return 0, false
+	}
+	// A wait the caller's deadline cannot outlast would only end in
+	// ctx.Err(); return the error that caused it instead, with its
+	// RetryAfter, Fix and RequestID.
+	if deadline, has := ctx.Deadline(); has && time.Until(deadline) <= wait {
+		return 0, false
+	}
+	return wait, true
+}
+
+// attempt sends one request with its own deadline and decodes the reply. It
+// returns the body, the X-Request-Id header and the status.
 func (c *Client) attempt(ctx context.Context, method, rawURL string, body []byte, header http.Header, timeout time.Duration) (map[string]any, string, int, error) {
 	var reader io.Reader
 	if body != nil {

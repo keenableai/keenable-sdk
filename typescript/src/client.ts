@@ -8,6 +8,7 @@ import {
   KeenableTimeoutError,
 } from "./errors.js";
 import type { KeenableAPIErrorDetails, KeenableErrorType, RateLimitInfo } from "./errors.js";
+import { attemptLine, resolveLogger } from "./debug.js";
 import { SEARCH_FILTERS } from "./filters.js";
 import { LiveMonitors } from "./live-monitors.js";
 import { Monitors } from "./monitors.js";
@@ -32,6 +33,7 @@ import type {
   BillingPrice,
   Identity,
   Money,
+  KeenableLogger,
   KeenableOptions,
   FetchOptions,
   RequestOptions,
@@ -695,6 +697,25 @@ export function retryDelayMs(error: unknown, retry: number): number | undefined 
   return undefined;
 }
 
+/** A failed attempt's status (or what failed instead) and request id, for the debug line. */
+function failure(error: unknown): [number | null, string | null, string | undefined] {
+  if (error instanceof KeenableAPIError) return [error.statusCode, null, error.requestId];
+  if (error instanceof KeenableTimeoutError) return [null, "timeout", undefined];
+  if (error instanceof KeenableRedirectError) return [null, "redirect", undefined];
+  if (error instanceof KeenableConnectionError) return [null, "connection", undefined];
+  // The caller's signal aborted the call; its reason is what was thrown.
+  return [null, "canceled", undefined];
+}
+
+/** Whether an async logger returned a promise, which may still reject. */
+function isThenable(value: unknown): value is PromiseLike<unknown> {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    typeof (value as { then?: unknown }).then === "function"
+  );
+}
+
 /** A 429: the API refused the request before acting on it. */
 function isRateLimited(error: unknown): boolean {
   return error instanceof KeenableAPIError && error.statusCode === 429;
@@ -810,6 +831,7 @@ export class Keenable {
   private readonly maxRetries: number;
   private readonly defaultHeaders: Record<string, string>;
   private readonly fetchImpl: typeof globalThis.fetch;
+  private readonly logger?: KeenableLogger;
   /** Keenable Monitors: standing searches that report new results. Needs an API key. */
   readonly monitors: LiveMonitors;
   /**
@@ -832,6 +854,7 @@ export class Keenable {
       );
     }
     this.fetchImpl = fetchImpl;
+    this.logger = resolveLogger(options.logger);
     this.monitors = new LiveMonitors((call, options) => this.monitorsRequest(call, options));
     this.monitorsV1 = new Monitors((call, options) => this.monitorsRequest(call, options));
   }
@@ -1071,16 +1094,60 @@ export class Keenable {
     );
 
     for (let retry = 0; ; retry += 1) {
+      const started = performance.now();
+      let result: { data: Record<string, unknown>; requestId?: string; status: number };
       try {
-        return await this.attempt(url, { ...init, headers }, timeoutMs, options.signal);
+        result = await this.attempt(url, { ...init, headers }, timeoutMs, options.signal);
       } catch (error) {
+        const canceled = options.signal?.aborted === true;
         const delay =
-          retry < maxRetries && (safe || isRateLimited(error))
+          !canceled && retry < maxRetries && (safe || isRateLimited(error))
             ? retryDelayMs(error, retry)
             : undefined;
+        if (this.logger) {
+          const [status, failed, requestId] = canceled
+            ? [null, "canceled", undefined]
+            : failure(error);
+          this.log(init.method, url, retry, started, status, failed, delay, requestId);
+        }
         if (delay === undefined) throw error;
         await sleep(delay, options.signal);
+        continue;
       }
+      this.log(init.method, url, retry, started, result.status, null, undefined, result.requestId);
+      return result;
+    }
+  }
+
+  /** Logs one attempt when a logger is set. Never a header or a body. */
+  private log(
+    method: string,
+    url: string,
+    retry: number,
+    started: number,
+    status: number | null,
+    error: string | null,
+    delay: number | undefined,
+    requestId: string | undefined,
+  ): void {
+    if (!this.logger) return;
+    const line = attemptLine({
+      method,
+      path: new URL(url).pathname,
+      attempt: retry + 1,
+      status,
+      error,
+      elapsedMs: performance.now() - started,
+      retry: delay !== undefined,
+      waitMs: delay ?? null,
+      requestId: requestId ?? null,
+    });
+    // A logger that fails, now or later, must not change the outcome of a call.
+    try {
+      const pending: unknown = this.logger.debug(line);
+      if (isThenable(pending)) Promise.resolve(pending).catch(() => undefined);
+    } catch {
+      // Ignored, as above.
     }
   }
 

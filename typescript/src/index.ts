@@ -44,6 +44,7 @@ export type {
   BillingPrice,
   Identity,
   Money,
+  KeenableLogger,
   KeenableOptions,
   FetchOptions,
   RequestOptions,
