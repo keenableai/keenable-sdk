@@ -957,18 +957,23 @@ async fn user_agent_default() {
 }
 
 #[test]
-fn user_agent_known_arch() {
+fn user_agent_known_names() {
     let fixture = fixture();
-    let mut want: Vec<&str> = fixture["user_agent"]["known_arch"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|a| a.as_str().unwrap())
-        .collect();
-    let mut got = crate::user_agent::KNOWN_ARCH.to_vec();
-    want.sort_unstable();
-    got.sort_unstable();
-    assert_eq!(got, want);
+    for (key, list) in [
+        ("known_os", crate::user_agent::KNOWN_OS),
+        ("known_arch", crate::user_agent::KNOWN_ARCH),
+    ] {
+        let mut want: Vec<&str> = fixture["user_agent"][key]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|a| a.as_str().unwrap())
+            .collect();
+        let mut got = list.to_vec();
+        want.sort_unstable();
+        got.sort_unstable();
+        assert_eq!(got, want, "{key}");
+    }
 }
 
 #[test]

@@ -194,6 +194,7 @@ type conformance struct {
 			Reported string `json:"reported"`
 			Sent     string `json:"sent"`
 		} `json:"runtime_version"`
+		KnownOS   []string `json:"known_os"`
 		KnownArch []string `json:"known_arch"`
 		Platform  []struct {
 			Name     string    `json:"name"`
@@ -1209,14 +1210,20 @@ func TestConformanceUserAgentRuntimeVersion(t *testing.T) {
 	}
 }
 
-func TestConformanceUserAgentKnownArch(t *testing.T) {
-	want := loadConformance(t).UserAgent.KnownArch
-	got := map[string]bool{}
-	for _, a := range want {
-		got[a] = true
-	}
-	if !reflect.DeepEqual(got, keenable.KnownArch) {
-		t.Fatalf("knownArch differs from the fixture's %q", want)
+func TestConformanceUserAgentKnownNames(t *testing.T) {
+	ua := loadConformance(t).UserAgent
+	for _, tc := range []struct {
+		name string
+		want []string
+		got  map[string]bool
+	}{{"known_os", ua.KnownOS, keenable.KnownOS}, {"known_arch", ua.KnownArch, keenable.KnownArch}} {
+		want := map[string]bool{}
+		for _, a := range tc.want {
+			want[a] = true
+		}
+		if !reflect.DeepEqual(tc.got, want) {
+			t.Fatalf("%s differs from the fixture's %q", tc.name, tc.want)
+		}
 	}
 }
 
@@ -1244,9 +1251,14 @@ func TestConformanceUserAgentDefault(t *testing.T) {
 	if len(parts) != want.Parts {
 		t.Fatalf("parts %q, want %d", parts, want.Parts)
 	}
-	// CI builds with a release toolchain, whose version has no suffix.
-	if want.Runtime == nil || parts[1] != *want.Runtime+"/"+strings.TrimPrefix(runtime.Version(), "go") {
-		t.Fatalf("runtime %q", parts[1])
+	if want.Runtime == nil {
+		t.Fatal("go needs a runtime name")
+	}
+	wantRuntime := keenable.FormatUserAgent([][2]string{
+		{*want.Runtime, keenable.ReleaseVersion(strings.TrimPrefix(runtime.Version(), "go"))},
+	})
+	if parts[1] != wantRuntime {
+		t.Fatalf("runtime %q, want %q", parts[1], wantRuntime)
 	}
 	if parts[2] != runtime.GOOS+"/"+runtime.GOARCH {
 		t.Fatalf("platform %q", parts[2])

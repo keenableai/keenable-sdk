@@ -42,6 +42,7 @@ var (
 	ReleaseVersion  = releaseVersion
 	PlatformPart    = platformPart
 	KnownArch       = knownArch
+	KnownOS         = knownOS
 )
 
 var RetryAfterAt = retryAfterAt

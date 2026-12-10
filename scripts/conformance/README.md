@@ -321,13 +321,15 @@ single spaces, and nothing else: no host name, user, path, key or locale.
 
 - Python: `keenable-python/<v> python/<sys.version_info major.minor.micro>
   <os>/<arch>`. The OS is `sys.platform` without trailing digits (`win32` is
-  `windows`); the architecture is `os.uname().machine`, or
-  `PROCESSOR_ARCHITECTURE` on Windows. Worked out on the first request, not at
-  import, and without `platform`, which can query WMI on Windows.
+  `windows`); the architecture is `os.uname().machine`, or on Windows
+  `PROCESSOR_ARCHITECTURE`, the process's own architecture (not
+  `PROCESSOR_ARCHITEW6432`). Worked out on the first request, not at import,
+  and without `platform`, which can query WMI on Windows.
 - TypeScript: `keenable-typescript/<v>`, then `node/<v>`, `bun/<v>` or
   `deno/<v>` with `process.platform`/`process.arch` (Deno: `Deno.build`), or
-  `edge-runtime` or `workerd` alone (Workers: `navigator.userAgent` or the
-  `WebSocketPair` global); nothing more where it cannot tell.
+  `edge-runtime` or `workerd` alone (Workers: `navigator.userAgent` is
+  `Cloudflare-Workers`, or, with no `navigator`, both the `WebSocketPair` and
+  `HTMLRewriter` globals); nothing more where it cannot tell.
 - Go: `keenable-go/<v> go/<release in runtime.Version()> <GOOS>/<GOARCH>`.
 - Rust: `keenable-rust/<v> <OS>/<ARCH>` from `std::env::consts`. No compiler
   version: it is not known without a build script.
@@ -335,9 +337,12 @@ single spaces, and nothing else: no host name, user, path, key or locale.
 Only the leading release number of a runtime version is sent
 (`runtime_version`): `X.Y` or `X.Y.Z`, with an optional `betaN` or `rcN`
 straight after it. A toolchain's build suffix, commit or host name is dropped,
-and a version with no release number sends the runtime name alone. The OS and
-architecture are lowercased, and an architecture not in `known_arch` is
-dropped, leaving the OS alone (`platform`); this keeps an AIX machine ID out.
+and a version with no release number sends the runtime name alone. Go and
+TypeScript run these cases; Python builds its version from
+`sys.version_info` and Rust sends none. The OS and architecture are
+lowercased. An OS not in `known_os` drops the whole part (this keeps a custom
+Python `MACHDEP` out), and an architecture not in `known_arch` is dropped,
+leaving the OS alone (`platform`; this keeps an AIX machine ID out).
 Otherwise the architecture is the runtime's own name for it (`x86_64`, `amd64`,
 `x64`), not normalised. Formatting (`format`): each part is a name and a version; each
 of the two has every run of characters other than ASCII letters, digits, `.`,

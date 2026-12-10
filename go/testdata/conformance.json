@@ -7343,6 +7343,34 @@
         "sent": ""
       }
     ],
+    "known_os": [
+      "linux",
+      "darwin",
+      "macos",
+      "windows",
+      "win32",
+      "cygwin",
+      "aix",
+      "freebsd",
+      "openbsd",
+      "netbsd",
+      "dragonfly",
+      "solaris",
+      "illumos",
+      "sunos",
+      "android",
+      "ios",
+      "js",
+      "wasi",
+      "wasip1",
+      "emscripten",
+      "haiku",
+      "fuchsia",
+      "redox",
+      "hurd",
+      "plan9",
+      "zos"
+    ],
     "known_arch": [
       "x86_64",
       "amd64",
@@ -7382,7 +7410,19 @@
       "sparc64",
       "wasm",
       "wasm32",
-      "wasm64"
+      "wasm64",
+      "mips32r6",
+      "mips64r6",
+      "sparc",
+      "m68k",
+      "csky",
+      "hexagon",
+      "xtensa",
+      "avr",
+      "bpf",
+      "msp430",
+      "nvptx64",
+      "amdgpu"
     ],
     "platform": [
       {
@@ -7432,6 +7472,22 @@
           "arm64"
         ],
         "sent": ""
+      },
+      {
+        "name": "an unknown OS drops the part",
+        "reported": [
+          "linux-build01.corp.example",
+          "x86_64"
+        ],
+        "sent": ""
+      },
+      {
+        "name": "a Rust MIPS R6 target",
+        "reported": [
+          "linux",
+          "mips64r6"
+        ],
+        "sent": "linux/mips64r6"
       }
     ],
     "override": [

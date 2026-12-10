@@ -13,11 +13,13 @@ import json
 import platform
 import re
 import socket
+import sys
 import threading
 import time
 from collections.abc import Iterator
 from datetime import datetime
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import httpx
@@ -40,12 +42,13 @@ from keenable import (
     run_tool_call,
     verify_webhook,
 )
+from keenable import _user_agent as ua_module
 from keenable import client as client_module
 from keenable._user_agent import (
     KNOWN_ARCH,
+    KNOWN_OS,
     format_user_agent,
     platform_part,
-    release_version,
 )
 
 FIXTURE: dict[str, Any] = json.loads(
@@ -626,15 +629,11 @@ def test_user_agent_format(case: dict[str, Any]) -> None:
     assert format_user_agent(parts) == case["sent"]
 
 
-@pytest.mark.parametrize(
-    "case",
-    [pytest.param(c, id=c["name"]) for c in FIXTURE["user_agent"]["runtime_version"]],
-)
-def test_user_agent_runtime_version(case: dict[str, Any]) -> None:
-    assert release_version(case["reported"]) == case["sent"]
+# runtime_version is for free-form runtime versions; Python uses sys.version_info.
 
 
-def test_user_agent_known_arch() -> None:
+def test_user_agent_known_names() -> None:
+    assert sorted(KNOWN_OS) == sorted(FIXTURE["user_agent"]["known_os"])
     assert sorted(KNOWN_ARCH) == sorted(FIXTURE["user_agent"]["known_arch"])
 
 
@@ -647,16 +646,67 @@ def test_user_agent_platform(case: dict[str, Any]) -> None:
     assert format_user_agent([platform_part(os_name, arch)]) == case["sent"]
 
 
+@pytest.fixture
+def fresh_user_agent() -> Iterator[None]:
+    ua_module.user_agent.cache_clear()
+    yield
+    ua_module.user_agent.cache_clear()
+
+
+_VERSION_INFO = SimpleNamespace(major=3, minor=12, micro=4)
+
+
+@pytest.mark.parametrize("kind", CLIENTS)
+@pytest.mark.parametrize(
+    ("platform_name", "env", "machine", "sent"),
+    [
+        ("linux", {}, "x86_64", "python/3.12.4 linux/x86_64"),
+        ("aix", {}, "0002FBB2D900", "python/3.12.4 aix"),
+        ("linux-build01.corp.example", {}, "x86_64", "python/3.12.4"),
+        (
+            "win32",
+            {"PROCESSOR_ARCHITECTURE": "x86", "PROCESSOR_ARCHITEW6432": "AMD64"},
+            None,
+            "python/3.12.4 windows/x86",
+        ),
+    ],
+)
+async def test_user_agent_sent_for_platform(
+    kind: str,
+    platform_name: str,
+    env: dict[str, str],
+    machine: str | None,
+    sent: str,
+    waits: list[float],
+    monkeypatch: pytest.MonkeyPatch,
+    fresh_user_agent: None,
+) -> None:
+    fake_sys = SimpleNamespace(platform=platform_name, version_info=_VERSION_INFO)
+    monkeypatch.setattr(ua_module, "sys", fake_sys)
+    if machine is None:
+        monkeypatch.delattr(ua_module.os, "uname", raising=False)
+    else:
+        uname = SimpleNamespace(machine=machine)
+        monkeypatch.setattr(ua_module.os, "uname", lambda: uname, raising=False)
+    for name, value in env.items():
+        monkeypatch.setenv(name, value)
+    outcome = await run(kind, [SEARCH_OK], waits)
+    want = f"keenable-python/{__version__} {sent}"
+    assert outcome.requests[0].headers["User-Agent"] == want
+
+
 @pytest.mark.parametrize("kind", CLIENTS)
 async def test_user_agent_default(kind: str, waits: list[float]) -> None:
     want = FIXTURE["user_agent"]["sdk"]["python"]
     outcome = await run(kind, [SEARCH_OK], waits)
     sent = outcome.requests[0].headers["User-Agent"]
     parts = sent.split(" ")
+    v = sys.version_info
+    host = format_user_agent([platform_part(platform.system(), platform.machine())])
     assert parts[0] == f"{want['product']}/{__version__}"
     assert len(parts) == want["parts"]
-    assert parts[1] == f"{want['runtime']}/{platform.python_version()}"
-    assert parts[2] == f"{platform.system().lower()}/{platform.machine().lower()}"
+    assert parts[1] == f"{want['runtime']}/{v.major}.{v.minor}.{v.micro}"
+    assert parts[2] == host
     assert all(re.fullmatch(r"[A-Za-z0-9._+-]+(/[A-Za-z0-9._+-]+)?", p) for p in parts)
 
 

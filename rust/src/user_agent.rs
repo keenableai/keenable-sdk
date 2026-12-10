@@ -18,59 +18,41 @@ pub(crate) static USER_AGENT: LazyLock<String> = LazyLock::new(|| {
     format_user_agent(&[("keenable-rust", VERSION), (os.as_str(), arch.as_str())])
 });
 
-/// The only architectures sent; `known_arch` in
+/// The only OS names sent; `known_os` in
 /// scripts/conformance/cases/user-agent.json.
-pub(crate) const KNOWN_ARCH: &[&str] = &[
-    "x86_64",
-    "amd64",
-    "x64",
-    "x86",
-    "i386",
-    "i486",
-    "i586",
-    "i686",
-    "386",
-    "ia32",
-    "aarch64",
-    "arm64",
-    "arm64be",
-    "aarch64_be",
-    "arm",
-    "armv6l",
-    "armv7l",
-    "armv8l",
-    "ppc",
-    "ppc64",
-    "ppc64le",
-    "powerpc",
-    "powerpc64",
-    "s390",
-    "s390x",
-    "riscv32",
-    "riscv64",
-    "mips",
-    "mipsel",
-    "mipsle",
-    "mips64",
-    "mips64el",
-    "mips64le",
-    "loong64",
-    "loongarch64",
-    "sparc64",
-    "wasm",
-    "wasm32",
-    "wasm64",
+#[rustfmt::skip]
+pub(crate) const KNOWN_OS: &[&str] = &[
+    "linux", "darwin", "macos", "windows", "win32", "cygwin", "aix", "freebsd",
+    "openbsd", "netbsd", "dragonfly", "solaris", "illumos", "sunos", "android",
+    "ios", "js", "wasi", "wasip1", "emscripten", "haiku", "fuchsia", "redox",
+    "hurd", "plan9", "zos",
 ];
 
-/// Both halves lowercased; an architecture not in `KNOWN_ARCH` is dropped.
+/// The only architectures sent; `known_arch` in
+/// scripts/conformance/cases/user-agent.json.
+#[rustfmt::skip]
+pub(crate) const KNOWN_ARCH: &[&str] = &[
+    "x86_64", "amd64", "x64", "x86", "i386", "i486", "i586", "i686", "386",
+    "ia32", "aarch64", "arm64", "arm64be", "aarch64_be", "arm", "armv6l",
+    "armv7l", "armv8l", "ppc", "ppc64", "ppc64le", "powerpc", "powerpc64",
+    "s390", "s390x", "riscv32", "riscv64", "mips", "mipsel", "mipsle", "mips64",
+    "mips64el", "mips64le", "mips32r6", "mips64r6", "loong64", "loongarch64",
+    "sparc", "sparc64", "wasm", "wasm32", "wasm64", "m68k", "csky", "hexagon",
+    "xtensa", "avr", "bpf", "msp430", "nvptx64", "amdgpu",
+];
+
+/// Both halves lowercased. An OS not in `KNOWN_OS` drops the part; an
+/// architecture not in `KNOWN_ARCH` is dropped.
 pub(crate) fn platform_part(os: &str, arch: &str) -> (String, String) {
-    let arch = arch.to_ascii_lowercase();
-    let arch = if KNOWN_ARCH.contains(&arch.as_str()) {
-        arch
+    let (os, arch) = (os.to_ascii_lowercase(), arch.to_ascii_lowercase());
+    if !KNOWN_OS.contains(&os.as_str()) {
+        return (String::new(), String::new());
+    }
+    if KNOWN_ARCH.contains(&arch.as_str()) {
+        (os, arch)
     } else {
-        String::new()
-    };
-    (os.to_ascii_lowercase(), arch)
+        (os, String::new())
+    }
 }
 
 fn allowed(c: char) -> bool {

@@ -27,26 +27,38 @@ func releaseVersion(reported string) string {
 	return releasePattern.FindString(reported)
 }
 
-// knownArch is the only architectures sent, matching known_arch in
-// scripts/conformance/cases/user-agent.json.
-var knownArch = func() map[string]bool {
+func nameSet(names string) map[string]bool {
 	m := map[string]bool{}
-	for _, a := range strings.Fields(`x86_64 amd64 x64 x86 i386 i486 i586 i686 386 ia32
-		aarch64 arm64 arm64be aarch64_be arm armv6l armv7l armv8l ppc ppc64 ppc64le
-		powerpc powerpc64 s390 s390x riscv32 riscv64 mips mipsel mipsle mips64
-		mips64el mips64le loong64 loongarch64 sparc64 wasm wasm32 wasm64`) {
-		m[a] = true
+	for _, n := range strings.Fields(names) {
+		m[n] = true
 	}
 	return m
-}()
+}
 
-// platformPart lowercases both halves and drops an unknown architecture.
+// knownOS and knownArch are the only names sent, matching known_os and
+// known_arch in scripts/conformance/cases/user-agent.json.
+var (
+	knownOS = nameSet(`linux darwin macos windows win32 cygwin aix freebsd openbsd
+		netbsd dragonfly solaris illumos sunos android ios js wasi wasip1 emscripten
+		haiku fuchsia redox hurd plan9 zos`)
+	knownArch = nameSet(`x86_64 amd64 x64 x86 i386 i486 i586 i686 386 ia32
+		aarch64 arm64 arm64be aarch64_be arm armv6l armv7l armv8l ppc ppc64 ppc64le
+		powerpc powerpc64 s390 s390x riscv32 riscv64 mips mipsel mipsle mips64
+		mips64el mips64le mips32r6 mips64r6 loong64 loongarch64 sparc sparc64 wasm
+		wasm32 wasm64 m68k csky hexagon xtensa avr bpf msp430 nvptx64 amdgpu`)
+)
+
+// platformPart lowercases both halves. An unknown OS drops the part; an
+// unknown architecture is dropped.
 func platformPart(os, arch string) [2]string {
-	arch = strings.ToLower(arch)
+	os, arch = strings.ToLower(os), strings.ToLower(arch)
+	if !knownOS[os] {
+		return [2]string{}
+	}
 	if !knownArch[arch] {
 		arch = ""
 	}
-	return [2]string{strings.ToLower(os), arch}
+	return [2]string{os, arch}
 }
 
 const maxUserAgentPart = 64

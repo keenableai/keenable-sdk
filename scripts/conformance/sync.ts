@@ -375,10 +375,10 @@ function userAgent(): Obj {
       fail(`user_agent: sdk.${lang} needs a product and parts`);
     }
   }
+  const pair = (p: Json) => Array.isArray(p) && p.length === 2 && p.every((s) => typeof s === "string");
   const format = (source.format as Obj[]).map((item) => {
     const name = item.name as string;
     const parts = item.parts as Json[];
-    const pair = (p: Json) => Array.isArray(p) && p.length === 2 && p.every((s) => typeof s === "string");
     if (!parts.every(pair)) fail(`user_agent ${name}: each part is [name, version]`);
     return { name, parts, sent: item.sent as string };
   });
@@ -388,14 +388,19 @@ function userAgent(): Obj {
     }
     return { name: item.name as string, reported: item.reported, sent: item.sent };
   });
-  const knownArch = source.known_arch as Json[];
-  if (!knownArch.every((a) => typeof a === "string" && a === a.toLowerCase())) {
-    fail("user_agent: known_arch is lowercase strings");
-  }
+  const lowerList = (key: string): Json[] => {
+    const list = source[key];
+    if (!Array.isArray(list) || !list.every((a) => typeof a === "string" && a === a.toLowerCase())) {
+      fail(`user_agent: ${key} is lowercase strings`);
+    }
+    return list;
+  };
+  const knownOs = lowerList("known_os");
+  const knownArch = lowerList("known_arch");
   const platform = (source.platform as Obj[]).map((item) => {
-    const reported = item.reported as Json[];
-    if (!Array.isArray(reported) || reported.length !== 2 || typeof item.sent !== "string") {
-      fail(`user_agent ${String(item.name)}: reported is [os, arch], sent a string`);
+    const reported = item.reported as Json;
+    if (!pair(reported) || typeof item.sent !== "string") {
+      fail(`user_agent ${String(item.name)}: reported is [os, arch] strings, sent a string`);
     }
     return { name: item.name as string, reported, sent: item.sent };
   });
@@ -409,7 +414,7 @@ function userAgent(): Obj {
   uniqueNames("user_agent.runtime_version", runtimeVersion);
   uniqueNames("user_agent.platform", platform);
   uniqueNames("user_agent.override", override);
-  return { sdk, format, runtime_version: runtimeVersion, known_arch: knownArch, platform, override };
+  return { sdk, format, runtime_version: runtimeVersion, known_os: knownOs, known_arch: knownArch, platform, override };
 }
 
 /** The fixture's exact text for the case files on disk. */

@@ -29,12 +29,26 @@ describe("runtimeParts", () => {
     expect(runtimeParts({ navigator: { userAgent: "Cloudflare-Workers" } })).toEqual([["workerd", ""]]);
   });
 
-  it("names workerd from WebSocketPair when Node compatibility is on and navigator is off", () => {
+  it("names workerd when Node compatibility is on and navigator is off", () => {
     const parts = runtimeParts({
       WebSocketPair: function WebSocketPair() {},
+      HTMLRewriter: function HTMLRewriter() {},
       process: { versions: { node: "22.0.0" }, platform: "linux", arch: "x64" },
     });
     expect(parts).toEqual([["workerd", ""]]);
+  });
+
+  it("keeps Node when a Workers shim installs WebSocketPair", () => {
+    const proc = { versions: { node: "22.1.0" }, platform: "linux", arch: "x64" };
+    const shim = function WebSocketPair() {};
+    expect(runtimeParts({ WebSocketPair: shim, navigator: { userAgent: "Node.js/22" }, process: proc })).toEqual([
+      ["node", "22.1.0"],
+      ["linux", "x64"],
+    ]);
+    expect(runtimeParts({ WebSocketPair: shim, process: proc })).toEqual([
+      ["node", "22.1.0"],
+      ["linux", "x64"],
+    ]);
   });
 
   it("sends only the release number and a known architecture", () => {

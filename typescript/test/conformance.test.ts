@@ -30,7 +30,7 @@ import type {
 } from "../src/index.js";
 import { backoffMs, retryAfterHeader } from "../src/client.js";
 import { SEARCH_FILTERS } from "../src/filters.js";
-import { formatUserAgent, KNOWN_ARCH, platformPart, releaseVersion, VERSION } from "../src/user-agent.js";
+import { formatUserAgent, KNOWN_ARCH, KNOWN_OS, platformPart, releaseVersion, VERSION } from "../src/user-agent.js";
 import type { LiveMonitor } from "../src/live-monitors.js";
 import type { Monitor } from "../src/monitors.js";
 
@@ -129,6 +129,7 @@ interface Fixture {
     >;
     format: { name: string; parts: [string, string][]; sent: string }[];
     runtime_version: { name: string; reported: string; sent: string }[];
+    known_os: string[];
     known_arch: string[];
     platform: { name: string; reported: [string, string]; sent: string }[];
     override: {
@@ -784,7 +785,7 @@ describe("the User-Agent", () => {
     const parts = sent.split(" ");
     expect(parts[0]).toBe(`${want.product}/${VERSION}`);
     expect(parts).toHaveLength(want.parts);
-    expect(parts[1]).toBe(`${want.runtime}/${process.versions.node}`);
+    expect(parts[1]).toBe(formatUserAgent([[want.runtime ?? "", releaseVersion(process.versions.node)]]));
     expect(parts[2]).toBe(`${process.platform}/${process.arch}`);
     for (const part of parts) expect(part).toMatch(/^[A-Za-z0-9._+-]+(\/[A-Za-z0-9._+-]+)?$/);
   });
@@ -793,7 +794,8 @@ describe("the User-Agent", () => {
     expect(releaseVersion(c.reported)).toBe(c.sent);
   });
 
-  it("known architectures", () => {
+  it("known OS and architecture names", () => {
+    expect([...KNOWN_OS].sort()).toEqual([...ua.known_os].sort());
     expect([...KNOWN_ARCH].sort()).toEqual([...ua.known_arch].sort());
   });
 
