@@ -561,6 +561,20 @@ describe("runToolCall", () => {
     }
   });
 
+  it("forwards only transport settings from a reused options object", async () => {
+    const { client, seen } = mockClient(routed);
+    const reused = { site: "cerebras.ai", prompt: "summarize", headers: { "x-run": "1" } };
+    await runToolCall(client, "keenable_search", { query: "q" }, reused);
+    await runToolCall(client, "keenable_fetch", { urls: ["https://example.com"] }, reused);
+    expect(seen).toHaveLength(2);
+    for (const { init } of seen) {
+      const body = JSON.parse(String(init.body));
+      expect(body.site).toBeUndefined();
+      expect(body.prompt).toBeUndefined();
+      expect(new Headers(init.headers).get("x-run")).toBe("1");
+    }
+  });
+
   it("sends nothing when the signal is already aborted", async () => {
     const { client, seen } = mockClient(routed);
     const caller = new AbortController();

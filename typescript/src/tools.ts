@@ -217,10 +217,13 @@ export async function runToolCall(
   options: RequestOptions = {},
 ): Promise<string> {
   const parsed = parseArguments(args);
+  // Only transport settings: a reused SearchOptions must not add filters the model left out.
+  const { signal, timeoutMs, maxRetries, headers } = options;
+  const transport: RequestOptions = { signal, timeoutMs, maxRetries, headers };
 
   if (name === "keenable_search") {
     const query = requireString(parsed.query, "keenable_search needs a 'query'");
-    const response = await client.search(query, { ...options, ...toolFilterOptions(parsed) });
+    const response = await client.search(query, { ...transport, ...toolFilterOptions(parsed) });
     return response.toContext();
   }
 
@@ -231,7 +234,7 @@ export async function runToolCall(
       if (value !== undefined && value !== null && value !== "") fetchOptions[option] = value;
     }
     const response = await client.fetch(fetchUrls(parsed), {
-      ...options,
+      ...transport,
       ...fetchOptions,
     } as FetchOptions);
     return pagesContext(response.results, fetchOptions.maxChars);
