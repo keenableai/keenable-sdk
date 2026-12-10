@@ -435,7 +435,8 @@ export type MonitorList = ListPage<Monitor>;
 export type RunList = ListPage<MonitorRun>;
 /**
  * @deprecated Monitors v1, removed on 9 March 2027. v2 results come in a
- * delivery's `results`; `keenable.monitors.deliveryPage()` returns the rest as a `LiveResultPage`.
+ * delivery's `results`; `keenable.monitors.deliveryPage()` returns the next
+ * `LiveResultPage`: follow its `nextCursor` until it is null.
  */
 export type ResultList = ListPage<MonitorResult>;
 /** @deprecated Monitors v1, removed on 9 March 2027. `keenable.monitors.deliveries()` returns a `LivePage<LiveDelivery>`. */

@@ -122,8 +122,9 @@ def test_monitors_v1_warns_once_per_client(cls: type[Keenable | AsyncKeenable]) 
         assert keenable.monitors_v1 is first
         keenable.monitors.create  # noqa: B018 # v2 does not warn
     assert caught == []
-    keenable.monitors_v1 = first
-    assert keenable.monitors_v1 is first
+    replacement = type(first)(keenable)
+    keenable.monitors_v1 = replacement
+    assert keenable.monitors_v1 is replacement
 
 
 def test_create_sends_the_body_and_an_idempotency_key() -> None:
