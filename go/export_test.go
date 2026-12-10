@@ -39,6 +39,9 @@ var (
 	// FormatUserAgent and UserAgent are the User-Agent rule and its value.
 	FormatUserAgent = formatUserAgent
 	UserAgent       = userAgent
+	ReleaseVersion  = releaseVersion
+	PlatformPart    = platformPart
+	KnownArch       = knownArch
 )
 
 var RetryAfterAt = retryAfterAt

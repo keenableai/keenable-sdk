@@ -1,5 +1,5 @@
 {
-  "_comment": "The User-Agent each SDK sends: `keenable-<lang>/<sdk version>`, then `<runtime>/<runtime version>` where the SDK can tell, then `<os>/<arch>` where it can tell, separated by single spaces. Nothing else: no host name, user, path, key or locale. `format` cases are the formatting rule on its own: each part is [name, version]; each of the two is cleaned (every run of characters other than ASCII letters, digits, `.`, `_`, `+` and `-` becomes one `-`, the result is cut to 64 characters, then leading and trailing `-` are dropped); a part whose cleaned name is empty is left out, and a part whose cleaned version is empty is its name alone. `sdk` gives, per SDK, the product, the runtime name its own test run reports (null: the SDK sends no runtime) and how many parts its default User-Agent has in that run. `override` cases send a search with a caller's User-Agent set on the client (`client`), on the call (`call`), or both, with the header name in any case; the caller's value is sent instead of the SDK's, exactly as given, the call's over the client's.",
+  "_comment": "The User-Agent each SDK sends: `keenable-<lang>/<sdk version>`, then `<runtime>/<runtime version>` where the SDK can tell, then `<os>/<arch>` where it can tell, separated by single spaces. Nothing else: no host name, user, path, key or locale. `format` cases are the formatting rule on its own: each part is [name, version]; each of the two is cleaned (every run of characters other than ASCII letters, digits, `.`, `_`, `+` and `-` becomes one `-`, the result is cut to 64 characters, then leading and trailing `-` are dropped); a part whose cleaned name is empty is left out, and a part whose cleaned version is empty is its name alone. `runtime_version` cases are the runtime version the SDK sends for the version its runtime reports (Go: after dropping the leading `go`): only the leading release number, `X.Y` or `X.Y.Z` with an optional `betaN` or `rcN` straight after it; anything after that (a build tag, commit, host or vendor suffix) is dropped, and a version that does not start with a release number sends the runtime name alone. Rust sends no runtime and skips these. `known_arch` lists the only architectures an SDK sends; `platform` cases are [os, arch] as the runtime reports them and the part sent: both are lowercased, and an architecture not in `known_arch` (for example an AIX machine ID) is dropped, leaving the OS alone. `sdk` gives, per SDK, the product, the runtime name its own test run reports (null: the SDK sends no runtime) and how many parts its default User-Agent has in that run. `override` cases send a search with a caller's User-Agent set on the client (`client`), on the call (`call`), or both, with the header name in any case; the caller's value is sent instead of the SDK's, exactly as given, the call's over the client's.",
   "sdk": {
     "python": {"product": "keenable-python", "runtime": "python", "parts": 3},
     "typescript": {"product": "keenable-typescript", "runtime": "node", "parts": 3},
@@ -19,6 +19,29 @@
     {"name": "plus and underscore are kept", "parts": [["keenable-rust", "0.4.0-rc.1+build_7"], ["linux", "x86_64"]], "sent": "keenable-rust/0.4.0-rc.1+build_7 linux/x86_64"},
     {"name": "a long value is cut to 64 characters", "parts": [["keenable-go", "0.4.0"], ["go", "1234567890123456789012345678901234567890123456789012345678901234567890"]], "sent": "keenable-go/0.4.0 go/1234567890123456789012345678901234567890123456789012345678901234"},
     {"name": "a cut that ends in a dash drops it", "parts": [["keenable-go", "0.4.0"], ["go", "123456789012345678901234567890123456789012345678901234567890123 x"]], "sent": "keenable-go/0.4.0 go/123456789012345678901234567890123456789012345678901234567890123"}
+  ],
+  "runtime_version": [
+    {"name": "a release", "reported": "3.12.4", "sent": "3.12.4"},
+    {"name": "major and minor only", "reported": "1.23", "sent": "1.23"},
+    {"name": "a Go release candidate", "reported": "1.24rc1", "sent": "1.24rc1"},
+    {"name": "a Go beta", "reported": "1.24beta2", "sent": "1.24beta2"},
+    {"name": "a toolchain suffix is dropped", "reported": "1.23.4-build01.corp.example", "sent": "1.23.4"},
+    {"name": "a GOEXPERIMENT suffix is dropped", "reported": "1.23.4 X:boringcrypto", "sent": "1.23.4"},
+    {"name": "a Node nightly suffix is dropped", "reported": "23.0.0-nightly20240501abcdef", "sent": "23.0.0"},
+    {"name": "build metadata is dropped", "reported": "2.0.0+a1b2c3d", "sent": "2.0.0"},
+    {"name": "a development build sends no version", "reported": "devel go1.24-abc Tue Nov 1", "sent": ""},
+    {"name": "a version that is not a number sends no version", "reported": "custom-build", "sent": ""},
+    {"name": "a single number sends no version", "reported": "22", "sent": ""},
+    {"name": "empty", "reported": "", "sent": ""}
+  ],
+  "known_arch": ["x86_64", "amd64", "x64", "x86", "i386", "i486", "i586", "i686", "386", "ia32", "aarch64", "arm64", "arm64be", "aarch64_be", "arm", "armv6l", "armv7l", "armv8l", "ppc", "ppc64", "ppc64le", "powerpc", "powerpc64", "s390", "s390x", "riscv32", "riscv64", "mips", "mipsel", "mipsle", "mips64", "mips64el", "mips64le", "loong64", "loongarch64", "sparc64", "wasm", "wasm32", "wasm64"],
+  "platform": [
+    {"name": "linux on x86_64", "reported": ["linux", "x86_64"], "sent": "linux/x86_64"},
+    {"name": "upper case is lowered", "reported": ["Windows", "AMD64"], "sent": "windows/amd64"},
+    {"name": "an AIX machine ID is dropped", "reported": ["aix", "0002FBB2D900"], "sent": "aix"},
+    {"name": "an unknown architecture is dropped", "reported": ["linux", "myhost-x86"], "sent": "linux"},
+    {"name": "no architecture", "reported": ["freebsd", ""], "sent": "freebsd"},
+    {"name": "no OS", "reported": ["", "arm64"], "sent": ""}
   ],
   "override": [
     {"name": "set on the client", "client": {"User-Agent": "my-app/1.0"}, "call": {}, "sent": "my-app/1.0"},

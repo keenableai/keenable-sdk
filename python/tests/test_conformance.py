@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import platform
 import re
 import socket
 import threading
@@ -40,7 +41,12 @@ from keenable import (
     verify_webhook,
 )
 from keenable import client as client_module
-from keenable._user_agent import format_user_agent
+from keenable._user_agent import (
+    KNOWN_ARCH,
+    format_user_agent,
+    platform_part,
+    release_version,
+)
 
 FIXTURE: dict[str, Any] = json.loads(
     (Path(__file__).parent / "fixtures" / "conformance.json").read_text("utf-8")
@@ -620,6 +626,27 @@ def test_user_agent_format(case: dict[str, Any]) -> None:
     assert format_user_agent(parts) == case["sent"]
 
 
+@pytest.mark.parametrize(
+    "case",
+    [pytest.param(c, id=c["name"]) for c in FIXTURE["user_agent"]["runtime_version"]],
+)
+def test_user_agent_runtime_version(case: dict[str, Any]) -> None:
+    assert release_version(case["reported"]) == case["sent"]
+
+
+def test_user_agent_known_arch() -> None:
+    assert sorted(KNOWN_ARCH) == sorted(FIXTURE["user_agent"]["known_arch"])
+
+
+@pytest.mark.parametrize(
+    "case",
+    [pytest.param(c, id=c["name"]) for c in FIXTURE["user_agent"]["platform"]],
+)
+def test_user_agent_platform(case: dict[str, Any]) -> None:
+    os_name, arch = case["reported"]
+    assert format_user_agent([platform_part(os_name, arch)]) == case["sent"]
+
+
 @pytest.mark.parametrize("kind", CLIENTS)
 async def test_user_agent_default(kind: str, waits: list[float]) -> None:
     want = FIXTURE["user_agent"]["sdk"]["python"]
@@ -628,7 +655,8 @@ async def test_user_agent_default(kind: str, waits: list[float]) -> None:
     parts = sent.split(" ")
     assert parts[0] == f"{want['product']}/{__version__}"
     assert len(parts) == want["parts"]
-    assert parts[1].split("/")[0] == want["runtime"]
+    assert parts[1] == f"{want['runtime']}/{platform.python_version()}"
+    assert parts[2] == f"{platform.system().lower()}/{platform.machine().lower()}"
     assert all(re.fullmatch(r"[A-Za-z0-9._+-]+(/[A-Za-z0-9._+-]+)?", p) for p in parts)
 
 

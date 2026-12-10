@@ -14,6 +14,7 @@ import (
 	"os"
 	"reflect"
 	"regexp"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -188,6 +189,17 @@ type conformance struct {
 			Parts [][2]string `json:"parts"`
 			Sent  string      `json:"sent"`
 		} `json:"format"`
+		RuntimeVersion []struct {
+			Name     string `json:"name"`
+			Reported string `json:"reported"`
+			Sent     string `json:"sent"`
+		} `json:"runtime_version"`
+		KnownArch []string `json:"known_arch"`
+		Platform  []struct {
+			Name     string    `json:"name"`
+			Reported [2]string `json:"reported"`
+			Sent     string    `json:"sent"`
+		} `json:"platform"`
 		Override []struct {
 			Name   string            `json:"name"`
 			Client map[string]string `json:"client"`
@@ -1187,6 +1199,38 @@ func TestConformanceUserAgentFormat(t *testing.T) {
 	}
 }
 
+func TestConformanceUserAgentRuntimeVersion(t *testing.T) {
+	for _, tc := range loadConformance(t).UserAgent.RuntimeVersion {
+		t.Run(tc.Name, func(t *testing.T) {
+			if got := keenable.ReleaseVersion(tc.Reported); got != tc.Sent {
+				t.Fatalf("got %q, want %q", got, tc.Sent)
+			}
+		})
+	}
+}
+
+func TestConformanceUserAgentKnownArch(t *testing.T) {
+	want := loadConformance(t).UserAgent.KnownArch
+	got := map[string]bool{}
+	for _, a := range want {
+		got[a] = true
+	}
+	if !reflect.DeepEqual(got, keenable.KnownArch) {
+		t.Fatalf("knownArch differs from the fixture's %q", want)
+	}
+}
+
+func TestConformanceUserAgentPlatform(t *testing.T) {
+	for _, tc := range loadConformance(t).UserAgent.Platform {
+		t.Run(tc.Name, func(t *testing.T) {
+			part := keenable.PlatformPart(tc.Reported[0], tc.Reported[1])
+			if got := keenable.FormatUserAgent([][2]string{part}); got != tc.Sent {
+				t.Fatalf("got %q, want %q", got, tc.Sent)
+			}
+		})
+	}
+}
+
 func TestConformanceUserAgentDefault(t *testing.T) {
 	want := loadConformance(t).UserAgent.SDK["go"]
 	c, seen := start(t, raw(200, `{"query":"q","results":[]}`), nil)
@@ -1200,8 +1244,12 @@ func TestConformanceUserAgentDefault(t *testing.T) {
 	if len(parts) != want.Parts {
 		t.Fatalf("parts %q, want %d", parts, want.Parts)
 	}
-	if name, _, _ := strings.Cut(parts[1], "/"); want.Runtime == nil || name != *want.Runtime {
+	// CI builds with a release toolchain, whose version has no suffix.
+	if want.Runtime == nil || parts[1] != *want.Runtime+"/"+strings.TrimPrefix(runtime.Version(), "go") {
 		t.Fatalf("runtime %q", parts[1])
+	}
+	if parts[2] != runtime.GOOS+"/"+runtime.GOARCH {
+		t.Fatalf("platform %q", parts[2])
 	}
 	for _, p := range parts {
 		if !userAgentPart.MatchString(p) {

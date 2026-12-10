@@ -949,7 +949,43 @@ async fn user_agent_default() {
     assert_eq!(parts.len() as u64, want["parts"].as_u64().unwrap());
     // Rust sends no runtime part: the second part is the platform.
     assert!(want["runtime"].is_null());
+    assert_eq!(
+        parts[1],
+        format!("{}/{}", std::env::consts::OS, std::env::consts::ARCH)
+    );
     assert!(parts.iter().all(|p| user_agent_part_ok(p)), "{sent}");
+}
+
+#[test]
+fn user_agent_known_arch() {
+    let fixture = fixture();
+    let mut want: Vec<&str> = fixture["user_agent"]["known_arch"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|a| a.as_str().unwrap())
+        .collect();
+    let mut got = crate::user_agent::KNOWN_ARCH.to_vec();
+    want.sort_unstable();
+    got.sort_unstable();
+    assert_eq!(got, want);
+}
+
+#[test]
+fn user_agent_platform() {
+    let fixture = fixture();
+    let mut failures = Vec::new();
+    for case in cases(&fixture["user_agent"], "platform") {
+        let (os, arch) = crate::user_agent::platform_part(
+            case["reported"][0].as_str().unwrap(),
+            case["reported"][1].as_str().unwrap(),
+        );
+        let got = crate::user_agent::format_user_agent(&[(os.as_str(), arch.as_str())]);
+        if got != case["sent"].as_str().unwrap() {
+            failures.push(format!("{}: {got:?}", name(case)));
+        }
+    }
+    report("user_agent.platform", failures);
 }
 
 #[tokio::test]

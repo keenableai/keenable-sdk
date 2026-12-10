@@ -5,7 +5,7 @@ All notable changes to the `keenable` Python package. Versions follow
 
 ## Unreleased
 
-- **Changed:** the `User-Agent` header adds the Python version and the platform: `keenable-python/<version> python/<Python version> <os>/<arch>`, for example `keenable-python/0.4.0 python/3.12.4 linux/x86_64`. Nothing else is sent in it. A `User-Agent` in `default_headers` or `extra_headers` still replaces it.
+- **Changed:** the `User-Agent` header adds the Python version and the platform: `keenable-python/<version> python/<Python version> <os>/<arch>`, for example `keenable-python/0.4.0 python/3.12.4 linux/x86_64`. Only the release number of the Python version and a known architecture name are sent; anything else is dropped. Nothing else is sent in it, and it is worked out on the first request, not at import. A `User-Agent` in `default_headers` or `extra_headers` still replaces it.
 
 ## 0.6.0
 

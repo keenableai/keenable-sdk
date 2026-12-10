@@ -29,6 +29,21 @@ describe("runtimeParts", () => {
     expect(runtimeParts({ navigator: { userAgent: "Cloudflare-Workers" } })).toEqual([["workerd", ""]]);
   });
 
+  it("names workerd from WebSocketPair when Node compatibility is on and navigator is off", () => {
+    const parts = runtimeParts({
+      WebSocketPair: function WebSocketPair() {},
+      process: { versions: { node: "22.0.0" }, platform: "linux", arch: "x64" },
+    });
+    expect(parts).toEqual([["workerd", ""]]);
+  });
+
+  it("sends only the release number and a known architecture", () => {
+    const parts = runtimeParts({
+      process: { versions: { node: "23.0.0-nightly2024abc" }, platform: "aix", arch: "0002FBB2D900" },
+    });
+    expect(parts).toEqual([["node", "23.0.0"], ["aix", ""]]);
+  });
+
   it("sends nothing it cannot tell", () => {
     expect(runtimeParts({})).toEqual([]);
     expect(runtimeParts({ navigator: { userAgent: "Mozilla/5.0" } })).toEqual([]);

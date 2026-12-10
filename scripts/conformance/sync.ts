@@ -382,6 +382,23 @@ function userAgent(): Obj {
     if (!parts.every(pair)) fail(`user_agent ${name}: each part is [name, version]`);
     return { name, parts, sent: item.sent as string };
   });
+  const runtimeVersion = (source.runtime_version as Obj[]).map((item) => {
+    if (typeof item.reported !== "string" || typeof item.sent !== "string") {
+      fail(`user_agent ${String(item.name)}: reported and sent are strings`);
+    }
+    return { name: item.name as string, reported: item.reported, sent: item.sent };
+  });
+  const knownArch = source.known_arch as Json[];
+  if (!knownArch.every((a) => typeof a === "string" && a === a.toLowerCase())) {
+    fail("user_agent: known_arch is lowercase strings");
+  }
+  const platform = (source.platform as Obj[]).map((item) => {
+    const reported = item.reported as Json[];
+    if (!Array.isArray(reported) || reported.length !== 2 || typeof item.sent !== "string") {
+      fail(`user_agent ${String(item.name)}: reported is [os, arch], sent a string`);
+    }
+    return { name: item.name as string, reported, sent: item.sent };
+  });
   const override = (source.override as Obj[]).map((item) => ({
     name: item.name as string,
     client: (item.client as Obj | undefined) ?? {},
@@ -389,8 +406,10 @@ function userAgent(): Obj {
     sent: item.sent as string,
   }));
   uniqueNames("user_agent.format", format);
+  uniqueNames("user_agent.runtime_version", runtimeVersion);
+  uniqueNames("user_agent.platform", platform);
   uniqueNames("user_agent.override", override);
-  return { sdk, format, override };
+  return { sdk, format, runtime_version: runtimeVersion, known_arch: knownArch, platform, override };
 }
 
 /** The fixture's exact text for the case files on disk. */

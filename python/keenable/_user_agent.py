@@ -9,7 +9,8 @@ shared with the other SDKs (scripts/conformance/README.md, "User-Agent").
 
 from __future__ import annotations
 
-import platform
+import functools
+import os
 import re
 import sys
 from collections.abc import Iterable
@@ -18,6 +19,18 @@ from ._version import __version__
 
 _UNSAFE = re.compile(r"[^A-Za-z0-9._+-]+")
 _MAX_LEN = 64
+_RELEASE = re.compile(r"\d+\.\d+(?:\.\d+)?(?:(?:beta|rc)\d+)?")
+
+KNOWN_ARCH = frozenset(
+    {
+        "x86_64", "amd64", "x64", "x86", "i386", "i486", "i586", "i686", "386",
+        "ia32", "aarch64", "arm64", "arm64be", "aarch64_be", "arm", "armv6l",
+        "armv7l", "armv8l", "ppc", "ppc64", "ppc64le", "powerpc", "powerpc64",
+        "s390", "s390x", "riscv32", "riscv64", "mips", "mipsel", "mipsle",
+        "mips64", "mips64el", "mips64le", "loong64", "loongarch64", "sparc64",
+        "wasm", "wasm32", "wasm64",
+    }
+)  # fmt: skip
 
 
 def _clean(text: str) -> str:
@@ -38,22 +51,43 @@ def format_user_agent(parts: Iterable[tuple[str, str]]) -> str:
     return " ".join(out)
 
 
-def _python_version() -> str:
-    v = sys.version_info
-    return f"{v.major}.{v.minor}.{v.micro}"
+def release_version(reported: str) -> str:
+    """The leading release number only; empty when there is none."""
+    m = _RELEASE.match(reported)
+    return m.group(0) if m else ""
 
 
-def _platform_part() -> tuple[str, str]:
+def platform_part(os_name: str, arch: str) -> tuple[str, str]:
+    """Lowercased; an architecture not in ``KNOWN_ARCH`` is dropped."""
+    arch = arch.lower()
+    return os_name.lower(), arch if arch in KNOWN_ARCH else ""
+
+
+def _os_name() -> str:
+    # sys.platform, not platform.system(): the latter can query WMI on Windows.
+    name = re.sub(r"\d+$", "", sys.platform)
+    return "windows" if name == "win" else name
+
+
+def _arch() -> str:
     try:
-        return platform.system().lower(), platform.machine().lower()
-    except Exception:  # pragma: no cover - platform lookups do not fail in practice
-        return "", ""
+        if hasattr(os, "uname"):
+            return os.uname().machine
+        return os.environ.get("PROCESSOR_ARCHITEW6432") or os.environ.get(
+            "PROCESSOR_ARCHITECTURE", ""
+        )
+    except Exception:  # pragma: no cover - uname does not fail in practice
+        return ""
 
 
-USER_AGENT = format_user_agent(
-    [
-        ("keenable-python", __version__),
-        ("python", _python_version()),
-        _platform_part(),
-    ]
-)
+@functools.cache
+def user_agent() -> str:
+    """The default User-Agent, worked out on first use."""
+    v = sys.version_info
+    return format_user_agent(
+        [
+            ("keenable-python", __version__),
+            ("python", release_version(f"{v.major}.{v.minor}.{v.micro}")),
+            platform_part(_os_name(), _arch()),
+        ]
+    )

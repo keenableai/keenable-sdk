@@ -7281,6 +7281,159 @@
         "sent": "keenable-go/0.4.0 go/123456789012345678901234567890123456789012345678901234567890123"
       }
     ],
+    "runtime_version": [
+      {
+        "name": "a release",
+        "reported": "3.12.4",
+        "sent": "3.12.4"
+      },
+      {
+        "name": "major and minor only",
+        "reported": "1.23",
+        "sent": "1.23"
+      },
+      {
+        "name": "a Go release candidate",
+        "reported": "1.24rc1",
+        "sent": "1.24rc1"
+      },
+      {
+        "name": "a Go beta",
+        "reported": "1.24beta2",
+        "sent": "1.24beta2"
+      },
+      {
+        "name": "a toolchain suffix is dropped",
+        "reported": "1.23.4-build01.corp.example",
+        "sent": "1.23.4"
+      },
+      {
+        "name": "a GOEXPERIMENT suffix is dropped",
+        "reported": "1.23.4 X:boringcrypto",
+        "sent": "1.23.4"
+      },
+      {
+        "name": "a Node nightly suffix is dropped",
+        "reported": "23.0.0-nightly20240501abcdef",
+        "sent": "23.0.0"
+      },
+      {
+        "name": "build metadata is dropped",
+        "reported": "2.0.0+a1b2c3d",
+        "sent": "2.0.0"
+      },
+      {
+        "name": "a development build sends no version",
+        "reported": "devel go1.24-abc Tue Nov 1",
+        "sent": ""
+      },
+      {
+        "name": "a version that is not a number sends no version",
+        "reported": "custom-build",
+        "sent": ""
+      },
+      {
+        "name": "a single number sends no version",
+        "reported": "22",
+        "sent": ""
+      },
+      {
+        "name": "empty",
+        "reported": "",
+        "sent": ""
+      }
+    ],
+    "known_arch": [
+      "x86_64",
+      "amd64",
+      "x64",
+      "x86",
+      "i386",
+      "i486",
+      "i586",
+      "i686",
+      "386",
+      "ia32",
+      "aarch64",
+      "arm64",
+      "arm64be",
+      "aarch64_be",
+      "arm",
+      "armv6l",
+      "armv7l",
+      "armv8l",
+      "ppc",
+      "ppc64",
+      "ppc64le",
+      "powerpc",
+      "powerpc64",
+      "s390",
+      "s390x",
+      "riscv32",
+      "riscv64",
+      "mips",
+      "mipsel",
+      "mipsle",
+      "mips64",
+      "mips64el",
+      "mips64le",
+      "loong64",
+      "loongarch64",
+      "sparc64",
+      "wasm",
+      "wasm32",
+      "wasm64"
+    ],
+    "platform": [
+      {
+        "name": "linux on x86_64",
+        "reported": [
+          "linux",
+          "x86_64"
+        ],
+        "sent": "linux/x86_64"
+      },
+      {
+        "name": "upper case is lowered",
+        "reported": [
+          "Windows",
+          "AMD64"
+        ],
+        "sent": "windows/amd64"
+      },
+      {
+        "name": "an AIX machine ID is dropped",
+        "reported": [
+          "aix",
+          "0002FBB2D900"
+        ],
+        "sent": "aix"
+      },
+      {
+        "name": "an unknown architecture is dropped",
+        "reported": [
+          "linux",
+          "myhost-x86"
+        ],
+        "sent": "linux"
+      },
+      {
+        "name": "no architecture",
+        "reported": [
+          "freebsd",
+          ""
+        ],
+        "sent": "freebsd"
+      },
+      {
+        "name": "no OS",
+        "reported": [
+          "",
+          "arm64"
+        ],
+        "sent": ""
+      }
+    ],
     "override": [
       {
         "name": "set on the client",

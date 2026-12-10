@@ -14,11 +14,64 @@ const MAX_PART: usize = 64;
 
 /// The User-Agent for this build, worked out once.
 pub(crate) static USER_AGENT: LazyLock<String> = LazyLock::new(|| {
-    format_user_agent(&[
-        ("keenable-rust", VERSION),
-        (std::env::consts::OS, std::env::consts::ARCH),
-    ])
+    let (os, arch) = platform_part(std::env::consts::OS, std::env::consts::ARCH);
+    format_user_agent(&[("keenable-rust", VERSION), (os.as_str(), arch.as_str())])
 });
+
+/// The only architectures sent; `known_arch` in
+/// scripts/conformance/cases/user-agent.json.
+pub(crate) const KNOWN_ARCH: &[&str] = &[
+    "x86_64",
+    "amd64",
+    "x64",
+    "x86",
+    "i386",
+    "i486",
+    "i586",
+    "i686",
+    "386",
+    "ia32",
+    "aarch64",
+    "arm64",
+    "arm64be",
+    "aarch64_be",
+    "arm",
+    "armv6l",
+    "armv7l",
+    "armv8l",
+    "ppc",
+    "ppc64",
+    "ppc64le",
+    "powerpc",
+    "powerpc64",
+    "s390",
+    "s390x",
+    "riscv32",
+    "riscv64",
+    "mips",
+    "mipsel",
+    "mipsle",
+    "mips64",
+    "mips64el",
+    "mips64le",
+    "loong64",
+    "loongarch64",
+    "sparc64",
+    "wasm",
+    "wasm32",
+    "wasm64",
+];
+
+/// Both halves lowercased; an architecture not in `KNOWN_ARCH` is dropped.
+pub(crate) fn platform_part(os: &str, arch: &str) -> (String, String) {
+    let arch = arch.to_ascii_lowercase();
+    let arch = if KNOWN_ARCH.contains(&arch.as_str()) {
+        arch
+    } else {
+        String::new()
+    };
+    (os.to_ascii_lowercase(), arch)
+}
 
 fn allowed(c: char) -> bool {
     c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '+' | '-')
