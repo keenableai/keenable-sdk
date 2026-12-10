@@ -673,7 +673,7 @@ async fn debug_lines_never_hold_webhook_secrets_or_the_query_string() {
             LIST_NAME,
             "?",
         ] {
-            assert!(!line.contains(secret), "{line} holds {secret}");
+            assert!(!line.contains(secret), "{line} holds a secret");
         }
     }
 }
