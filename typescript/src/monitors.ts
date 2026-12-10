@@ -1,20 +1,23 @@
 /**
- * Keenable Monitors: standing searches that report new results as they
- * appear, and page monitors that report changes to one page.
+ * Keenable Monitors v1 (`keenable.monitorsV1`): standing searches that report
+ * new results as they appear, and page monitors that report changes to one
+ * page. Deprecated: v1 is removed on 9 March 2027. Use `keenable.monitors`
+ * (Live Monitors v2), which returns `LiveMonitor`. The `Monitor`, `Monitors`
+ * and other `Monitor*` types here are the v1 ones.
  *
  * ```ts
- * const monitor = await keenable.monitors.create({
+ * const monitor = await keenable.monitorsV1.create({
  *   search: { query: "new open-weights LLM releases" },
  *   schedule: { type: "cron", value: "0 9 * * 1-5", timezone: "Europe/Paris" },
  * });
- * const results = await keenable.monitors.results(monitor.id);
+ * const results = await keenable.monitorsV1.results(monitor.id);
  *
- * const pricing = await keenable.monitors.create({
+ * const pricing = await keenable.monitorsV1.create({
  *   type: "page",
  *   page: { url: "https://example.com/pricing", watchFor: "plan prices" },
  *   schedule: { type: "interval", value: "6h" },
  * });
- * const versions = await keenable.monitors.versions(pricing.id);
+ * const versions = await keenable.monitorsV1.versions(pricing.id);
  * ```
  */
 
@@ -218,6 +221,10 @@ export interface MonitorWebhook {
   secret?: string;
 }
 
+/**
+ * A v1 monitor, as `keenable.monitorsV1` returns it.
+ * @deprecated Monitors v1, removed on 9 March 2027. `keenable.monitors` (v2) returns `LiveMonitor`.
+ */
 export interface Monitor {
   id: string;
   object: string;
@@ -255,7 +262,10 @@ export interface MonitorResultChange {
   removed: string[] | null;
 }
 
-/** A result a monitor found: in a run, a webhook event or `results()`. */
+/**
+ * A result a v1 monitor found: in a run, a webhook event or `results()`.
+ * @deprecated Monitors v1, removed on 9 March 2027. A v2 delivery's results are `LiveResult`.
+ */
 export interface MonitorResult {
   url: string;
   title: string | null;
@@ -372,6 +382,10 @@ export interface MonitorRun {
   raw: Record<string, unknown>;
 }
 
+/**
+ * One v1 webhook event and its delivery attempts.
+ * @deprecated Monitors v1, removed on 9 March 2027. A v2 delivery is `LiveDelivery`.
+ */
 export interface MonitorDelivery {
   id: string;
   type: string;
@@ -415,10 +429,19 @@ export interface ListPage<T> {
   raw: Record<string, unknown>;
 }
 
+/** @deprecated Monitors v1, removed on 9 March 2027. `keenable.monitors.list()` returns a `LivePage<LiveMonitor>`. */
 export type MonitorList = ListPage<Monitor>;
+/** @deprecated Monitors v1, removed on 9 March 2027. v2 has no runs; it sends deliveries. */
 export type RunList = ListPage<MonitorRun>;
+/**
+ * @deprecated Monitors v1, removed on 9 March 2027. v2 results come in a
+ * delivery's `results`; `keenable.monitors.deliveryPage()` returns the next
+ * `LiveResultPage`: follow its `nextCursor` until it is null.
+ */
 export type ResultList = ListPage<MonitorResult>;
+/** @deprecated Monitors v1, removed on 9 March 2027. `keenable.monitors.deliveries()` returns a `LivePage<LiveDelivery>`. */
 export type DeliveryList = ListPage<MonitorDelivery>;
+/** @deprecated Monitors v1, removed on 9 March 2027. v2 has no page versions. */
 export type VersionList = ListPage<MonitorVersion>;
 
 type Json = Record<string, unknown>;
@@ -746,13 +769,15 @@ export function newKey(): string {
 const BULK_ACTIONS = new Set(["pause", "resume", "delete"]);
 
 /**
- * `keenable.monitors`: create, read and manage monitors. Needs an API key.
+ * `keenable.monitorsV1`: create, read and manage v1 monitors. Needs an API key.
  *
  * Every call takes the usual `signal`, `timeoutMs`, `maxRetries` and
  * `headers`. Reads and deletes are retried like a search. `create()` sends an
  * `Idempotency-Key` (yours, or a new one per call), so retrying it cannot
  * make a second monitor. `update()`, `trigger()` and `bulk()` are retried only
  * on a 429, which the API sends before it does anything.
+ *
+ * @deprecated Monitors v1, removed on 9 March 2027. Use `keenable.monitors` (`LiveMonitors`).
  */
 export class Monitors {
   /** @internal */

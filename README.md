@@ -115,6 +115,33 @@ async fn main() -> Result<(), keenable::Error> {
 
 </details>
 
+Always pass `objective`. Keep `query` short but keep its essential search terms: retrieval
+reads only `query`, and `objective` only helps rank what it finds
+(`objective=` in Python, `objective` in
+TypeScript, `Objective` in Go, `objective` on `SearchOptions` in Rust). Write two to three
+natural sentences on the facts a useful page would state, the context the query leaves
+out, which sources count, what earlier steps found and what is still unknown, at most
+1,000 characters:
+
+```python
+results = keenable.search(
+    "vercel pro seat price",
+    objective="I am comparing hosting costs for a 5-person team; need the current per-seat price, not older blog posts.",
+)
+```
+
+```bash
+curl -X POST https://api.keenable.ai/v1/search/public \
+  -H "Content-Type: application/json" \
+  -H "X-Keenable-Title: My App" \
+  -d '{
+    "query": "vercel pro seat price",
+    "objective": "I am comparing hosting costs for a 5-person team; need the current per-seat price, not older blog posts."
+  }'
+```
+
+Don't put personal or confidential details in objective; it is sent to Keenable with the query.
+
 Keep sites out of a search with `exclude_domains` (`excludeDomains` in
 TypeScript, `ExcludeDomains` in Go, `exclude_domains` on `SearchOptions` in Rust). Each entry is a host and also covers its
 subdomains, up to 1,000 hosts:
@@ -211,12 +238,20 @@ methods. The v1 Monitors client (`monitors_v1` in Python, `monitorsV1` in
 TypeScript, `MonitorsV1` in Go, `monitors_v1()` in Rust) is deprecated and will
 be removed on 9 March 2027.
 
+`client.monitors` returns `LiveMonitor`, `LiveDelivery` and `LiveResult`
+objects, exported under those names in every SDK. The top-level `Monitor`,
+`MonitorResult` and `MonitorDelivery` types are the v1 ones.
+
 ## Examples
 
 - [`examples/cerebras/`](./examples/cerebras) - grounding a Cerebras model in
   live web results, and letting it call Keenable as a tool. Python and Node.
 - [`examples/domain-filters/`](./examples/domain-filters) - keeping sites out
   of the results with `exclude_domains`. Python and TypeScript.
+- [`examples/objective/`](./examples/objective) - passing the goal behind a
+  search as `objective`. Python and TypeScript; Go in
+  [`go/example/objective`](./go/example/objective) and Rust in
+  [`rust/examples/objective.rs`](./rust/examples/objective.rs).
 - [`examples/monitors/`](./examples/monitors) - a Live Monitor whose
   deliveries are read after a saved delivery ID. Python and TypeScript; Go in
   [`go/example/monitors`](./go/example/monitors) and Rust in

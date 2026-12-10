@@ -1,5 +1,10 @@
-"""Keenable Monitors: standing searches that report new results as they
-appear, and page monitors that report changes to one page.
+"""Keenable Monitors v1 (``client.monitors_v1``): standing searches that report
+new results as they appear, and page monitors that report changes to one page.
+
+Deprecated: the v1 Monitors API is removed on 9 March 2027. Use
+``client.monitors`` (Live Monitors v2, :class:`keenable.LiveMonitors`), which
+returns :class:`keenable.LiveMonitor`. The top-level ``keenable.Monitor``,
+``Monitors`` and the other ``Monitor*`` types here are the v1 ones.
 
 A search monitor watches the web for a topic and hands over every new result
 that matches it, by webhook, in scheduled runs, or by polling its results. A
@@ -9,14 +14,14 @@ changes worth telling. Monitors need an API key.
     from keenable import Keenable
 
     keenable = Keenable()
-    monitor = keenable.monitors.create(
+    monitor = keenable.monitors_v1.create(
         search={"query": "new open-weights LLM releases"},
         schedule={"type": "cron", "value": "0 9 * * 1-5", "timezone": "Europe/Paris"},
     )
-    for result in keenable.monitors.results(monitor.id).data:
+    for result in keenable.monitors_v1.results(monitor.id).data:
         print(result.title, result.url)
 
-    pricing = keenable.monitors.create(
+    pricing = keenable.monitors_v1.create(
         type="page",
         page={"url": "https://example.com/pricing", "watch_for": "plan prices"},
         schedule={"type": "interval", "value": "6h"},
@@ -327,8 +332,12 @@ class MonitorDisabledReason:
 
 @dataclass
 class Monitor:
-    """A monitor, as :meth:`Monitors.create`, :meth:`Monitors.get` and the
-    other calls return it."""
+    """A v1 monitor, as :meth:`Monitors.create`, :meth:`Monitors.get` and the
+    other ``client.monitors_v1`` calls return it.
+
+    Deprecated: v1 is removed on 9 March 2027. ``client.monitors`` (v2)
+    returns :class:`keenable.LiveMonitor`.
+    """
 
     id: str
     object: str
@@ -415,8 +424,12 @@ class MonitorResultChange:
 
 @dataclass
 class MonitorResult:
-    """A result a monitor found: in a run, a webhook event or
-    :meth:`Monitors.results`."""
+    """A result a v1 monitor found: in a run, a webhook event or
+    :meth:`Monitors.results`.
+
+    Deprecated: v1 is removed on 9 March 2027. A v2 delivery's results are
+    :class:`keenable.LiveResult`.
+    """
 
     url: str
     title: str | None = None
@@ -689,7 +702,11 @@ class MonitorVersion:
 
 @dataclass
 class MonitorDelivery:
-    """One webhook event and its delivery attempts."""
+    """One v1 webhook event and its delivery attempts.
+
+    Deprecated: v1 is removed on 9 March 2027. A v2 delivery is
+    :class:`keenable.LiveDelivery`.
+    """
 
     id: str
     type: str
@@ -1046,7 +1063,10 @@ Timeout = Union[float, httpx.Timeout, None]
 
 
 class Monitors:
-    """``keenable.monitors``: create, read and manage monitors.
+    """``keenable.monitors_v1``: create, read and manage v1 monitors.
+
+    Deprecated: v1 is removed on 9 March 2027. Use ``keenable.monitors``
+    (:class:`keenable.LiveMonitors`).
 
     Every call takes ``timeout``, ``max_retries`` and ``extra_headers`` as
     :meth:`Keenable.search` does. Reads and deletes are retried like a search.
@@ -1472,7 +1492,11 @@ class Monitors:
 
 
 class AsyncMonitors:
-    """``AsyncKeenable.monitors``: :class:`Monitors` with awaitable methods."""
+    """``AsyncKeenable.monitors_v1``: :class:`Monitors` with awaitable methods.
+
+    Deprecated: v1 is removed on 9 March 2027. Use ``AsyncKeenable.monitors``
+    (:class:`keenable.AsyncLiveMonitors`).
+    """
 
     def __init__(self, client: AsyncKeenable) -> None:
         self._client = client
