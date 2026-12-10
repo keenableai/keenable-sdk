@@ -16,7 +16,9 @@ run-name: Cut SDK release ${{ inputs.sdk }} ${{ inputs.bump }}
 #                       (PyPI, Trusted Publishing)
 #        typescript  -> GitHub Release ts-v<version> + publish-typescript.yml
 #                       (npm, Trusted Publishing)
-#        go          -> tag go/v<version>; the module proxy picks it up.
+#        go          -> GitHub Release go/v<version>, which creates the tag
+#                       the module proxy picks up (no assets, not marked
+#                       latest, no publish workflow)
 #        rust        -> GitHub Release rust-v<version> + publish-rust.yml
 #                       (crates.io, Trusted Publishing)
 #
@@ -279,31 +281,63 @@ jobs:
             fi
           }
 
+          # Previous released version of the same SDK, empty for the first one.
+          prev_tag() { # <tag prefix> <version>
+            git tag --list "$1[0-9]*" | sed "s|^$1||" |
+              { grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' || true; echo "$2"; } | sort -uV |
+              awk -v v="$2" '$0 == v {if (p != "") print p; exit} {p = $0}' |
+              sed "s|^|$1|"
+          }
+
+          # Notes: pinned registry install, links, the changelog section, then
+          # the install from GitHub. The pinned commands live here, not in the
+          # README (whose install commands stay unpinned).
+          release_notes() { # <tag> <changelog> <version>
+            repo="https://github.com/$GITHUB_REPOSITORY"
+            case "$1" in
+              python-v*)
+                reg="pip install keenable==$3"
+                gh_cmd="pip install $repo/releases/download/$1/keenable-$3-py3-none-any.whl" ;;
+              ts-v*)
+                reg="npm install keenable@$3"
+                gh_cmd="npm install $repo/releases/download/$1/keenable-$3.tgz" ;;
+              go/v*)
+                reg="go get github.com/$GITHUB_REPOSITORY/go@v$3"
+                gh_cmd="" ;;
+              rust-v*)
+                reg="cargo add keenable@$3"
+                gh_cmd="cargo add keenable --git $repo --tag $1" ;;
+            esac
+            links="[Docs](https://docs.keenable.ai/sdks) · [Changelog]($repo/blob/main/$2)"
+            prev=$(prev_tag "${1%"$3"}" "$3")
+            if [ -n "$prev" ]; then
+              links="$links · [Diff from $prev]($repo/compare/$prev...$1)"
+            fi
+            # shellcheck disable=SC2016 # the backticks are literal markdown
+            printf '```bash\n%s\n```\n\n%s\n\n' "$reg" "$links"
+            section=$(awk -v v="$3" '$0 == "## " v {on=1; next} /^## /{on=0} on && (seen || NF) {seen=1; print}' "$2")
+            printf '%s\n' "${section:-No changelog entries.}"
+            if [ -n "$gh_cmd" ]; then
+              # shellcheck disable=SC2016 # the backticks are literal markdown
+              printf '\n### Install from GitHub\n\n```bash\n%s\n```\n' "$gh_cmd"
+            fi
+          }
+
           # Create the GitHub Release if missing (this creates the tag at this
-          # commit; notes come from the changelog), then start the publish
-          # workflow unless one already succeeded or is running for the tag.
-          # Each step checks its own state, so a re-run finishes what a failed
-          # run left undone.
-          publish() { # <tag> <title> <changelog> <version> <publish workflow>
+          # commit), then start the publish workflow, if any, unless one
+          # already succeeded or is running for the tag. Each step checks its
+          # own state, so a re-run finishes what a failed run left undone.
+          publish() { # <tag> <title> <changelog> <version> [<publish workflow>]
             check_tag "$1"
             if ! gh release view "$1" >/dev/null 2>&1; then
-              awk -v v="$4" '$0 == "## " v {on=1; next} /^## /{on=0} on' "$3" > notes.md
-              [ -s notes.md ] || echo "No changelog entries." > notes.md
-              # The pinned install command lives here, in this release's notes,
-              # not in the README (whose install commands stay unpinned).
-              base="https://github.com/$GITHUB_REPOSITORY/releases/download/$1"
-              case "$1" in
-                python-v*) cmd="pip install $base/keenable-$4-py3-none-any.whl" ;;
-                ts-v*)     cmd="npm install $base/keenable-$4.tgz" ;;
-                rust-v*)   cmd="cargo add keenable --git https://github.com/$GITHUB_REPOSITORY --tag $1" ;;
-                *)         cmd="" ;;
-              esac
-              if [ -n "$cmd" ]; then
-                # shellcheck disable=SC2016 # the backticks are literal markdown
-                printf '\n### Install from GitHub\n\n```bash\n%s\n```\n' "$cmd" >> notes.md
-              fi
-              gh release create "$1" --target "$GITHUB_SHA" --title "$2" --notes-file notes.md
+              release_notes "$1" "$3" "$4" > notes.md
+              # Go has no assets and no publish workflow, and its release must
+              # not take "Latest" from the SDKs that ship packages.
+              latest=()
+              [ -n "${5:-}" ] || latest=(--latest=false)
+              gh release create "$1" --target "$GITHUB_SHA" --title "$2" --notes-file notes.md "${latest[@]}"
             fi
+            [ -n "${5:-}" ] || return 0
             started=$(gh run list --workflow "$5" --branch "$1" --json status,conclusion \
               --jq '[.[] | select(.status != "completed" or .conclusion == "success")] | length')
             if [ "$started" != "0" ]; then
@@ -339,10 +373,8 @@ jobs:
           if [ "$rs" != "$rs_prev" ]; then
             publish "rust-v$rs" "keenable (Rust) $rs" rust/CHANGELOG.md "$rs" publish-rust.yml
           fi
+          # The release creates the go/v tag, which is all the module proxy
+          # needs; the release puts the version on the Releases page.
           if [ "$go" != "$go_prev" ]; then
-            check_tag "go/v$go"
-            if ! git ls-remote --exit-code --tags origin "refs/tags/go/v$go" >/dev/null; then
-              git tag "go/v$go"
-              git push origin "go/v$go"
-            fi
+            publish "go/v$go" "keenable (Go) $go" go/CHANGELOG.md "$go"
           fi
