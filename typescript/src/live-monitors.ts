@@ -216,6 +216,7 @@ function livePage<T>(
 const path = (id: string, suffix = "") =>
   "monitors/" + segment("monitor id", id) + suffix;
 export class LiveMonitors {
+  /** @internal */
   constructor(private readonly send: Send) {}
   private async call<T>(
     method: MonitorCall["method"],
