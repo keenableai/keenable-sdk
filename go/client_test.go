@@ -184,7 +184,7 @@ func TestSearchParsesResults(t *testing.T) {
 	}
 }
 
-func TestSearchSendsFiltersAndDefaultsToPro(t *testing.T) {
+func TestSearchSendsFiltersAndNoModeWhenUnset(t *testing.T) {
 	c, seen := startKeyless(t, jsonHandler(http.StatusOK, searchBody), nil)
 	capLen := 200
 	_, err := c.Search(context.Background(), "wafer scale engine", &keenable.SearchOptions{
@@ -196,8 +196,11 @@ func TestSearchSendsFiltersAndDefaultsToPro(t *testing.T) {
 		t.Fatal(err)
 	}
 	payload := payloadOf(t, one(t, seen))
-	if payload["query"] != "wafer scale engine" || payload["mode"] != "pro" {
+	if payload["query"] != "wafer scale engine" {
 		t.Fatalf("payload %#v", payload)
+	}
+	if _, sent := payload["mode"]; sent {
+		t.Fatalf("an unset mode was sent: %#v", payload)
 	}
 	if payload["site"] != "cerebras.ai" || payload["published_after"] != "2026-01-01" {
 		t.Fatalf("payload %#v", payload)
@@ -402,8 +405,8 @@ func TestSearchSendsDisableCardsOnlyWhenTrue(t *testing.T) {
 		t.Fatalf("requests: %d", len(reqs))
 	}
 	want := []map[string]any{
-		{"query": "q", "mode": "pro", "disable_cards": true},
-		{"query": "q", "mode": "pro"},
+		{"query": "q", "disable_cards": true},
+		{"query": "q"},
 		{"query": "q", "mode": "realtime", "disable_cards": true},
 	}
 	for i, r := range reqs {

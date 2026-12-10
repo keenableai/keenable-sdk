@@ -61,7 +61,7 @@ var versionBody = map[string]any{
 
 func TestMonitorsCreatePage(t *testing.T) {
 	c, seen := monitorServer(t, "k", mreply{201, pageMonitorBody()})
-	m, err := c.Monitors.Create(context.Background(), &keenable.MonitorCreateParams{
+	m, err := c.MonitorsV1.Create(context.Background(), &keenable.MonitorCreateParams{
 		Type:     "page",
 		Page:     &keenable.MonitorPageTarget{URL: "https://example.com/pricing", WatchFor: "plan prices", Sensitivity: "any"},
 		Schedule: &keenable.MonitorScheduleParams{Type: "interval", Value: "10m"},
@@ -95,7 +95,7 @@ func TestMonitorsSearchMonitorHasNoPage(t *testing.T) {
 	}
 	body["type"], body["page"], body["disabled_reason"] = "search", nil, nil
 	c, seen := monitorServer(t, "k", mreply{201, body})
-	m, err := c.Monitors.Create(context.Background(), &keenable.MonitorCreateParams{
+	m, err := c.MonitorsV1.Create(context.Background(), &keenable.MonitorCreateParams{
 		Type: "search", Search: keenable.MonitorSearchParams{Query: "q"},
 	})
 	if err != nil {
@@ -120,7 +120,7 @@ func TestMonitorsCreateChecksTheKind(t *testing.T) {
 	}
 	for i, params := range cases {
 		var bad *keenable.InvalidRequestError
-		if _, err := c.Monitors.Create(context.Background(), params); !errors.As(err, &bad) {
+		if _, err := c.MonitorsV1.Create(context.Background(), params); !errors.As(err, &bad) {
 			t.Fatalf("case %d: err %v", i, err)
 		}
 	}
@@ -132,12 +132,12 @@ func TestMonitorsCreateChecksTheKind(t *testing.T) {
 func TestMonitorsUpdatePage(t *testing.T) {
 	c, seen := monitorServer(t, "k", mreply{200, pageMonitorBody()})
 	ctx := context.Background()
-	if _, err := c.Monitors.Update(ctx, "mon_p", &keenable.MonitorUpdateParams{
+	if _, err := c.MonitorsV1.Update(ctx, "mon_p", &keenable.MonitorUpdateParams{
 		Page: &keenable.MonitorPageTarget{Sensitivity: "any"}, RemovePageWatchFor: true,
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := c.Monitors.Update(ctx, "mon_p", &keenable.MonitorUpdateParams{
+	if _, err := c.MonitorsV1.Update(ctx, "mon_p", &keenable.MonitorUpdateParams{
 		Page: &keenable.MonitorPageTarget{URL: "https://example.com/plans"},
 	}); err != nil {
 		t.Fatal(err)
@@ -152,7 +152,7 @@ func TestMonitorsUpdatePage(t *testing.T) {
 
 func TestMonitorsPageRun(t *testing.T) {
 	c, _ := monitorServer(t, "k", mreply{200, pageRunBody()})
-	run, err := c.Monitors.Run(context.Background(), "mon_p", "mrun_p", nil)
+	run, err := c.MonitorsV1.Run(context.Background(), "mon_p", "mrun_p", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -174,14 +174,14 @@ func TestMonitorsSearchRunOutputIsFresh(t *testing.T) {
 		body[k] = v
 	}
 	c, _ := monitorServer(t, "k", mreply{200, body}, mreply{200, map[string]any{"id": "mrun_2", "output": map[string]any{"error": "output_failed"}}})
-	run, err := c.Monitors.Run(context.Background(), "mon_1", "mrun_1", nil)
+	run, err := c.MonitorsV1.Run(context.Background(), "mon_1", "mrun_1", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if run.Changes != nil || run.Output == nil || !run.Output.Fresh || run.Output.Error != nil {
 		t.Fatalf("run %+v", run)
 	}
-	bare, err := c.Monitors.Run(context.Background(), "mon_1", "mrun_2", nil)
+	bare, err := c.MonitorsV1.Run(context.Background(), "mon_1", "mrun_2", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -197,7 +197,7 @@ func TestMonitorsVersions(t *testing.T) {
 	}
 	first["id"], first["version"], first["notified"], first["summary"], first["items"], first["diff"] = "ver_1", 1, false, nil, []string{}, nil
 	c, seen := monitorServer(t, "k", mreply{200, map[string]any{"data": []any{versionBody, first}, "has_more": true, "next_cursor": "ver_1"}})
-	list, err := c.Monitors.Versions(context.Background(), "mon_p", &keenable.MonitorVersionsParams{Limit: 2, Cursor: "ver_4"})
+	list, err := c.MonitorsV1.Versions(context.Background(), "mon_p", &keenable.MonitorVersionsParams{Limit: 2, Cursor: "ver_4"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -216,7 +216,7 @@ func TestMonitorsVersions(t *testing.T) {
 		t.Fatalf("first version %+v", list.Data[1])
 	}
 	var bad *keenable.InvalidRequestError
-	if _, err := c.Monitors.Versions(context.Background(), "..", nil); !errors.As(err, &bad) || len(*seen) != 1 {
+	if _, err := c.MonitorsV1.Versions(context.Background(), "..", nil); !errors.As(err, &bad) || len(*seen) != 1 {
 		t.Fatalf("err %v, %d requests", err, len(*seen))
 	}
 }
@@ -253,7 +253,7 @@ func TestMonitorTypeDefaultsToSearch(t *testing.T) {
 	}
 	delete(body, "type")
 	c, _ := monitorServer(t, "k", mreply{200, body})
-	m, err := c.Monitors.Get(context.Background(), "mon_1", nil)
+	m, err := c.MonitorsV1.Get(context.Background(), "mon_1", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -274,7 +274,7 @@ func TestMonitorTypeDefaultsToSearch(t *testing.T) {
 
 func TestMonitorTypeKeepsPage(t *testing.T) {
 	c, _ := monitorServer(t, "k", mreply{200, pageMonitorBody()})
-	m, err := c.Monitors.Get(context.Background(), "mon_p", nil)
+	m, err := c.MonitorsV1.Get(context.Background(), "mon_p", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
