@@ -4,6 +4,7 @@
 
 - **Added:** `SDKCode()` on every error (and on the `keenable.Error` interface): the SDK's category, one of the `Code*` constants (`invalid_request`, `connection`, `api_error`, `auth`, `rate_limit`, `webhook_verification`), as Rust's `Error::sdk_code`. To branch on the API's own reason, such as `invalid_parameter`, read `APIError.APICode`: that is the value the Python, TypeScript and Rust SDKs call the error's `code`.
 - **Deprecated:** `Code()` on every error. It returns the same value as `SDKCode()`, as before, and will be removed in a later release. Code that compared `err.Code()` with an API code such as `"invalid_parameter"` never matched; compare `APIError.APICode` instead. `Error()` is unchanged and still ends with `(<SDKCode()>)`.
+- **Changed:** the README links the Keenable Discord community and X account.
 
 ## 0.6.0
 
