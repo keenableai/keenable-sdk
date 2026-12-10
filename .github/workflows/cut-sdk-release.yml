@@ -314,16 +314,16 @@ jobs:
             # if it never comes (that job failed), use the highest older tag.
             prev=""
             if [ -n "$4" ] && [ "$4" != "$3" ]; then
-              for _ in 1 2 3 4 5 6 7; do
+              for i in 0 1 2 3 4 5 6; do
+                [ "$i" = 0 ] || sleep 10
                 if git ls-remote --exit-code --tags origin "refs/tags/${1%"$3"}$4" >/dev/null; then
                   prev="${1%"$3"}$4"
                   break
                 fi
-                sleep 10
               done
             fi
             if [ -z "$prev" ]; then
-              git fetch --quiet --tags origin || true
+              git fetch --quiet --tags origin
               prev=$(prev_tag "${1%"$3"}" "$3")
             fi
             if [ -n "$prev" ]; then
