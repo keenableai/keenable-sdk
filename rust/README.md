@@ -127,6 +127,8 @@ let results = client
     .await?;
 ```
 
+Don't put personal or confidential details in objective; it is sent to Keenable with the query.
+
 An empty string is unset and is not sent. When the API rejects an
 `exclude_domains` entry, the error is an `Error::Api` whose `ApiError` has
 `param` (`exclude_domains`), `value` (the rejected entry) and `reason`.

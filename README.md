@@ -131,6 +131,8 @@ curl -X POST https://api.keenable.ai/v1/search/public \
   }'
 ```
 
+Don't put personal or confidential details in objective; it is sent to Keenable with the query.
+
 Keep sites out of a search with `exclude_domains` (`excludeDomains` in
 TypeScript, `ExcludeDomains` in Go, `exclude_domains` on `SearchOptions` in Rust). Each entry is a host and also covers its
 subdomains, up to 1,000 hosts:

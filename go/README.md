@@ -93,6 +93,8 @@ results, err := client.Search(context.Background(), "vercel pro seat price", &ke
 })
 ```
 
+Don't put personal or confidential details in objective; it is sent to Keenable with the query.
+
 ### Excluding domains
 
 `ExcludeDomains` drops results from the listed sites.
