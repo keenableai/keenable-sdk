@@ -20,10 +20,19 @@ import {
   verifyWebhook,
   WebhookVerificationError,
 } from "../src/index.js";
-import type { Billing, KeenableOptions, Money, SearchOptions, SearchResponse } from "../src/index.js";
+import type {
+  Billing,
+  Identity,
+  KeenableOptions,
+  Money,
+  SearchOptions,
+  SearchResponse,
+} from "../src/index.js";
 import { backoffMs, retryAfterHeader } from "../src/client.js";
 import { attemptLine, debugEnabled } from "../src/debug.js";
 import { SEARCH_FILTERS } from "../src/filters.js";
+import type { LiveMonitor } from "../src/live-monitors.js";
+import type { Monitor } from "../src/monitors.js";
 
 type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 
@@ -56,6 +65,12 @@ interface Fixture {
     keyed: boolean;
     expect: { path: string; error: string | null; request_id: string | null; billing: Json };
   })[];
+  identity: (Omit<Reply, "body"> & {
+    body: string | null;
+    name: string;
+    keyed: boolean;
+    expect: { path: string | null; error: string | null; request_id: string | null; identity: Json };
+  })[];
   options: {
     name: string;
     option: "max_retries" | "timeout" | "headers" | "query" | "url" | "disable_cards";
@@ -69,6 +84,18 @@ interface Fixture {
     query: string;
     options: Record<string, Json>;
     sent: Json;
+    skip: Record<string, string>;
+  }[];
+  session_id: {
+    name: string;
+    endpoint: "search" | "fetch";
+    keyed: boolean;
+    value: Json;
+    headers: Record<string, string>;
+    default_headers: Record<string, string>;
+    invalid: boolean;
+    header: string | null;
+    path: string | null;
     skip: Record<string, string>;
   }[];
   tool_call: { name: string; arguments: string; sent: Json; invalid: boolean }[];
@@ -93,6 +120,7 @@ interface Fixture {
     tolerance: number;
     valid: boolean;
     type: string | null;
+    monitor: Record<string, unknown> | null;
   }[];
   debug_log: {
     env: { name: string; value: string; enabled: boolean }[];
@@ -408,6 +436,45 @@ describe("billing", () => {
   });
 });
 
+describe("identity", () => {
+  it.each(FIXTURE.identity.map((c) => [c.name, c] as const))("%s", async (_name, c) => {
+    const replies: Reply[] = c.body === null ? [] : [{ ...c, body: c.body }];
+    const outcome = await call(replies, { apiKey: c.keyed ? "k" : "", maxRetries: 0 }, (client) =>
+      client.identity(),
+    );
+    if (c.expect.path === null) {
+      expect(outcome.requests).toHaveLength(0);
+      expect(outcome.error).toBeInstanceOf(KINDS[c.expect.error ?? ""]);
+      expect((outcome.error as KeenableAuthError).code).toBe("missing_api_key");
+      return;
+    }
+    expect(outcome.requests).toHaveLength(1);
+    const { url, init } = outcome.requests[0]!;
+    const sent = new URL(url);
+    expect(init.method).toBe("GET");
+    expect(init.body).toBeUndefined();
+    expect(sent.pathname).toBe(c.expect.path);
+    expect(sent.search).toBe("");
+    expect(new Headers(init.headers).get("X-API-Key")).toBe("k");
+    if (c.expect.error !== null) {
+      const kind = KINDS[c.expect.error];
+      if (!kind) throw new Error(`unknown kind ${c.expect.error}`);
+      expect(outcome.error).toBeInstanceOf(kind);
+      return;
+    }
+    expect(outcome.error).toBeUndefined();
+    const id = outcome.result as Identity;
+    expect(id.requestId ?? null).toBe(c.expect.request_id);
+    expect({
+      user_id: id.userId,
+      email: id.email,
+      display_name: id.displayName,
+      org_id: id.orgId,
+      org_name: id.orgName,
+    }).toEqual(c.expect.identity);
+  });
+});
+
 describe("arguments", () => {
   const cases = FIXTURE.options.filter((c) => !("typescript" in c.skip));
   it.each(cases.map((c) => [c.name, c] as const))("%s", async (_name, c) => {
@@ -468,6 +535,68 @@ describe("the fetch body", () => {
     );
     expect(outcome.error).toBeInstanceOf(KeenableInvalidRequestError);
     expect(outcome.requests).toHaveLength(0);
+  });
+});
+
+describe("session_id", () => {
+  const cases = FIXTURE.session_id.filter((c) => !("typescript" in c.skip));
+  it.each(cases.map((c) => [c.name, c] as const))("%s", async (_name, c) => {
+    const options: Record<string, unknown> = {};
+    if (c.value !== null) options.sessionId = c.value;
+    if (Object.keys(c.headers).length > 0) options.headers = c.headers;
+    const fetch = c.endpoint === "fetch";
+    const outcome = await call([fetch ? PAGE_OK : SEARCH_OK], { apiKey: c.keyed ? "k" : "", defaultHeaders: c.default_headers }, (k) =>
+      fetch ? k.fetch("https://example.com/", options) : k.search("q", options as SearchOptions),
+    );
+    if (c.invalid) {
+      expect(outcome.error).toBeInstanceOf(KeenableInvalidRequestError);
+      expect(outcome.requests).toHaveLength(0);
+      return;
+    }
+    expect(outcome.error).toBeUndefined();
+    expect(outcome.requests).toHaveLength(1);
+    const { url, init } = outcome.requests[0]!;
+    expect(new URL(url).pathname).toBe(c.path);
+    expect(new Headers(init.headers).get("X-Keenable-Session-Id")).toBe(c.header);
+    expect(JSON.parse(String(init.body))).not.toHaveProperty("session_id");
+  });
+
+  it.each([
+    ["a BigInt", 42n],
+    ["a circular object", (() => { const o: Record<string, unknown> = {}; o.self = o; return o; })()],
+  ])("%s is the SDK's invalid-request error, not a TypeError", async (_name, value) => {
+    const outcome = await call([SEARCH_OK], { apiKey: "k" }, (k) =>
+      k.search("q", { sessionId: value } as unknown as SearchOptions),
+    );
+    expect(outcome.error).toBeInstanceOf(KeenableInvalidRequestError);
+    expect(outcome.requests).toHaveLength(0);
+  });
+
+  it("keeps inherited transport settings: an already-aborted signal sends nothing", async () => {
+    const controller = new AbortController();
+    controller.abort();
+    class Options {
+      sessionId = "run-42";
+      get signal(): AbortSignal {
+        return controller.signal;
+      }
+    }
+    const outcome = await call([SEARCH_OK], { apiKey: "k" }, (k) =>
+      k.search("q", new Options() as SearchOptions),
+    );
+    expect(outcome.error).toBeDefined();
+    expect(outcome.requests).toHaveLength(0);
+  });
+
+  it("trims a long internal run of spaces in linear time", async () => {
+    const value = `a${" ".repeat(200_000)}b`;
+    const started = Date.now();
+    const outcome = await call([SEARCH_OK], { apiKey: "k" }, (k) =>
+      k.search("q", { sessionId: value }),
+    );
+    expect(Date.now() - started).toBeLessThan(2_000);
+    expect(outcome.error).toBeUndefined();
+    expect(new Headers(outcome.requests[0]!.init.headers).get("X-Keenable-Session-Id")).toBe(value);
   });
 });
 
@@ -578,6 +707,39 @@ describe("the whole-attempt deadline", () => {
   });
 });
 
+function webhookMonitor(monitor: Monitor | LiveMonitor | undefined): Record<string, unknown> | null {
+  if (monitor === undefined) return null;
+  if ("maxResults" in monitor) {
+    const schedule = monitor.schedule;
+    return {
+      version: "v2",
+      id: monitor.id,
+      status: monitor.status,
+      schedule:
+        schedule === "live" || schedule === undefined || schedule === null
+          ? (schedule ?? null)
+          : {
+              interval: schedule.interval ?? null,
+              cron: schedule.cron ?? null,
+              timezone: schedule.timezone ?? null,
+            },
+      max_results: monitor.maxResults,
+      min_importance: monitor.minImportance,
+      snippet_max_length: monitor.snippetMaxLength,
+      deleted_at: monitor.deletedAt ?? null,
+      restorable_until: monitor.restorableUntil ?? null,
+    };
+  }
+  const schedule = monitor.schedule;
+  return {
+    version: "v1",
+    id: monitor.id,
+    status: monitor.status,
+    type: monitor.type,
+    schedule: schedule ? { type: schedule.type, value: schedule.value, timezone: schedule.timezone } : null,
+  };
+}
+
 describe("webhook", () => {
   it.each(FIXTURE.webhook.map((c) => [c.name, c] as const))("%s", async (_name, c) => {
     const verify = verifyWebhook(new TextEncoder().encode(c.body), c.headers, c.secret, {
@@ -585,7 +747,25 @@ describe("webhook", () => {
       now: c.now,
     });
     if (c.valid) {
-      expect((await verify).type).toBe(c.type);
+      const event = await verify;
+      expect(event.type).toBe(c.type);
+      if (event.type === "monitor.delivered") {
+        expect(event.data.monitor).toBeUndefined();
+        expect(event.data.delivery).toMatchObject({
+          id: "dlv_41",
+          nextCursor: "dlv_41.50",
+          nextUrl: "https://api.keenable.ai/v2/monitors/mon_test01/deliveries/dlv_41?cursor=dlv_41.50",
+          results: [{ duplicates: 2, sourceUrl: "https://example.com/feed" }],
+          usage: {
+            items: [
+              { sku: "monitors.delivery", quantity: 1 },
+              { sku: "monitors.extra_result", quantity: 5 },
+            ],
+            total: { amountDecimal: "0.007", currency: "usd" },
+          },
+        });
+      }
+      expect(webhookMonitor(event.data.monitor)).toEqual(c.monitor);
     } else {
       await expect(verify).rejects.toBeInstanceOf(WebhookVerificationError);
     }

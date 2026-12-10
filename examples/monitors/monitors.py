@@ -1,38 +1,37 @@
-"""Watch the web for a topic, read what the monitor found, and verify webhooks.
+"""Create a Live Monitor and read its deliveries after a saved delivery ID.
 
-Run: pip install keenable && KEENABLE_API_KEY=keen_... python monitors.py
+LAST_DELIVERY_ID is the id of the last delivery you handled, such as dlv_123.
+The monitor delivers every 10 minutes; pass schedule="live" to get each result
+as soon as it is found.
 """
 
-from __future__ import annotations
+import os
 
-from keenable import Keenable, WebhookVerificationError, verify_webhook
+from keenable import Keenable
 
-keenable = Keenable()
-
-monitor = keenable.monitors.create(
-    name="Open-weights LLMs",
-    search={"query": "new open-weights LLM releases", "max_results": 20},
-    schedule={"type": "interval", "value": "6h"},
-    metadata={"team": "research"},
-)
-print(f"created {monitor.id}, next run {monitor.next_run_at}")
-
-run = keenable.monitors.trigger(monitor.id)
-print(f"run {run.id} is {run.status}")
-
-for result in keenable.monitors.results(monitor.id, min_importance=4):
-    print(f"[{result.importance}] {result.title}\n    {result.url}\n    {result.summary}")
-
-
-def handle_webhook(raw_body: bytes, headers: dict[str, str], secret: str) -> int:
-    """What a webhook endpoint does with a delivery: verify, then act."""
-    try:
-        event = verify_webhook(raw_body, headers, secret)
-    except WebhookVerificationError:
-        return 400
-    if event.type == "monitor.result.found" and event.data.result:
-        print("new result:", event.data.result.url)
-    return 200
-
-
-keenable.monitors.delete(monitor.id)
+with Keenable() as client:
+    monitor_id = os.getenv("MONITOR_ID")
+    after = os.getenv("LAST_DELIVERY_ID")
+    if after and not monitor_id:
+        raise SystemExit("Set MONITOR_ID to the monitor that produced LAST_DELIVERY_ID")
+    if not monitor_id:
+        monitor = client.monitors.create(
+            search={"query": "Funding rounds for AI infrastructure startups"},
+            min_importance="notable",
+        )
+        monitor_id = monitor.id
+        print("Created", monitor_id)
+    while True:
+        page = client.monitors.deliveries(monitor_id, after=after)
+        for delivery in page.data:
+            for result in delivery.results:
+                print(result.title, result.url)
+            cursor = delivery.next_cursor
+            while cursor:
+                rest = client.monitors.delivery_page(monitor_id, delivery.id, cursor)
+                for item in rest.results:
+                    print(item.title, item.url)
+                cursor = rest.next_cursor
+            after = delivery.id
+        if not page.has_more:
+            break

@@ -3,6 +3,23 @@
 ## Unreleased
 
 - **Added:** debug logging through `log/slog`. `Options.Logger` (`*slog.Logger`) gets one debug record per attempt, message `keenable`, with `method`, `path`, `attempt`, `status` (or `error`: `timeout`, `redirect`, `canceled` or `connection`), `elapsed_ms`, `retry`, `wait_ms` and `request_id`. Never the API key, other headers, the query string or a body. With no `Logger`, `KEENABLE_LOG=debug` sends the records to stderr through a `slog.TextHandler`.
+
+## 0.6.0
+
+- **Changed (breaking):** The primary monitors client now uses Live Monitors v2. Use `MonitorsV1` for v1 topic and page monitors. V2 supports bulk operations, delivery usage and result pagination.
+- **Changed (breaking):** Live Monitors v2 schedules read and write `"live"`: `ScheduleLive()` makes one and `LiveSchedule.IsLive()` tells it apart; decoding a monitor with `"schedule":"live"` no longer fails. A nil `LiveCreateParams.Schedule` is left out and delivers every 10 minutes; nothing sends a null schedule.
+- **Added:** `LiveCreateParams.SnippetMaxLength` and `LiveMonitor.SnippetMaxLength` (180 to 10,000 characters; nil for the snippet's own length), and `snippet_max_length` in `Update` and `UpdateMany`.
+- **Added:** `LiveMonitor.DeletedAt`; `Status` can be `deleted`. `Delete` returns the deleted monitor with `DeletedAt` and `RestorableUntil`; `Restore` brings it back until then.
+- **Changed (breaking):** `DeleteMany` returns a `LiveBulkDeleteResult` with `Data`, the deleted monitors; `UpdateMany` returns a `LiveBulkUpdateResult` (it was `LiveBulkResult`).
+- **Changed (breaking):** `LiveDelivery.Usage` is a `*LiveUsage` (`Items` of `SKU`, `Quantity`, `Price`, and `Total`, as `Money`), not raw JSON. Delivery ids are strings such as `dlv_123`, and so are the `after` cursor and a delivery's result cursor (`dlv_123.50`, with its `next_url`).
+- **Changed (breaking):** a v2 webhook event's monitor is `WebhookEventData.LiveMonitor`, the whole v2 monitor; `Monitor` is set only for v1 monitors. The v2 fields added to `Monitor`, `MonitorSearch` and `MonitorSchedule` for signed events are gone.
+- **Fixed:** formatting a v1 `Monitor` or a `List` with `fmt` (`%v`, `%+v`, `%#v`) no longer prints `Raw`, which holds the webhook secret in the response to `Create`. The v2 `LiveWebhook` formats without `Secret` and `Headers`.
+
+## 0.5.0
+
+- **Added:** `SessionID` on `SearchOptions` and `FetchOptions`: your own ID for grouping related requests, such as one agent run's searches and fetches. It is sent as the `X-Keenable-Session-Id` header, keyed or keyless, never in the body, and replaces a header of that name from `Options.Headers` or `RequestOptions.Headers`. Printable ASCII only (U+0020 to U+007E): anything else is an `InvalidRequestError` and sends nothing. Surrounding spaces are dropped and empty means unset. The API keeps the first 128 characters. Put the header in `Options.Headers` to send it on every call.
+- **Changed (behaviour):** `Client.Search` and the `keenable_search` tool no longer send `mode: "pro"` when `SearchOptions.Mode` is empty (or `opts` is nil); they leave `mode` out, so the API applies your organization's default search mode. `Client.Search` calls that set `Mode` are unchanged. The `keenable_search` tool takes no mode, so its searches now always use the organization default; to pin a mode, call `Client.Search` with `Mode` set. `Client.Search` calls that did not now follow the organization default, which is `"pro"` unless Keenable set another for your organization, so most results stay the same. `DisableCards` and `Moderation` work only in `"pro"` and `"realtime"`; with an empty `Mode` the API checks them against the organization default and answers 400 if it is neither.
+- **Added:** `client.Identity(ctx, opts)` reads `GET /v1/auth/user` (read-only, free) as an `*Identity`: who the API key belongs to, with `UserID` and `OrgID` (the organization whose balance and rate limit the key uses), and `Email`, `DisplayName` and `OrgName` (`*string`), each nil when the API doesn't have it. It needs an API key: without one it returns an `*AuthError` with `APICode` `"missing_api_key"` and sends nothing, as Monitors calls do. `opts` (`*RequestOptions`) may be nil.
 - **Added:** `SearchResponse.Usage` (`*Usage`): what the search cost and, with a key, `Cost` and `Balance` in US dollars. Nil on keyless calls.
 - **Changed:** `Usage` is read field by field, so a malformed `cost` or `balance` no longer loses the other fields.
 - **Changed:** the `keenable_search` tool's `moderation` description: supported for a URL query when `exclude_domains` is set.

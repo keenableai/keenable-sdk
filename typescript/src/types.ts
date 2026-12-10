@@ -72,8 +72,10 @@ export interface RequestOptions {
  */
 export interface SearchOptions extends RequestOptions {
   /**
-   * Search mode. `"pro"` (the default) does deeper retrieval. `"realtime"`
-   * gives the fastest response, for latency-sensitive agent loops.
+   * Search mode. `"pro"` does deeper retrieval. `"realtime"` gives the
+   * fastest response, for latency-sensitive agent loops. Unset (the default)
+   * sends no mode, so your organization's default search mode applies:
+   * `"pro"` unless Keenable set another for your organization.
    */
   mode?: "pro" | "realtime";
   /** Restrict results to one domain, e.g. `"arxiv.org"`. */
@@ -112,7 +114,8 @@ export interface SearchOptions extends RequestOptions {
    * `true` returns ordinary web pages in place of Keenable's cards, results
    * Keenable writes for queries such as prices, exchange rates or company facts
    * (their URLs expire after one day). Default `false`. Works in `"pro"` and
-   * `"realtime"` modes.
+   * `"realtime"` modes. With `mode` unset, the organization's default mode must
+   * be `"pro"` or `"realtime"`; set `mode` explicitly to be sure.
    */
   disableCards?: boolean;
   /**
@@ -120,9 +123,18 @@ export interface SearchOptions extends RequestOptions {
    * model judges unsafe at that level, so a search can return fewer results or
    * none. Leave it unset for no moderation. Works in `"pro"` and `"realtime"`
    * modes, and not when the query is a URL or with `queryTime`; the API
-   * rejects it there.
+   * rejects it there. With `mode` unset, the organization's default mode must
+   * be `"pro"` or `"realtime"`; set `mode` explicitly to be sure.
    */
   moderation?: "moderate" | "strict";
+  /**
+   * Your own ID for grouping related requests, such as one agent run's
+   * searches and fetches. Sent as the `X-Keenable-Session-Id` header.
+   * Printable ASCII; surrounding spaces are dropped and an empty value is
+   * unset. The API keeps the first 128 characters. To send it on every call,
+   * put the header in the client's `defaultHeaders`.
+   */
+  sessionId?: string;
 }
 
 /** Optional arguments for `fetch()`. The API checks their values. */
@@ -145,6 +157,14 @@ export interface FetchOptions extends RequestOptions {
    * age, or reads live when there is none.
    */
   maxAgeHours?: number;
+  /**
+   * Your own ID for grouping related requests, such as one agent run's
+   * searches and fetches. Sent as the `X-Keenable-Session-Id` header.
+   * Printable ASCII; surrounding spaces are dropped and an empty value is
+   * unset. The API keeps the first 128 characters. To send it on every call,
+   * put the header in the client's `defaultHeaders`.
+   */
+  sessionId?: string;
 }
 
 /** Options for rendering results into a prompt block. */
@@ -281,6 +301,26 @@ export interface Billing {
   prices: BillingPrice[];
   /** Balance. Null without an API key. */
   account: BillingAccount | null;
+  /** The API's id for this request. Quote it when reporting a problem. */
+  requestId?: string;
+  raw: Record<string, unknown>;
+}
+
+/** What `identity()` returns: who an API key belongs to. */
+export interface Identity {
+  /** The ID of the user who created the key. */
+  userId: string;
+  /** That user's email address, or null when it isn't available. */
+  email: string | null;
+  /** That user's first and last name, or null when neither is set. */
+  displayName: string | null;
+  /**
+   * The organization the key belongs to. Calls made with the key draw on this
+   * organization's balance and rate limit.
+   */
+  orgId: string;
+  /** The organization's name, or null when it isn't available. */
+  orgName: string | null;
   /** The API's id for this request. Quote it when reporting a problem. */
   requestId?: string;
   raw: Record<string, unknown>;

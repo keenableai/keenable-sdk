@@ -14,7 +14,7 @@ import socket
 import threading
 import time
 import unicodedata
-from collections.abc import Iterable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from os import environ
@@ -38,8 +38,11 @@ from .errors import (
     KeenableTimeoutError,
     RateLimitInfo,
 )
-from .models import Billing, FetchResponse, SearchResponse
-from .monitors import AsyncMonitors, Monitors, _Call
+from .live_monitors import AsyncMonitors, Monitors
+from .models import Billing, FetchResponse, Identity, SearchResponse
+from .monitors import AsyncMonitors as LegacyAsyncMonitors
+from .monitors import Monitors as LegacyMonitors
+from .monitors import _Call
 
 __all__ = ["Keenable", "AsyncKeenable", "DEFAULT_MAX_RETRIES"]
 
@@ -59,6 +62,9 @@ _SEARCH = "search"
 _FETCH = "fetch"
 # Billing is the one endpoint with a single path for both: the key is optional.
 _BILLING = "billing"
+# The key's identity takes only a key: no /public variant, and keyless it is
+# never sent.
+_AUTH_USER = "auth/user"
 # The endpoints with a /public variant; _url adds the suffix to no other.
 _PUBLIC_VARIANT = frozenset({_SEARCH, _FETCH})
 
@@ -282,7 +288,10 @@ def _search_payload(query: str, mode: str | None, **filters: Any) -> dict[str, A
     if not isinstance(query, str) or not query.strip():
         raise KeenableInvalidRequestError("search() needs a non-empty query string")
 
-    payload: dict[str, Any] = {"query": query, "mode": mode or "pro"}
+    payload: dict[str, Any] = {"query": query}
+    # Unset mode is left out so the organization's default search mode applies.
+    if mode:
+        payload["mode"] = mode
     # An empty string is unset, as in Go, which cannot tell the two apart.
     # A list filter's "" is sent as [""] so the API rejects it (fail closed).
     payload.update(
@@ -351,6 +360,45 @@ def _fetch_payload(
             f"could not encode the fetch request: {exc}. Pass JSON-encodable arguments."
         ) from exc
     return payload
+
+
+_SESSION_HEADER = "X-Keenable-Session-Id"
+
+
+def _session_headers(
+    extra_headers: Mapping[str, str] | None, session_id: str | None
+) -> Mapping[str, str] | None:
+    """The call's headers with ``session_id`` as ``X-Keenable-Session-Id``.
+
+    The value must be printable ASCII (U+0020 to U+007E), the one range every
+    HTTP client sends the same way; surrounding spaces are dropped, as the API
+    drops them, and an empty value is unset. It replaces a header of the same
+    name from ``default_headers`` or ``extra_headers``.
+    """
+    if session_id is None:
+        return extra_headers
+    if not isinstance(session_id, str) or any(not " " <= c <= "~" for c in session_id):
+        raise KeenableInvalidRequestError(
+            "session_id must be a string of printable ASCII characters "
+            f"(U+0020 to U+007E), got {session_id!r}"
+        )
+    value = session_id.strip(" ")
+    if not value:
+        return extra_headers
+    headers = {
+        name: v
+        for name, v in (extra_headers or {}).items()
+        # ASCII case folding only, as HTTP compares names: str.lower() would
+        # also match a Kelvin sign for K, and drop a name the transport check
+        # must refuse.
+        if not (
+            isinstance(name, str)
+            and name.isascii()
+            and name.lower() == _SESSION_HEADER.lower()
+        )
+    }
+    headers[_SESSION_HEADER] = value
+    return headers
 
 
 def _as_list(value: Any) -> Any:
@@ -1299,11 +1347,12 @@ class _BaseClient:
         suffix = "/public" if keyless else ""
         return f"{self._base_url}/v1/{endpoint}{suffix}"
 
-    def _monitors_url(self, path: str) -> str:
-        """A Monitors URL. Monitors need a key: keyless, nothing is sent."""
+    def _keyed_url(self, path: str, what: str, version: str = "v1") -> str:
+        """The URL of an endpoint that takes only a key: keyless, nothing is
+        sent and the missing-key error names ``what`` needs the key."""
         if self.keyless:
             raise KeenableAuthError(
-                "Keenable authentication failed (401): Monitors need an API key. "
+                f"Keenable authentication failed (401): {what} an API key. "
                 "Pass api_key or set KEENABLE_API_KEY; create one at "
                 "https://keenable.ai/console. (code: missing_api_key)",
                 401,
@@ -1311,7 +1360,11 @@ class _BaseClient:
                 type="authentication_error",
                 retryable=False,
             )
-        return f"{self._base_url}/v1/{path}"
+        return f"{self._base_url}/{version}/{path}"
+
+    def _monitors_url(self, path: str) -> str:
+        """A Monitors URL. Monitors need a key: keyless, nothing is sent."""
+        return self._keyed_url(path, "Monitors need")
 
     def _call_settings(
         self, timeout: float | httpx.Timeout | None, max_retries: int | None
@@ -1400,6 +1453,7 @@ class Keenable(_BaseClient):
         # the SDK cannot reach into a client you pass, so there it keeps
         # httpx's per-phase meaning.
         self._bounds_attempts = self._owns_client and _bound_by_deadline(self._client)
+        self.monitors_v1 = LegacyMonitors(self)
         self.monitors = Monitors(self)
         """Keenable Monitors: standing searches that report new results."""
 
@@ -1420,8 +1474,9 @@ class Keenable(_BaseClient):
             max_retries=max_retries,
             extra_headers=headers,
             method=call.method,
-            url=self._monitors_url(call.path),
+            url=self._keyed_url(call.path, "Monitors need", call.version),
             safe=call.safe,
+            on_response=call.record,
         )
 
     def _call_default_timeout(self) -> Any:
@@ -1450,6 +1505,7 @@ class Keenable(_BaseClient):
         method: str | None = None,
         url: str | None = None,
         safe: bool = True,
+        on_response: Callable[[httpx.Response], None] | None = None,
     ) -> tuple[dict[str, Any], str | None]:
         """Send a request, retrying what can be retried, and decode the body.
 
@@ -1481,6 +1537,8 @@ class Keenable(_BaseClient):
                         follow_redirects=False,
                     )
                 body, request_id = _decode(response)
+                if on_response is not None:
+                    on_response(response)
             except KeenableError as error:
                 delay = (
                     _retry_delay(error, retry)
@@ -1515,6 +1573,7 @@ class Keenable(_BaseClient):
         objective: str | None = None,
         disable_cards: bool | None = None,
         moderation: Literal["moderate", "strict"] | None = None,
+        session_id: str | None = None,
         timeout: float | httpx.Timeout | None = None,
         max_retries: int | None = None,
         extra_headers: Mapping[str, str] | None = None,
@@ -1525,9 +1584,11 @@ class Keenable(_BaseClient):
             query: What to look for. Describe the ideal page in natural
                 language ("blog post comparing React and Vue performance")
                 rather than typing keywords; the index is semantic.
-            mode: Search mode. ``"pro"`` (the default) does deeper retrieval.
+            mode: Search mode. ``"pro"`` does deeper retrieval.
                 ``"realtime"`` gives the fastest response, for
-                latency-sensitive agent loops.
+                latency-sensitive agent loops. ``None`` (the default) sends
+                no mode, so your organization's default search mode applies:
+                ``"pro"`` unless Keenable set another for your organization.
             site: Restrict results to one domain, e.g. ``"arxiv.org"``.
             exclude_domains: Never return results from these hosts and their
                 subdomains. Any iterable of strings; a lone string is one host.
@@ -1556,13 +1617,22 @@ class Keenable(_BaseClient):
                 Keenable's cards, results Keenable writes for queries such as
                 prices, exchange rates or company facts (their URLs expire
                 after one day). Default ``False``. Works in ``"pro"`` and
-                ``"realtime"`` modes.
+                ``"realtime"`` modes. With ``mode`` unset, the organization's
+                default mode must be ``"pro"`` or ``"realtime"``; set ``mode``
+                explicitly to be sure.
             moderation: Filter unsafe results: ``"moderate"`` or ``"strict"``
                 removes results a safety model judges unsafe at that level,
                 so a search can return fewer results or none. ``None`` (the
                 default) is no moderation. Works in ``"pro"`` and
                 ``"realtime"`` modes, and not when the query is a URL or with
-                ``query_time``; the API rejects it there.
+                ``query_time``; the API rejects it there. With ``mode`` unset,
+                the organization's default mode must be ``"pro"`` or
+                ``"realtime"``; set ``mode`` explicitly to be sure.
+            session_id: Your own ID for grouping related requests, such as
+                one agent run's searches and fetches. Sent as the
+                ``X-Keenable-Session-Id`` header. Printable ASCII; the API
+                keeps the first 128 characters. To send it on every call, put
+                the header in ``default_headers``.
             timeout: Deadline in seconds (or an ``httpx.Timeout``) for each
                 attempt of this call. ``None`` keeps the client's timeout.
             max_retries: Retry budget for this call; ``0`` turns retries off.
@@ -1588,12 +1658,13 @@ class Keenable(_BaseClient):
             disable_cards=disable_cards,
             moderation=moderation,
         )
+        headers = _session_headers(extra_headers, session_id)
         body, request_id = self._request(
             _SEARCH,
             json=payload,
             timeout=timeout,
             max_retries=max_retries,
-            extra_headers=extra_headers,
+            extra_headers=headers,
         )
         return SearchResponse._from_json(body, query, request_id)
 
@@ -1607,6 +1678,7 @@ class Keenable(_BaseClient):
         links: int | None = None,
         images: int | None = None,
         max_age_hours: float | None = None,
+        session_id: str | None = None,
         timeout: float | httpx.Timeout | None = None,
         max_retries: int | None = None,
         extra_headers: Mapping[str, str] | None = None,
@@ -1633,6 +1705,8 @@ class Keenable(_BaseClient):
                 stored copy comes back with ``error`` set (404). Other negative
                 values are refused with a 400. Unset uses a stored copy of any
                 age, or reads live when there is none.
+            session_id: Your own ID for grouping related requests, as in
+                :meth:`search`.
             timeout: Deadline for each attempt of this call, as in
                 :meth:`search`.
             max_retries: Retry budget for this call, as in :meth:`search`.
@@ -1641,12 +1715,13 @@ class Keenable(_BaseClient):
         payload = _fetch_payload(
             urls, max_chars, prompt, schema, links, images, max_age_hours
         )
+        headers = _session_headers(extra_headers, session_id)
         body, request_id = self._request(
             _FETCH,
             json=payload,
             timeout=timeout,
             max_retries=max_retries,
-            extra_headers=extra_headers,
+            extra_headers=headers,
         )
         return FetchResponse._from_json(body, payload["urls"], request_id)
 
@@ -1675,6 +1750,37 @@ class Keenable(_BaseClient):
             extra_headers=extra_headers,
         )
         return Billing._from_json(body, request_id)
+
+    def identity(
+        self,
+        *,
+        timeout: float | httpx.Timeout | None = None,
+        max_retries: int | None = None,
+        extra_headers: Mapping[str, str] | None = None,
+    ) -> Identity:
+        """Who the API key belongs to, from ``GET /v1/auth/user``.
+
+        Returns the organization the key bills to and the user who created
+        it. Read-only and free. Needs an API key: without one, nothing is
+        sent and :class:`KeenableAuthError` (code ``missing_api_key``) is
+        raised. A key the API does not accept (``invalid_api_key``) or a
+        revoked one (``credentials_forbidden``) raises it too.
+
+        Args:
+            timeout: Deadline for each attempt of this call, as in
+                :meth:`search`.
+            max_retries: Retry budget for this call, as in :meth:`search`.
+            extra_headers: Headers for this call, over ``default_headers``.
+        """
+        url = self._keyed_url(_AUTH_USER, "identity() needs")
+        body, request_id = self._request(
+            _AUTH_USER,
+            timeout=timeout,
+            max_retries=max_retries,
+            extra_headers=extra_headers,
+            url=url,
+        )
+        return Identity._from_json(body, request_id)
 
 
 class AsyncKeenable(_BaseClient):
@@ -1714,6 +1820,7 @@ class AsyncKeenable(_BaseClient):
         self._use_client_timeout = client is not None and isinstance(timeout, _Unset)
         self._client = client or httpx.AsyncClient(timeout=self._timeout)
         self._owns_client = client is None
+        self.monitors_v1 = LegacyAsyncMonitors(self)
         self.monitors = AsyncMonitors(self)
         """Keenable Monitors, with awaitable methods."""
 
@@ -1734,8 +1841,9 @@ class AsyncKeenable(_BaseClient):
             max_retries=max_retries,
             extra_headers=headers,
             method=call.method,
-            url=self._monitors_url(call.path),
+            url=self._keyed_url(call.path, "Monitors need", call.version),
             safe=call.safe,
+            on_response=call.record,
         )
 
     def _call_default_timeout(self) -> Any:
@@ -1764,6 +1872,7 @@ class AsyncKeenable(_BaseClient):
         method: str | None = None,
         url: str | None = None,
         safe: bool = True,
+        on_response: Callable[[httpx.Response], None] | None = None,
     ) -> tuple[dict[str, Any], str | None]:
         """Async counterpart of :meth:`Keenable._request`."""
         call_timeout, retries = self._call_settings(timeout, max_retries)
@@ -1789,6 +1898,8 @@ class AsyncKeenable(_BaseClient):
                         _attempt_deadline(call_timeout),
                     )
                 body, request_id = _decode(response)
+                if on_response is not None:
+                    on_response(response)
             except KeenableError as error:
                 delay = (
                     _retry_delay(error, retry)
@@ -1823,6 +1934,7 @@ class AsyncKeenable(_BaseClient):
         objective: str | None = None,
         disable_cards: bool | None = None,
         moderation: Literal["moderate", "strict"] | None = None,
+        session_id: str | None = None,
         timeout: float | httpx.Timeout | None = None,
         max_retries: int | None = None,
         extra_headers: Mapping[str, str] | None = None,
@@ -1844,12 +1956,13 @@ class AsyncKeenable(_BaseClient):
             disable_cards=disable_cards,
             moderation=moderation,
         )
+        headers = _session_headers(extra_headers, session_id)
         body, request_id = await self._request(
             _SEARCH,
             json=payload,
             timeout=timeout,
             max_retries=max_retries,
-            extra_headers=extra_headers,
+            extra_headers=headers,
         )
         return SearchResponse._from_json(body, query, request_id)
 
@@ -1863,6 +1976,7 @@ class AsyncKeenable(_BaseClient):
         links: int | None = None,
         images: int | None = None,
         max_age_hours: float | None = None,
+        session_id: str | None = None,
         timeout: float | httpx.Timeout | None = None,
         max_retries: int | None = None,
         extra_headers: Mapping[str, str] | None = None,
@@ -1871,12 +1985,13 @@ class AsyncKeenable(_BaseClient):
         payload = _fetch_payload(
             urls, max_chars, prompt, schema, links, images, max_age_hours
         )
+        headers = _session_headers(extra_headers, session_id)
         body, request_id = await self._request(
             _FETCH,
             json=payload,
             timeout=timeout,
             max_retries=max_retries,
-            extra_headers=extra_headers,
+            extra_headers=headers,
         )
         return FetchResponse._from_json(body, payload["urls"], request_id)
 
@@ -1895,3 +2010,21 @@ class AsyncKeenable(_BaseClient):
             extra_headers=extra_headers,
         )
         return Billing._from_json(body, request_id)
+
+    async def identity(
+        self,
+        *,
+        timeout: float | httpx.Timeout | None = None,
+        max_retries: int | None = None,
+        extra_headers: Mapping[str, str] | None = None,
+    ) -> Identity:
+        """Who the API key belongs to. See :meth:`Keenable.identity`."""
+        url = self._keyed_url(_AUTH_USER, "identity() needs")
+        body, request_id = await self._request(
+            _AUTH_USER,
+            timeout=timeout,
+            max_retries=max_retries,
+            extra_headers=extra_headers,
+            url=url,
+        )
+        return Identity._from_json(body, request_id)

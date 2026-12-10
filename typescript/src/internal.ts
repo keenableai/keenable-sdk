@@ -1,5 +1,7 @@
 /** Helpers shared by the client and the tool layer. Not part of the public API. */
 
+import type { Money } from "./types.js";
+
 /** Return a non-empty string, or undefined for anything else (incl. ""). */
 export function nonEmpty(value: unknown): string | undefined {
   return typeof value === "string" && value.trim() !== "" ? value : undefined;
@@ -348,4 +350,31 @@ export function capSnippet(text: string, limit: number | null): string {
   const space = text.lastIndexOf(" ", end);
   const head = space > 0 ? text.slice(0, space) : text.slice(0, end);
   return `${head.trimEnd()}…`;
+}
+
+/** A Money from the API's object; `amountDecimal` falls back to `amount` when the server sends none. */
+export function toMoney(value: unknown): Money {
+  const data: Record<string, unknown> =
+    typeof value === "object" && value !== null && !Array.isArray(value)
+      ? (value as Record<string, unknown>)
+      : {};
+  const sent = num(data.amount) ?? 0;
+  return {
+    amount: sent,
+    amountDecimal: amountDecimal(data.amount_decimal, sent),
+    currency: typeof data.currency === "string" ? data.currency : "",
+  };
+}
+
+const DECIMAL = /^-?[0-9]+(\.[0-9]{1,9})?$/;
+
+/**
+ * The API's exact decimal string when it is one, else `amount` as one: at most
+ * nine decimal places, trailing zeros trimmed, "0" for zero (an older server
+ * sends no `amount_decimal`).
+ */
+function amountDecimal(value: unknown, dollars: number): string {
+  if (typeof value === "string" && DECIMAL.test(value)) return value;
+  const fixed = dollars.toFixed(9).replace(/0+$/, "").replace(/\.$/, "");
+  return fixed === "-0" ? "0" : fixed;
 }
