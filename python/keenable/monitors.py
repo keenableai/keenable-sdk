@@ -32,13 +32,21 @@ from __future__ import annotations
 
 import enum
 import uuid
-from collections.abc import AsyncIterator, Iterator, Mapping, Sequence
+from collections.abc import (
+    AsyncIterator,
+    Callable,
+    Iterable,
+    Iterator,
+    Mapping,
+    Sequence,
+)
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, Generic, Literal, TypedDict, TypeVar, Union
+from typing import TYPE_CHECKING, Generic, Literal, TypedDict, TypeVar, Union, cast
 from urllib.parse import quote
 
 import httpx
 
+from ._json import JSONObject, JSONValue
 from .errors import KeenableInvalidRequestError
 
 if TYPE_CHECKING:
@@ -154,15 +162,15 @@ class _NotGiven(enum.Enum):
 NOT_GIVEN = _NotGiven.TOKEN
 
 
-def _str(value: Any) -> str | None:
+def _str(value: object) -> str | None:
     return value if isinstance(value, str) else None
 
 
-def _req_str(value: Any) -> str:
+def _req_str(value: object) -> str:
     return value if isinstance(value, str) else ""
 
 
-def _int(value: Any) -> int | None:
+def _int(value: object) -> int | None:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return None
     if isinstance(value, float) and not value.is_integer():
@@ -170,33 +178,33 @@ def _int(value: Any) -> int | None:
     return int(value)
 
 
-def _float(value: Any) -> float | None:
+def _float(value: object) -> float | None:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return None
     return float(value)
 
 
-def _bool(value: Any) -> bool | None:
+def _bool(value: object) -> bool | None:
     return value if isinstance(value, bool) else None
 
 
-def _dict(value: Any) -> dict[str, Any] | None:
+def _dict(value: object) -> JSONObject | None:
     return value if isinstance(value, dict) else None
 
 
-def _strs(value: Any) -> list[str] | None:
+def _strs(value: object) -> list[str] | None:
     if not isinstance(value, list):
         return None
     return [v for v in value if isinstance(v, str)]
 
 
-def _str_map(value: Any) -> dict[str, str] | None:
+def _str_map(value: object) -> dict[str, str] | None:
     if not isinstance(value, dict):
         return None
     return {k: v for k, v in value.items() if isinstance(v, str)}
 
 
-def _int_map(value: Any) -> dict[str, int]:
+def _int_map(value: object) -> dict[str, int]:
     if not isinstance(value, dict):
         return {}
     out: dict[str, int] = {}
@@ -207,7 +215,7 @@ def _int_map(value: Any) -> dict[str, int]:
     return out
 
 
-def _objects(value: Any) -> list[dict[str, Any]]:
+def _objects(value: object) -> list[JSONObject]:
     if not isinstance(value, list):
         return []
     return [v for v in value if isinstance(v, dict)]
@@ -227,10 +235,10 @@ class MonitorSearch:
     """Never pages on these sites."""
     content_text: bool = False
     """Whether each page's text is returned (first 6,000 characters)."""
-    raw: dict[str, Any] = field(default_factory=dict, repr=False)
+    raw: JSONObject = field(default_factory=dict, repr=False)
 
     @classmethod
-    def _from_json(cls, data: dict[str, Any]) -> MonitorSearch:
+    def _from_json(cls, data: JSONObject) -> MonitorSearch:
         content = _dict(data.get("content")) or {}
         return cls(
             query=_req_str(data.get("query")),
@@ -256,7 +264,7 @@ class MonitorSchedule:
     """An IANA name, for cron; UTC when unset."""
 
     @classmethod
-    def _from_json(cls, data: dict[str, Any]) -> MonitorSchedule:
+    def _from_json(cls, data: JSONObject) -> MonitorSchedule:
         return cls(
             type=_req_str(data.get("type")),
             value=_str(data.get("value")),
@@ -276,7 +284,7 @@ class MonitorWebhook:
     it. Left out of ``repr()``."""
 
     @classmethod
-    def _from_json(cls, data: dict[str, Any]) -> MonitorWebhook:
+    def _from_json(cls, data: JSONObject) -> MonitorWebhook:
         return cls(
             url=_req_str(data.get("url")),
             events=_strs(data.get("events")) or [],
@@ -297,7 +305,7 @@ class MonitorPageTarget:
     every change that is not cosmetic is told."""
 
     @classmethod
-    def _from_json(cls, data: dict[str, Any]) -> MonitorPageTarget:
+    def _from_json(cls, data: JSONObject) -> MonitorPageTarget:
         return cls(
             url=_req_str(data.get("url")),
             watch_for=_str(data.get("watch_for")),
@@ -316,7 +324,7 @@ class MonitorDisabledReason:
     message: str
 
     @classmethod
-    def _from_json(cls, data: dict[str, Any]) -> MonitorDisabledReason:
+    def _from_json(cls, data: JSONObject) -> MonitorDisabledReason:
         return cls(
             code=_req_str(data.get("code")), message=_req_str(data.get("message"))
         )
@@ -339,7 +347,7 @@ class Monitor:
     search: MonitorSearch | None
     """What a search monitor watches for; None for a page monitor."""
     schedule: MonitorSchedule | None
-    output_schema: dict[str, Any] | None
+    output_schema: JSONObject | None
     webhook: MonitorWebhook | None
     metadata: dict[str, str] | None
     last_run_at: str | None
@@ -355,11 +363,11 @@ class Monitor:
     """The page a page monitor watches; None for a search monitor."""
     disabled_reason: MonitorDisabledReason | None = None
     """Why a disabled monitor stopped; None otherwise."""
-    raw: dict[str, Any] = field(default_factory=dict, repr=False)
+    raw: JSONObject = field(default_factory=dict, repr=False)
     request_id: str | None = None
 
     @classmethod
-    def _from_json(cls, data: dict[str, Any], request_id: str | None = None) -> Monitor:
+    def _from_json(cls, data: JSONObject, request_id: str | None = None) -> Monitor:
         schedule = _dict(data.get("schedule"))
         webhook = _dict(data.get("webhook"))
         search = _dict(data.get("search"))
@@ -403,7 +411,7 @@ class MonitorResultChange:
     removed: list[str] | None = None
 
     @classmethod
-    def _from_json(cls, data: dict[str, Any]) -> MonitorResultChange:
+    def _from_json(cls, data: JSONObject) -> MonitorResultChange:
         return cls(
             previous_at=_str(data.get("previous_at")),
             previous_title=_str(data.get("previous_title")),
@@ -451,10 +459,10 @@ class MonitorResult:
     same_story: int | None = None
     """Set by :meth:`Monitors.results`: how many more results reported the same
     story and were left out."""
-    raw: dict[str, Any] = field(default_factory=dict, repr=False)
+    raw: JSONObject = field(default_factory=dict, repr=False)
 
     @classmethod
-    def _from_json(cls, data: dict[str, Any]) -> MonitorResult:
+    def _from_json(cls, data: JSONObject) -> MonitorResult:
         change = _dict(data.get("change"))
         return cls(
             url=_req_str(data.get("url")),
@@ -495,7 +503,7 @@ class MonitorRunOutputError:
     message: str = ""
 
     @classmethod
-    def _from_json(cls, value: Any) -> MonitorRunOutputError | None:
+    def _from_json(cls, value: object) -> MonitorRunOutputError | None:
         if isinstance(value, str) and value:
             return cls(code=value)
         data = _dict(value)
@@ -510,10 +518,10 @@ class MonitorRunOutputError:
 class MonitorRunOutput:
     """A run's digest, when the monitor has an ``output_schema``."""
 
-    structured: Any = None
+    structured: JSONValue = None
     """The output in the monitor's schema; None with ``error``."""
     text: str | None = None
-    grounding: list[Any] = field(default_factory=list)
+    grounding: list[JSONValue] = field(default_factory=list)
     """Each field filled, with the pages that support it."""
     fresh: bool = True
     """Read in this run; False when a page monitor's page did not change and
@@ -522,7 +530,7 @@ class MonitorRunOutput:
     """Why there is no output."""
 
     @classmethod
-    def _from_json(cls, data: dict[str, Any]) -> MonitorRunOutput:
+    def _from_json(cls, data: JSONObject) -> MonitorRunOutput:
         grounding = data.get("grounding")
         return cls(
             structured=data.get("structured"),
@@ -546,7 +554,7 @@ class MonitorDiff:
     removed: list[str] = field(default_factory=list)
 
     @classmethod
-    def _from_json(cls, data: dict[str, Any]) -> MonitorDiff:
+    def _from_json(cls, data: JSONObject) -> MonitorDiff:
         return cls(
             previous_at=_str(data.get("previous_at")),
             ratio=_float(data.get("ratio")),
@@ -555,7 +563,7 @@ class MonitorDiff:
         )
 
 
-def _diff(value: Any) -> MonitorDiff | None:
+def _diff(value: object) -> MonitorDiff | None:
     data = _dict(value)
     return MonitorDiff._from_json(data) if data is not None else None
 
@@ -584,7 +592,7 @@ class MonitorRunChanges:
     diff: MonitorDiff | None = None
 
     @classmethod
-    def _from_json(cls, data: dict[str, Any]) -> MonitorRunChanges:
+    def _from_json(cls, data: JSONObject) -> MonitorRunChanges:
         return cls(
             changed=data.get("changed") is True,
             notified=data.get("notified") is True,
@@ -617,13 +625,11 @@ class MonitorRun:
     changes: MonitorRunChanges | None = None
     """A page monitor's completed run: what changed on the page. None for a
     search monitor and until the run completes."""
-    raw: dict[str, Any] = field(default_factory=dict, repr=False)
+    raw: JSONObject = field(default_factory=dict, repr=False)
     request_id: str | None = None
 
     @classmethod
-    def _from_json(
-        cls, data: dict[str, Any], request_id: str | None = None
-    ) -> MonitorRun:
+    def _from_json(cls, data: JSONObject, request_id: str | None = None) -> MonitorRun:
         results = data.get("results")
         output = _dict(data.get("output"))
         error = _dict(data.get("error"))
@@ -675,10 +681,10 @@ class MonitorVersion:
     diff: MonitorDiff | None = None
     """Against the version before it from the same source; None for a first
     version."""
-    raw: dict[str, Any] = field(default_factory=dict, repr=False)
+    raw: JSONObject = field(default_factory=dict, repr=False)
 
     @classmethod
-    def _from_json(cls, data: dict[str, Any]) -> MonitorVersion:
+    def _from_json(cls, data: JSONObject) -> MonitorVersion:
         return cls(
             id=_req_str(data.get("id")),
             object=_req_str(data.get("object")) or "page_version",
@@ -710,10 +716,10 @@ class MonitorDelivery:
     delivered_at: str | None = None
     last_error: str | None = None
     next_attempt_at: str | None = None
-    raw: dict[str, Any] = field(default_factory=dict, repr=False)
+    raw: JSONObject = field(default_factory=dict, repr=False)
 
     @classmethod
-    def _from_json(cls, data: dict[str, Any]) -> MonitorDelivery:
+    def _from_json(cls, data: JSONObject) -> MonitorDelivery:
         return cls(
             id=_req_str(data.get("id")),
             type=_req_str(data.get("type")),
@@ -735,12 +741,12 @@ class MonitorStats:
     by_status: dict[str, int]
     by_schedule: dict[str, int]
     """Keys ``"cron"``, ``"interval"``, ``"once"`` and ``"manual"``."""
-    raw: dict[str, Any] = field(default_factory=dict, repr=False)
+    raw: JSONObject = field(default_factory=dict, repr=False)
     request_id: str | None = None
 
     @classmethod
     def _from_json(
-        cls, data: dict[str, Any], request_id: str | None = None
+        cls, data: JSONObject, request_id: str | None = None
     ) -> MonitorStats:
         return cls(
             total=_int(data.get("total")) or 0,
@@ -763,13 +769,11 @@ class BulkResult:
     """More monitors matched than ``limit``; send the call again for them."""
     not_found: list[str]
     """Of the ids sent, those that are not monitors of this key."""
-    raw: dict[str, Any] = field(default_factory=dict, repr=False)
+    raw: JSONObject = field(default_factory=dict, repr=False)
     request_id: str | None = None
 
     @classmethod
-    def _from_json(
-        cls, data: dict[str, Any], request_id: str | None = None
-    ) -> BulkResult:
+    def _from_json(cls, data: JSONObject, request_id: str | None = None) -> BulkResult:
         return cls(
             action=_req_str(data.get("action")),
             affected=_int(data.get("affected")) or 0,
@@ -792,7 +796,7 @@ class ListPage(Generic[T]):
     data: list[T]
     has_more: bool
     next_cursor: str | None
-    raw: dict[str, Any] = field(default_factory=dict, repr=False)
+    raw: JSONObject = field(default_factory=dict, repr=False)
     request_id: str | None = None
 
     def __iter__(self) -> Iterator[T]:
@@ -809,7 +813,9 @@ DeliveryList = ListPage[MonitorDelivery]
 VersionList = ListPage[MonitorVersion]
 
 
-def _list(data: dict[str, Any], request_id: str | None, item: Any) -> ListPage[Any]:
+def _list(
+    data: JSONObject, request_id: str | None, item: Callable[[JSONObject], T]
+) -> ListPage[T]:
     return ListPage(
         data=[item(x) for x in _objects(data.get("data"))],
         has_more=data.get("has_more") is True,
@@ -819,23 +825,23 @@ def _list(data: dict[str, Any], request_id: str | None, item: Any) -> ListPage[A
     )
 
 
-def _monitor_list(data: dict[str, Any], request_id: str | None) -> MonitorList:
+def _monitor_list(data: JSONObject, request_id: str | None) -> MonitorList:
     return _list(data, request_id, Monitor._from_json)
 
 
-def _run_list(data: dict[str, Any], request_id: str | None) -> RunList:
+def _run_list(data: JSONObject, request_id: str | None) -> RunList:
     return _list(data, request_id, MonitorRun._from_json)
 
 
-def _result_list(data: dict[str, Any], request_id: str | None) -> ResultList:
+def _result_list(data: JSONObject, request_id: str | None) -> ResultList:
     return _list(data, request_id, MonitorResult._from_json)
 
 
-def _delivery_list(data: dict[str, Any], request_id: str | None) -> DeliveryList:
+def _delivery_list(data: JSONObject, request_id: str | None) -> DeliveryList:
     return _list(data, request_id, MonitorDelivery._from_json)
 
 
-def _version_list(data: dict[str, Any], request_id: str | None) -> VersionList:
+def _version_list(data: JSONObject, request_id: str | None) -> VersionList:
     return _list(data, request_id, MonitorVersion._from_json)
 
 
@@ -846,7 +852,7 @@ class _Call:
     method: str
     path: str
     params: dict[str, str] | None = None
-    json: dict[str, Any] | None = None
+    json: Mapping[str, object] | None = None
     headers: dict[str, str] | None = None
     safe: bool = True
     version: str = "v1"
@@ -856,7 +862,7 @@ class _Call:
         self.status = response.status_code
 
 
-def _segment(name: str, value: Any) -> str:
+def _segment(name: str, value: object) -> str:
     if not isinstance(value, str) or not value.strip():
         raise KeenableInvalidRequestError(f"{name} must be a non-empty string")
     if value in (".", ".."):
@@ -870,7 +876,7 @@ def _path(*parts: str) -> str:
     return "monitors" + "".join(f"/{p}" for p in parts)
 
 
-def _query(**values: Any) -> dict[str, str]:
+def _query(**values: object) -> dict[str, str]:
     params: dict[str, str] = {}
     for key, value in values.items():
         if value is None or value == "":
@@ -888,7 +894,7 @@ def _metadata_query(metadata: Mapping[str, str] | None) -> dict[str, str]:
     return {f"metadata[{k}]": v for k, v in metadata.items()}
 
 
-def _check_search(search: Any, required: bool) -> dict[str, Any]:
+def _check_search(search: object, required: bool) -> dict[str, object]:
     if not isinstance(search, Mapping):
         raise KeenableInvalidRequestError(
             "search must be a mapping such as "
@@ -906,7 +912,7 @@ def _check_search(search: Any, required: bool) -> dict[str, Any]:
     return body
 
 
-def _check_page(page: Any, required: bool) -> dict[str, Any]:
+def _check_page(page: object, required: bool) -> dict[str, object]:
     if not isinstance(page, Mapping):
         raise KeenableInvalidRequestError(
             "page must be a mapping such as {'url': 'https://example.com/pricing'}"
@@ -918,21 +924,21 @@ def _check_page(page: Any, required: bool) -> dict[str, Any]:
     return body
 
 
-def _webhook_body(webhook: Mapping[str, Any]) -> dict[str, Any]:
+def _webhook_body(webhook: Mapping[str, object]) -> dict[str, object]:
     body = dict(webhook)
     if body.get("events") is not None:
-        body["events"] = list(body["events"])
+        body["events"] = list(cast("Iterable[str]", body["events"]))
     return body
 
 
 def _create_call(
-    search: Any,
-    type: Any,
-    page: Any,
+    search: object,
+    type: object,
+    page: object,
     name: str | None,
-    schedule: Mapping[str, Any] | None,
-    output_schema: Mapping[str, Any] | None,
-    webhook: Mapping[str, Any] | None,
+    schedule: Mapping[str, object] | None,
+    output_schema: Mapping[str, object] | None,
+    webhook: Mapping[str, object] | None,
     metadata: Mapping[str, str] | None,
     idempotency_key: str | None,
 ) -> _Call:
@@ -940,7 +946,7 @@ def _create_call(
         raise KeenableInvalidRequestError(
             f"type must be 'search' or 'page', got {type!r}"
         )
-    body: dict[str, Any] = {}
+    body: dict[str, object] = {}
     if type == "page":
         if search is not None:
             raise KeenableInvalidRequestError("a page monitor takes page, not search")
@@ -968,8 +974,8 @@ def _create_call(
     return _Call("POST", _path(), json=body, headers={"Idempotency-Key": key})
 
 
-def _update_call(monitor_id: str, fields: dict[str, Any]) -> _Call:
-    body: dict[str, Any] = {}
+def _update_call(monitor_id: str, fields: Mapping[str, object]) -> _Call:
+    body: dict[str, object] = {}
     for key, value in fields.items():
         if value is NOT_GIVEN:
             continue
@@ -980,7 +986,7 @@ def _update_call(monitor_id: str, fields: dict[str, Any]) -> _Call:
         elif key == "page":
             body[key] = _check_page(value, False)
         elif key == "webhook":
-            body[key] = _webhook_body(value)
+            body[key] = _webhook_body(cast("Mapping[str, object]", value))
         elif isinstance(value, Mapping):
             body[key] = dict(value)
         else:
@@ -990,7 +996,7 @@ def _update_call(monitor_id: str, fields: dict[str, Any]) -> _Call:
     )
 
 
-def _selects(filter: Mapping[str, Any] | None) -> bool:
+def _selects(filter: Mapping[str, object] | None) -> bool:
     if not filter:
         return False
     metadata = filter.get("metadata")
@@ -1004,7 +1010,7 @@ def _selects(filter: Mapping[str, Any] | None) -> bool:
 def _bulk_call(
     action: str,
     ids: Sequence[str] | None,
-    filter: Mapping[str, Any] | None,
+    filter: Mapping[str, object] | None,
     limit: int | None,
     dry_run: bool,
 ) -> _Call:
@@ -1022,7 +1028,7 @@ def _bulk_call(
         )
     if not isinstance(dry_run, bool):
         raise KeenableInvalidRequestError("dry_run must be True or False")
-    body: dict[str, Any] = {"action": action, "dry_run": dry_run}
+    body: dict[str, object] = {"action": action, "dry_run": dry_run}
     if ids:
         body["ids"] = list(ids)
     if filter is not None and _selects(filter):
@@ -1062,7 +1068,7 @@ class Monitors:
         timeout: Timeout,
         max_retries: int | None,
         extra_headers: Mapping[str, str] | None,
-    ) -> tuple[dict[str, Any], str | None]:
+    ) -> tuple[JSONObject, str | None]:
         return self._client._monitors_request(
             call,
             timeout=timeout,
@@ -1078,7 +1084,7 @@ class Monitors:
         page: MonitorPageTargetParams | None = None,
         name: str | None = None,
         schedule: MonitorScheduleParams | None = None,
-        output_schema: Mapping[str, Any] | None = None,
+        output_schema: Mapping[str, object] | None = None,
         webhook: MonitorWebhookParams | None = None,
         metadata: Mapping[str, str] | None = None,
         idempotency_key: str | None = None,
@@ -1220,7 +1226,7 @@ class Monitors:
         search: MonitorSearchParams | _NotGiven = NOT_GIVEN,
         page: MonitorPageTargetParams | _NotGiven = NOT_GIVEN,
         schedule: MonitorScheduleParams | None | _NotGiven = NOT_GIVEN,
-        output_schema: Mapping[str, Any] | None | _NotGiven = NOT_GIVEN,
+        output_schema: Mapping[str, object] | None | _NotGiven = NOT_GIVEN,
         webhook: MonitorWebhookParams | None | _NotGiven = NOT_GIVEN,
         metadata: Mapping[str, str] | None | _NotGiven = NOT_GIVEN,
         timeout: Timeout = None,
@@ -1484,7 +1490,7 @@ class AsyncMonitors:
         timeout: Timeout,
         max_retries: int | None,
         extra_headers: Mapping[str, str] | None,
-    ) -> tuple[dict[str, Any], str | None]:
+    ) -> tuple[JSONObject, str | None]:
         return await self._client._monitors_request(
             call,
             timeout=timeout,
@@ -1500,7 +1506,7 @@ class AsyncMonitors:
         page: MonitorPageTargetParams | None = None,
         name: str | None = None,
         schedule: MonitorScheduleParams | None = None,
-        output_schema: Mapping[str, Any] | None = None,
+        output_schema: Mapping[str, object] | None = None,
         webhook: MonitorWebhookParams | None = None,
         metadata: Mapping[str, str] | None = None,
         idempotency_key: str | None = None,
@@ -1595,7 +1601,7 @@ class AsyncMonitors:
         search: MonitorSearchParams | _NotGiven = NOT_GIVEN,
         page: MonitorPageTargetParams | _NotGiven = NOT_GIVEN,
         schedule: MonitorScheduleParams | None | _NotGiven = NOT_GIVEN,
-        output_schema: Mapping[str, Any] | None | _NotGiven = NOT_GIVEN,
+        output_schema: Mapping[str, object] | None | _NotGiven = NOT_GIVEN,
         webhook: MonitorWebhookParams | None | _NotGiven = NOT_GIVEN,
         metadata: Mapping[str, str] | None | _NotGiven = NOT_GIVEN,
         timeout: Timeout = None,
