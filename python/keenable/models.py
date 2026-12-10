@@ -7,8 +7,9 @@ import re
 from collections.abc import Iterator
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
-from typing import Any
 from urllib.parse import urljoin, urlsplit
+
+from ._json import JSONObject
 
 # Default budget for the `to_context()` renderers. Roughly 3k tokens: large
 # enough that a handful of results keep their substance, small enough to sit in
@@ -21,7 +22,7 @@ DEFAULT_CONTEXT_MAX_CHARS = 12_000
 DEFAULT_CONTEXT_MAX_SNIPPET_CHARS = 2_000
 
 
-def _str_or_none(value: Any) -> str | None:
+def _str_or_none(value: object) -> str | None:
     """Return a non-empty string, or None for anything else (incl. "")."""
     if isinstance(value, str) and value.strip():
         return value
@@ -36,7 +37,7 @@ _MAX_UNIX_SECONDS = 253_402_300_799
 _MAX_SAFE_INTEGER = 2**53 - 1
 
 
-def _timestamp_or_none(value: Any) -> str | None:
+def _timestamp_or_none(value: object) -> str | None:
     """A date as the API sends it, as one ISO 8601 string, or None.
 
     Search sends ISO 8601 strings, kept as sent (when not blank). Fetch sends
@@ -59,12 +60,12 @@ def _timestamp_or_none(value: Any) -> str | None:
     )
 
 
-def _bool_or_none(value: Any) -> bool | None:
+def _bool_or_none(value: object) -> bool | None:
     """A JSON boolean, or None for anything else (never ``bool()``)."""
     return value if isinstance(value, bool) else None
 
 
-def _count_or_none(value: Any) -> int | None:
+def _count_or_none(value: object) -> int | None:
     """A whole number from 0 to 2**53 - 1, or None for anything else."""
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return None
@@ -75,7 +76,7 @@ def _count_or_none(value: Any) -> int | None:
     return int(value)
 
 
-def _amount(value: Any) -> float:
+def _amount(value: object) -> float:
     """A finite JSON number as a float, or 0 for anything else (never parsed
     from a string)."""
     if isinstance(value, bool) or not isinstance(value, (int, float)):
@@ -90,7 +91,7 @@ def _amount(value: Any) -> float:
 _DECIMAL = re.compile(r"-?[0-9]+(?:\.[0-9]{1,9})?")
 
 
-def _amount_decimal(value: Any, amount: float) -> str:
+def _amount_decimal(value: object, amount: float) -> str:
     """The API's exact decimal string when it is one, else ``amount`` as one.
 
     An older server sends no ``amount_decimal``: then it is ``amount`` with at
@@ -102,7 +103,7 @@ def _amount_decimal(value: Any, amount: float) -> str:
     return "0" if text == "-0" else text
 
 
-def _str_or_empty(value: Any) -> str:
+def _str_or_empty(value: object) -> str:
     """Return the string as sent, or "" for anything else (never ``str()``)."""
     return value if isinstance(value, str) else ""
 
@@ -392,12 +393,12 @@ class SearchResult:
     """ISO-8601 timestamp of when Keenable indexed the page, in the same form
     as ``published_at``."""
 
-    raw: dict[str, Any] = field(default_factory=dict, repr=False)
+    raw: JSONObject = field(default_factory=dict, repr=False)
     """The unmodified JSON object, so new API fields are reachable before this
     SDK models them."""
 
     @classmethod
-    def _from_json(cls, data: dict[str, Any]) -> SearchResult:
+    def _from_json(cls, data: JSONObject) -> SearchResult:
         return cls(
             title=_str_or_empty(data.get("title")),
             url=_str_or_empty(data.get("url")),
@@ -434,7 +435,7 @@ class SearchWarning:
     """What to change and by when."""
 
     @classmethod
-    def _from_json(cls, data: dict[str, Any]) -> SearchWarning:
+    def _from_json(cls, data: JSONObject) -> SearchWarning:
         return cls(
             code=_str_or_empty(data.get("code")),
             path=_str_or_empty(data.get("path")),
@@ -449,13 +450,13 @@ class SearchResponse:
     query: str
     results: list[SearchResult]
     mode: str | None = None
-    raw: dict[str, Any] = field(default_factory=dict, repr=False)
+    raw: JSONObject = field(default_factory=dict, repr=False)
     request_id: str | None = None
     """The API's id for this request. Quote it when reporting a problem."""
     warnings: list[SearchWarning] = field(default_factory=list)
     """What the request should change, such as a deprecated parameter it
     used. Empty when the API sent none."""
-    usage: dict[str, Any] | None = None
+    usage: JSONObject | None = None
     """What the search cost: the dict the API sent (``sku``, ``credits``, ...)
     with, when a key is set, ``cost`` and ``balance`` in US dollars, each read
     as a :class:`Money` and given as its dict ``{"amount": 0.004,
@@ -475,7 +476,7 @@ class SearchResponse:
 
     @classmethod
     def _from_json(
-        cls, data: dict[str, Any], query: str, request_id: str | None = None
+        cls, data: JSONObject, query: str, request_id: str | None = None
     ) -> SearchResponse:
         raw_results = data.get("results")
         results = (
@@ -595,10 +596,10 @@ class FetchError:
     message: str | None = None
     fix: str | None = None
     retryable: bool | None = None
-    raw: dict[str, Any] = field(default_factory=dict, repr=False)
+    raw: JSONObject = field(default_factory=dict, repr=False)
 
     @classmethod
-    def _from_json(cls, data: dict[str, Any]) -> FetchError:
+    def _from_json(cls, data: JSONObject) -> FetchError:
         retryable = data.get("retryable")
         return cls(
             status=_count_or_none(data.get("status")) or 0,
@@ -612,17 +613,17 @@ class FetchError:
         )
 
 
-def _dicts(value: Any) -> list[dict[str, Any]] | None:
+def _dicts(value: object) -> list[JSONObject] | None:
     if not isinstance(value, list):
         return None
     return [item for item in value if isinstance(item, dict)]
 
 
-def _dict_or_none(value: Any) -> dict[str, Any] | None:
+def _dict_or_none(value: object) -> JSONObject | None:
     return value if isinstance(value, dict) else None
 
 
-def _usage(value: Any) -> dict[str, Any] | None:
+def _usage(value: object) -> JSONObject | None:
     """The usage dict as sent, with ``cost`` and ``balance`` read as Money
     dicts, so money from an older server gains ``amount_decimal``; a
     money field that is not an object is left out."""
@@ -658,7 +659,7 @@ class Page:
     ``"2024-05-01T12:00:00Z"``, the form search results use. None when
     unknown."""
 
-    raw: dict[str, Any] = field(default_factory=dict, repr=False)
+    raw: JSONObject = field(default_factory=dict, repr=False)
 
     truncated: bool | None = None
     """True when the page was longer than the API's ``max_chars`` and
@@ -671,26 +672,26 @@ class Page:
 
     image: str | None = None
     favicon: str | None = None
-    links: list[dict[str, Any]] | None = None
+    links: list[JSONObject] | None = None
     """``{"url", "text"}`` for each link, when ``links`` was asked for."""
 
-    images: list[dict[str, Any]] | None = None
+    images: list[JSONObject] | None = None
     """``{"url", "alt"}`` for each image."""
 
-    structured: dict[str, Any] | None = None
+    structured: JSONObject | None = None
     """The answer for ``schema``."""
 
-    answer_error: dict[str, Any] | None = None
+    answer_error: JSONObject | None = None
     """``{"code", "message"}`` when the answer for ``schema`` failed."""
 
     stale: bool | None = None
-    usage: dict[str, Any] | None = None
+    usage: JSONObject | None = None
     """What this page cost, read like :attr:`SearchResponse.usage`."""
     error: FetchError | None = None
     """Set when this URL failed; the other fields are then empty."""
 
     @classmethod
-    def _from_json(cls, data: dict[str, Any], url: str) -> Page:
+    def _from_json(cls, data: JSONObject, url: str) -> Page:
         error = data.get("error")
         return cls(
             url=_str_or_none(data.get("url")) or url,
@@ -744,7 +745,7 @@ class FetchResponse:
 
     @classmethod
     def _from_json(
-        cls, data: dict[str, Any], urls: list[str], request_id: str | None
+        cls, data: JSONObject, urls: list[str], request_id: str | None
     ) -> FetchResponse:
         entries = data.get("results")
         return cls(
@@ -778,7 +779,7 @@ class Money:
     """Lowercase ISO 4217 code, such as ``"usd"``."""
 
     @classmethod
-    def _from_json(cls, value: Any) -> Money:
+    def _from_json(cls, value: object) -> Money:
         data = _dict_or_none(value) or {}
         amount = _amount(data.get("amount"))
         return cls(
@@ -809,7 +810,7 @@ class BillingPrice:
     the organization has its own. Only with an API key."""
 
     @classmethod
-    def _from_json(cls, data: dict[str, Any]) -> BillingPrice:
+    def _from_json(cls, data: JSONObject) -> BillingPrice:
         list_price = data.get("list_unit_price")
         return cls(
             sku=_str_or_empty(data.get("sku")),
@@ -842,7 +843,7 @@ class BillingAccount:
     """When this was read (ISO 8601)."""
 
     @classmethod
-    def _from_json(cls, data: dict[str, Any]) -> BillingAccount:
+    def _from_json(cls, data: JSONObject) -> BillingAccount:
         balance = _dict_or_none(data.get("balance")) or {}
         return cls(
             balance=BillingBalance(
@@ -867,10 +868,10 @@ class Billing:
     request_id: str | None = None
     """The API's id for this request. Quote it when reporting a problem."""
 
-    raw: dict[str, Any] = field(default_factory=dict, repr=False)
+    raw: JSONObject = field(default_factory=dict, repr=False)
 
     @classmethod
-    def _from_json(cls, data: dict[str, Any], request_id: str | None) -> Billing:
+    def _from_json(cls, data: JSONObject, request_id: str | None) -> Billing:
         account = data.get("account")
         return cls(
             prices=[
@@ -910,10 +911,10 @@ class Identity:
     request_id: str | None = None
     """The API's id for this request. Quote it when reporting a problem."""
 
-    raw: dict[str, Any] = field(default_factory=dict, repr=False)
+    raw: JSONObject = field(default_factory=dict, repr=False)
 
     @classmethod
-    def _from_json(cls, data: dict[str, Any], request_id: str | None) -> Identity:
+    def _from_json(cls, data: JSONObject, request_id: str | None) -> Identity:
         return cls(
             user_id=_str_or_empty(data.get("user_id")),
             email=_str_or_none(data.get("email")),
