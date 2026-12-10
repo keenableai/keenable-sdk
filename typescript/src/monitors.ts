@@ -19,7 +19,7 @@
  */
 
 import { KeenableInvalidRequestError } from "./errors.js";
-import { num, objects } from "./internal.js";
+import { num, objects, requestOptions } from "./internal.js";
 import type { RequestOptions } from "./types.js";
 
 export type MonitorStatus = "active" | "paused" | "disabled" | "completed";
@@ -676,15 +676,6 @@ function query(values: Record<string, string | number | undefined | null>): Reco
     if (v !== undefined && v !== null && v !== "") out[k] = String(v);
   }
   return out;
-}
-
-function requestOptions(options: RequestOptions): RequestOptions {
-  return {
-    signal: options.signal,
-    timeoutMs: options.timeoutMs,
-    maxRetries: options.maxRetries,
-    headers: options.headers,
-  };
 }
 
 function searchBody(search: Partial<MonitorSearchParams>, required: boolean): Json {

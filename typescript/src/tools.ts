@@ -9,7 +9,7 @@
 import { DEFAULT_CONTEXT_MAX_CHARS, type FetchError, type Keenable, type Page } from "./client.js";
 import { KeenableAPIError, KeenableInvalidRequestError } from "./errors.js";
 import { type Filter, TOOL_FILTERS, toolProperties } from "./filters.js";
-import { nonEmpty } from "./internal.js";
+import { nonEmpty, requestOptions } from "./internal.js";
 import type { FetchOptions, RequestOptions, SearchOptions } from "./types.js";
 
 /** An OpenAI-compatible function tool definition. */
@@ -217,9 +217,8 @@ export async function runToolCall(
   options: RequestOptions = {},
 ): Promise<string> {
   const parsed = parseArguments(args);
-  // Only transport settings: a reused SearchOptions must not add filters the model left out.
-  const { signal, timeoutMs, maxRetries, headers } = options;
-  const transport: RequestOptions = { signal, timeoutMs, maxRetries, headers };
+  // A reused SearchOptions must not add filters the model left out.
+  const transport = requestOptions(options);
 
   if (name === "keenable_search") {
     const query = requireString(parsed.query, "keenable_search needs a 'query'");

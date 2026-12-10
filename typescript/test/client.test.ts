@@ -547,7 +547,11 @@ describe("runToolCall", () => {
   });
 
   it("passes the caller's signal to search and fetch", async () => {
-    const { client } = mockClient((_url, init) => slowJson(FETCH_BODY, 100, init.signal));
+    const signals: AbortSignal[] = [];
+    const { client } = mockClient((_url, init) => {
+      if (init.signal) signals.push(init.signal);
+      return slowJson(FETCH_BODY, 100, init.signal);
+    });
     for (const [name, args] of [
       ["keenable_search", { query: "q" }],
       ["keenable_fetch", { urls: ["https://example.com"] }],
@@ -557,8 +561,10 @@ describe("runToolCall", () => {
       // Bug: runToolCall took no options, so a host's Stop could not reach the request.
       await expect(
         runToolCall(client, name, args, { signal: caller.signal, maxRetries: 0 }),
-      ).rejects.toThrow();
+      ).rejects.toThrow("stopped");
     }
+    expect(signals).toHaveLength(2);
+    expect(signals.every((signal) => signal.aborted)).toBe(true);
   });
 
   it("forwards only transport settings from a reused options object", async () => {
@@ -567,12 +573,9 @@ describe("runToolCall", () => {
     await runToolCall(client, "keenable_search", { query: "q" }, reused);
     await runToolCall(client, "keenable_fetch", { urls: ["https://example.com"] }, reused);
     expect(seen).toHaveLength(2);
-    for (const { init } of seen) {
-      const body = JSON.parse(String(init.body));
-      expect(body.site).toBeUndefined();
-      expect(body.prompt).toBeUndefined();
-      expect(new Headers(init.headers).get("x-run")).toBe("1");
-    }
+    expect(JSON.parse(String(seen[0]?.init.body))).toEqual({ query: "q" });
+    expect(JSON.parse(String(seen[1]?.init.body))).toEqual({ urls: ["https://example.com"] });
+    for (const { init } of seen) expect(new Headers(init.headers).get("x-run")).toBe("1");
   });
 
   it("sends nothing when the signal is already aborted", async () => {

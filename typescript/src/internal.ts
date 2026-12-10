@@ -1,6 +1,16 @@
 /** Helpers shared by the client and the tool layer. Not part of the public API. */
 
-import type { Money } from "./types.js";
+import type { Money, RequestOptions } from "./types.js";
+
+/** Only the transport settings of `options`, without search, fetch or monitor fields. */
+export function requestOptions(options: RequestOptions): RequestOptions {
+  return {
+    signal: options.signal,
+    timeoutMs: options.timeoutMs,
+    maxRetries: options.maxRetries,
+    headers: options.headers,
+  };
+}
 
 /** Return a non-empty string, or undefined for anything else (incl. ""). */
 export function nonEmpty(value: unknown): string | undefined {
