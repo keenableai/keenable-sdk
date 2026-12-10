@@ -202,7 +202,7 @@ def _parse_arguments(arguments: str | dict[str, Any]) -> dict[str, Any]:
     return parsed
 
 
-def _require_str(value: Any, message: str, param: str) -> str:
+def _require_str(value: object, message: str, param: str) -> str:
     """Read a required string argument the model was supposed to supply."""
     if not isinstance(value, str) or not value.strip():
         raise KeenableInvalidRequestError(message, param=param)
