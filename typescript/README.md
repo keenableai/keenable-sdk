@@ -7,11 +7,21 @@ extracted, plus a fetch endpoint that returns any URL as clean markdown.
 **Keyless by default.** Every call works with no account and no key. An optional
 `KEENABLE_API_KEY` only lifts the hourly rate limit.
 
+**For agents:** every docs page is listed in
+[docs.keenable.ai/llms.txt](https://docs.keenable.ai/llms.txt), and the SDK
+reference for all four languages is at [docs.keenable.ai/sdks](https://docs.keenable.ai/sdks).
+
 ```bash
 npm install keenable
 ```
 
 Node 18 or newer (the SDK uses the built-in `fetch`). No runtime dependencies.
+
+The examples below use ES module `import` and top-level `await`. In a project
+that `npm init` created, add `"type": "module"` to `package.json`, or save the
+file as `.mts`. Otherwise wrap the calls in an `async function main()`. The
+examples are TypeScript, so run them with a runner such as `npx tsx search.mts`,
+or compile them to ES modules first. Node 18 can't run `.ts` or `.mts` files itself.
 
 ## Search
 
@@ -53,11 +63,24 @@ const results = await keenable.search("post-training quantization results", {
 | `snippetMaxLength` | Cap the page text returned per result |
 | `maxResults` | How many results to return, 1 to 50 (default 10) |
 | `queryTime` | Search the index as it stood at that moment (`YYYY-MM-DD`, ISO 8601, or `"7d"`); not a recency filter |
-| `objective` | What the search is for, in two or three sentences (up to 1,000 characters); the ranker scores results for it together with the query (retrieval reads only the query), same price. Not sent when empty |
-| `mode` | Search mode: `"pro"` (default) does deeper retrieval; `"realtime"` gives the fastest response, for latency-sensitive agent loops |
-| `disableCards` | `true` returns ordinary web pages in place of Keenable's cards (results Keenable writes for prices, exchange rates or company facts, whose URLs expire after one day). Default `false`, which is not sent; a non-boolean throws `KeenableInvalidRequestError`. In the next release after 0.1.4 |
-| `moderation` | Filter unsafe results: `"moderate"` or `"strict"`. Unset, the default, is no moderation and is not sent. Works in `"pro"` and `"realtime"` modes, and not when the query is a URL (the API answers 400) |
+| `objective` | Strongly encouraged: always fill this in. Write 2-3 natural sentences, with no field labels and no line breaks, that cover: the facts, figures, dates or names a useful page would state (only ones you actually know; never guess); task context the query does not state (who, where, when, eligibility, date window); which kinds of sources count or must be excluded; what is already established from earlier steps; and what is still unknown. Do not paste the conversation. At most 1,000 characters. Not sent when empty |
+| `mode` | Search mode: `"pro"` does deeper retrieval; `"realtime"` gives the fastest response, for latency-sensitive agent loops. Unset, the default, sends no mode, so your organization's default search mode applies: `"pro"` unless Keenable set another |
+| `disableCards` | `true` returns ordinary web pages in place of Keenable's cards (results Keenable writes for prices, exchange rates or company facts, whose URLs expire after one day). Default `false`, which is not sent; a non-boolean throws `KeenableInvalidRequestError`. Works in `"pro"` and `"realtime"` modes; with `mode` unset, the organization's default mode must be `"pro"` or `"realtime"`, so set `mode` explicitly to be sure. In the next release after 0.1.4 |
+| `moderation` | Filter unsafe results: `"moderate"` or `"strict"`. Unset, the default, is no moderation and is not sent. Works in `"pro"` and `"realtime"` modes, and not when the query is a URL (the API answers 400). With `mode` unset, the organization's default mode must be `"pro"` or `"realtime"`; set `mode` explicitly to be sure. |
+| `sessionId` | Your own ID for grouping related requests, such as one agent run's searches and fetches. Sent as the `X-Keenable-Session-Id` header, never in the body. Printable ASCII; surrounding spaces are dropped, and unset or `""` sends no header. The API keeps the first 128 characters. To send it on every call, put the header in `defaultHeaders` |
 | `signal` | An `AbortSignal` to cancel the request |
+
+Always pass `objective`. Keep `query` short but keep its essential search terms: retrieval
+reads only `query`, and `objective` only helps rank what it finds:
+
+```ts
+const results = await keenable.search("vercel pro seat price", {
+  objective:
+    "I am comparing hosting costs for a 5-person team; need the current per-seat price, not older blog posts.",
+});
+```
+
+Don't put personal or confidential details in objective; it is sent to Keenable with the query.
 
 ### Excluding domains
 
@@ -170,6 +193,7 @@ per-request ones, are sent only when set (the API checks their values):
 | `links` | The most links per page to return, in `page.links` |
 | `images` | The most images per page to return, in `page.images` |
 | `maxAgeHours` | Use a stored copy only if younger than this many hours; `0` reads every page live; `-1` reads only the stored copy, never the live page (no stored copy: a 404 error entry) |
+| `sessionId` | Your own ID for grouping related requests, such as one agent run's searches and fetches. Sent as the `X-Keenable-Session-Id` header, never in the body. Printable ASCII; surrounding spaces are dropped, and unset or `""` sends no header. The API keeps the first 128 characters. To send it on every call, put the header in `defaultHeaders` |
 
 ## Billing
 
@@ -203,6 +227,21 @@ const nanos = (d: string) => {
 };
 const total = billing.prices.reduce((sum, p) => sum + nanos(p.unitPrice.amountDecimal), 0n);
 ```
+
+## Key identity
+
+```ts
+const me = await keenable.identity();
+console.log(me.orgId, me.orgName, me.email);
+```
+
+`identity()` reads `GET /v1/auth/user`: who the API key belongs to. `orgId` is
+the organization whose balance and rate limit the key uses, `userId` the user
+who created the key; `email`, `displayName` and `orgName` are `null` when the
+API doesn't have them. It is read-only and free, and it needs an API key:
+without one it rejects with `KeenableAuthError` (code `missing_api_key`)
+without sending anything. A key the API does not accept rejects with
+`KeenableAuthError` too, so it is a cheap way to check a key.
 
 ## Tool calling
 
@@ -290,81 +329,91 @@ const content = await runToolCall(keenable, call.function.name, call.function.ar
 
 ## Monitors
 
-A search monitor is a standing search: it watches the web for a topic and
-hands over every new result that matches, by webhook, in scheduled runs, or when
-you poll it. A page monitor (`type: "page"`) reads one page on a schedule and
-reports the changes worth telling. Monitors need an API key
-(`KEENABLE_API_KEY`); without one, every call throws `KeenableAuthError` with
-`code === "missing_api_key"` and sends nothing. An organization can have 100 active monitors.
+A Live Monitor is a standing search: it watches the web for a topic and
+delivers the new results, by webhook and in a list you read when you like.
+Monitors need an API key (`KEENABLE_API_KEY`); without one, every call throws
+`KeenableAuthError` with `code === "missing_api_key"` and sends nothing. An
+organization can have 20 active monitors.
 
-```ts
+```typescript
 import { Keenable } from "keenable";
 
-const keenable = new Keenable();
-const monitor = await keenable.monitors.create({
-  search: { query: "new open-weights LLM releases", maxResults: 20 },
-  schedule: { type: "cron", value: "0 9 * * 1-5", timezone: "Europe/Paris" },
+const client = new Keenable();
+const funding = await client.monitors.create({
+  search: { query: "Funding rounds for AI infrastructure startups" },
+  minImportance: "notable",
+});
+const breaches = await client.monitors.create({
+  search: { query: "Data breaches and zero-day exploits" },
+  schedule: "live",
   webhook: { url: "https://example.com/keenable" },
-  metadata: { team: "research" },
 });
-const secret = monitor.webhook?.secret; // whsec_..., returned by create() only
+const secret = breaches.webhook?.secret; // whsec_..., returned by create() only
 
-const results = await keenable.monitors.results(monitor.id, { minImportance: 4 });
-for (const result of results.data) console.log(result.importance, result.title, result.url);
-```
-
-A page monitor watches one page, here a pricing page every 6 hours:
-
-```ts
-const pricing = await keenable.monitors.create({
-  type: "page",
-  page: {
-    url: "https://example.com/pricing",
-    watchFor: "plan prices and new plans",
-    sensitivity: "meaningful", // or "any": every change that is not cosmetic
-  },
-  schedule: { type: "interval", value: "6h" },
-});
-const runs = await keenable.monitors.runs(pricing.id);
-for (const run of runs.data) {
-  if (run.changes?.notified) console.log(run.changes.summary, run.changes.items);
+let after: string | undefined; // the last delivery you handled, such as "dlv_123"
+const page = await client.monitors.deliveries(funding.id, { after });
+for (const delivery of page.data) {
+  for (const result of delivery.results) console.log(result.importance, result.title, result.url);
+  let cursor = delivery.nextCursor; // more results than maxResults
+  while (cursor) {
+    const rest = await client.monitors.deliveryPage(funding.id, delivery.id, cursor);
+    for (const result of rest.results) console.log(result.importance, result.title, result.url);
+    cursor = rest.nextCursor;
+  }
+  after = delivery.id;
 }
-const versions = await keenable.monitors.versions(pricing.id, { limit: 10 });
-for (const version of versions.data) console.log(version.version, version.fetchedAt, version.diff?.added);
 ```
 
-Schedules: `cron` (runs at least 10 minutes apart, in `timezone`), `interval`
-(`"10m"` to `"90d"`) or `once`. Without one, a search monitor runs only on
-`trigger()` and a page monitor every hour. The API checks the schedule and the
-`outputSchema`: one that breaks a rule throws `KeenableAPIError` with status
-400, `code === "invalid_request"` and a message that names the rule.
+`schedule` is when deliveries happen. Leave it out for a delivery every 10
+minutes, send `"live"` to get each result as soon as it is found, or send
+`{ interval: "6h" }` (5 minutes or more) or `{ cron: "0 9 * * 1-5", timezone:
+"Europe/Paris" }`. It is never `null`. Deliveries are ordered by ID: save the
+last one you handled and pass it as `after` to read on from there. The API
+checks every field; one that breaks a rule throws `KeenableAPIError` with
+status 400, `code === "invalid_request"` and a message that names the rule.
+
+| Option | What it does |
+|---|---|
+| `search` | `query` (what to watch, in plain words), `objective` (what the results are for; the monitor's judge reads it), `excludeDomains`, `moderation` (`"moderate"`, the default, or `"strict"`) |
+| `schedule` | Leave out for every 10 minutes; `"live"`, `{ interval }` or `{ cron, timezone }` |
+| `webhook` | `url`, `events` (default `["monitor.delivered"]`) and `headers` (up to 10, never returned) |
+| `maxResults` | Most results in a delivery (default 10); `null` for no limit |
+| `snippetMaxLength` | Most characters of a result's snippet, 180 to 10,000; `null` (the default) keeps the snippet's own length |
+| `minImportance` | `"regular"` (the default), `"notable"` or `"major"` |
+| `deduplicate` | One result per news item (default `true`) |
+| `name`, `metadata` | Your label and tags |
 
 | Method | What it does |
 |---|---|
-| `create({ type, search, page, name, schedule, outputSchema, webhook, metadata, idempotencyKey })` | Make a search monitor (`search`) or a page monitor (`type: "page"`, `page`) (`POST /v1/monitors`) |
-| `list({ status, name, metadata, limit, cursor })` / `listAll(...)` | One page of monitors / an async iterator over all of them |
-| `get(id)`, `update(id, fields)`, `delete(id)` | Read, change (only the fields set; `search`, `page` and `webhook` are merged; `null` removes the schedule, webhook or output schema), delete |
-| `pause(id)`, `resume(id)` | `update(id, { status: "paused" / "active" })` |
-| `trigger(id)` | Start a run now; returns the queued `MonitorRun` |
-| `runs(id, { limit, cursor })`, `run(id, runId)` | A monitor's runs |
-| `results(id, { limit, cursor, minImportance })` | The results a search monitor accepted, newest first, one per story (`GET /v1/monitors/{id}/results`) |
-| `versions(id, { limit, cursor })` | A page monitor's history, newest first: each version whose text changed, with its `diff` |
-| `deliveries(id, { limit, cursor })` | Webhook events of the last 7 days, with attempts and errors |
-| `stats()` | Counts by status and by kind of schedule |
-| `bulk(action, { ids, filter, limit, dryRun })` | Pause, resume or delete many; a dry run unless `dryRun: false` |
+| `create(params)` / `createMany(monitors, { idempotencyKey })` | Make one monitor / up to 500 at once, all or none |
+| `list({ status, name, metadata })` / `listAll(...)` | One page of monitors / an async iterator over all of them; `status: "deleted"` lists the deleted ones |
+| `get(id)`, `update(id, fields)` | Read; change only the fields set |
+| `pause(id)`, `resume(id)`, `trigger(id)` | Stop and start deliveries; deliver now |
+| `delete(id)`, `restore(id)` | Delete (the monitor comes back with `status: "deleted"`, `deletedAt` and `restorableUntil`); bring it back within 30 days |
+| `updateMany(selector, changes)`, `deleteMany(selector)` | Change or delete the monitors a selector names: `{ ids }` or `{ filter: { status, name, metadata } }` |
+| `deliveries(id, { after })` | The deliveries after `after`, oldest first |
+| `deliveryPage(id, deliveryId, cursor)` | The next results of one delivery |
 
-Every call also takes `signal`, `timeoutMs`, `maxRetries` and `headers`. Reads
-and deletes are retried like a search; `create()` sends an `Idempotency-Key`
-(yours, or a new one per call), so its retries cannot make a second monitor;
-`update()`, `trigger()` and `bulk()` are retried only on a 429.
+Every call also takes `signal`, `timeoutMs`, `maxRetries` and `headers`. Reads,
+and `create()` and `createMany()`, are retried like a search: the creates send
+an `Idempotency-Key` (yours, or a new one per call), so their retries cannot
+make a second monitor. Every other call, deletes included, is retried only when
+rate limited (429).
 
-A `Monitor` has `type` (`"search"` or `"page"`), `search` (null for a page
-monitor), `page` (null for a search monitor), `disabledReason` (`code`
-`runs_failed`, `webhook_unreachable` or `data_policy` (a page monitor whose organization turned on zero data retention), while it is
-disabled). A completed `MonitorRun`
-has, for a page monitor, `changes`
-(`changed`, `notified`, `baseline`, `version`, `source`, `summary`, `items`,
-`diff`). With an output schema, `output` has `structured`, `fresh` and `error`.
+A `LiveDelivery` has `id` (`dlv_` and a number), `deliveredAt`, `results`,
+`truncated`, `nextCursor` and `nextUrl` (the rest of its results),
+`webhookStatus` and `usage` (what it was billed). A `LiveResult` has `url`,
+`title`, `snippet`, `publishedAt`, `matchedAt`, `importance` and `duplicates`
+(other reports of the same news item).
+
+### Legacy v1 monitors
+
+`client.monitorsV1` is the v1 Monitors API (`/v1/monitors`, topic and page
+monitors). It is deprecated and will be removed on 9 March 2027: move to
+`client.monitors`. `Monitor`, `Monitors`, `MonitorResult`, `MonitorDelivery`,
+`MonitorList` and `DeliveryList` are the v1 types and are marked
+`@deprecated`. The v2 client returns `LiveMonitor`, `LiveDelivery` and
+`LiveResult`.
 
 ### Verify webhooks
 
@@ -376,18 +425,22 @@ import { verifyWebhook, WebhookVerificationError } from "keenable";
 
 try {
   const event = await verifyWebhook(rawBody, request.headers, secret);
-  if (event.type === "monitor.result.found") console.log(event.data.result?.url);
-  if (event.type === "monitor.page.changed") console.log(event.data.run?.changes?.summary);
+  if (event.type === "monitor.delivered") {
+    for (const result of event.data.delivery?.results ?? []) console.log(result.title, result.url);
+  }
 } catch (error) {
   if (error instanceof WebhookVerificationError) return new Response(null, { status: 400 });
   throw error;
 }
 ```
 
+The events are `monitor.delivered`, `monitor.created`, `monitor.updated`,
+`monitor.deleted`, `monitor.restored`, `monitor.paused` and `monitor.resumed`;
+all but `monitor.delivered` carry the whole monitor in `event.data.monitor`.
 `verifyWebhook` is async (it uses Web Crypto), checks the HMAC-SHA256
 signature in constant time and refuses a timestamp more than 5 minutes from
-now (`{ toleranceSeconds }` changes it). Drop repeats by `event.id`, which stays
-the same across retries.
+now (`{ toleranceSeconds }` changes it). Drop repeats by `event.id`, which
+stays the same across retries.
 
 ## Errors
 
@@ -497,6 +550,12 @@ A custom `fetch` must honour `redirect: "manual"`, which the SDK passes on
 every request so the API key never follows a redirect. If yours follows one
 anyway, the SDK throws a `KeenableRedirectError` that tells you to rotate the
 key, since it may already have been sent to the redirect's target.
+
+## Community
+
+Questions, feedback and news: join the [Keenable Discord](https://discord.gg/be3QybVZ2P)
+and follow [@KeenableAI on X](https://x.com/KeenableAI). Report SDK bugs in the
+[issue tracker](https://github.com/keenableai/keenable-sdk/issues).
 
 ## License
 

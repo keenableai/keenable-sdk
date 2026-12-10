@@ -11,20 +11,29 @@ import math
 import random
 import re
 import socket
+import ssl
+import sys
 import threading
 import time
 import unicodedata
-from collections.abc import Iterable, Iterator, Mapping
+import warnings
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from os import environ
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Literal, NoReturn, TypedDict, Union
 from urllib.parse import unquote, urlsplit
 
 import httpcore
 import httpx
 
+if sys.version_info >= (3, 11):
+    from typing import Unpack
+else:
+    from typing_extensions import Unpack
+
 from ._filters import SEARCH_FILTERS
+from ._json import JSONObject, JSONValue
 from ._version import __version__
 from .errors import (
     KeenableAPIError,
@@ -37,8 +46,17 @@ from .errors import (
     KeenableTimeoutError,
     RateLimitInfo,
 )
-from .models import Billing, FetchResponse, SearchResponse
-from .monitors import AsyncMonitors, Monitors, _Call
+from .live_monitors import AsyncMonitors, Monitors
+from .models import Billing, FetchResponse, Identity, SearchResponse
+from .monitors import AsyncMonitors as LegacyAsyncMonitors
+from .monitors import Monitors as LegacyMonitors
+from .monitors import _Call
+
+if TYPE_CHECKING:
+    from httpx._client import UseClientDefault
+
+    # A call's timeout as httpx takes it: the client's own when it was passed in.
+    _CallTimeout = Union[float, httpx.Timeout, None, UseClientDefault]
 
 __all__ = ["Keenable", "AsyncKeenable", "DEFAULT_MAX_RETRIES"]
 
@@ -52,12 +70,20 @@ _MAX_RETRY_DELAY = 8.0
 # A server-requested wait longer than this (seconds) is not waited out.
 _MAX_RETRY_AFTER_WAIT = 60.0
 
+_MONITORS_V1_DEPRECATED = (
+    "client.monitors_v1 (Monitors v1) is deprecated and is removed on 9 March 2027; "
+    "use client.monitors (Live Monitors v2), which returns LiveMonitor"
+)
+
 # Endpoints are named once; the keyless variant of each is the same path with a
 # `/public` suffix, so a new endpoint is one name rather than two constants.
 _SEARCH = "search"
 _FETCH = "fetch"
 # Billing is the one endpoint with a single path for both: the key is optional.
 _BILLING = "billing"
+# The key's identity takes only a key: no /public variant, and keyless it is
+# never sent.
+_AUTH_USER = "auth/user"
 # The endpoints with a /public variant; _url adds the suffix to no other.
 _PUBLIC_VARIANT = frozenset({_SEARCH, _FETCH})
 
@@ -218,7 +244,7 @@ def _is_blocked_ip(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
     return any(ip in net for net in _BLOCKED_IPV4)
 
 
-def _reject_private_fetch_target(url: Any) -> None:
+def _reject_private_fetch_target(url: object) -> None:
     """Refuse obviously internal fetch targets before a request leaves the host.
 
     The backend enforces this too, but stopping here keeps an internal hostname
@@ -276,12 +302,17 @@ def _reject_private_fetch_target(url: Any) -> None:
         raise KeenableInvalidRequestError(f"refusing to fetch private address {host!r}")
 
 
-def _search_payload(query: str, mode: str | None, **filters: Any) -> dict[str, Any]:
+def _search_payload(
+    query: str, mode: str | None, **filters: object
+) -> dict[str, object]:
     """Build the search request body, dropping filters the caller left unset."""
     if not isinstance(query, str) or not query.strip():
         raise KeenableInvalidRequestError("search() needs a non-empty query string")
 
-    payload: dict[str, Any] = {"query": query, "mode": mode or "pro"}
+    payload: dict[str, object] = {"query": query}
+    # Unset mode is left out so the organization's default search mode applies.
+    if mode:
+        payload["mode"] = mode
     # An empty string is unset, as in Go, which cannot tell the two apart.
     # A list filter's "" is sent as [""] so the API rejects it (fail closed).
     payload.update(
@@ -312,22 +343,32 @@ def _search_payload(query: str, mode: str | None, **filters: Any) -> dict[str, A
     return payload
 
 
+class _FetchUrls(TypedDict):
+    urls: list[str]
+
+
+class _FetchPayload(_FetchUrls, total=False):
+    content: Mapping[str, object]
+    retrieval: Mapping[str, float]
+
+
 def _fetch_payload(
     urls: str | Iterable[str],
     max_chars: int | None,
     prompt: str | None,
-    schema: Mapping[str, Any] | None,
+    schema: Mapping[str, object] | None,
     links: int | None,
     images: int | None,
     max_age_hours: float | None,
-) -> dict[str, Any]:
+) -> _FetchPayload:
     """The POST /v1/fetch body: only the options set. The API checks their values."""
-    targets = _as_list(urls)
-    if not isinstance(targets, list):
-        targets = [targets]
-    for target in targets:
+    listed = _as_list(urls)
+    targets: list[str] = []
+    for target in listed if isinstance(listed, list) else [listed]:
         _reject_private_fetch_target(target)
-    payload: dict[str, Any] = {"urls": targets}
+        if isinstance(target, str):  # Always, once the check above passed.
+            targets.append(target)
+    payload: _FetchPayload = {"urls": targets}
     content = {
         name: value
         for name, value in (
@@ -352,7 +393,46 @@ def _fetch_payload(
     return payload
 
 
-def _as_list(value: Any) -> Any:
+_SESSION_HEADER = "X-Keenable-Session-Id"
+
+
+def _session_headers(
+    extra_headers: Mapping[str, str] | None, session_id: str | None
+) -> Mapping[str, str] | None:
+    """The call's headers with ``session_id`` as ``X-Keenable-Session-Id``.
+
+    The value must be printable ASCII (U+0020 to U+007E), the one range every
+    HTTP client sends the same way; surrounding spaces are dropped, as the API
+    drops them, and an empty value is unset. It replaces a header of the same
+    name from ``default_headers`` or ``extra_headers``.
+    """
+    if session_id is None:
+        return extra_headers
+    if not isinstance(session_id, str) or any(not " " <= c <= "~" for c in session_id):
+        raise KeenableInvalidRequestError(
+            "session_id must be a string of printable ASCII characters "
+            f"(U+0020 to U+007E), got {session_id!r}"
+        )
+    value = session_id.strip(" ")
+    if not value:
+        return extra_headers
+    headers = {
+        name: v
+        for name, v in (extra_headers or {}).items()
+        # ASCII case folding only, as HTTP compares names: str.lower() would
+        # also match a Kelvin sign for K, and drop a name the transport check
+        # must refuse.
+        if not (
+            isinstance(name, str)
+            and name.isascii()
+            and name.lower() == _SESSION_HEADER.lower()
+        )
+    }
+    headers[_SESSION_HEADER] = value
+    return headers
+
+
+def _as_list(value: object) -> object:
     """A lone string wrapped, any other iterable as a list, else as given.
 
     The API judges the entries. Bytes stay as they are, so encoding refuses them.
@@ -392,7 +472,7 @@ def _derive_type(status: int, code: str | None) -> str:
     return "api_error"
 
 
-def _str_field(body: dict[str, Any], key: str) -> str | None:
+def _str_field(body: Mapping[str, object], key: str) -> str | None:
     value = body.get(key)
     return value if isinstance(value, str) and value.strip() else None
 
@@ -401,7 +481,7 @@ def _str_field(body: dict[str, Any], key: str) -> str | None:
 _MAX_RETRY_AFTER = 365 * 24 * 60 * 60
 
 
-def _seconds(value: Any) -> float | None:
+def _seconds(value: object) -> float | None:
     """A non-negative, finite number of seconds capped at a year, else None.
 
     An integer too large for a float is treated like the non-finite number
@@ -520,7 +600,7 @@ def _retry_after_header(value: str | None, now: datetime | None = None) -> float
     return min(max(0, delay), _MAX_RETRY_AFTER)
 
 
-def _limit_info(value: Any) -> RateLimitInfo | None:
+def _limit_info(value: object) -> RateLimitInfo | None:
     if not isinstance(value, dict):
         return None
     return RateLimitInfo(
@@ -535,7 +615,7 @@ def _limit_info(value: Any) -> RateLimitInfo | None:
 _MAX_SAFE_INTEGER = 2**53 - 1
 
 
-def _limit_max(value: Any) -> int | None:
+def _limit_max(value: object) -> int | None:
     """A whole number from 0 to 2**53 - 1, else None. ``1000.0`` is 1000."""
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return None
@@ -546,9 +626,23 @@ def _limit_max(value: Any) -> int | None:
     return int(value)
 
 
-def _error_fields(
-    raw: dict[str, Any] | None, response: httpx.Response
-) -> dict[str, Any]:
+class _ErrorFields(TypedDict):
+    """The keyword arguments every KeenableAPIError takes from a response."""
+
+    code: str | None
+    type: str
+    error: str | None
+    fix: str | None
+    retryable: bool | None
+    retry_after_seconds: float | None
+    request_id: str | None
+    param: str | None
+    limit: RateLimitInfo | None
+    value: str | None
+    reason: str | None
+
+
+def _error_fields(raw: JSONObject | None, response: httpx.Response) -> _ErrorFields:
     """The agent-ready fields of an error body, None where the API left one out.
 
     The docs link, billing and top-up URLs and x402 payment offers a body may
@@ -592,7 +686,7 @@ def _sentence(message: str, more: str) -> str:
     return f"{message}{' ' if message.endswith('.') else '. '}{more}"
 
 
-def _parse_json(content: bytes) -> Any:
+def _parse_json(content: bytes) -> JSONValue:
     """Decode a JSON body as the Go and TypeScript SDKs do, or raise ValueError.
 
     Invalid UTF-8 is replaced rather than fatal and a leading byte order mark
@@ -605,9 +699,10 @@ def _parse_json(content: bytes) -> Any:
     if _nested_too_deeply(text):
         raise ValueError("JSON nested too deeply")
     try:
-        return jsonlib.loads(text, parse_constant=_reject_constant)
+        value: JSONValue = jsonlib.loads(text, parse_constant=_reject_constant)
     except RecursionError as exc:  # Nesting too deep for this interpreter.
         raise ValueError("JSON nested too deeply") from exc
+    return value
 
 
 # Nesting deeper than this is "not JSON" in all three SDKs (scripts/conformance),
@@ -647,7 +742,7 @@ def _nested_too_deeply(text: str) -> bool:
     return False
 
 
-def _reject_constant(name: str) -> Any:
+def _reject_constant(name: str) -> NoReturn:
     raise ValueError(f"{name} is not JSON")
 
 
@@ -663,7 +758,7 @@ _INSUFFICIENT_CREDITS = (
 )
 
 
-def _is_payment_offer(code: str | None, body: dict[str, Any] | None) -> bool:
+def _is_payment_offer(code: str | None, body: JSONObject | None) -> bool:
     """Whether a 402 asks to pay per request (x402) rather than for credits."""
     if code is not None and code.startswith("payment_"):
         return True
@@ -673,7 +768,7 @@ def _is_payment_offer(code: str | None, body: dict[str, Any] | None) -> bool:
 def _to_api_error(response: httpx.Response) -> KeenableAPIError:
     """Map a non-2xx response to the most specific SDK error available."""
     detail = ""
-    body: dict[str, Any] | None = None
+    body: JSONObject | None = None
     try:
         decoded = _parse_json(response.content)
     except ValueError:
@@ -732,7 +827,7 @@ class _RedirectError(KeenableConnectionError):
     """A redirect this SDK refused to follow; retrying would refuse it again."""
 
 
-def _decode(response: httpx.Response) -> tuple[dict[str, Any], str | None]:
+def _decode(response: httpx.Response) -> tuple[JSONObject, str | None]:
     """Validate the status and decode a JSON object body, with the request id."""
     if response.is_redirect or 300 <= response.status_code < 400:
         location = response.headers.get("Location")
@@ -763,7 +858,7 @@ def _decode(response: httpx.Response) -> tuple[dict[str, Any], str | None]:
 
 
 @contextmanager
-def _transport_errors(timeout: Any) -> Iterator[None]:
+def _transport_errors(timeout: object) -> Iterator[None]:
     """Translate httpx transport failures into a KeenableConnectionError.
 
     Wrapping the ``await`` inside the ``with`` body works for the async client
@@ -782,7 +877,7 @@ def _transport_errors(timeout: Any) -> Iterator[None]:
         ) from exc
 
 
-def _attempt_deadline(timeout: Any) -> float | None:
+def _attempt_deadline(timeout: object) -> float | None:
     """The seconds one whole attempt may take, when ``timeout`` is a number.
 
     httpx applies a number to each phase on its own (connect, write, every
@@ -842,7 +937,7 @@ class _DeadlineStream(httpcore.NetworkStream):
 
     def start_tls(
         self,
-        ssl_context: Any,
+        ssl_context: ssl.SSLContext,
         server_hostname: str | None = None,
         timeout: float | None = None,
     ) -> httpcore.NetworkStream:
@@ -859,7 +954,7 @@ class _DeadlineStream(httpcore.NetworkStream):
             raise
         return _DeadlineStream(stream)
 
-    def get_extra_info(self, info: str) -> Any:
+    def get_extra_info(self, info: str) -> object:
         return self._stream.get_extra_info(info)
 
 
@@ -867,13 +962,16 @@ class _DeadlineStream(httpcore.NetworkStream):
 # API host (and a proxy host), so the cap is reached only while lookups stall.
 _DNS_LOOKUP_LIMIT = 4
 
+# One entry of socket.getaddrinfo(); typeshed narrows it differently by version.
+_AddrInfo = tuple[int, int, int, str, tuple[object, ...]]
+
 
 class _Lookup:
     """One ``getaddrinfo`` in flight, shared by every attempt that needs it."""
 
     def __init__(self) -> None:
         self.finished = threading.Event()
-        self.infos: list[tuple[Any, ...]] = []
+        self.infos: Sequence[_AddrInfo] = []
         self.error: BaseException | None = None
 
 
@@ -931,9 +1029,7 @@ def _start_lookup(host: str, port: int, seconds: float | None) -> _Lookup:
     return lookup
 
 
-def _resolve_within(
-    host: str, port: int, seconds: float | None
-) -> list[tuple[Any, ...]]:
+def _resolve_within(host: str, port: int, seconds: float | None) -> Sequence[_AddrInfo]:
     """``getaddrinfo`` for a TCP connection, given up on after ``seconds``.
 
     ``getaddrinfo`` takes no timeout, so a stalled resolver would hold the
@@ -975,7 +1071,7 @@ class _DeadlineBackend(httpcore.NetworkBackend):
         port: int,
         timeout: float | None = None,
         local_address: str | None = None,
-        socket_options: Iterable[Any] | None = None,
+        socket_options: Iterable[httpcore.SOCKET_OPTION] | None = None,
     ) -> httpcore.NetworkStream:
         if _ATTEMPT_ENDS.get() is None:
             return _DeadlineStream(
@@ -1012,7 +1108,7 @@ class _DeadlineBackend(httpcore.NetworkBackend):
         self,
         path: str,
         timeout: float | None = None,
-        socket_options: Iterable[Any] | None = None,
+        socket_options: Iterable[httpcore.SOCKET_OPTION] | None = None,
     ) -> httpcore.NetworkStream:  # pragma: no cover - the SDK never uses a socket path
         return _DeadlineStream(
             self._backend.connect_unix_socket(
@@ -1049,8 +1145,22 @@ def _bound_by_deadline(client: httpx.Client) -> bool:
     return bound
 
 
+class _SendOptions(TypedDict):
+    """What _send_within passes on to ``httpx.Client.request``."""
+
+    params: Mapping[str, str] | None
+    json: Mapping[str, object] | None
+    headers: httpx.Headers
+    timeout: _CallTimeout
+    follow_redirects: bool
+
+
 def _send_within(
-    client: httpx.Client, deadline: float | None, method: str, url: str, **kwargs: Any
+    client: httpx.Client,
+    deadline: float | None,
+    method: str,
+    url: str,
+    **kwargs: Unpack[_SendOptions],
 ) -> httpx.Response:
     """``client.request``, with the whole attempt ending by ``deadline`` seconds.
 
@@ -1134,7 +1244,9 @@ class _Unset(enum.Enum):
 _UNSET = _Unset.TOKEN
 
 
-def _check_client_timeout(value: Any) -> Any:
+def _check_client_timeout(
+    value: float | httpx.Timeout | None,
+) -> float | httpx.Timeout | None:
     """Validate a timeout: ``None`` (no deadline) and ``httpx.Timeout`` pass."""
     if value is None or isinstance(value, httpx.Timeout):
         return value
@@ -1200,7 +1312,7 @@ class _BaseClient:
         self._api_key = (key or "").strip() or None
         self._base_url = _resolve_base_url(base_url)
         self._client_source = client_source
-        self._timeout: Any = _check_client_timeout(timeout)
+        self._timeout = _check_client_timeout(timeout)
         self._max_retries = _check_max_retries(max_retries)
         self._default_headers = _check_headers(default_headers or {}, "default_headers")
 
@@ -1244,11 +1356,12 @@ class _BaseClient:
         suffix = "/public" if keyless else ""
         return f"{self._base_url}/v1/{endpoint}{suffix}"
 
-    def _monitors_url(self, path: str) -> str:
-        """A Monitors URL. Monitors need a key: keyless, nothing is sent."""
+    def _keyed_url(self, path: str, what: str, version: str = "v1") -> str:
+        """The URL of an endpoint that takes only a key: keyless, nothing is
+        sent and the missing-key error names ``what`` needs the key."""
         if self.keyless:
             raise KeenableAuthError(
-                "Keenable authentication failed (401): Monitors need an API key. "
+                f"Keenable authentication failed (401): {what} an API key. "
                 "Pass api_key or set KEENABLE_API_KEY; create one at "
                 "https://keenable.ai/console. (code: missing_api_key)",
                 401,
@@ -1256,13 +1369,17 @@ class _BaseClient:
                 type="authentication_error",
                 retryable=False,
             )
-        return f"{self._base_url}/v1/{path}"
+        return f"{self._base_url}/{version}/{path}"
+
+    def _monitors_url(self, path: str) -> str:
+        """A Monitors URL. Monitors need a key: keyless, nothing is sent."""
+        return self._keyed_url(path, "Monitors need")
 
     def _call_settings(
         self, timeout: float | httpx.Timeout | None, max_retries: int | None
-    ) -> tuple[Any, int]:
+    ) -> tuple[_CallTimeout, int]:
         """The per-call timeout (or the client's) and retry budget."""
-        call_timeout: Any = (
+        call_timeout: _CallTimeout = (
             _check_client_timeout(timeout)
             if timeout is not None
             else self._call_default_timeout()
@@ -1274,7 +1391,7 @@ class _BaseClient:
         )
         return call_timeout, retries
 
-    def _call_default_timeout(self) -> Any:
+    def _call_default_timeout(self) -> _CallTimeout:
         return self._timeout
 
 
@@ -1345,8 +1462,27 @@ class Keenable(_BaseClient):
         # the SDK cannot reach into a client you pass, so there it keeps
         # httpx's per-phase meaning.
         self._bounds_attempts = self._owns_client and _bound_by_deadline(self._client)
+        self._monitors_v1 = LegacyMonitors(self)
+        self._monitors_v1_warned = False
         self.monitors = Monitors(self)
         """Keenable Monitors: standing searches that report new results."""
+
+    @property
+    def monitors_v1(self) -> LegacyMonitors:
+        """The v1 Monitors API (``/v1/monitors``).
+
+        Deprecated: v1 is removed on 9 March 2027. Use :attr:`monitors`
+        (Live Monitors v2), which returns :class:`LiveMonitor`. The first
+        access on a client emits a :class:`DeprecationWarning`.
+        """
+        if not self._monitors_v1_warned:
+            self._monitors_v1_warned = True
+            warnings.warn(_MONITORS_V1_DEPRECATED, DeprecationWarning, stacklevel=2)
+        return self._monitors_v1
+
+    @monitors_v1.setter
+    def monitors_v1(self, value: LegacyMonitors) -> None:
+        self._monitors_v1 = value
 
     def _monitors_request(
         self,
@@ -1355,7 +1491,7 @@ class Keenable(_BaseClient):
         timeout: float | httpx.Timeout | None,
         max_retries: int | None,
         extra_headers: Mapping[str, str] | None,
-    ) -> tuple[dict[str, Any], str | None]:
+    ) -> tuple[JSONObject, str | None]:
         headers = {**(call.headers or {}), **(extra_headers or {})}
         return self._request(
             call.path,
@@ -1365,17 +1501,18 @@ class Keenable(_BaseClient):
             max_retries=max_retries,
             extra_headers=headers,
             method=call.method,
-            url=self._monitors_url(call.path),
+            url=self._keyed_url(call.path, "Monitors need", call.version),
             safe=call.safe,
+            on_response=call.record,
         )
 
-    def _call_default_timeout(self) -> Any:
+    def _call_default_timeout(self) -> _CallTimeout:
         return httpx.USE_CLIENT_DEFAULT if self._use_client_timeout else self._timeout
 
     def __enter__(self) -> Keenable:
         return self
 
-    def __exit__(self, *exc_info: Any) -> None:
+    def __exit__(self, *exc_info: object) -> None:
         self.close()
 
     def close(self) -> None:
@@ -1387,15 +1524,16 @@ class Keenable(_BaseClient):
         self,
         endpoint: str,
         *,
-        json: dict[str, Any] | None = None,
-        params: dict[str, Any] | None = None,
+        json: Mapping[str, object] | None = None,
+        params: Mapping[str, str] | None = None,
         timeout: float | httpx.Timeout | None = None,
         max_retries: int | None = None,
         extra_headers: Mapping[str, str] | None = None,
         method: str | None = None,
         url: str | None = None,
         safe: bool = True,
-    ) -> tuple[dict[str, Any], str | None]:
+        on_response: Callable[[httpx.Response], None] | None = None,
+    ) -> tuple[JSONObject, str | None]:
         """Send a request, retrying what can be retried, and decode the body.
 
         Every transport concern lives here: endpoint selection, headers,
@@ -1422,7 +1560,10 @@ class Keenable(_BaseClient):
                         # host a redirect names.
                         follow_redirects=False,
                     )
-                return _decode(response)
+                decoded = _decode(response)
+                if on_response is not None:
+                    on_response(response)
+                return decoded
             except KeenableError as error:
                 delay = (
                     _retry_delay(error, retry)
@@ -1451,6 +1592,7 @@ class Keenable(_BaseClient):
         objective: str | None = None,
         disable_cards: bool | None = None,
         moderation: Literal["moderate", "strict"] | None = None,
+        session_id: str | None = None,
         timeout: float | httpx.Timeout | None = None,
         max_retries: int | None = None,
         extra_headers: Mapping[str, str] | None = None,
@@ -1461,9 +1603,11 @@ class Keenable(_BaseClient):
             query: What to look for. Describe the ideal page in natural
                 language ("blog post comparing React and Vue performance")
                 rather than typing keywords; the index is semantic.
-            mode: Search mode. ``"pro"`` (the default) does deeper retrieval.
+            mode: Search mode. ``"pro"`` does deeper retrieval.
                 ``"realtime"`` gives the fastest response, for
-                latency-sensitive agent loops.
+                latency-sensitive agent loops. ``None`` (the default) sends
+                no mode, so your organization's default search mode applies:
+                ``"pro"`` unless Keenable set another for your organization.
             site: Restrict results to one domain, e.g. ``"arxiv.org"``.
             exclude_domains: Never return results from these hosts and their
                 subdomains. Any iterable of strings; a lone string is one host.
@@ -1492,13 +1636,22 @@ class Keenable(_BaseClient):
                 Keenable's cards, results Keenable writes for queries such as
                 prices, exchange rates or company facts (their URLs expire
                 after one day). Default ``False``. Works in ``"pro"`` and
-                ``"realtime"`` modes.
+                ``"realtime"`` modes. With ``mode`` unset, the organization's
+                default mode must be ``"pro"`` or ``"realtime"``; set ``mode``
+                explicitly to be sure.
             moderation: Filter unsafe results: ``"moderate"`` or ``"strict"``
                 removes results a safety model judges unsafe at that level,
                 so a search can return fewer results or none. ``None`` (the
                 default) is no moderation. Works in ``"pro"`` and
                 ``"realtime"`` modes, and not when the query is a URL or with
-                ``query_time``; the API rejects it there.
+                ``query_time``; the API rejects it there. With ``mode`` unset,
+                the organization's default mode must be ``"pro"`` or
+                ``"realtime"``; set ``mode`` explicitly to be sure.
+            session_id: Your own ID for grouping related requests, such as
+                one agent run's searches and fetches. Sent as the
+                ``X-Keenable-Session-Id`` header. Printable ASCII; the API
+                keeps the first 128 characters. To send it on every call, put
+                the header in ``default_headers``.
             timeout: Deadline in seconds (or an ``httpx.Timeout``) for each
                 attempt of this call. ``None`` keeps the client's timeout.
             max_retries: Retry budget for this call; ``0`` turns retries off.
@@ -1524,12 +1677,13 @@ class Keenable(_BaseClient):
             disable_cards=disable_cards,
             moderation=moderation,
         )
+        headers = _session_headers(extra_headers, session_id)
         body, request_id = self._request(
             _SEARCH,
             json=payload,
             timeout=timeout,
             max_retries=max_retries,
-            extra_headers=extra_headers,
+            extra_headers=headers,
         )
         return SearchResponse._from_json(body, query, request_id)
 
@@ -1539,10 +1693,11 @@ class Keenable(_BaseClient):
         *,
         max_chars: int | None = None,
         prompt: str | None = None,
-        schema: Mapping[str, Any] | None = None,
+        schema: Mapping[str, object] | None = None,
         links: int | None = None,
         images: int | None = None,
         max_age_hours: float | None = None,
+        session_id: str | None = None,
         timeout: float | httpx.Timeout | None = None,
         max_retries: int | None = None,
         extra_headers: Mapping[str, str] | None = None,
@@ -1569,6 +1724,8 @@ class Keenable(_BaseClient):
                 stored copy comes back with ``error`` set (404). Other negative
                 values are refused with a 400. Unset uses a stored copy of any
                 age, or reads live when there is none.
+            session_id: Your own ID for grouping related requests, as in
+                :meth:`search`.
             timeout: Deadline for each attempt of this call, as in
                 :meth:`search`.
             max_retries: Retry budget for this call, as in :meth:`search`.
@@ -1577,12 +1734,13 @@ class Keenable(_BaseClient):
         payload = _fetch_payload(
             urls, max_chars, prompt, schema, links, images, max_age_hours
         )
+        headers = _session_headers(extra_headers, session_id)
         body, request_id = self._request(
             _FETCH,
             json=payload,
             timeout=timeout,
             max_retries=max_retries,
-            extra_headers=extra_headers,
+            extra_headers=headers,
         )
         return FetchResponse._from_json(body, payload["urls"], request_id)
 
@@ -1611,6 +1769,37 @@ class Keenable(_BaseClient):
             extra_headers=extra_headers,
         )
         return Billing._from_json(body, request_id)
+
+    def identity(
+        self,
+        *,
+        timeout: float | httpx.Timeout | None = None,
+        max_retries: int | None = None,
+        extra_headers: Mapping[str, str] | None = None,
+    ) -> Identity:
+        """Who the API key belongs to, from ``GET /v1/auth/user``.
+
+        Returns the organization the key bills to and the user who created
+        it. Read-only and free. Needs an API key: without one, nothing is
+        sent and :class:`KeenableAuthError` (code ``missing_api_key``) is
+        raised. A key the API does not accept (``invalid_api_key``) or a
+        revoked one (``credentials_forbidden``) raises it too.
+
+        Args:
+            timeout: Deadline for each attempt of this call, as in
+                :meth:`search`.
+            max_retries: Retry budget for this call, as in :meth:`search`.
+            extra_headers: Headers for this call, over ``default_headers``.
+        """
+        url = self._keyed_url(_AUTH_USER, "identity() needs")
+        body, request_id = self._request(
+            _AUTH_USER,
+            timeout=timeout,
+            max_retries=max_retries,
+            extra_headers=extra_headers,
+            url=url,
+        )
+        return Identity._from_json(body, request_id)
 
 
 class AsyncKeenable(_BaseClient):
@@ -1650,8 +1839,27 @@ class AsyncKeenable(_BaseClient):
         self._use_client_timeout = client is not None and isinstance(timeout, _Unset)
         self._client = client or httpx.AsyncClient(timeout=self._timeout)
         self._owns_client = client is None
+        self._monitors_v1 = LegacyAsyncMonitors(self)
+        self._monitors_v1_warned = False
         self.monitors = AsyncMonitors(self)
         """Keenable Monitors, with awaitable methods."""
+
+    @property
+    def monitors_v1(self) -> LegacyAsyncMonitors:
+        """The v1 Monitors API (``/v1/monitors``).
+
+        Deprecated: v1 is removed on 9 March 2027. Use :attr:`monitors`
+        (Live Monitors v2), which returns :class:`LiveMonitor`. The first
+        access on a client emits a :class:`DeprecationWarning`.
+        """
+        if not self._monitors_v1_warned:
+            self._monitors_v1_warned = True
+            warnings.warn(_MONITORS_V1_DEPRECATED, DeprecationWarning, stacklevel=2)
+        return self._monitors_v1
+
+    @monitors_v1.setter
+    def monitors_v1(self, value: LegacyAsyncMonitors) -> None:
+        self._monitors_v1 = value
 
     async def _monitors_request(
         self,
@@ -1660,7 +1868,7 @@ class AsyncKeenable(_BaseClient):
         timeout: float | httpx.Timeout | None,
         max_retries: int | None,
         extra_headers: Mapping[str, str] | None,
-    ) -> tuple[dict[str, Any], str | None]:
+    ) -> tuple[JSONObject, str | None]:
         headers = {**(call.headers or {}), **(extra_headers or {})}
         return await self._request(
             call.path,
@@ -1670,17 +1878,18 @@ class AsyncKeenable(_BaseClient):
             max_retries=max_retries,
             extra_headers=headers,
             method=call.method,
-            url=self._monitors_url(call.path),
+            url=self._keyed_url(call.path, "Monitors need", call.version),
             safe=call.safe,
+            on_response=call.record,
         )
 
-    def _call_default_timeout(self) -> Any:
+    def _call_default_timeout(self) -> _CallTimeout:
         return httpx.USE_CLIENT_DEFAULT if self._use_client_timeout else self._timeout
 
     async def __aenter__(self) -> AsyncKeenable:
         return self
 
-    async def __aexit__(self, *exc_info: Any) -> None:
+    async def __aexit__(self, *exc_info: object) -> None:
         await self.aclose()
 
     async def aclose(self) -> None:
@@ -1692,15 +1901,16 @@ class AsyncKeenable(_BaseClient):
         self,
         endpoint: str,
         *,
-        json: dict[str, Any] | None = None,
-        params: dict[str, Any] | None = None,
+        json: Mapping[str, object] | None = None,
+        params: Mapping[str, str] | None = None,
         timeout: float | httpx.Timeout | None = None,
         max_retries: int | None = None,
         extra_headers: Mapping[str, str] | None = None,
         method: str | None = None,
         url: str | None = None,
         safe: bool = True,
-    ) -> tuple[dict[str, Any], str | None]:
+        on_response: Callable[[httpx.Response], None] | None = None,
+    ) -> tuple[JSONObject, str | None]:
         """Async counterpart of :meth:`Keenable._request`."""
         call_timeout, retries = self._call_settings(timeout, max_retries)
         headers = self._headers(extra_headers, json=json is not None)
@@ -1721,7 +1931,10 @@ class AsyncKeenable(_BaseClient):
                         ),
                         _attempt_deadline(call_timeout),
                     )
-                return _decode(response)
+                decoded = _decode(response)
+                if on_response is not None:
+                    on_response(response)
+                return decoded
             except KeenableError as error:
                 delay = (
                     _retry_delay(error, retry)
@@ -1750,6 +1963,7 @@ class AsyncKeenable(_BaseClient):
         objective: str | None = None,
         disable_cards: bool | None = None,
         moderation: Literal["moderate", "strict"] | None = None,
+        session_id: str | None = None,
         timeout: float | httpx.Timeout | None = None,
         max_retries: int | None = None,
         extra_headers: Mapping[str, str] | None = None,
@@ -1771,12 +1985,13 @@ class AsyncKeenable(_BaseClient):
             disable_cards=disable_cards,
             moderation=moderation,
         )
+        headers = _session_headers(extra_headers, session_id)
         body, request_id = await self._request(
             _SEARCH,
             json=payload,
             timeout=timeout,
             max_retries=max_retries,
-            extra_headers=extra_headers,
+            extra_headers=headers,
         )
         return SearchResponse._from_json(body, query, request_id)
 
@@ -1786,10 +2001,11 @@ class AsyncKeenable(_BaseClient):
         *,
         max_chars: int | None = None,
         prompt: str | None = None,
-        schema: Mapping[str, Any] | None = None,
+        schema: Mapping[str, object] | None = None,
         links: int | None = None,
         images: int | None = None,
         max_age_hours: float | None = None,
+        session_id: str | None = None,
         timeout: float | httpx.Timeout | None = None,
         max_retries: int | None = None,
         extra_headers: Mapping[str, str] | None = None,
@@ -1798,12 +2014,13 @@ class AsyncKeenable(_BaseClient):
         payload = _fetch_payload(
             urls, max_chars, prompt, schema, links, images, max_age_hours
         )
+        headers = _session_headers(extra_headers, session_id)
         body, request_id = await self._request(
             _FETCH,
             json=payload,
             timeout=timeout,
             max_retries=max_retries,
-            extra_headers=extra_headers,
+            extra_headers=headers,
         )
         return FetchResponse._from_json(body, payload["urls"], request_id)
 
@@ -1822,3 +2039,21 @@ class AsyncKeenable(_BaseClient):
             extra_headers=extra_headers,
         )
         return Billing._from_json(body, request_id)
+
+    async def identity(
+        self,
+        *,
+        timeout: float | httpx.Timeout | None = None,
+        max_retries: int | None = None,
+        extra_headers: Mapping[str, str] | None = None,
+    ) -> Identity:
+        """Who the API key belongs to. See :meth:`Keenable.identity`."""
+        url = self._keyed_url(_AUTH_USER, "identity() needs")
+        body, request_id = await self._request(
+            _AUTH_USER,
+            timeout=timeout,
+            max_retries=max_retries,
+            extra_headers=extra_headers,
+            url=url,
+        )
+        return Identity._from_json(body, request_id)

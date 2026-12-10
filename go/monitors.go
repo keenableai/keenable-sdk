@@ -11,9 +11,9 @@ import (
 	"strings"
 )
 
-// MonitorsService is client.Monitors: Keenable Monitors, standing searches
-// that report new results as they appear, and page monitors that report
-// changes to one page. Monitors need an API key; without
+// MonitorsService is client.MonitorsV1: Keenable Monitors v1, standing
+// searches that report new results as they appear, and page monitors that
+// report changes to one page. Monitors need an API key; without
 // one every call returns an [AuthError] with APICode "missing_api_key" and
 // sends nothing.
 //
@@ -21,6 +21,9 @@ import (
 // Idempotency-Key (yours, or a new one for each call), so retrying it cannot
 // make a second monitor. Update, Trigger and Bulk are retried only on a 429,
 // which the API sends before it does anything.
+//
+// Deprecated: Monitors v1 is removed on 9 March 2027. Use client.Monitors
+// ([LiveMonitorsService]), which returns [LiveMonitor].
 type MonitorsService struct {
 	client *Client
 }
@@ -314,7 +317,10 @@ type MonitorDisabledReason struct {
 	Message string `json:"message"`
 }
 
-// Monitor is a monitor as the API returns it.
+// Monitor is a v1 monitor as client.MonitorsV1 returns it.
+//
+// Deprecated: Monitors v1 is removed on 9 March 2027. client.Monitors (v2)
+// returns [LiveMonitor].
 type Monitor struct {
 	ID     string  `json:"id"`
 	Object string  `json:"object"`
@@ -342,8 +348,17 @@ type Monitor struct {
 	UpdatedAt    string   `json:"updated_at"`
 	// RequestID is the X-Request-Id of the response.
 	RequestID string `json:"-"`
-	// Raw is the unmodified JSON object.
+	// Raw is the unmodified JSON object. fmt leaves it out: in the response
+	// to Create it holds the webhook secret.
 	Raw map[string]any `json:"-"`
+}
+
+// Format prints the monitor without Raw, so formatting it with fmt (%v,
+// %+v, %#v) never prints the webhook secret Raw holds after Create.
+func (m Monitor) Format(f fmt.State, verb rune) {
+	type redacted Monitor
+	m.Raw = nil
+	fmt.Fprintf(f, fmt.FormatString(f, verb), redacted(m))
 }
 
 // UnmarshalJSON reads a missing, null or empty type as search, the API's
@@ -375,8 +390,11 @@ type MonitorResultChange struct {
 	Removed []string `json:"removed"`
 }
 
-// MonitorResult is a result a monitor found: in a run, a webhook event or
+// MonitorResult is a result a v1 monitor found: in a run, a webhook event or
 // [MonitorsService.Results].
+//
+// Deprecated: Monitors v1 is removed on 9 March 2027. A v2 delivery's
+// results are [LiveResult].
 type MonitorResult struct {
 	URL         string  `json:"url"`
 	Title       *string `json:"title"`
@@ -536,7 +554,10 @@ type MonitorRun struct {
 	Raw       map[string]any     `json:"-"`
 }
 
-// MonitorDelivery is one webhook event and its delivery attempts.
+// MonitorDelivery is one v1 webhook event and its delivery attempts.
+//
+// Deprecated: Monitors v1 is removed on 9 March 2027. A v2 delivery is
+// [LiveDelivery].
 type MonitorDelivery struct {
 	ID            string  `json:"id"`
 	Type          string  `json:"type"`
@@ -581,6 +602,14 @@ type List[T any] struct {
 	Raw        map[string]any `json:"-"`
 }
 
+// Format prints the page without Raw, so formatting it with fmt never
+// prints the webhook secrets Raw holds after LiveMonitorsService.CreateMany.
+func (l List[T]) Format(f fmt.State, verb rune) {
+	type redacted List[T]
+	l.Raw = nil
+	fmt.Fprintf(f, fmt.FormatString(f, verb), redacted(l))
+}
+
 // MonitorList is a page of monitors.
 type MonitorList = List[Monitor]
 
@@ -597,6 +626,7 @@ type DeliveryList = List[MonitorDelivery]
 type VersionList = List[MonitorVersion]
 
 type monitorCall struct {
+	version string
 	method  string
 	path    string
 	query   url.Values
@@ -604,6 +634,8 @@ type monitorCall struct {
 	headers map[string]string
 	safe    bool
 	opts    *RequestOptions
+	// status, when set, receives the reply's HTTP status.
+	status *int
 }
 
 func (m *MonitorsService) call(ctx context.Context, call monitorCall, out any) (map[string]any, string, error) {
@@ -618,21 +650,17 @@ func (m *MonitorsService) call(ctx context.Context, call monitorCall, out any) (
 		return nil, "", err
 	}
 	if c.apiKey == "" {
-		retryable := false
-		return nil, "", &AuthError{APIError: &APIError{
-			StatusCode: 401,
-			APICode:    "missing_api_key",
-			Type:       TypeAuthenticationError,
-			Retryable:  &retryable,
-			code:       CodeAuth,
-			msg:        "Keenable authentication failed (401): Monitors need an API key. Set Options.APIKey or KEENABLE_API_KEY; create one at https://keenable.ai/console.",
-		}}
+		return nil, "", missingAPIKey("Monitors need")
 	}
 	u, err := url.Parse(c.baseURL)
 	if err != nil || u.Host == "" {
 		return nil, "", &InvalidRequestError{msg: fmt.Sprintf("baseURL %q is not a valid URL. Pass an https URL with a host.", c.baseURL)}
 	}
-	u.RawPath = strings.TrimRight(u.EscapedPath(), "/") + "/v1/" + call.path
+	version := call.version
+	if version == "" {
+		version = "v1"
+	}
+	u.RawPath = strings.TrimRight(u.EscapedPath(), "/") + "/" + version + "/" + call.path
 	u.Path, _ = url.PathUnescape(u.RawPath)
 	u.RawQuery = call.query.Encode()
 	u.Fragment = ""
@@ -643,15 +671,28 @@ func (m *MonitorsService) call(ctx context.Context, call monitorCall, out any) (
 			return nil, "", &InvalidRequestError{msg: "could not encode the request: " + err.Error() + ". Pass JSON-encodable arguments."}
 		}
 	}
-	data, id, err := c.send(ctx, call.method, u.String(), body, call.opts, call.headers, call.safe)
+	data, id, status, err := c.sendStatus(ctx, call.method, u.String(), body, call.opts, call.headers, call.safe)
 	if err != nil {
 		return nil, "", err
 	}
+	if call.status != nil {
+		*call.status = status
+	}
 	raw, _ := json.Marshal(data)
 	if err := json.Unmarshal(raw, out); err != nil {
-		return nil, "", &APIError{StatusCode: 200, RequestID: id, code: CodeAPI, msg: "Unexpected response from the Keenable API: " + err.Error() + ". Retry the request. If it keeps failing, confirm KEENABLE_API_URL."}
+		return nil, "", unexpected(status, requestID(data, id), err.Error(), call.safe)
 	}
 	return data, requestID(data, id), nil
+}
+
+// unexpected is the error for a 2xx body the SDK cannot read. A write may
+// have been applied, so it is not to be sent again blindly.
+func unexpected(status int, requestID, what string, safe bool) *APIError {
+	advice := "Retry the request. If it keeps failing, confirm KEENABLE_API_URL."
+	if !safe {
+		advice = "The change may have been applied: read the monitors with Get or List before you send it again."
+	}
+	return &APIError{StatusCode: status, RequestID: requestID, code: CodeAPI, msg: "Unexpected response from the Keenable API: " + what + ". " + advice}
 }
 
 func segment(name, value string) (string, error) {
@@ -783,16 +824,7 @@ func (m *MonitorsService) List(ctx context.Context, params *MonitorListParams) (
 	if params == nil {
 		params = &MonitorListParams{}
 	}
-	q := pageQuery(params.Limit, params.Cursor)
-	if params.Status != "" {
-		q.Set("status", params.Status)
-	}
-	if params.Name != "" {
-		q.Set("name", params.Name)
-	}
-	for k, v := range params.Metadata {
-		q.Set("metadata["+k+"]", v)
-	}
+	q := monitorListQuery(params)
 	return listCall[Monitor](ctx, m, monitorCall{method: http.MethodGet, path: "monitors", query: q, safe: true, opts: &params.RequestOptions})
 }
 
@@ -1081,4 +1113,18 @@ func (m *MonitorsService) Bulk(ctx context.Context, action string, params *Monit
 	}
 	out.RequestID, out.Raw = id, data
 	return &out, nil
+}
+
+func monitorListQuery(params *MonitorListParams) url.Values {
+	q := pageQuery(params.Limit, params.Cursor)
+	if params.Status != "" {
+		q.Set("status", params.Status)
+	}
+	if params.Name != "" {
+		q.Set("name", params.Name)
+	}
+	for k, v := range params.Metadata {
+		q.Set("metadata["+k+"]", v)
+	}
+	return q
 }

@@ -30,9 +30,12 @@ import math
 import time
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Protocol
 
+from ._json import JSONObject
 from .errors import WebhookVerificationError
+from .live_monitors import Delivery, _delivery, _monitor
+from .live_monitors import Monitor as LiveMonitor
 from .monitors import Monitor, MonitorResult, MonitorRun
 
 __all__ = [
@@ -48,13 +51,21 @@ DEFAULT_WEBHOOK_TOLERANCE = 300.0
 _SECRET_PREFIX = "whsec_"
 
 
+class _Headers(Protocol):
+    """Headers with ``get(name)``, such as a web framework's request headers."""
+
+    def get(self, name: str, /) -> object: ...
+
+
 @dataclass
 class WebhookEventData:
     """What an event is about. Which field is set depends on ``type``."""
 
     monitor_id: str
-    monitor: Monitor | None = None
-    """Set on ``monitor.created``, ``updated``, ``deleted`` and ``disabled``."""
+    monitor: Monitor | LiveMonitor | None = None
+    """Set on ``monitor.created``, ``updated``, ``deleted`` and ``disabled``;
+    on v2 also ``monitor.restored``, ``paused`` and ``resumed``, as the whole
+    v2 monitor (a :class:`~keenable.LiveMonitor`)."""
     run: MonitorRun | None = None
     """Set on ``monitor.run.created``, ``completed`` and ``failed``, and on
     ``monitor.page.changed`` from a page monitor (its run, with its
@@ -63,7 +74,9 @@ class WebhookEventData:
     """Set on ``monitor.result.found`` and ``monitor.result.changed``."""
     reason: str | None = None
     """Why, on ``monitor.disabled``."""
-    raw: dict[str, Any] = field(default_factory=dict, repr=False)
+    raw: JSONObject = field(default_factory=dict, repr=False)
+    delivery: Delivery | None = None
+    """Set on the v2 monitor.delivered event."""
 
 
 @dataclass
@@ -77,15 +90,16 @@ class WebhookEvent:
     data: WebhookEventData
     metadata: dict[str, str] | None = None
     """The monitor's metadata."""
-    raw: dict[str, Any] = field(default_factory=dict, repr=False)
+    raw: JSONObject = field(default_factory=dict, repr=False)
 
     @classmethod
-    def _from_json(cls, data: dict[str, Any]) -> WebhookEvent:
+    def _from_json(cls, data: JSONObject) -> WebhookEvent:
         inner = data.get("data") if isinstance(data.get("data"), dict) else {}
         assert isinstance(inner, dict)
         monitor = inner.get("monitor")
         run = inner.get("run")
         result = inner.get("result")
+        delivery = inner.get("delivery")
         metadata = data.get("metadata")
         return cls(
             id=_text(data.get("id")),
@@ -93,7 +107,11 @@ class WebhookEvent:
             created_at=_text(data.get("created_at")),
             data=WebhookEventData(
                 monitor_id=_text(inner.get("monitor_id")),
-                monitor=Monitor._from_json(monitor)
+                monitor=(
+                    _monitor(monitor)
+                    if "max_results" in monitor
+                    else Monitor._from_json(monitor)
+                )
                 if isinstance(monitor, dict)
                 else None,
                 run=MonitorRun._from_json(run) if isinstance(run, dict) else None,
@@ -102,6 +120,7 @@ class WebhookEvent:
                 else None,
                 reason=_optional(inner.get("reason")),
                 raw=inner,
+                delivery=_delivery(delivery) if isinstance(delivery, dict) else None,
             ),
             metadata={k: v for k, v in metadata.items() if isinstance(v, str)}
             if isinstance(metadata, dict)
@@ -113,15 +132,15 @@ class WebhookEvent:
 _MAX_STAMP_DIGITS = 12
 
 
-def _text(value: Any) -> str:
+def _text(value: object) -> str:
     return value if isinstance(value, str) else ""
 
 
-def _optional(value: Any) -> str | None:
+def _optional(value: object) -> str | None:
     return value if isinstance(value, str) else None
 
 
-def _header(headers: Any, name: str) -> str | None:
+def _header(headers: object, name: str) -> str | None:
     getter = getattr(headers, "get", None)
     if getter is not None:
         value = getter(name)
@@ -152,7 +171,7 @@ def _key(secret: str) -> bytes:
 
 def verify_webhook(
     payload: bytes | bytearray | str,
-    headers: Mapping[str, str] | Any,
+    headers: Mapping[str, str] | _Headers,
     secret: str,
     *,
     tolerance: float = DEFAULT_WEBHOOK_TOLERANCE,

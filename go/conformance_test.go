@@ -108,6 +108,19 @@ type conformance struct {
 			Billing   any     `json:"billing"`
 		} `json:"expect"`
 	} `json:"billing"`
+	Identity []struct {
+		Name    string            `json:"name"`
+		Keyed   bool              `json:"keyed"`
+		Status  int               `json:"status"`
+		Headers map[string]string `json:"headers"`
+		Body    *string           `json:"body"`
+		Expect  struct {
+			Path      *string `json:"path"`
+			Error     *string `json:"error"`
+			RequestID *string `json:"request_id"`
+			Identity  any     `json:"identity"`
+		} `json:"expect"`
+	} `json:"identity"`
 	Options []struct {
 		Name   string            `json:"name"`
 		Option string            `json:"option"`
@@ -123,6 +136,18 @@ type conformance struct {
 		Sent    map[string]any    `json:"sent"`
 		Skip    map[string]string `json:"skip"`
 	} `json:"search_body"`
+	SessionID []struct {
+		Name     string            `json:"name"`
+		Endpoint string            `json:"endpoint"`
+		Keyed    bool              `json:"keyed"`
+		Value    json.RawMessage   `json:"value"`
+		Headers  map[string]string `json:"headers"`
+		Defaults map[string]string `json:"default_headers"`
+		Invalid  bool              `json:"invalid"`
+		Header   *string           `json:"header"`
+		Path     *string           `json:"path"`
+		Skip     map[string]string `json:"skip"`
+	} `json:"session_id"`
 	ToolCall []struct {
 		Name      string         `json:"name"`
 		Arguments string         `json:"arguments"`
@@ -168,6 +193,7 @@ type conformance struct {
 		Tolerance float64           `json:"tolerance"`
 		Valid     bool              `json:"valid"`
 		Type      *string           `json:"type"`
+		Monitor   map[string]any    `json:"monitor"`
 	} `json:"webhook"`
 }
 
@@ -594,6 +620,62 @@ func TestConformanceBilling(t *testing.T) {
 	}
 }
 
+func TestConformanceIdentity(t *testing.T) {
+	for _, tc := range loadConformance(t).Identity {
+		t.Run(tc.Name, func(t *testing.T) {
+			if tc.Expect.Path == nil {
+				c, seen := startKeyless(t, http.NotFoundHandler(), nil)
+				_, err := c.Identity(context.Background(), nil)
+				if len(*seen) != 0 {
+					t.Fatalf("sent %d requests, want none", len(*seen))
+				}
+				assertKind(t, err, deref(tc.Expect.Error))
+				var api *keenable.APIError
+				if !errors.As(err, &api) || api.APICode != "missing_api_key" {
+					t.Fatalf("want APICode missing_api_key, got %v", err)
+				}
+				return
+			}
+			var methods []string
+			reply := raw(tc.Status, deref(tc.Body), headerList(tc.Headers)...)
+			h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				methods = append(methods, r.Method)
+				reply(w, r)
+			})
+			key := "k"
+			c, seen := start(t, h, &keenable.Options{APIKey: &key})
+			resp, err := c.Identity(context.Background(), nil)
+			req := one(t, seen)
+			if methods[0] != http.MethodGet || req.Path != *tc.Expect.Path || len(req.Query) != 0 || len(req.Body) != 0 {
+				t.Fatalf("sent %s %s?%v with %d body bytes, want GET %s", methods[0], req.Path, req.Query, len(req.Body), *tc.Expect.Path)
+			}
+			if got := req.Header.Get("X-API-Key"); got != key {
+				t.Fatalf("X-API-Key %q, want %q", got, key)
+			}
+			if tc.Expect.Error != nil {
+				if err == nil {
+					t.Fatal("want an error")
+				}
+				assertKind(t, err, *tc.Expect.Error)
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if resp.RequestID != deref(tc.Expect.RequestID) {
+				t.Fatalf("request id %q, want %v", resp.RequestID, tc.Expect.RequestID)
+			}
+			encoded, _ := json.Marshal(resp)
+			var got map[string]any
+			_ = json.Unmarshal(encoded, &got)
+			delete(got, "request_id")
+			if !reflect.DeepEqual(got, tc.Expect.Identity) {
+				t.Fatalf("got %s, want %v", encoded, tc.Expect.Identity)
+			}
+		})
+	}
+}
+
 func TestConformanceOptions(t *testing.T) {
 	for _, tc := range loadConformance(t).Options {
 		t.Run(tc.Name, func(t *testing.T) {
@@ -628,6 +710,10 @@ func TestConformanceOptions(t *testing.T) {
 					}
 				}
 				d := time.Duration(math.Round(seconds * float64(time.Second)))
+				// One attempt only: a 1 ms deadline can fire and the retry
+				// then succeed, which sends two requests where one is checked.
+				noRetries := 0
+				req.MaxRetries = &noRetries
 				if tc.Scope == "client" {
 					clientOpts.Timeout = d
 				} else if !isNull {
@@ -743,6 +829,66 @@ func TestConformanceSearchBody(t *testing.T) {
 			}
 			if !reflect.DeepEqual(sent, tc.Sent) {
 				t.Fatalf("sent %v, want %v", sent, tc.Sent)
+			}
+		})
+	}
+}
+
+func TestConformanceSessionID(t *testing.T) {
+	for _, tc := range loadConformance(t).SessionID {
+		t.Run(tc.Name, func(t *testing.T) {
+			skipKnown(t, tc.Name)
+			if why, ok := tc.Skip["go"]; ok {
+				t.Skip(why)
+			}
+			var value string
+			if err := json.Unmarshal(tc.Value, &value); err != nil && string(tc.Value) != "null" {
+				t.Fatalf("value %s: %v", tc.Value, err)
+			}
+			var client *keenable.Client
+			var seen *[]captured
+			if tc.Keyed {
+				key := "k"
+				client, seen = start(t, okBoth, &keenable.Options{APIKey: &key, Headers: tc.Defaults})
+			} else {
+				client, seen = startKeyless(t, okBoth, &keenable.Options{Headers: tc.Defaults})
+			}
+			req := keenable.RequestOptions{Headers: tc.Headers}
+			var err error
+			if tc.Endpoint == "fetch" {
+				_, err = client.FetchWithOptions(context.Background(), []string{"https://example.com/"},
+					&keenable.FetchOptions{RequestOptions: req, SessionID: value})
+			} else {
+				_, err = client.Search(context.Background(), "q",
+					&keenable.SearchOptions{RequestOptions: req, SessionID: value})
+			}
+			if tc.Invalid {
+				if !isInvalid(err) || len(*seen) != 0 {
+					t.Fatalf("err=%v requests=%d", err, len(*seen))
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			sent := one(t, seen)
+			if sent.Path != deref(tc.Path) {
+				t.Fatalf("path %q, want %q", sent.Path, deref(tc.Path))
+			}
+			got := sent.Header.Values("X-Keenable-Session-Id")
+			var want []string
+			if tc.Header != nil {
+				want = []string{*tc.Header}
+			}
+			if !reflect.DeepEqual(got, want) {
+				t.Fatalf("X-Keenable-Session-Id %q, want %q", got, want)
+			}
+			var body map[string]any
+			if err := json.Unmarshal(sent.Body, &body); err != nil {
+				t.Fatal(err)
+			}
+			if _, ok := body["session_id"]; ok {
+				t.Fatal("session_id is in the body")
 			}
 		})
 	}
@@ -1001,6 +1147,66 @@ func TestConformanceDeadline(t *testing.T) {
 	}
 }
 
+func wireText(v *string) any {
+	if v == nil {
+		return nil
+	}
+	return *v
+}
+
+func wireInt(v *int) any {
+	if v == nil {
+		return nil
+	}
+	return float64(*v)
+}
+
+func blankAsNull(v string) any {
+	if v == "" {
+		return nil
+	}
+	return v
+}
+
+func checkWebhookMonitor(t *testing.T, want map[string]any, data keenable.WebhookEventData) {
+	t.Helper()
+	got := map[string]any{}
+	switch {
+	case want == nil:
+		if data.Monitor != nil || data.LiveMonitor != nil {
+			t.Fatalf("want no monitor, got %+v %+v", data.Monitor, data.LiveMonitor)
+		}
+		return
+	case want["version"] == "v2":
+		m := data.LiveMonitor
+		if data.Monitor != nil || m == nil {
+			t.Fatalf("want a v2 monitor, got v1 %+v", data.Monitor)
+		}
+		var schedule any
+		if m.Schedule.IsLive() {
+			schedule = "live"
+		} else if m.Schedule != nil {
+			schedule = map[string]any{"interval": blankAsNull(m.Schedule.Interval), "cron": blankAsNull(m.Schedule.Cron), "timezone": blankAsNull(m.Schedule.Timezone)}
+		}
+		got = map[string]any{"version": "v2", "id": m.ID, "status": m.Status, "schedule": schedule,
+			"max_results": wireInt(m.MaxResults), "min_importance": m.MinImportance, "snippet_max_length": wireInt(m.SnippetMaxLength),
+			"deleted_at": wireText(m.DeletedAt), "restorable_until": wireText(m.RestorableUntil)}
+	case want["version"] == "v1":
+		m := data.Monitor
+		if data.LiveMonitor != nil || m == nil {
+			t.Fatalf("want a v1 monitor, got v2 %+v", data.LiveMonitor)
+		}
+		var schedule any
+		if m.Schedule != nil {
+			schedule = map[string]any{"type": m.Schedule.Type, "value": wireText(m.Schedule.Value), "timezone": wireText(m.Schedule.Timezone)}
+		}
+		got = map[string]any{"version": "v1", "id": m.ID, "status": m.Status, "type": m.Type, "schedule": schedule}
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("monitor %v, want %v", got, want)
+	}
+}
+
 func TestConformanceWebhook(t *testing.T) {
 	for _, tc := range loadConformance(t).Webhook {
 		t.Run(tc.Name, func(t *testing.T) {
@@ -1022,9 +1228,58 @@ func TestConformanceWebhook(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			switch event.Type {
+			case "monitor.delivered":
+				d := event.Data.Delivery
+				if event.Data.Monitor != nil || event.Data.LiveMonitor != nil {
+					t.Fatal("a delivery carries no monitor")
+				}
+				if d == nil || d.ID != "dlv_41" || d.Results[0].Duplicates != 2 || d.Results[0].SourceURL == nil || *d.Results[0].SourceURL != "https://example.com/feed" ||
+					d.NextCursor == nil || *d.NextCursor != "dlv_41.50" ||
+					d.NextURL == nil || *d.NextURL != "https://api.keenable.ai/v2/monitors/mon_test01/deliveries/dlv_41?cursor=dlv_41.50" {
+					t.Fatalf("unexpected v2 delivery: %+v", d)
+				}
+				u := d.Usage
+				if u == nil || len(u.Items) != 2 || u.Items[0].SKU != "monitors.delivery" || u.Items[0].Quantity != 1 ||
+					u.Items[1].SKU != "monitors.extra_result" || u.Items[1].Quantity != 5 || u.Total.AmountDecimal != "0.007" {
+					t.Fatalf("unexpected v2 usage: %+v", u)
+				}
+			}
+			checkWebhookMonitor(t, tc.Monitor, event.Data)
+			if event.Data.LiveMonitor != nil {
+				checkMarshaledSearch(t, tc.Body, event.Data)
+			}
 			if event.Type != *tc.Type {
 				t.Fatalf("type %q, want %q", event.Type, *tc.Type)
 			}
 		})
+	}
+}
+
+func checkMarshaledSearch(t *testing.T, body string, data keenable.WebhookEventData) {
+	t.Helper()
+	type wire struct {
+		Data struct {
+			Monitor struct {
+				Search map[string]any `json:"search"`
+			} `json:"monitor"`
+		} `json:"data"`
+	}
+	var sent wire
+	if err := json.Unmarshal([]byte(body), &sent); err != nil {
+		t.Fatal(err)
+	}
+	out, err := json.Marshal(struct {
+		Data keenable.WebhookEventData `json:"data"`
+	}{data})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var again wire
+	if err := json.Unmarshal(out, &again); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(sent.Data.Monitor.Search, again.Data.Monitor.Search) {
+		t.Fatalf("marshaled search %v, the event sent %v", again.Data.Monitor.Search, sent.Data.Monitor.Search)
 	}
 }

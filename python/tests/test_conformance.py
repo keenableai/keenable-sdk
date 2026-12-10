@@ -347,6 +347,43 @@ async def test_billing(kind: str, case: dict[str, Any], waits: list[float]) -> N
     assert result.request_id == want["request_id"]
 
 
+@pytest.mark.parametrize("kind", CLIENTS)
+@pytest.mark.parametrize("case", cases("identity"))
+async def test_identity(kind: str, case: dict[str, Any], waits: list[float]) -> None:
+    replies = [reply(case)] if case["keyed"] else []
+    outcome = await run(
+        kind,
+        replies,
+        waits,
+        method="identity",
+        arg=NO_ARG,
+        options={"api_key": "k" if case["keyed"] else "", "max_retries": 0},
+    )
+
+    want = case["expect"]
+    if want["path"] is None:
+        assert outcome.requests == []
+        assert type(outcome.error) is KINDS[want["error"]]
+        assert outcome.error.code == "missing_api_key"
+        return
+    assert len(outcome.requests) == 1
+    request = outcome.requests[0]
+    assert request.method == "GET"
+    assert request.url.path == want["path"]
+    assert request.url.query == b""
+    assert request.content == b""
+    assert request.headers.get("X-API-Key") == "k"
+    if want["error"] is not None:
+        assert type(outcome.error) is KINDS[want["error"]]
+        return
+    assert outcome.error is None
+    result = outcome.result
+    got = dataclasses.asdict(result)
+    del got["raw"], got["request_id"]
+    assert got == want["identity"]
+    assert result.request_id == want["request_id"]
+
+
 # --- arguments ---------------------------------------------------------------
 
 _OPTION_NAMES = {
@@ -394,6 +431,41 @@ async def test_search_body(kind: str, case: dict[str, Any], waits: list[float]) 
     )
     assert outcome.error is None
     assert json.loads(outcome.requests[0].content) == case["sent"]
+
+
+@pytest.mark.parametrize("kind", CLIENTS)
+@pytest.mark.parametrize("case", cases("session_id"))
+async def test_session_id(kind: str, case: dict[str, Any], waits: list[float]) -> None:
+    fetch = case["endpoint"] == "fetch"
+    call: dict[str, Any] = {}
+    if case["value"] is not None:
+        call["session_id"] = case["value"]
+    if case["headers"]:
+        call["extra_headers"] = case["headers"]
+    outcome = await run(
+        kind,
+        [PAGE_OK if fetch else SEARCH_OK],
+        waits,
+        method=case["endpoint"],
+        arg="https://example.com/" if fetch else "q",
+        options={
+            "api_key": "k" if case["keyed"] else "",
+            "default_headers": case["default_headers"],
+        },
+        call=call,
+    )
+    if case["invalid"]:
+        assert isinstance(outcome.error, KeenableInvalidRequestError)
+        assert outcome.requests == []
+        return
+    assert outcome.error is None
+    assert len(outcome.requests) == 1
+    request = outcome.requests[0]
+    assert request.url.path == case["path"]
+    assert request.headers.get_list("X-Keenable-Session-Id") == (
+        [] if case["header"] is None else [case["header"]]
+    )
+    assert "session_id" not in json.loads(request.content)
 
 
 @pytest.mark.parametrize("kind", CLIENTS)
@@ -523,8 +595,10 @@ def test_the_fixture_has_every_section() -> None:
         "errors",
         "responses",
         "billing",
+        "identity",
         "options",
         "search_body",
+        "session_id",
         "tool_call",
         "tool_fetch",
         "tool_error",
@@ -548,6 +622,65 @@ def test_webhook(case: dict[str, Any]) -> None:
     else:
         assert case["valid"]
         assert event.type == case["type"]
+        if event.type == "monitor.delivered":
+            delivery = event.data.delivery
+            assert delivery is not None and delivery.id == "dlv_41"
+            assert event.data.monitor is None
+            assert delivery.results[0].source_url == "https://example.com/feed"
+            assert delivery.results[0].duplicates == 2
+            assert delivery.next_cursor == "dlv_41.50"
+            assert delivery.next_url == (
+                "https://api.keenable.ai/v2/monitors/mon_test01/deliveries/dlv_41"
+                "?cursor=dlv_41.50"
+            )
+            assert delivery.usage is not None
+            assert [(i.sku, i.quantity) for i in delivery.usage.items] == [
+                ("monitors.delivery", 1),
+                ("monitors.extra_result", 5),
+            ]
+            assert delivery.usage.total.amount_decimal == "0.007"
+        assert _webhook_monitor(event.data.monitor) == case["monitor"]
+
+
+def _webhook_monitor(monitor: Any) -> dict[str, Any] | None:
+    from keenable.live_monitors import Monitor as LiveMonitor
+    from keenable.monitors import Monitor as V1Monitor
+
+    if monitor is None:
+        return None
+    schedule = monitor.schedule
+    if isinstance(monitor, LiveMonitor):
+        return {
+            "version": "v2",
+            "id": monitor.id,
+            "status": monitor.status,
+            "schedule": schedule
+            if schedule is None or schedule == "live"
+            else {
+                "interval": schedule.interval,
+                "cron": schedule.cron,
+                "timezone": schedule.timezone,
+            },
+            "max_results": monitor.max_results,
+            "min_importance": monitor.min_importance,
+            "snippet_max_length": monitor.snippet_max_length,
+            "deleted_at": monitor.deleted_at,
+            "restorable_until": monitor.restorable_until,
+        }
+    assert isinstance(monitor, V1Monitor)
+    return {
+        "version": "v1",
+        "id": monitor.id,
+        "status": monitor.status,
+        "type": monitor.type,
+        "schedule": None
+        if schedule is None
+        else {
+            "type": schedule.type,
+            "value": schedule.value,
+            "timezone": schedule.timezone,
+        },
+    }
 
 
 # --- the whole-attempt deadline -----------------------------------------------

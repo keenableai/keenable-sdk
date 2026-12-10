@@ -1,86 +1,77 @@
-//! Watch the web for a topic, read what the monitor found, watch a pricing
-//! page for changes, and verify a webhook delivery.
+//! Create two Live Monitors, one delivering every 10 minutes and one live,
+//! read the first one's deliveries, and verify a webhook delivery.
 //!
 //!     KEENABLE_API_KEY=keen_... cargo run --example monitors
 
-use keenable::{
-    MonitorCreateParams, MonitorPageTarget, MonitorResultsParams, MonitorScheduleParams,
-    MonitorSearchParams, MonitorVersionsParams,
-};
+use std::collections::HashMap;
+
+use keenable::{LiveCreateParams, LiveSchedule, LiveSearch};
 
 #[tokio::main]
 async fn main() -> Result<(), keenable::Error> {
     let client = keenable::Client::new()?;
     let monitors = client.monitors();
 
-    let monitor = monitors
-        .create(&MonitorCreateParams {
-            name: Some("Open-weights LLMs".into()),
-            search: MonitorSearchParams {
-                max_results: Some(20),
-                ..MonitorSearchParams::new("new open-weights LLM releases")
-            },
-            schedule: Some(MonitorScheduleParams {
-                schedule_type: "interval".into(),
-                value: Some("6h".into()),
-                timezone: None,
-            }),
-            ..Default::default()
-        })
-        .await?;
-    println!("created {}", monitor.id);
-
-    let run = monitors.trigger(&monitor.id).await?;
-    println!("run {} is {}", run.id, run.status);
-
-    let results = monitors
-        .results(
-            &monitor.id,
-            &MonitorResultsParams {
-                min_importance: Some(4),
+    let funding = monitors
+        .create(
+            &LiveCreateParams {
+                search: LiveSearch {
+                    query: "Funding rounds for AI infrastructure startups".into(),
+                    ..Default::default()
+                },
+                min_importance: Some("notable".into()),
+                metadata: Some(HashMap::from([("team".into(), "research".into())])),
                 ..Default::default()
             },
+            None,
         )
         .await?;
-    for result in results.data {
-        println!("{}", result.url);
-    }
+    println!("created {}, delivering every 10 minutes", funding.id);
 
-    monitors.delete(&monitor.id).await?;
-
-    // A page monitor watches one page and reports the changes worth telling.
-    let pricing = monitors
-        .create(&MonitorCreateParams {
-            name: Some("Example pricing".into()),
-            monitor_type: Some("page".into()),
-            page: Some(MonitorPageTarget {
-                watch_for: Some("plan prices and new plans".into()),
-                sensitivity: Some("meaningful".into()),
-                ..MonitorPageTarget::new("https://example.com/pricing")
-            }),
-            schedule: Some(MonitorScheduleParams {
-                schedule_type: "interval".into(),
-                value: Some("6h".into()),
-                timezone: None,
-            }),
-            ..Default::default()
-        })
-        .await?;
-    let versions = monitors
-        .versions(
-            &pricing.id,
-            &MonitorVersionsParams {
-                limit: Some(10),
+    let breaches = monitors
+        .create(
+            &LiveCreateParams {
+                search: LiveSearch {
+                    query: "Data breaches and zero-day exploits".into(),
+                    ..Default::default()
+                },
+                schedule: Some(LiveSchedule::Live),
                 ..Default::default()
             },
+            None,
         )
         .await?;
-    for v in versions.data {
-        if let Some(diff) = v.diff {
-            println!("version {} added {:?}", v.version, diff.added);
+    println!("created {}, live", breaches.id);
+
+    let mut after: Option<String> = None;
+    loop {
+        let page = monitors
+            .deliveries(&funding.id, after.as_deref(), None)
+            .await?;
+        for delivery in page.data {
+            for result in &delivery.results {
+                println!("{} {} {}", result.importance, result.title, result.url);
+            }
+            let mut cursor = delivery.next_cursor.clone();
+            while let Some(c) = cursor {
+                let rest = monitors
+                    .delivery_page(&funding.id, &delivery.id, &c)
+                    .await?;
+                for result in &rest.results {
+                    println!("{} {} {}", result.importance, result.title, result.url);
+                }
+                cursor = rest.next_cursor;
+            }
+            after = Some(delivery.id);
+        }
+        if !page.has_more {
+            break;
         }
     }
-    monitors.delete(&pricing.id).await?;
+
+    for id in [&funding.id, &breaches.id] {
+        monitors.delete(id).await?;
+    }
     Ok(())
 }
 
@@ -93,14 +84,13 @@ fn handle_webhook(
 ) -> u16 {
     match keenable::verify_webhook(body, headers, secret) {
         Ok(event) => {
-            if event.event_type == "monitor.result.found" {
-                if let Some(result) = &event.data.result {
+            if let Some(delivery) = &event.data.delivery {
+                for result in &delivery.results {
                     println!("new result: {}", result.url);
                 }
             }
-            if event.event_type == "monitor.page.changed" {
-                let summary = event.data.run.and_then(|r| r.changes?.summary);
-                println!("the page changed: {}", summary.unwrap_or_default());
+            if let Some(monitor) = &event.data.live_monitor {
+                println!("{} {}", event.event_type, monitor.status);
             }
             200
         }

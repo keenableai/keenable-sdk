@@ -14,13 +14,15 @@ import (
 // SearchOptions are the optional arguments to [Client.Search].
 //
 // Empty strings are left unset and are not sent. SnippetMaxLength uses a
-// pointer so zero can be sent; nil means unset. Mode defaults to "pro".
+// pointer so zero can be sent; nil means unset. An empty Mode is not sent,
+// so the organization's default search mode applies.
 type SearchOptions struct {
 	// RequestOptions holds this call's timeout, retry budget and headers.
 	RequestOptions
-	// Mode is the search mode: "pro" (the default) does deeper retrieval,
-	// and "realtime" gives the fastest response, for latency-sensitive
-	// agent loops. Empty means "pro".
+	// Mode is the search mode: "pro" does deeper retrieval, and "realtime"
+	// gives the fastest response, for latency-sensitive agent loops. Empty,
+	// the default, sends no mode, so the organization's default search mode
+	// applies: "pro" unless Keenable set another for the organization.
 	Mode string
 	// Site restricts results to one domain, for example "arxiv.org".
 	Site string
@@ -56,14 +58,26 @@ type SearchOptions struct {
 	// DisableCards returns ordinary web pages in place of Keenable's cards,
 	// results Keenable writes for queries such as prices, exchange rates or
 	// company facts (their URLs expire after one day). It works in the "pro"
-	// and "realtime" modes. False, the API default, is not sent.
+	// and "realtime" modes. With Mode unset, the organization's default mode
+	// must be "pro" or "realtime"; set Mode explicitly to be sure. False, the
+	// API default, is not sent.
 	DisableCards bool
 	// Moderation filters unsafe results: "moderate" or "strict" removes
 	// results a safety model judges unsafe at that level, so a search can
 	// return fewer results or none. Empty means no moderation and is not
 	// sent. It works in the "pro" and "realtime" modes, and not when the
-	// query is a URL or with QueryTime; the API rejects it there.
+	// query is a URL or with QueryTime; the API rejects it there. With Mode
+	// unset, the organization's default mode must be "pro" or "realtime"; set
+	// Mode explicitly to be sure.
 	Moderation string
+	// SessionID is your own ID for grouping related requests, such as one
+	// agent run's searches and fetches. It is sent as the
+	// X-Keenable-Session-Id header, replacing one of that name in Headers.
+	// Printable ASCII only (a control character or a non-ASCII letter is an
+	// [InvalidRequestError]); surrounding spaces are dropped, and empty means
+	// unset. The API keeps the first 128 characters. To send it on every
+	// call, put the header in Options.Headers.
+	SessionID string
 
 	// excludeDomainsJSON is a tool call's exclude_domains as the model sent
 	// it, which []string cannot always hold; the API judges it.
@@ -644,6 +658,37 @@ type Billing struct {
 	// problem. Empty when the API sent none.
 	RequestID string         `json:"request_id,omitempty"`
 	Raw       map[string]any `json:"-"`
+}
+
+// Identity is what [Client.Identity] returns: who an API key belongs to.
+type Identity struct {
+	// UserID is the ID of the user who created the key.
+	UserID string `json:"user_id"`
+	// Email is that user's email address, or nil when it isn't available.
+	Email *string `json:"email"`
+	// DisplayName is that user's first and last name, or nil when neither is
+	// set.
+	DisplayName *string `json:"display_name"`
+	// OrgID is the organization the key belongs to. Calls made with the key
+	// draw on this organization's balance and rate limit.
+	OrgID string `json:"org_id"`
+	// OrgName is the organization's name, or nil when it isn't available.
+	OrgName *string `json:"org_name"`
+	// RequestID is the API's id for this request. Quote it when reporting a
+	// problem. Empty when the API sent none.
+	RequestID string         `json:"request_id,omitempty"`
+	Raw       map[string]any `json:"-"`
+}
+
+func identityFromJSON(data map[string]any) *Identity {
+	return &Identity{
+		UserID:      asString(data["user_id"]),
+		Email:       nonEmptyString(data["email"]),
+		DisplayName: nonEmptyString(data["display_name"]),
+		OrgID:       asString(data["org_id"]),
+		OrgName:     nonEmptyString(data["org_name"]),
+		Raw:         data,
+	}
 }
 
 func objectOrEmpty(v any) map[string]any {

@@ -57,7 +57,7 @@ type captured struct {
 var captureMu sync.Mutex
 
 // Canonical agent-facing objective description, shared with the Keenable MCP tool and the docs tool definitions.
-const canonicalObjectiveDescription = "Optional. Use for multi-step or ambiguous searches; omit for simple lookups. In one to three plain sentences, say what the search is for, what the query leaves out (who, where, when, which sources count) and what earlier searches found. Don't restate the question or include personal or confidential details. At most 1,000 characters."
+const canonicalObjectiveDescription = "Strongly encouraged: always fill this in. Write 2-3 natural sentences, with no field labels and no line breaks, that cover: the facts, figures, dates or names a useful page would state (only ones you actually know; never guess); task context the query does not state (who, where, when, eligibility, date window); which kinds of sources count or must be excluded; what is already established from earlier steps; and what is still unknown. Do not paste the conversation. At most 1,000 characters."
 
 func capture(next http.Handler) (*[]captured, http.Handler) {
 	seen := &[]captured{}
@@ -185,7 +185,7 @@ func TestSearchParsesResults(t *testing.T) {
 	}
 }
 
-func TestSearchSendsFiltersAndDefaultsToPro(t *testing.T) {
+func TestSearchSendsFiltersAndNoModeWhenUnset(t *testing.T) {
 	c, seen := startKeyless(t, jsonHandler(http.StatusOK, searchBody), nil)
 	capLen := 200
 	_, err := c.Search(context.Background(), "wafer scale engine", &keenable.SearchOptions{
@@ -197,8 +197,11 @@ func TestSearchSendsFiltersAndDefaultsToPro(t *testing.T) {
 		t.Fatal(err)
 	}
 	payload := payloadOf(t, one(t, seen))
-	if payload["query"] != "wafer scale engine" || payload["mode"] != "pro" {
+	if payload["query"] != "wafer scale engine" {
 		t.Fatalf("payload %#v", payload)
+	}
+	if _, sent := payload["mode"]; sent {
+		t.Fatalf("an unset mode was sent: %#v", payload)
 	}
 	if payload["site"] != "cerebras.ai" || payload["published_after"] != "2026-01-01" {
 		t.Fatalf("payload %#v", payload)
@@ -403,8 +406,8 @@ func TestSearchSendsDisableCardsOnlyWhenTrue(t *testing.T) {
 		t.Fatalf("requests: %d", len(reqs))
 	}
 	want := []map[string]any{
-		{"query": "q", "mode": "pro", "disable_cards": true},
-		{"query": "q", "mode": "pro"},
+		{"query": "q", "disable_cards": true},
+		{"query": "q"},
 		{"query": "q", "mode": "realtime", "disable_cards": true},
 	}
 	for i, r := range reqs {
@@ -1174,14 +1177,14 @@ func TestErrorCarriesCodeAndRequestID(t *testing.T) {
 	if !errors.As(err, &rate) {
 		t.Fatal(err)
 	}
-	if rate.Code() != keenable.CodeRateLimit || rate.RequestID != "req_test" || rate.Reset == "" || rate.Limit != 1000 {
+	if rate.SDKCode() != keenable.CodeRateLimit || rate.RequestID != "req_test" || rate.Reset == "" || rate.Limit != 1000 {
 		t.Fatalf("%s limit=%d reset=%q id=%q", err, rate.Limit, rate.Reset, rate.RequestID)
 	}
 	if !strings.Contains(err.Error(), "req_test") || !strings.Contains(err.Error(), "Retry after 2026-10-28T14:52:48.084Z") || !strings.Contains(err.Error(), "(rate_limit)") {
 		t.Fatal(err)
 	}
 	var sdk keenable.Error
-	if !errors.As(err, &sdk) || sdk.Code() != keenable.CodeRateLimit {
+	if !errors.As(err, &sdk) || sdk.SDKCode() != keenable.CodeRateLimit {
 		t.Fatal(err)
 	}
 }
