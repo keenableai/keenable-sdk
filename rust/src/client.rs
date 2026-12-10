@@ -601,7 +601,11 @@ impl Client {
         set("Accept", "application/json", "headers")?;
         set("User-Agent", &format!("keenable-rust/{VERSION}"), "headers")?;
         // The public tier rejects requests without this header.
-        set("X-Keenable-Title", &self.inner.client_source, "client_source")?;
+        set(
+            "X-Keenable-Title",
+            &self.inner.client_source,
+            "client_source",
+        )?;
         for src in [&self.inner.headers, extra] {
             for (k, v) in src {
                 if !k.eq_ignore_ascii_case("x-api-key") {
