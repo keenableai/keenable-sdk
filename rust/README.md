@@ -106,11 +106,29 @@ for result in &results {
 | `snippet_max_length` | Cap the page text returned per result, 180 to 10000 characters |
 | `max_results` | How many results to return, 1 to 50. The API default is 10 |
 | `query_time` | Search the index as it stood at that moment (`YYYY-MM-DD`, ISO 8601, or `"7d"`); not a recency filter |
-| `objective` | What the search is for, in two or three sentences (up to 1,000 characters); the ranker scores results for it together with the query (retrieval reads only the query), same price |
+| `objective` | Strongly encouraged: always fill this in. Write 2-3 natural sentences, with no field labels and no line breaks, that cover: the facts, figures, dates or names a useful page would state (only ones you actually know; never guess); task context the query does not state (who, where, when, eligibility, date window); which kinds of sources count or must be excluded; what is already established from earlier steps; and what is still unknown. Do not paste the conversation. At most 1,000 characters. |
 | `disable_cards` | `true` returns ordinary web pages in place of Keenable's cards. Works in `"pro"` and `"realtime"` modes; with `mode` unset, the organization's default mode must be `"pro"` or `"realtime"`, so set `mode` explicitly to be sure. |
 | `moderation` | Filter unsafe results: `"moderate"` or `"strict"`. `None` is no moderation. Works in `"pro"` and `"realtime"` modes, and not when the query is a URL (the API answers 400). With `mode` unset, the organization's default mode must be `"pro"` or `"realtime"`; set `mode` explicitly to be sure. |
 | `session_id` | Your own ID for grouping related requests, such as one agent run's searches and fetches. Sent as the `X-Keenable-Session-Id` header, never in the body. Printable ASCII; surrounding spaces are dropped, and `None` or `""` is unset. The API keeps the first 128 characters. To send it on every call, put the header in `Options::headers` |
 | `request` | This call's timeout, retry budget and headers (`RequestOptions`) |
+
+Always pass `objective`. Keep the query short but keep its essential search terms: retrieval
+reads only the query, and `objective` only helps rank what it finds (full
+program: `examples/objective.rs`):
+
+```rust
+let results = client
+    .search_with(
+        "vercel pro seat price",
+        &keenable::SearchOptions {
+            objective: Some("I am comparing hosting costs for a 5-person team; need the current per-seat price, not older blog posts.".into()),
+            ..Default::default()
+        },
+    )
+    .await?;
+```
+
+Don't put personal or confidential details in objective; it is sent to Keenable with the query.
 
 An empty string is unset and is not sent. When the API rejects an
 `exclude_domains` entry, the error is an `Error::Api` whose `ApiError` has
@@ -388,7 +406,9 @@ A `LiveDelivery` has `id` (`dlv_` and a number), `delivered_at`, `results`,
 
 `client.monitors_v1()` is the v1 Monitors API (`/v1/monitors`, topic and page
 monitors). It is deprecated and will be removed on 9 March 2027: move to
-`client.monitors()`.
+`client.monitors()`. `Monitor`, `Monitors`, `MonitorResult` and
+`MonitorDelivery` are the v1 types; their docs say they are deprecated. The v2
+client returns `LiveMonitor`, `LiveDelivery` and `LiveResult`.
 
 ### Verify webhooks
 
