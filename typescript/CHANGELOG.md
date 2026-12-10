@@ -5,6 +5,9 @@ All notable changes to the `keenable` npm package. Versions follow
 
 ## Unreleased
 
+- **Deprecated:** `monitorsV1` and the v1 `Monitor`, `Monitors`, `MonitorResult`, `MonitorDelivery`, `MonitorList`, `DeliveryList`, `ResultList` and `RunList` types carry `@deprecated`: the v1 Monitors API is removed on 9 March 2027. Each names the v2 type to use (`LiveMonitor`, `LiveMonitors`, `LiveResult`, `LiveDelivery`).
+- **Changed:** the README says which type names are v1 and which are v2 (`LiveMonitor`, `LiveDelivery`, `LiveResult`).
+
 ## 0.6.0
 
 - **Changed (breaking):** The primary monitors client now uses Live Monitors v2. Use `monitorsV1` for v1 topic and page monitors. V2 supports bulk operations, delivery usage and result pagination.

@@ -11,9 +11,9 @@ import (
 	"strings"
 )
 
-// MonitorsService is client.Monitors: Keenable Monitors, standing searches
-// that report new results as they appear, and page monitors that report
-// changes to one page. Monitors need an API key; without
+// MonitorsService is client.MonitorsV1: Keenable Monitors v1, standing
+// searches that report new results as they appear, and page monitors that
+// report changes to one page. Monitors need an API key; without
 // one every call returns an [AuthError] with APICode "missing_api_key" and
 // sends nothing.
 //
@@ -21,6 +21,9 @@ import (
 // Idempotency-Key (yours, or a new one for each call), so retrying it cannot
 // make a second monitor. Update, Trigger and Bulk are retried only on a 429,
 // which the API sends before it does anything.
+//
+// Deprecated: Monitors v1 is removed on 9 March 2027. Use client.Monitors
+// ([LiveMonitorsService]), which returns [LiveMonitor].
 type MonitorsService struct {
 	client *Client
 }
@@ -314,7 +317,10 @@ type MonitorDisabledReason struct {
 	Message string `json:"message"`
 }
 
-// Monitor is a monitor as the API returns it.
+// Monitor is a v1 monitor as client.MonitorsV1 returns it.
+//
+// Deprecated: Monitors v1 is removed on 9 March 2027. client.Monitors (v2)
+// returns [LiveMonitor].
 type Monitor struct {
 	ID     string  `json:"id"`
 	Object string  `json:"object"`
@@ -384,8 +390,11 @@ type MonitorResultChange struct {
 	Removed []string `json:"removed"`
 }
 
-// MonitorResult is a result a monitor found: in a run, a webhook event or
+// MonitorResult is a result a v1 monitor found: in a run, a webhook event or
 // [MonitorsService.Results].
+//
+// Deprecated: Monitors v1 is removed on 9 March 2027. A v2 delivery's
+// results are [LiveResult].
 type MonitorResult struct {
 	URL         string  `json:"url"`
 	Title       *string `json:"title"`
@@ -545,7 +554,10 @@ type MonitorRun struct {
 	Raw       map[string]any     `json:"-"`
 }
 
-// MonitorDelivery is one webhook event and its delivery attempts.
+// MonitorDelivery is one v1 webhook event and its delivery attempts.
+//
+// Deprecated: Monitors v1 is removed on 9 March 2027. A v2 delivery is
+// [LiveDelivery].
 type MonitorDelivery struct {
 	ID            string  `json:"id"`
 	Type          string  `json:"type"`

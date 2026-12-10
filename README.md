@@ -202,6 +202,10 @@ methods. The v1 Monitors client (`monitors_v1` in Python, `monitorsV1` in
 TypeScript, `MonitorsV1` in Go, `monitors_v1()` in Rust) is deprecated and will
 be removed on 9 March 2027.
 
+`client.monitors` returns `LiveMonitor`, `LiveDelivery` and `LiveResult`
+objects, exported under those names in every SDK. The top-level `Monitor`,
+`MonitorResult` and `MonitorDelivery` types are the v1 ones.
+
 ## Examples
 
 - [`examples/cerebras/`](./examples/cerebras) - grounding a Cerebras model in

@@ -334,17 +334,24 @@ search: the creates send an `Idempotency-Key` (yours, or a new one per call),
 so their retries cannot make a second monitor. Every other call, deletes
 included, is retried only when rate limited (429).
 
-A `Delivery` has `id` (`dlv_` and a number), `delivered_at`, `results`,
-`truncated`, `next_cursor` and `next_url` (the rest of its results),
-`webhook_status` and `usage` (what it was billed). A `Result` has `url`,
-`title`, `snippet`, `published_at`, `matched_at`, `importance` and
-`duplicates` (other reports of the same news item).
+`client.monitors` returns `LiveMonitor` objects; `deliveries()` returns
+`LiveDelivery` objects and `delivery_page()` a `LiveResultPage`. All of these
+import from `keenable`. A `LiveDelivery` has `id` (`dlv_` and a number),
+`delivered_at`, `results`, `truncated`, `next_cursor` and `next_url` (the rest
+of its results), `webhook_status` and `usage` (a `LiveUsage`: what it was
+billed). A `LiveResult` has `url`, `title`, `snippet`, `published_at`,
+`matched_at`, `importance` and `duplicates` (other reports of the same news
+item).
 
 ### Legacy v1 monitors
 
 `client.monitors_v1` is the v1 Monitors API (`/v1/monitors`, topic and page
 monitors). It is deprecated and will be removed on 9 March 2027: move to
-`client.monitors`.
+`client.monitors`. The first use on a client emits a `DeprecationWarning`.
+`Monitor`, `Monitors`, `MonitorResult`, `MonitorDelivery` and the other
+`Monitor*` names in `keenable` are the v1 types: `from keenable import
+Monitor` gives the v1 monitor. The v2 client returns `LiveMonitor`,
+`LiveDelivery` and `LiveResult`.
 
 ### Verify webhooks
 
