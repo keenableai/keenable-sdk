@@ -10,6 +10,7 @@
 //! logger is installed. `log` is already in the dependency tree through
 //! reqwest, so this adds no crate.
 
+use std::io::Write;
 use std::time::Instant;
 
 use crate::error::Error;
@@ -99,7 +100,9 @@ pub(crate) fn emit(stderr: bool, mut a: AttemptLog<'_>, started: Instant) {
         return;
     }
     if stderr {
-        eprintln!("keenable: {line}");
+        // Unlike `eprintln!`, a failed write to stderr (a closed pipe) does
+        // not panic: the call's outcome stands.
+        let _ = writeln!(std::io::stderr(), "keenable: {line}");
     }
 }
 

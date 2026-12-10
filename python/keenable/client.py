@@ -781,12 +781,17 @@ class _RedirectError(KeenableConnectionError):
     """A redirect this SDK refused to follow; retrying would refuse it again."""
 
 
+def _sent_path(url: str) -> str:
+    """The URL's path as httpx sends it: percent-escaped, without the query."""
+    return httpx.URL(url).raw_path.decode("ascii").split("?", 1)[0]
+
+
 def _log_failure(
     method: str,
     url: str,
     attempt: int,
     started: float,
-    error: KeenableError,
+    error: BaseException,
     delay: float | None,
 ) -> None:
     """Log a failed attempt: its status, or what failed, and the retry decision."""
@@ -795,7 +800,9 @@ def _log_failure(
     status: int | None = None
     kind: str | None = None
     request_id: str | None = None
-    if isinstance(error, KeenableAPIError):
+    if isinstance(error, asyncio.CancelledError):
+        kind = "canceled"
+    elif isinstance(error, KeenableAPIError):
         status, request_id = error.status_code, error.request_id
     elif isinstance(error, KeenableTimeoutError):
         kind = "timeout"
@@ -805,7 +812,7 @@ def _log_failure(
         kind = "connection"
     _debug.log_attempt(
         method=method,
-        path=urlsplit(url).path,
+        path=_sent_path(url),
         attempt=attempt,
         status=status,
         error=kind,
@@ -829,7 +836,7 @@ def _log_success(
         return
     _debug.log_attempt(
         method=method,
-        path=urlsplit(url).path,
+        path=_sent_path(url),
         attempt=attempt,
         status=response.status_code,
         error=None,
@@ -1900,6 +1907,9 @@ class AsyncKeenable(_BaseClient):
                 body, request_id = _decode(response)
                 if on_response is not None:
                     on_response(response)
+            except asyncio.CancelledError as error:
+                _log_failure(verb, target, retry + 1, started, error, None)
+                raise
             except KeenableError as error:
                 delay = (
                     _retry_delay(error, retry)

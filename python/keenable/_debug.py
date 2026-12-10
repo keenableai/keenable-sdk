@@ -13,12 +13,15 @@ from __future__ import annotations
 
 import logging
 import sys
+import threading
 from os import environ
 
 logger = logging.getLogger("keenable")
 
 _ENV_HANDLER: list[logging.Handler] = []
 """The stderr handler KEENABLE_LOG attached, so it is attached only once."""
+
+_ENV_LOCK = threading.Lock()
 
 _MAX_REQUEST_ID = 128
 
@@ -32,11 +35,16 @@ def enable_from_env() -> None:
     """With KEENABLE_LOG=debug, send the ``keenable`` logger's debug lines to stderr."""
     if _ENV_HANDLER or not env_enabled(environ.get("KEENABLE_LOG")):
         return
-    handler = logging.StreamHandler(sys.stderr)
-    handler.setFormatter(logging.Formatter("%(name)s: %(message)s"))
-    logger.addHandler(handler)
-    logger.setLevel(logging.DEBUG)
-    _ENV_HANDLER.append(handler)
+    with _ENV_LOCK:
+        if _ENV_HANDLER:
+            return
+        handler = logging.StreamHandler(sys.stderr)
+        handler.setFormatter(logging.Formatter("%(name)s: %(message)s"))
+        logger.addHandler(handler)
+        logger.setLevel(logging.DEBUG)
+        # The handler already prints each line; a root handler would print it again.
+        logger.propagate = False
+        _ENV_HANDLER.append(handler)
 
 
 def enabled() -> bool:

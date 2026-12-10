@@ -96,6 +96,29 @@ describe("debug logging", () => {
     expect(lines).toEqual([expect.stringMatching(/ attempt=1 error=canceled elapsed_ms=\d+ retry=false$/)]);
   });
 
+  it("logs an abort whose reason is an API error as canceled, not retried", async () => {
+    const { lines, logger } = capture();
+    const controller = new AbortController();
+    controller.abort(new KeenableAPIError("stop", 503));
+    await expect(
+      scripted([ok], { logger, maxRetries: 2 }).search("q", { signal: controller.signal }),
+    ).rejects.toThrow("stop");
+    expect(lines).toEqual([expect.stringMatching(/ attempt=1 error=canceled elapsed_ms=\d+ retry=false$/)]);
+  });
+
+  it("a logger that throws does not change the call's outcome", async () => {
+    let calls = 0;
+    const logger = {
+      debug: () => {
+        calls += 1;
+        throw new Error("stream closed");
+      },
+    };
+    const result = await scripted([busy, ok], { logger }).search("q");
+    expect(result.query).toBe("q");
+    expect(calls).toBe(2);
+  });
+
   it("KEENABLE_LOG=debug writes the lines to stderr with console.error, never stdout", async () => {
     vi.stubEnv("KEENABLE_LOG", "debug");
     const error = vi.spyOn(console, "error").mockImplementation(() => undefined);

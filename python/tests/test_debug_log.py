@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import re
 import subprocess
 import sys
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 
 import httpx
 import pytest
@@ -213,13 +215,77 @@ def test_the_env_handler_is_attached_once(monkeypatch: pytest.MonkeyPatch) -> No
     monkeypatch.setattr(_debug, "_ENV_HANDLER", [])
     before = list(_debug.logger.handlers)
     level = _debug.logger.level
+    propagate = _debug.logger.propagate
     try:
-        Keenable()
-        Keenable()
+        with ThreadPoolExecutor(8) as pool:
+            list(pool.map(lambda _: Keenable(), range(16)))
         added = [h for h in _debug.logger.handlers if h not in before]
         assert len(added) == 1
+        assert _debug.logger.propagate is False
     finally:
         for handler in _debug.logger.handlers:
             if handler not in before:
                 _debug.logger.removeHandler(handler)
         _debug.logger.setLevel(level)
+        _debug.logger.propagate = propagate
+
+
+def test_keenable_log_debug_prints_once_beside_a_root_handler() -> None:
+    script = (
+        "import logging, httpx, keenable\n"
+        "logging.basicConfig()\n"
+        "t = httpx.MockTransport(lambda r: httpx.Response(200, json={'results': []}))\n"
+        "keenable.Keenable(client=httpx.Client(transport=t)).search('q')\n"
+    )
+    done = subprocess.run(
+        [sys.executable, "-c", script],
+        env={"KEENABLE_LOG": "debug", "PATH": ""},
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert len(done.stderr.splitlines()) == 1, done.stderr
+
+
+async def test_async_cancel_logs_the_attempt_as_canceled(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.DEBUG, logger="keenable")
+    started = asyncio.Event()
+
+    async def hang(request: httpx.Request) -> httpx.Response:
+        started.set()
+        await asyncio.sleep(3600)
+        raise AssertionError("not reached")
+
+    client = AsyncKeenable(
+        api_key=SECRET,
+        client=httpx.AsyncClient(transport=httpx.MockTransport(hang)),
+    )
+    task = asyncio.create_task(client.search("q"))
+    await started.wait()
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    (message,) = [r.getMessage() for r in caplog.records if r.name == "keenable"]
+    assert re.fullmatch(
+        r"method=POST path=/v1/search attempt=1 error=canceled "
+        r"elapsed_ms=\d+ retry=false",
+        message,
+    )
+
+
+def test_the_path_is_logged_as_sent(
+    waits: list[float], caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.DEBUG, logger="keenable")
+    seen: list[httpx.Request] = []
+    client = Keenable(
+        api_key=SECRET,
+        base_url="https://proxy.example/team one",
+        client=httpx.Client(transport=httpx.MockTransport(handler_for([ok], seen))),
+    )
+    client.billing()
+    (message,) = [r.getMessage() for r in caplog.records if r.name == "keenable"]
+    assert seen[0].url.raw_path.decode() in message
+    assert "path=/team%20one/v1/billing " in message

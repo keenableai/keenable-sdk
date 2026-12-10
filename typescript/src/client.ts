@@ -1081,32 +1081,28 @@ export class Keenable {
     );
 
     for (let retry = 0; ; retry += 1) {
-      const started = Date.now();
+      const started = performance.now();
+      let result: { data: Record<string, unknown>; requestId?: string; status: number };
       try {
-        const result = await this.attempt(url, { ...init, headers }, timeoutMs, options.signal);
-        this.log(
-          init.method,
-          url,
-          retry,
-          started,
-          result.status,
-          null,
-          undefined,
-          result.requestId,
-        );
-        return result;
+        result = await this.attempt(url, { ...init, headers }, timeoutMs, options.signal);
       } catch (error) {
+        const canceled = options.signal?.aborted === true;
         const delay =
-          retry < maxRetries && (safe || isRateLimited(error))
+          !canceled && retry < maxRetries && (safe || isRateLimited(error))
             ? retryDelayMs(error, retry)
             : undefined;
         if (this.logger) {
-          const [status, failed, requestId] = failure(error);
+          const [status, failed, requestId] = canceled
+            ? [null, "canceled", undefined]
+            : failure(error);
           this.log(init.method, url, retry, started, status, failed, delay, requestId);
         }
         if (delay === undefined) throw error;
         await sleep(delay, options.signal);
+        continue;
       }
+      this.log(init.method, url, retry, started, result.status, null, undefined, result.requestId);
+      return result;
     }
   }
 
@@ -1122,19 +1118,22 @@ export class Keenable {
     requestId: string | undefined,
   ): void {
     if (!this.logger) return;
-    this.logger.debug(
-      attemptLine({
-        method,
-        path: new URL(url).pathname,
-        attempt: retry + 1,
-        status,
-        error,
-        elapsedMs: Date.now() - started,
-        retry: delay !== undefined,
-        waitMs: delay ?? null,
-        requestId: requestId ?? null,
-      }),
-    );
+    const line = attemptLine({
+      method,
+      path: new URL(url).pathname,
+      attempt: retry + 1,
+      status,
+      error,
+      elapsedMs: performance.now() - started,
+      retry: delay !== undefined,
+      waitMs: delay ?? null,
+      requestId: requestId ?? null,
+    });
+    try {
+      this.logger.debug(line);
+    } catch {
+      // A logger that fails must not change the outcome of a call that already has one.
+    }
   }
 
   /** One attempt: send, read the body under the deadline, decode. */
