@@ -5,6 +5,8 @@ All notable changes to the `keenable` Python package. Versions follow
 
 ## Unreleased
 
+- **Changed:** public types are now precise instead of `Any`. JSON from the API (`raw`, `usage`, `Page.structured`, `MonitorRunOutput.structured` and `grounding`, ...) is typed as the new `keenable.JSONValue` and `keenable.JSONObject`, and mappings you pass in (`schema`, `output_schema`, Live Monitors `search`, `webhook` and selectors) as `Mapping[str, object]`. Nothing changes at runtime; type checkers now ask you to narrow a `raw` value (`isinstance(...)`) before you use it.
+
 ## 0.6.0
 
 - **Changed (breaking):** The primary monitors client now uses Live Monitors v2. Use `monitors_v1` for v1 topic and page monitors. V2 supports bulk operations, delivery usage and result pagination.

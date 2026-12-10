@@ -30,8 +30,8 @@ import math
 import time
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from typing import Any
 
+from ._json import JSONObject
 from .errors import WebhookVerificationError
 from .live_monitors import Delivery, _delivery, _monitor
 from .live_monitors import Monitor as LiveMonitor
@@ -67,7 +67,7 @@ class WebhookEventData:
     """Set on ``monitor.result.found`` and ``monitor.result.changed``."""
     reason: str | None = None
     """Why, on ``monitor.disabled``."""
-    raw: dict[str, Any] = field(default_factory=dict, repr=False)
+    raw: JSONObject = field(default_factory=dict, repr=False)
     delivery: Delivery | None = None
     """Set on the v2 monitor.delivered event."""
 
@@ -83,10 +83,10 @@ class WebhookEvent:
     data: WebhookEventData
     metadata: dict[str, str] | None = None
     """The monitor's metadata."""
-    raw: dict[str, Any] = field(default_factory=dict, repr=False)
+    raw: JSONObject = field(default_factory=dict, repr=False)
 
     @classmethod
-    def _from_json(cls, data: dict[str, Any]) -> WebhookEvent:
+    def _from_json(cls, data: JSONObject) -> WebhookEvent:
         inner = data.get("data") if isinstance(data.get("data"), dict) else {}
         assert isinstance(inner, dict)
         monitor = inner.get("monitor")
@@ -125,15 +125,15 @@ class WebhookEvent:
 _MAX_STAMP_DIGITS = 12
 
 
-def _text(value: Any) -> str:
+def _text(value: object) -> str:
     return value if isinstance(value, str) else ""
 
 
-def _optional(value: Any) -> str | None:
+def _optional(value: object) -> str | None:
     return value if isinstance(value, str) else None
 
 
-def _header(headers: Any, name: str) -> str | None:
+def _header(headers: object, name: str) -> str | None:
     getter = getattr(headers, "get", None)
     if getter is not None:
         value = getter(name)
@@ -164,7 +164,8 @@ def _key(secret: str) -> bytes:
 
 def verify_webhook(
     payload: bytes | bytearray | str,
-    headers: Mapping[str, str] | Any,
+    # Or any object with get(name), such as a web framework's headers.
+    headers: Mapping[str, str] | object,
     secret: str,
     *,
     tolerance: float = DEFAULT_WEBHOOK_TOLERANCE,
