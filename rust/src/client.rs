@@ -637,6 +637,22 @@ impl Client {
         opts: &RequestOptions,
         safe: bool,
     ) -> Result<(Map<String, Value>, Option<String>)> {
+        let (data, id, _) = self
+            .send_url_status(method, url, body, extra, opts, safe)
+            .await?;
+        Ok((data, id))
+    }
+
+    /// [`Client::send_url`] that also returns the reply's HTTP status.
+    pub(crate) async fn send_url_status(
+        &self,
+        method: reqwest::Method,
+        url: String,
+        body: Option<Vec<u8>>,
+        extra: &HashMap<String, String>,
+        opts: &RequestOptions,
+        safe: bool,
+    ) -> Result<(Map<String, Value>, Option<String>, u16)> {
         let timeout = match opts.timeout {
             None => self.inner.timeout,
             Some(t) if t.is_zero() => {
@@ -686,7 +702,7 @@ impl Client {
         body: Option<Vec<u8>>,
         headers: HeaderMap,
         timeout: Duration,
-    ) -> Result<(Map<String, Value>, Option<String>)> {
+    ) -> Result<(Map<String, Value>, Option<String>, u16)> {
         let mut req = self.inner.http.request(method, url).headers(headers);
         if let Some(body) = body {
             req = req.body(body);
@@ -736,7 +752,7 @@ impl Client {
             format!("{:?}", String::from_utf8_lossy(cut))
         };
         match json::parse(&raw) {
-            Some(Value::Object(obj)) => Ok((obj, id)),
+            Some(Value::Object(obj)) => Ok((obj, id, status)),
             Some(_) => Err(Error::Api(Box::new(ApiError::plain(
                 status,
                 format!(

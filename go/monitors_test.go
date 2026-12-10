@@ -797,3 +797,77 @@ func TestFormattingLeavesOutWebhookSecrets(t *testing.T) {
 		t.Fatal("formatting changed the webhook")
 	}
 }
+
+func TestLiveMonitorEmbeddedKeepsItsOwnFields(t *testing.T) {
+	type record struct {
+		keenable.LiveMonitor
+		OwnerID string `json:"owner_id"`
+	}
+	out, err := json.Marshal(record{LiveMonitor: keenable.LiveMonitor{ID: "mon_a", Search: keenable.LiveSearch{Query: "banks"}}, OwnerID: "u1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var keys map[string]any
+	if err := json.Unmarshal(out, &keys); err != nil {
+		t.Fatal(err)
+	}
+	if keys["owner_id"] != "u1" || keys["id"] != "mon_a" {
+		t.Fatalf("encoded %s", out)
+	}
+	data := keenable.WebhookEventData{MonitorID: "mon_a", LiveMonitor: &keenable.LiveMonitor{ID: "mon_a", Search: keenable.LiveSearch{Query: "banks", Moderation: "moderate"}}}
+	out, err = json.Marshal(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var event struct {
+		Monitor struct {
+			Search map[string]any `json:"search"`
+		} `json:"monitor"`
+	}
+	if err := json.Unmarshal(out, &event); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]any{"query": "banks", "objective": nil, "exclude_domains": nil, "moderation": "moderate"}
+	if !reflect.DeepEqual(event.Monitor.Search, want) {
+		t.Fatalf("search %v", event.Monitor.Search)
+	}
+}
+
+func TestLivePagesRefuseRowsThatAreNotObjects(t *testing.T) {
+	for _, row := range []any{nil, "dlv_1", 3, []any{"dlv_1"}} {
+		body := map[string]any{"data": []any{row}, "has_more": true, "request_id": "req-1"}
+		c, _ := monitorServer(t, "key", mreply{200, body}, mreply{200, body})
+		_, derr := c.Monitors.Deliveries(context.Background(), "m", nil)
+		_, lerr := c.Monitors.List(context.Background(), nil)
+		for _, err := range []error{derr, lerr} {
+			var apiErr *keenable.APIError
+			if !errors.As(err, &apiErr) || apiErr.RequestID != "req-1" || apiErr.StatusCode != 200 {
+				t.Fatalf("row %v: err %v", row, err)
+			}
+		}
+	}
+	body := map[string]any{"data": []any{nil}, "has_more": true}
+	c, _ := monitorServer(t, "key", mreply{200, body})
+	_, err := c.Monitors.Deliveries(context.Background(), "m", nil)
+	if err == nil || !strings.Contains(err.Error(), "each entry of data must be an object") {
+		t.Fatalf("null row: err %v", err)
+	}
+}
+
+func TestMalformedRepliesKeepTheStatusAndAdviseOnWrites(t *testing.T) {
+	pending := map[string]any{"status": "pending", "request_id": "req-body"}
+	c, _ := monitorServer(t, "key", mreply{202, pending}, mreply{202, pending}, mreply{200, map[string]any{"affected": "m"}})
+	ctx := context.Background()
+	_, derr := c.Monitors.Deliveries(ctx, "m", nil)
+	_, lerr := c.Monitors.List(ctx, nil)
+	for _, err := range []error{derr, lerr} {
+		var apiErr *keenable.APIError
+		if !errors.As(err, &apiErr) || apiErr.StatusCode != 202 || apiErr.RequestID != "req-body" || !strings.Contains(err.Error(), "Retry the request") {
+			t.Fatalf("err %v", err)
+		}
+	}
+	_, err := c.Monitors.DeleteMany(ctx, keenable.LiveBulkSelector{IDs: []string{"m"}}, nil)
+	if err == nil || !strings.Contains(err.Error(), "may have been applied") || strings.Contains(err.Error(), "Retry the request") {
+		t.Fatalf("write err %v", err)
+	}
+}

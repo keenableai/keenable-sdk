@@ -622,6 +622,8 @@ type monitorCall struct {
 	headers map[string]string
 	safe    bool
 	opts    *RequestOptions
+	// status, when set, receives the reply's HTTP status.
+	status *int
 }
 
 func (m *MonitorsService) call(ctx context.Context, call monitorCall, out any) (map[string]any, string, error) {
@@ -657,15 +659,28 @@ func (m *MonitorsService) call(ctx context.Context, call monitorCall, out any) (
 			return nil, "", &InvalidRequestError{msg: "could not encode the request: " + err.Error() + ". Pass JSON-encodable arguments."}
 		}
 	}
-	data, id, err := c.send(ctx, call.method, u.String(), body, call.opts, call.headers, call.safe)
+	data, id, status, err := c.sendStatus(ctx, call.method, u.String(), body, call.opts, call.headers, call.safe)
 	if err != nil {
 		return nil, "", err
 	}
+	if call.status != nil {
+		*call.status = status
+	}
 	raw, _ := json.Marshal(data)
 	if err := json.Unmarshal(raw, out); err != nil {
-		return nil, "", &APIError{StatusCode: 200, RequestID: id, code: CodeAPI, msg: "Unexpected response from the Keenable API: " + err.Error() + ". Retry the request. If it keeps failing, confirm KEENABLE_API_URL."}
+		return nil, "", unexpected(status, requestID(data, id), err.Error(), call.safe)
 	}
 	return data, requestID(data, id), nil
+}
+
+// unexpected is the error for a 2xx body the SDK cannot read. A write may
+// have been applied, so it is not to be sent again blindly.
+func unexpected(status int, requestID, what string, safe bool) *APIError {
+	advice := "Retry the request. If it keeps failing, confirm KEENABLE_API_URL."
+	if !safe {
+		advice = "The change may have been applied: read the monitors with Get or List before you send it again."
+	}
+	return &APIError{StatusCode: status, RequestID: requestID, code: CodeAPI, msg: "Unexpected response from the Keenable API: " + what + ". " + advice}
 }
 
 func segment(name, value string) (string, error) {

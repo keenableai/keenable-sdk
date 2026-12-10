@@ -306,6 +306,9 @@ delivery as a Standard Webhook:
 - An event whose `data.monitor` is an object with `max_results` carries a v2
   monitor (`LiveMonitor`); any other `data.monitor` object is a v1 `Monitor`.
   A case's `monitor` names the version it must decode as and the fields read
-  from it (v2: `id`, `status`, `schedule`, `max_results`,
+  from it (v2: `id`, `status`, `schedule`, `max_results`, `min_importance`,
   `snippet_max_length`, `deleted_at`, `restorable_until`; v1: `id`, `status`,
-  `type`, `schedule`); a valid case without `monitor` decodes neither.
+  `type`, `schedule`); a valid case without `monitor` decodes neither. The
+  key set must match exactly: `WEBHOOK_MONITOR_KEYS` in `sync.ts` is the
+  authoritative list.
+- A delivery's `usage.items` keeps only its object entries.

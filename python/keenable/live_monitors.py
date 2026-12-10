@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import sys
-from collections.abc import AsyncIterator, Iterator, Mapping
+from collections.abc import AsyncIterator, Callable, Iterator, Mapping
 from dataclasses import asdict, dataclass, field, fields, is_dataclass
 from typing import TYPE_CHECKING, Any, Literal, TypedDict, TypeVar, Union
 from uuid import uuid4
@@ -250,59 +250,93 @@ def _delivery(obj: Mapping[str, Any]) -> Delivery:
     )
 
 
-def _unexpected(what: str, request_id: str | None) -> KeenableAPIError:
-    return KeenableAPIError(
-        f"Unexpected response from the Keenable API: {what}. Retry the request. "
-        "If it keeps failing, confirm KEENABLE_API_URL.",
-        200,
-        request_id=request_id,
-    )
+class _Malformed(Exception):
+    """A 2xx body without a field the SDK needs; never carries the body."""
+
+
+_READ_ADVICE = "Retry the request. If it keeps failing, confirm KEENABLE_API_URL."
+_WRITE_ADVICE = (
+    "The change may have been applied: read the monitors with list() or get() "
+    "before you send it again."
+)
+
+
+def _request_id(obj: Mapping[str, Any], header: str | None) -> str | None:
+    value = obj.get("request_id")
+    if isinstance(value, str) and value.strip():
+        return value.strip()
+    return header
+
+
+R = TypeVar("R")
+
+
+def _checked(
+    call: _Call,
+    obj: dict[str, Any],
+    header: str | None,
+    decode: Callable[[dict[str, Any], str | None], R],
+) -> R:
+    request_id = _request_id(obj, header)
+    try:
+        return decode(obj, request_id)
+    except _Malformed as exc:
+        advice = _READ_ADVICE if call.safe else _WRITE_ADVICE
+        raise KeenableAPIError(
+            f"Unexpected response from the Keenable API: {exc}. {advice}",
+            call.status,
+            request_id=request_id,
+        ) from None
 
 
 def _result_page(obj: Mapping[str, Any], request_id: str | None) -> ResultPage:
     results = obj.get("results")
     if not isinstance(results, list):
-        raise _unexpected("results must be a list", request_id)
+        raise _Malformed("results must be a list")
     return _model(ResultPage, obj, results=_results(results))
 
 
-def _ids(obj: Mapping[str, Any], key: str, request_id: str | None) -> list[str]:
+def _ids(obj: Mapping[str, Any], key: str) -> list[str]:
     value = obj.get(key)
     if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
-        raise _unexpected(f"{key} must be a list of IDs", request_id)
+        raise _Malformed(f"{key} must be a list of IDs")
     return list(value)
 
 
-def _optional_list(
-    obj: Mapping[str, Any], key: str, request_id: str | None
-) -> list[Any]:
+def _optional_list(obj: Mapping[str, Any], key: str) -> list[Any]:
     value = obj.get(key)
     if value is None:
         return []
     if not isinstance(value, list):
-        raise _unexpected(f"{key} must be a list", request_id)
+        raise _Malformed(f"{key} must be a list")
     return list(value)
 
 
-def _page(obj: dict[str, Any], request_id: str | None, item: Any) -> ListPage[Any]:
-    if not isinstance(obj.get("data"), list):
-        raise _unexpected("data must be a list", request_id)
-    return _list(obj, request_id, item)
+def _page(item: Any) -> Callable[[dict[str, Any], str | None], ListPage[Any]]:
+    def decode(obj: dict[str, Any], request_id: str | None) -> ListPage[Any]:
+        rows = obj.get("data")
+        if not isinstance(rows, list):
+            raise _Malformed("data must be a list")
+        if not all(isinstance(row, dict) for row in rows):
+            raise _Malformed("each entry of data must be an object")
+        return _list(obj, request_id, item)
+
+    return decode
 
 
 def _bulk_update(obj: Mapping[str, Any], request_id: str | None) -> BulkUpdateResult:
     return BulkUpdateResult(
-        affected=_ids(obj, "affected", request_id),
-        not_found=_ids(obj, "not_found", request_id),
-        secrets=_optional_list(obj, "secrets", request_id),
+        affected=_ids(obj, "affected"),
+        not_found=_ids(obj, "not_found"),
+        secrets=_optional_list(obj, "secrets"),
     )
 
 
 def _bulk_delete(obj: Mapping[str, Any], request_id: str | None) -> BulkDeleteResult:
     return BulkDeleteResult(
-        affected=_ids(obj, "affected", request_id),
-        not_found=_ids(obj, "not_found", request_id),
-        data=[_monitor(m, request_id) for m in _optional_list(obj, "data", request_id)],
+        affected=_ids(obj, "affected"),
+        not_found=_ids(obj, "not_found"),
+        data=[_monitor(m, request_id) for m in _optional_list(obj, "data")],
     )
 
 
@@ -393,7 +427,7 @@ class Monitors:
         data, rid = self._client._monitors_request(
             call, timeout=timeout, max_retries=max_retries, extra_headers=extra_headers
         )
-        return _bulk_update(data, rid)
+        return _checked(call, data, rid, _bulk_update)
 
     def delete_many(
         self,
@@ -407,7 +441,7 @@ class Monitors:
         data, rid = self._client._monitors_request(
             call, timeout=timeout, max_retries=max_retries, extra_headers=extra_headers
         )
-        return _bulk_delete(data, rid)
+        return _checked(call, data, rid, _bulk_delete)
 
     def list(
         self,
@@ -431,7 +465,7 @@ class Monitors:
         data, rid = self._client._monitors_request(
             call, timeout=timeout, max_retries=max_retries, extra_headers=extra_headers
         )
-        return _page(data, rid, _monitor)
+        return _checked(call, data, rid, _page(_monitor))
 
     def get(
         self,
@@ -483,7 +517,7 @@ class Monitors:
         data, rid = self._client._monitors_request(
             call, timeout=timeout, max_retries=max_retries, extra_headers=extra_headers
         )
-        return _result_page(data, rid)
+        return _checked(call, data, rid, _result_page)
 
     def deliveries(
         self,
@@ -504,7 +538,7 @@ class Monitors:
         data, rid = self._client._monitors_request(
             call, timeout=timeout, max_retries=max_retries, extra_headers=extra_headers
         )
-        return _page(data, rid, _delivery)
+        return _checked(call, data, rid, _page(_delivery))
 
     def pause(
         self,
@@ -661,7 +695,7 @@ class AsyncMonitors:
         data, rid = await self._client._monitors_request(
             call, timeout=timeout, max_retries=max_retries, extra_headers=extra_headers
         )
-        return _bulk_update(data, rid)
+        return _checked(call, data, rid, _bulk_update)
 
     async def delete_many(
         self,
@@ -675,7 +709,7 @@ class AsyncMonitors:
         data, rid = await self._client._monitors_request(
             call, timeout=timeout, max_retries=max_retries, extra_headers=extra_headers
         )
-        return _bulk_delete(data, rid)
+        return _checked(call, data, rid, _bulk_delete)
 
     async def list(
         self,
@@ -699,7 +733,7 @@ class AsyncMonitors:
         data, rid = await self._client._monitors_request(
             call, timeout=timeout, max_retries=max_retries, extra_headers=extra_headers
         )
-        return _page(data, rid, _monitor)
+        return _checked(call, data, rid, _page(_monitor))
 
     async def get(
         self,
@@ -751,7 +785,7 @@ class AsyncMonitors:
         data, rid = await self._client._monitors_request(
             call, timeout=timeout, max_retries=max_retries, extra_headers=extra_headers
         )
-        return _result_page(data, rid)
+        return _checked(call, data, rid, _result_page)
 
     async def deliveries(
         self,
@@ -772,7 +806,7 @@ class AsyncMonitors:
         data, rid = await self._client._monitors_request(
             call, timeout=timeout, max_retries=max_retries, extra_headers=extra_headers
         )
-        return _page(data, rid, _delivery)
+        return _checked(call, data, rid, _page(_delivery))
 
     async def pause(
         self,

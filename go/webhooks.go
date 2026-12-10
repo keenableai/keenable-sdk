@@ -92,7 +92,7 @@ func (d WebhookEventData) MarshalJSON() ([]byte, error) {
 	case d.Monitor != nil && d.LiveMonitor != nil:
 		return nil, fmt.Errorf("keenable: WebhookEventData has both Monitor and LiveMonitor; set one")
 	case d.LiveMonitor != nil:
-		wire.Monitor = d.LiveMonitor
+		wire.Monitor = liveMonitorWire(d.LiveMonitor)
 	case d.Monitor != nil:
 		wire.Monitor = d.Monitor
 	}

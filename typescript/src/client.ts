@@ -836,7 +836,7 @@ export class Keenable {
   private async monitorsRequest(
     call: MonitorCall,
     options: RequestOptions,
-  ): Promise<{ data: Record<string, unknown>; requestId?: string }> {
+  ): Promise<{ data: Record<string, unknown>; requestId?: string; status: number }> {
     if (this.keyless) throw missingKey("Monitors need");
     const target = new URL(`${this.baseUrl}/${call.version ?? "v1"}/${call.path}`);
     for (const [key, value] of Object.entries(call.query ?? {})) {
@@ -1052,7 +1052,7 @@ export class Keenable {
     url: string = this.url(endpoint),
     extraHeaders: Record<string, string> = {},
     safe = true,
-  ): Promise<{ data: Record<string, unknown>; requestId?: string }> {
+  ): Promise<{ data: Record<string, unknown>; requestId?: string; status: number }> {
     const timeoutMs =
       options.timeoutMs === undefined
         ? this.timeoutMs
@@ -1086,7 +1086,7 @@ export class Keenable {
     init: RequestInit,
     timeoutMs: number,
     callerSignal: AbortSignal | undefined,
-  ): Promise<{ data: Record<string, unknown>; requestId?: string }> {
+  ): Promise<{ data: Record<string, unknown>; requestId?: string; status: number }> {
     // An already-aborted call sends nothing, whatever the fetch implementation
     // does with the signal; Go's canceled ctx sends nothing either.
     if (callerSignal?.aborted) throw callerSignal.reason;
@@ -1162,7 +1162,7 @@ export class Keenable {
         { requestId },
       );
     }
-    return { data, requestId: nonEmpty(data.request_id) ?? requestId };
+    return { data, requestId: nonEmpty(data.request_id) ?? requestId, status: response.status };
   }
 }
 

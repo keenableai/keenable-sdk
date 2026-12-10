@@ -178,10 +178,11 @@ type LiveMonitor struct {
 	RequestID        string            `json:"-"`
 }
 
-// MarshalJSON writes the monitor as the API returns it: search always has
+// liveMonitorWire is the monitor as the API returns it: search always has
 // objective and exclude_domains, null when empty, which LiveSearch, the
-// request's shape, leaves out.
-func (m LiveMonitor) MarshalJSON() ([]byte, error) {
+// request's shape, leaves out. It is a function, not a MarshalJSON method,
+// so a struct that embeds LiveMonitor keeps its own fields when encoded.
+func liveMonitorWire(m *LiveMonitor) any {
 	type plain LiveMonitor
 	search := struct {
 		Query          string   `json:"query"`
@@ -190,13 +191,13 @@ func (m LiveMonitor) MarshalJSON() ([]byte, error) {
 		Moderation     string   `json:"moderation,omitempty"`
 	}{Query: m.Search.Query, ExcludeDomains: m.Search.ExcludeDomains, Moderation: m.Search.Moderation}
 	if m.Search.Objective != "" {
-		search.Objective = &m.Search.Objective
+		objective := m.Search.Objective
+		search.Objective = &objective
 	}
-	wire := struct {
+	return struct {
 		plain
 		Search any `json:"search"`
-	}{plain: plain(m), Search: search}
-	return json.Marshal(wire)
+	}{plain: plain(*m), Search: search}
 }
 
 // LiveResult is one page in a delivery: a /v1/search result plus ID,
@@ -378,7 +379,9 @@ func (m *LiveMonitorsService) List(ctx context.Context, p *MonitorListParams) (*
 	if p == nil {
 		p = &MonitorListParams{}
 	}
-	return livePage(listCall[LiveMonitor](ctx, m.transport, monitorCall{version: "v2", method: "GET", path: "monitors", query: monitorListQuery(p), safe: true, opts: &p.RequestOptions}))
+	var status int
+	out, err := listCall[LiveMonitor](ctx, m.transport, monitorCall{version: "v2", method: "GET", path: "monitors", query: monitorListQuery(p), safe: true, opts: &p.RequestOptions, status: &status})
+	return livePage(out, status, err)
 }
 func (m *LiveMonitorsService) resource(ctx context.Context, id, method, suffix string, body any, opts *RequestOptions) (*LiveMonitor, error) {
 	path, err := monitorPath(id)
@@ -411,15 +414,23 @@ func (m *LiveMonitorsService) Deliveries(ctx context.Context, id string, p *Live
 	if p.Limit != 0 {
 		q.Set("limit", strconv.Itoa(p.Limit))
 	}
-	return livePage(listCall[LiveDelivery](ctx, m.transport, monitorCall{version: "v2", method: "GET", path: path, query: q, opts: &p.RequestOptions, safe: true}))
+	var status int
+	out, err := listCall[LiveDelivery](ctx, m.transport, monitorCall{version: "v2", method: "GET", path: path, query: q, opts: &p.RequestOptions, safe: true, status: &status})
+	return livePage(out, status, err)
 }
 
-func livePage[T any](out *List[T], err error) (*List[T], error) {
+func livePage[T any](out *List[T], status int, err error) (*List[T], error) {
 	if err != nil {
 		return nil, err
 	}
-	if _, ok := out.Raw["data"].([]any); !ok {
-		return nil, &APIError{StatusCode: 200, RequestID: out.RequestID, code: CodeAPI, msg: "Unexpected response from the Keenable API: data must be a list. Retry the request. If it keeps failing, confirm KEENABLE_API_URL."}
+	rows, ok := out.Raw["data"].([]any)
+	if !ok {
+		return nil, unexpected(status, out.RequestID, "data must be a list", true)
+	}
+	for _, row := range rows {
+		if _, ok := row.(map[string]any); !ok {
+			return nil, unexpected(status, out.RequestID, "each entry of data must be an object", true)
+		}
 	}
 	return out, nil
 }

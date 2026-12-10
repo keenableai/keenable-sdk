@@ -869,7 +869,11 @@ struct Call {
     body: Option<Value>,
     headers: HashMap<String, String>,
     safe: bool,
+    check: Option<BodyCheck>,
 }
+
+/// Names what a 2xx body lacks, before it is decoded.
+type BodyCheck = fn(&Map<String, Value>) -> Option<&'static str>;
 
 impl Call {
     fn new(method: reqwest::Method, path: String, safe: bool) -> Self {
@@ -880,8 +884,22 @@ impl Call {
             body: None,
             headers: HashMap::new(),
             safe,
+            check: None,
         }
     }
+}
+
+fn unexpected(status: u16, request_id: Option<String>, what: &str, safe: bool) -> Error {
+    let advice = if safe {
+        "Retry the request. If it keeps failing, confirm KEENABLE_API_URL."
+    } else {
+        "The change may have been applied: read the monitors with list() or get() before you send it again."
+    };
+    Error::Api(Box::new(ApiError::plain(
+        status,
+        format!("Unexpected response from the Keenable API: {what}. {advice}"),
+        request_id,
+    )))
 }
 
 fn segment(name: &str, value: &str) -> Result<String> {
@@ -977,9 +995,9 @@ impl<'a> Monitors<'a> {
             })?),
             None => None,
         };
-        let (data, id) = self
+        let (data, id, status) = self
             .client
-            .send_url(
+            .send_url_status(
                 call.method,
                 url,
                 body,
@@ -989,13 +1007,11 @@ impl<'a> Monitors<'a> {
             )
             .await?;
         let request_id = crate::models::non_blank(data.get("request_id")).or(id);
-        let mut out: T = serde_json::from_value(Value::Object(data.clone())).map_err(|e| {
-            Error::Api(Box::new(ApiError::plain(
-                200,
-                format!("Unexpected response from the Keenable API: {e}. Retry the request. If it keeps failing, confirm KEENABLE_API_URL."),
-                request_id.clone(),
-            )))
-        })?;
+        if let Some(what) = call.check.and_then(|check| check(&data)) {
+            return Err(unexpected(status, request_id, what, call.safe));
+        }
+        let mut out: T = serde_json::from_value(Value::Object(data.clone()))
+            .map_err(|e| unexpected(status, request_id.clone(), &e.to_string(), call.safe))?;
         out.attach(request_id, data);
         Ok(out)
     }

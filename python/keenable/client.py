@@ -14,7 +14,7 @@ import socket
 import threading
 import time
 import unicodedata
-from collections.abc import Iterable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from os import environ
@@ -1416,6 +1416,7 @@ class Keenable(_BaseClient):
             method=call.method,
             url=self._keyed_url(call.path, "Monitors need", call.version),
             safe=call.safe,
+            on_response=call.record,
         )
 
     def _call_default_timeout(self) -> Any:
@@ -1444,6 +1445,7 @@ class Keenable(_BaseClient):
         method: str | None = None,
         url: str | None = None,
         safe: bool = True,
+        on_response: Callable[[httpx.Response], None] | None = None,
     ) -> tuple[dict[str, Any], str | None]:
         """Send a request, retrying what can be retried, and decode the body.
 
@@ -1471,7 +1473,10 @@ class Keenable(_BaseClient):
                         # host a redirect names.
                         follow_redirects=False,
                     )
-                return _decode(response)
+                decoded = _decode(response)
+                if on_response is not None:
+                    on_response(response)
+                return decoded
             except KeenableError as error:
                 delay = (
                     _retry_delay(error, retry)
@@ -1770,6 +1775,7 @@ class AsyncKeenable(_BaseClient):
             method=call.method,
             url=self._keyed_url(call.path, "Monitors need", call.version),
             safe=call.safe,
+            on_response=call.record,
         )
 
     def _call_default_timeout(self) -> Any:
@@ -1798,6 +1804,7 @@ class AsyncKeenable(_BaseClient):
         method: str | None = None,
         url: str | None = None,
         safe: bool = True,
+        on_response: Callable[[httpx.Response], None] | None = None,
     ) -> tuple[dict[str, Any], str | None]:
         """Async counterpart of :meth:`Keenable._request`."""
         call_timeout, retries = self._call_settings(timeout, max_retries)
@@ -1819,7 +1826,10 @@ class AsyncKeenable(_BaseClient):
                         ),
                         _attempt_deadline(call_timeout),
                     )
-                return _decode(response)
+                decoded = _decode(response)
+                if on_response is not None:
+                    on_response(response)
+                return decoded
             except KeenableError as error:
                 delay = (
                     _retry_delay(error, retry)

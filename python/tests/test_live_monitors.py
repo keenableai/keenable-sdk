@@ -547,3 +547,88 @@ def test_type_hints_resolve_at_runtime():
         update = typing.get_type_hints(cls.update, include_extras=True)
         assert create["fields"] == Unpack[MonitorFields]
         assert update["fields"] == Unpack[MonitorChanges]
+
+
+def _bad(body, status=200, headers=None):
+    def handle(req):
+        return httpx.Response(status, json=body, headers=headers or {})
+
+    return httpx.Client(transport=httpx.MockTransport(handle))
+
+
+@pytest.mark.parametrize("method", ["update_many", "delete_many"])
+def test_malformed_bulk_write_says_the_change_may_have_been_applied(method):
+    with _bad({"affected": ["m"]}) as hc:
+        monitors = Keenable(api_key="test", client=hc).monitors
+        with pytest.raises(KeenableAPIError) as err:
+            if method == "update_many":
+                monitors.update_many({"ids": ["m"]}, {"status": "paused"})
+            else:
+                monitors.delete_many({"ids": ["m"]})
+    text = str(err.value)
+    assert "may have been applied" in text and "Retry the request" not in text
+
+
+def test_malformed_read_says_to_retry():
+    with _bad({"data": None}) as hc, pytest.raises(KeenableAPIError) as err:
+        Keenable(api_key="test", client=hc).monitors.list()
+    assert "Retry the request" in str(err.value)
+
+
+@pytest.mark.parametrize("method", ["deliveries", "list"])
+@pytest.mark.parametrize("row", [None, "dlv_1", 3, ["dlv_1"]])
+def test_v2_pages_refuse_a_row_that_is_not_an_object(method, row):
+    body = {"data": [row], "has_more": True}
+    with _bad(body, headers={"X-Request-Id": "req-1"}) as hc:
+        monitors = Keenable(api_key="test", client=hc).monitors
+        with pytest.raises(KeenableAPIError) as err:
+            if method == "deliveries":
+                monitors.deliveries("m")
+            else:
+                monitors.list()
+    assert err.value.request_id == "req-1"
+    assert "each entry of data must be an object" in str(err.value)
+
+
+@pytest.mark.parametrize(
+    "headers, want",
+    [({}, "req-body"), ({"X-Request-Id": "req-header"}, "req-body")],
+)
+def test_malformed_page_takes_the_body_request_id_first(headers, want):
+    body = {"request_id": "req-body", "data": None}
+    with _bad(body, headers=headers) as hc, pytest.raises(KeenableAPIError) as err:
+        Keenable(api_key="test", client=hc).monitors.deliveries("m")
+    assert err.value.request_id == want
+
+
+def test_malformed_page_falls_back_to_the_header_request_id():
+    body = {"request_id": "  ", "data": None}
+    headers = {"X-Request-Id": "h"}
+    with _bad(body, headers=headers) as hc, pytest.raises(KeenableAPIError) as err:
+        Keenable(api_key="test", client=hc).monitors.deliveries("m")
+    assert err.value.request_id == "h"
+
+
+def test_malformed_page_keeps_the_response_status():
+    with _bad({"status": "pending"}, status=202) as hc:
+        monitors = Keenable(api_key="test", client=hc).monitors
+        with pytest.raises(KeenableAPIError) as err:
+            monitors.deliveries("m")
+        assert err.value.status_code == 202
+        with pytest.raises(KeenableAPIError) as err:
+            monitors.delete_many({"ids": ["m"]})
+        assert err.value.status_code == 202
+
+
+def test_async_malformed_page_keeps_the_response_status():
+    async def run():
+        def handle(req):
+            return httpx.Response(202, json={"request_id": "r", "data": [None]})
+
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handle)) as hc:
+            monitors = AsyncKeenable(api_key="test", client=hc).monitors
+            with pytest.raises(KeenableAPIError) as err:
+                await monitors.deliveries("m")
+            assert err.value.status_code == 202 and err.value.request_id == "r"
+
+    asyncio.run(run())

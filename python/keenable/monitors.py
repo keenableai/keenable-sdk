@@ -833,6 +833,10 @@ class _Call:
     headers: dict[str, str] | None = None
     safe: bool = True
     version: str = "v1"
+    status: int = 200
+
+    def record(self, response: httpx.Response) -> None:
+        self.status = response.status_code
 
 
 def _segment(name: str, value: Any) -> str:

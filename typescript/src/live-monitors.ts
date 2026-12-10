@@ -194,21 +194,23 @@ export function decodeLiveDelivery(raw: Record<string, unknown>): LiveDelivery {
 }
 
 function livePage<T>(
-  data: Record<string, unknown>,
-  requestId: string | undefined,
+  reply: { data: Record<string, unknown>; requestId?: string; status?: number },
   decode: (row: Record<string, unknown>) => T,
 ): LivePage<T> {
-  const { data: rows, ...meta } = data;
-  if (!Array.isArray(rows)) {
-    throw new KeenableAPIError(
-      "Unexpected response from the Keenable API: data must be a list. Retry the request. If it keeps failing, confirm KEENABLE_API_URL.",
-      200,
+  const { data: rows, ...meta } = reply.data;
+  const requestId = reply.requestId;
+  const malformed = (what: string) =>
+    new KeenableAPIError(
+      `Unexpected response from the Keenable API: ${what}. Retry the request. If it keeps failing, confirm KEENABLE_API_URL.`,
+      reply.status ?? 200,
       undefined,
       { requestId },
     );
-  }
+  if (!Array.isArray(rows)) throw malformed("data must be a list");
+  const records = objects(rows);
+  if (records.length !== rows.length) throw malformed("each entry of data must be an object");
   const page = convert(meta, false) as Omit<LivePage<T>, "data">;
-  return { ...page, data: objects(rows).map(decode), ...(requestId && { requestId }) };
+  return { ...page, data: records.map(decode), ...(requestId && { requestId }) };
 }
 
 const path = (id: string, suffix = "") =>
@@ -315,8 +317,7 @@ export class LiveMonitors {
       if (v !== undefined) q[k] = String(v);
     for (const [k, v] of Object.entries(metadata ?? {}))
       q["metadata[" + k + "]"] = v;
-    const { data, requestId } = await this.wire("GET", "monitors", opts, undefined, q);
-    return livePage(data, requestId, decodeLiveMonitor);
+    return livePage(await this.wire("GET", "monitors", opts, undefined, q), decodeLiveMonitor);
   }
   async *listAll(params: ListOptions = {}): AsyncGenerator<LiveMonitor> {
     let cursor = params.cursor;
@@ -361,7 +362,9 @@ export class LiveMonitors {
     const q: Record<string, string> = {};
     if (after !== undefined) q.after = after;
     if (limit !== undefined) q.limit = String(limit);
-    const { data, requestId } = await this.wire("GET", path(id, "/deliveries"), options, undefined, q);
-    return livePage(data, requestId, decodeLiveDelivery);
+    return livePage(
+      await this.wire("GET", path(id, "/deliveries"), options, undefined, q),
+      decodeLiveDelivery,
+    );
   }
 }

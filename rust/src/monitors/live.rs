@@ -208,15 +208,12 @@ pub struct LiveUsage {
     pub total: Money,
 }
 
-fn live_page<T>(page: List<T>) -> Result<List<T>> {
-    if page.raw.get("data").is_some_and(Value::is_array) {
-        return Ok(page);
+fn page_rows(page: &Map<String, Value>) -> Option<&'static str> {
+    match page.get("data") {
+        Some(Value::Array(rows)) if rows.iter().all(Value::is_object) => None,
+        Some(Value::Array(_)) => Some("each entry of data must be an object"),
+        _ => Some("data must be a list"),
     }
-    Err(Error::Api(Box::new(ApiError::plain(
-        200,
-        "Unexpected response from the Keenable API: data must be a list. Retry the request. If it keeps failing, confirm KEENABLE_API_URL.".into(),
-        page.request_id,
-    ))))
 }
 
 fn usage_items<'de, D: serde::Deserializer<'de>>(
@@ -482,7 +479,9 @@ impl<'a> LiveMonitors<'a> {
     }
     /// List this organization's monitors.
     pub async fn list(&self, p: &MonitorListParams) -> Result<List<LiveMonitor>> {
-        live_page(self.0.send_version(list_call(p), "v2").await?)
+        let mut call = list_call(p);
+        call.check = Some(page_rows);
+        self.0.send_version(call, "v2").await
     }
     /// Iterate through monitors in server order.
     pub fn list_all(&self, p: &MonitorListParams) -> LivePager<'a> {
@@ -516,7 +515,8 @@ impl<'a> LiveMonitors<'a> {
         if let Some(n) = limit {
             call.query.push(("limit".into(), n.to_string()));
         }
-        live_page(self.0.send_version(call, "v2").await?)
+        call.check = Some(page_rows);
+        self.0.send_version(call, "v2").await
     }
     /// Get a monitor by ID.
     pub async fn get(&self, id: &str) -> Result<LiveMonitor> {

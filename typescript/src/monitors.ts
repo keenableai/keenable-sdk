@@ -658,7 +658,7 @@ export interface MonitorCall {
 export type Send = (
   call: MonitorCall,
   options: RequestOptions,
-) => Promise<{ data: Json; requestId?: string }>;
+) => Promise<{ data: Json; requestId?: string; status?: number }>;
 
 export function segment(name: string, value: unknown): string {
   if (typeof value !== "string" || value.trim() === "") {

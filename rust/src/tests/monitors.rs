@@ -1273,3 +1273,82 @@ async fn live_create_many_debug_leaves_out_the_webhook_secrets() {
     assert!(!printed.contains("whsec_x"), "{printed}");
     assert!(printed.contains("mon_a"), "{printed}");
 }
+
+#[tokio::test]
+async fn live_pages_refuse_rows_that_are_not_objects() {
+    for row in [Value::Null, json!("dlv_1"), json!(3), json!(["dlv_1"])] {
+        let page = json!({"data": [row], "has_more": true, "request_id": "req-1"});
+        let server = start(Script::Replies(vec![ok(200, page.clone()), ok(200, page)])).await;
+        let client = keyed(&server);
+        let errs = [
+            client
+                .monitors()
+                .deliveries("mon_a", None, None)
+                .await
+                .unwrap_err(),
+            client
+                .monitors()
+                .list(&MonitorListParams::default())
+                .await
+                .unwrap_err(),
+        ];
+        for err in errs {
+            match err {
+                Error::Api(e) => {
+                    assert_eq!(e.status_code, 200);
+                    assert_eq!(e.request_id.as_deref(), Some("req-1"));
+                    assert!(
+                        e.message().contains("each entry of data must be an object"),
+                        "{}",
+                        e.message()
+                    );
+                }
+                other => panic!("{row}: {other:?}"),
+            }
+        }
+    }
+}
+
+#[tokio::test]
+async fn malformed_replies_keep_the_status_and_advise_on_writes() {
+    let pending = json!({"status": "pending", "request_id": "req-body"});
+    let server = start(Script::Replies(vec![
+        ok(202, pending.clone()),
+        ok(202, pending),
+        ok(200, json!({"not_found": []})),
+    ]))
+    .await;
+    let client = keyed(&server);
+    let reads = [
+        client
+            .monitors()
+            .deliveries("mon_a", None, None)
+            .await
+            .unwrap_err(),
+        client
+            .monitors()
+            .list(&MonitorListParams::default())
+            .await
+            .unwrap_err(),
+    ];
+    for err in reads {
+        match err {
+            Error::Api(e) => {
+                assert_eq!(e.status_code, 202);
+                assert_eq!(e.request_id.as_deref(), Some("req-body"));
+                assert!(e.message().contains("Retry the request"), "{}", e.message());
+            }
+            other => panic!("{other:?}"),
+        }
+    }
+    let mut selector = serde_json::Map::new();
+    selector.insert("ids".into(), json!(["mon_a"]));
+    match client.monitors().delete_many(selector).await {
+        Err(Error::Api(e)) => {
+            let text = e.message().to_string();
+            assert!(text.contains("may have been applied"), "{text}");
+            assert!(!text.contains("Retry the request"), "{text}");
+        }
+        other => panic!("{:?}", other.map(|_| ())),
+    }
+}

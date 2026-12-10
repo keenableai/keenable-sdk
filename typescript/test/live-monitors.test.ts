@@ -353,3 +353,36 @@ it("refuses a monitor list page whose data is not a list and reads an empty one"
   expect(page.hasMore).toBe(false);
   expect(page.nextCursor).toBeNull();
 });
+
+it("refuses a deliveries or list page with a row that is not an object", async () => {
+  for (const row of [null, "dlv_1", 3, ["dlv_1"]]) {
+    const client = new Keenable({
+      apiKey: "test",
+      fetch: async () =>
+        Response.json({ data: [row], has_more: true }, { headers: { "x-request-id": "req-1" } }),
+    });
+    for (const read of [() => client.monitors.deliveries("m"), () => client.monitors.list()]) {
+      const err = await read().catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(KeenableAPIError);
+      expect((err as KeenableAPIError).requestId).toBe("req-1");
+      expect((err as KeenableAPIError).message).toContain("each entry of data must be an object");
+    }
+  }
+});
+
+it("reports the response's own 2xx status and the body's request id on a malformed page", async () => {
+  const client = new Keenable({
+    apiKey: "test",
+    fetch: async () =>
+      Response.json(
+        { request_id: "req-body", status: "pending" },
+        { status: 202, headers: { "x-request-id": "req-header" } },
+      ),
+  });
+  for (const read of [() => client.monitors.deliveries("m"), () => client.monitors.list()]) {
+    const err = (await read().catch((e: unknown) => e)) as KeenableAPIError;
+    expect(err).toBeInstanceOf(KeenableAPIError);
+    expect(err.statusCode).toBe(202);
+    expect(err.requestId).toBe("req-body");
+  }
+});
