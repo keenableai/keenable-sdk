@@ -424,8 +424,9 @@ try {
   const results = await keenable.search("wafer scale engine");
 } catch (err) {
   if (err instanceof KeenableRateLimitError) {
-    // Only reaches you when the wait is over a minute (e.g. the keyless
-    // hourly cap) or the retries ran out.
+    // Reaches you when the wait is over a minute (e.g. the keyless hourly
+    // cap) or the retries ran out. A fetched site's own 429 (code
+    // "target_rate_limited") is not your Keenable limit and is never retried.
     console.log(`rate limited, retry in ${err.retryAfterSeconds}s:`, err.fix);
   } else if (err instanceof KeenableAPIError) {
     console.log(err.code, err.fix, err.requestId);
@@ -459,7 +460,11 @@ us) is a plain `KeenableAPIError`, not a `KeenableAuthError`.
 
 Failed requests are retried twice by default. Connection errors, timeouts, 408,
 429 and 5xx are retried, unless the API marks the error `retryable: false`
-(credits, bad parameters and blocked pages never are). The SDK waits the API's
+(credits, bad parameters and blocked pages never are). Two kinds of error are
+never retried even when marked retryable: a target error other than
+`target_timeout` (the API has already tried the site; a site that is down or
+answered 429 gains nothing from more reads) and a `payment_*` error. The error
+keeps the API's `retryable`, so you can still try again later. The SDK waits the API's
 `Retry-After` when it sent one, else backs off exponentially from 0.5 s to 8 s
 with jitter. A `Retry-After` over 60 s, such as the keyless hourly cap, is not
 waited out: the error is thrown at once so your code decides.

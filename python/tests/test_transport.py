@@ -150,6 +150,11 @@ def in_backoff(wait: float, retry: int) -> bool:
 def _expected_wait(case: dict[str, Any]) -> float | None | str:
     """The wait before the retry, "backoff", or None when it is not retried."""
     want = case["expect"]
+    code = want["code"] or ""
+    if code.startswith("payment_") or (
+        want["type"] == "target_error" and code != "target_timeout"
+    ):
+        return None  # never retried, whatever the API says (conformance rule)
     retryable = want["retryable"]
     if retryable is None:
         status = case["status"]

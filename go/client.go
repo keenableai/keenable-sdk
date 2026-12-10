@@ -85,7 +85,9 @@ type Options struct {
 	//
 	// Connection errors, timeouts, 408, 429 and 5xx are retried, unless the
 	// API says the error is not retryable (APIError.Retryable decides when
-	// sent). The wait is the API's Retry-After when it sent one, else
+	// sent). A target error other than target_timeout and a payment_* error
+	// are never retried, even when the API marks them retryable; the error
+	// keeps the API's Retryable, so you can still try again later yourself. The wait is the API's Retry-After when it sent one, else
 	// exponential backoff from 0.5s up to 8s with jitter. A Retry-After
 	// longer than 60s is not waited out: the error is returned at once. A
 	// canceled ctx stops the wait.
@@ -485,13 +487,30 @@ func backoff(retry int, jitter float64) time.Duration {
 	return time.Duration(float64(d) * (1 - 0.25*jitter))
 }
 
+// neverRetried reports an error the SDK does not retry, even when the API
+// marks it retryable. A target error other than target_timeout: the API has
+// already tried the site, and a site that is down or answered 429 gains
+// nothing from more reads. A payment_* error: this SDK cannot pay, and an
+// x402 payment may already have settled. The error keeps the API's Retryable.
+func neverRetried(api *APIError) bool {
+	if strings.HasPrefix(api.APICode, "payment_") {
+		return true
+	}
+	return api.Type == TypeTargetError && api.APICode != "target_timeout"
+}
+
 // retryDelay is how long to wait before retrying after err, and false when it
-// should not be retried. The API's Retryable decides when it sent one;
-// otherwise 408, 429 and 5xx are retried, and so are network failures and
-// timeouts. A Retry-After over a minute is not waited out.
+// should not be retried. A target error other than target_timeout and a
+// payment_* error never are (neverRetried). Otherwise the API's Retryable
+// decides when it sent one; else 408, 429 and 5xx are retried, and so are
+// network failures and timeouts. A Retry-After over a minute is not waited
+// out.
 func retryDelay(err error, retry int, jitter float64) (time.Duration, bool) {
 	var api *APIError
 	if errors.As(err, &api) {
+		if neverRetried(api) {
+			return 0, false
+		}
 		retryable := api.StatusCode == 408 || api.StatusCode == 429 || api.StatusCode >= 500
 		if api.Retryable != nil {
 			retryable = *api.Retryable

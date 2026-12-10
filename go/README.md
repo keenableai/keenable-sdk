@@ -525,8 +525,9 @@ var rl *keenable.RateLimitError
 var api *keenable.APIError
 switch {
 case errors.As(err, &rl):
-    // Only reaches you when the wait is over a minute (e.g. the keyless
-    // hourly cap) or the retries ran out.
+    // Reaches you when the wait is over a minute (e.g. the keyless hourly
+    // cap) or the retries ran out. A fetched site's own 429 (code
+    // "target_rate_limited") is not your Keenable limit and is never retried.
     log.Printf("rate limited, retry in %s: %s", rl.RetryAfter, rl.Fix)
 case errors.As(err, &api):
     log.Println(api.APICode, api.Fix, api.RequestID)
@@ -562,7 +563,11 @@ for a per-request payment, which this SDK cannot make (use an API key), else
 
 Failed requests are retried twice by default. Connection errors, timeouts, 408,
 429 and 5xx are retried, unless the API marks the error `Retryable` false
-(credits, bad parameters and blocked pages never are). The SDK waits the API's
+(credits, bad parameters and blocked pages never are). Two kinds of error are
+never retried even when marked retryable: a target error other than
+`target_timeout` (the API has already tried the site; a site that is down or
+answered 429 gains nothing from more reads) and a `payment_*` error. The error
+keeps the API's `Retryable`, so you can still try again later. The SDK waits the API's
 `Retry-After` when it sent one, else backs off exponentially from 0.5s to 8s
 with jitter. A `Retry-After` over 60s, such as the keyless hourly cap, is not
 waited out: the error is returned at once so your code decides. Canceling

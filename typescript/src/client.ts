@@ -673,13 +673,28 @@ export function backoffMs(retry: number, random: number = Math.random()): number
 class KeenableRedirectError extends KeenableConnectionError {}
 
 /**
+ * An error the SDK does not retry, even when the API marks it retryable. A
+ * target error other than `target_timeout`: the API has already tried the
+ * site, and a site that is down or answered 429 gains nothing from more reads.
+ * A `payment_*` error: this SDK cannot pay, and an x402 payment may already
+ * have settled. The error keeps the API's `retryable`.
+ */
+function neverRetried(error: KeenableAPIError): boolean {
+  const code = error.code ?? "";
+  if (code.startsWith("payment_")) return true;
+  return error.type === "target_error" && code !== "target_timeout";
+}
+
+/**
  * How long to wait before retrying after `error`, or undefined when it should
- * not be retried. The API's `retryable` decides when it sent one; otherwise
- * 408, 429 and 5xx are retried, and so are network failures and timeouts. A
- * `Retry-After` over a minute is not waited out.
+ * not be retried. A target error other than `target_timeout` and a `payment_*`
+ * error never are (`neverRetried`). Otherwise the API's `retryable` decides
+ * when it sent one; else 408, 429 and 5xx are retried, and so are network
+ * failures and timeouts. A `Retry-After` over a minute is not waited out.
  */
 export function retryDelayMs(error: unknown, retry: number): number | undefined {
   if (error instanceof KeenableAPIError) {
+    if (neverRetried(error)) return undefined;
     const status = error.statusCode;
     const retryable = error.retryable ?? (status === 408 || status === 429 || status >= 500);
     if (!retryable) return undefined;

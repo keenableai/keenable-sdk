@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Changed (behaviour):** `Search`, `Fetch` and the other calls no longer retry a target error other than `target_timeout` (such as `target_unreachable` or the site's own `target_rate_limited`), or a `payment_*` error, even when the API marks it `Retryable`. The API has already tried the site before answering, so each SDK retry read the site again, and a site that had just answered 429 was read once more. `APIError.Retryable` still carries the API's value, so you can try again later yourself. Other errors are retried as before.
 - **Deprecated:** `Client.MonitorsV1` and the v1 `MonitorsService`, `Monitor`, `MonitorResult` and `MonitorDelivery` have `Deprecated:` notes: the v1 Monitors API is removed on 9 March 2027. Each names the v2 type to use (`LiveMonitorsService`, `LiveMonitor`, `LiveResult`, `LiveDelivery`).
 - **Changed:** the README says which type names are v1 and which are v2 (`LiveMonitor`, `LiveDelivery`, `LiveResult`).
 - **Added:** `SDKCode()` on every error (and on the `keenable.Error` interface): the SDK's category, one of the `Code*` constants (`invalid_request`, `connection`, `api_error`, `auth`, `rate_limit`, `webhook_verification`), as Rust's `Error::sdk_code`. To branch on the API's own reason, such as `invalid_parameter`, read `APIError.APICode`: that is the value the Python, TypeScript and Rust SDKs call the error's `code`.

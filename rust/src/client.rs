@@ -85,7 +85,10 @@ pub struct Options {
     /// [`DEFAULT_MAX_RETRIES`]; `Some(0)` turns retries off.
     ///
     /// Connection errors, timeouts, 408, 429 and 5xx are retried, unless the
-    /// API says the error is not retryable. The wait is the API's Retry-After
+    /// API says the error is not retryable. A target error other than
+    /// `target_timeout` and a `payment_*` error are never retried, even when
+    /// the API marks them retryable; the error keeps the API's `retryable`.
+    /// The wait is the API's Retry-After
     /// when it sent one, else exponential backoff from 0.5 s up to 8 s with
     /// jitter. A Retry-After longer than 60 s is not waited out: the error is
     /// returned at once.

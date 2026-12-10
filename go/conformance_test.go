@@ -55,6 +55,9 @@ type conformance struct {
 		Retried    bool              `json:"retried"`
 		Wait       json.RawMessage   `json:"wait"`
 		Kind       *string           `json:"kind"`
+		// ErrorRetryable is the Retryable a returned API error must carry
+		// (nil: none).
+		ErrorRetryable *bool `json:"error_retryable"`
 	} `json:"retry"`
 	Errors []struct {
 		Name    string            `json:"name"`
@@ -358,6 +361,12 @@ func TestConformanceRetry(t *testing.T) {
 					t.Fatalf("err=%v requests=%d waits=%v", err, n.Load(), waits)
 				}
 				assertKind(t, err, *tc.Kind)
+				if *tc.Kind != "redirect" {
+					api := apiErrorFrom(t, err)
+					if !reflect.DeepEqual(api.Retryable, tc.ErrorRetryable) {
+						t.Fatalf("retryable %v, want %v", api.Retryable, tc.ErrorRetryable)
+					}
+				}
 				return
 			}
 			if err != nil || n.Load() != 2 || len(waits) != 1 {
