@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Added:** `APIError.DocsURL`: the error's entry in the error reference, `https://docs.keenable.ai/errors#<code>` with `_` written as `-` (e.g. `#rate-limit-per-second`). It is the body's `docs_url` when that is such a link, else built from `APICode`; empty when there is no code. Any other URL in the body's `docs_url` is not passed on. It is not added to `Error()`.
+- **Added:** `InvalidRequestError.Param` names the argument at fault as the API spells it (`query`, `url`, `base_url`, `max_retries`, `timeout`, `headers`, a filter's wire name, `monitor_id`, ...), the same value as in the other SDKs; empty when no single argument is. `Code()` stays `invalid_request`.
+- **Changed:** the missing-API-key messages and the key links now point to https://app.keenable.ai/console/api-keys, the page the API's own messages name, in place of https://keenable.ai/console. The missing-API-key message, raised before anything is sent, starts with "Keenable: " in place of "Keenable authentication failed (401): ", since no request got a 401.
 - **Deprecated:** `Client.MonitorsV1` and the v1 `MonitorsService`, `Monitor`, `MonitorResult` and `MonitorDelivery` have `Deprecated:` notes: the v1 Monitors API is removed on 9 March 2027. Each names the v2 type to use (`LiveMonitorsService`, `LiveMonitor`, `LiveResult`, `LiveDelivery`).
 - **Changed:** the README says which type names are v1 and which are v2 (`LiveMonitor`, `LiveDelivery`, `LiveResult`).
 - **Added:** `SDKCode()` on every error (and on the `keenable.Error` interface): the SDK's category, one of the `Code*` constants (`invalid_request`, `connection`, `api_error`, `auth`, `rate_limit`, `webhook_verification`), as Rust's `Error::sdk_code`. To branch on the API's own reason, such as `invalid_parameter`, read `APIError.APICode`: that is the value the Python, TypeScript and Rust SDKs call the error's `code`.

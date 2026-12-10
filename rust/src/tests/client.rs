@@ -531,6 +531,123 @@ async fn billing_retries_and_sends_the_call_headers() {
 }
 
 #[tokio::test]
+async fn a_local_error_has_the_invalid_request_code_and_the_argument_at_fault() {
+    let server = start(Script::Replies(vec![search_reply()])).await;
+    let client = keyed(&server);
+    let Err(Error::InvalidRequest(e)) = client.search("  ").await else {
+        panic!("not an invalid-request error")
+    };
+    assert_eq!((e.code(), e.param()), ("invalid_request", Some("query")));
+    let Err(Error::InvalidRequest(e)) = client.monitors_v1().get("").await else {
+        panic!("not an invalid-request error")
+    };
+    assert_eq!(e.param(), Some("monitor_id"));
+    let Err(Error::InvalidRequest(e)) = client
+        .run_tool_call("keenable_search", json!({"query": " "}))
+        .await
+    else {
+        panic!("not an invalid-request error")
+    };
+    assert_eq!(e.param(), Some("query"));
+    let opts = SearchOptions {
+        session_id: Some("caf\u{e9}".into()),
+        ..Default::default()
+    };
+    let Err(Error::InvalidRequest(e)) = client.search_with("q", &opts).await else {
+        panic!("not an invalid-request error")
+    };
+    assert_eq!(e.param(), Some("session_id"));
+    assert_eq!(server.count(), 0);
+}
+
+#[tokio::test]
+async fn a_bad_header_value_names_the_option_it_came_from() {
+    let server = start(Script::Replies(vec![search_reply()])).await;
+    let client = Client::with_options(Options {
+        api_key: Some("abc\ndef".into()),
+        base_url: Some(server.base_url.clone()),
+        ..Default::default()
+    })
+    .unwrap();
+    let Err(Error::InvalidRequest(e)) = client.search("q").await else {
+        panic!("not an invalid-request error")
+    };
+    assert_eq!(e.param(), Some("api_key"));
+    assert!(!e.to_string().contains("abc"), "{e}");
+    let client = Client::with_options(Options {
+        client_source: Some("My\nAgent".into()),
+        base_url: Some(server.base_url.clone()),
+        ..Default::default()
+    })
+    .unwrap();
+    let Err(Error::InvalidRequest(e)) = client.search("q").await else {
+        panic!("not an invalid-request error")
+    };
+    assert_eq!(e.param(), Some("client_source"));
+    assert_eq!(server.count(), 0);
+}
+
+#[tokio::test]
+async fn a_target_the_fetch_tool_refuses_names_urls() {
+    let server = start(Script::Replies(vec![search_reply()])).await;
+    let client = keyed(&server);
+    let Err(Error::InvalidRequest(direct)) = client.fetch(["ftp://example.com"]).await else {
+        panic!("not an invalid-request error")
+    };
+    assert_eq!(direct.param(), Some("url"));
+    let Err(Error::InvalidRequest(tool)) = client
+        .run_tool_call("keenable_fetch", json!({"urls": ["ftp://example.com"]}))
+        .await
+    else {
+        panic!("not an invalid-request error")
+    };
+    assert_eq!(tool.param(), Some("urls"));
+    assert_eq!(tool.to_string(), direct.to_string());
+    assert_eq!(server.count(), 0);
+}
+
+#[tokio::test]
+async fn the_docs_url_is_built_from_the_code_and_kept_out_of_the_text() {
+    let server = start(Script::Replies(vec![Reply::new(
+        429,
+        r#"{"code":"rate_limit_per_second"}"#,
+    )]))
+    .await;
+    let client = Client::with_options(Options {
+        api_key: Some("k".into()),
+        base_url: Some(server.base_url.clone()),
+        max_retries: Some(0),
+        ..Default::default()
+    })
+    .unwrap();
+    let err = client.search("q").await.unwrap_err();
+    let api = err.api_error().unwrap();
+    assert_eq!(
+        api.docs_url.as_deref(),
+        Some("https://docs.keenable.ai/errors#rate-limit-per-second")
+    );
+    assert!(!err.to_string().contains("docs.keenable.ai"), "{err}");
+}
+
+#[tokio::test]
+async fn a_docs_url_outside_the_error_reference_is_not_passed_on() {
+    let server = start(Script::Replies(vec![Reply::new(
+        500,
+        r#"{"error":"Internal server error","docs_url":"https://d/e#x"}"#,
+    )]))
+    .await;
+    let client = Client::with_options(Options {
+        api_key: Some("k".into()),
+        base_url: Some(server.base_url.clone()),
+        max_retries: Some(0),
+        ..Default::default()
+    })
+    .unwrap();
+    let err = client.search("q").await.unwrap_err();
+    assert_eq!(err.api_error().unwrap().docs_url, None);
+}
+
+#[tokio::test]
 async fn identity_reads_the_key_owner_and_retries() {
     let server = start(Script::Replies(vec![
         Reply::new(503, "{}"),

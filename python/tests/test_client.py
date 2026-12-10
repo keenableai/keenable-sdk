@@ -241,12 +241,14 @@ def test_search_and_tool_call_accept_an_array_like() -> None:
 )
 def test_an_unencodable_domain_list_is_an_invalid_request(value: Any) -> None:
     keenable, seen = _client(_routed)
-    with pytest.raises(KeenableInvalidRequestError, match="could not encode"):
+    with pytest.raises(KeenableInvalidRequestError, match="could not encode") as direct:
         keenable.search("q", exclude_domains=value)
-    with pytest.raises(KeenableInvalidRequestError, match="could not encode"):
+    assert direct.value.param == "exclude_domains"
+    with pytest.raises(KeenableInvalidRequestError, match="could not encode") as tool:
         run_tool_call(
             keenable, "keenable_search", {"query": "q", "exclude_domains": value}
         )
+    assert tool.value.param == "exclude_domains"
     assert seen == []
 
 
@@ -528,6 +530,29 @@ def test_run_tool_call_dispatches_search_and_fetch() -> None:
         run_tool_call(keenable, "keenable_search", "not json")
     with pytest.raises(KeenableInvalidRequestError):
         run_tool_call(keenable, "nope", "{}")
+
+
+def test_a_refused_fetch_tool_target_names_urls() -> None:
+    keenable, seen = _client(_routed)
+    with pytest.raises(KeenableInvalidRequestError) as direct:
+        keenable.fetch(["ftp://example.com"])
+    assert direct.value.param == "url"
+    with pytest.raises(KeenableInvalidRequestError) as tool:
+        run_tool_call(keenable, "keenable_fetch", {"urls": ["ftp://example.com"]})
+    assert tool.value.param == "urls"
+    assert str(tool.value) == str(direct.value)
+    assert seen == []
+
+
+async def test_async_a_refused_fetch_tool_target_names_urls() -> None:
+    keenable, seen = _aclient(_routed)
+    async with keenable:
+        with pytest.raises(KeenableInvalidRequestError) as tool:
+            await arun_tool_call(
+                keenable, "keenable_fetch", {"urls": ["ftp://example.com"]}
+            )
+    assert tool.value.param == "urls"
+    assert seen == []
 
 
 def test_fetch_tool_reads_several_urls_and_keeps_a_failed_one_as_a_block() -> None:

@@ -15,6 +15,7 @@
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { docsUrlFor } from "../error-contract/sync.ts";
 
 const HERE = new URL("./", import.meta.url);
 const ROOT = new URL("../../", HERE);
@@ -51,6 +52,16 @@ function bodyText(item: Obj, where: string): string {
   return JSON.stringify(item.json);
 }
 
+/** The response body as JSON: `json`, or a raw `body` that parses. */
+function sentJson(item: Obj): Json | undefined {
+  if ("json" in item) return item.json;
+  try {
+    return JSON.parse(item.body as string) as Json;
+  } catch {
+    return undefined;
+  }
+}
+
 function headers(item: Obj): Record<string, string> {
   return (item.headers as Record<string, string> | undefined) ?? {};
 }
@@ -70,6 +81,7 @@ function fetchUrls(): Obj[] {
       name: `${allowed ? "allowed" : "refused"}: ${why}: ${JSON.stringify(url)}`,
       url,
       allowed,
+      param: allowed ? null : "url",
     }));
   return [...pairs(true), ...pairs(false)];
 }
@@ -81,6 +93,7 @@ function baseUrls(): Obj[] {
       name: `${valid ? "valid" : "invalid"}: ${why}: ${JSON.stringify(base_url)}`,
       base_url,
       valid,
+      param: valid ? null : "base_url",
     }));
   return [...pairs(true), ...pairs(false)];
 }
@@ -127,8 +140,18 @@ const ERROR_FIELDS = [
   "value",
   "reason",
   "limit",
+  "docs_url",
 ] as const;
 const ERROR_LISTS = ["message_contains", "message_excludes", "absent"] as const;
+
+/**
+ * The error reference link an SDK exposes, for a case that does not state it:
+ * the error contract's rule applied to the body's docs_url and the code.
+ */
+function docsUrl(json: Json | undefined, code: Json | undefined): Json {
+  const body: Obj = json !== null && typeof json === "object" && !Array.isArray(json) ? json : {};
+  return docsUrlFor(body.docs_url, code);
+}
 
 function errors(): Obj[] {
   return (load("errors.json").cases as Obj[]).map((item) => {
@@ -145,6 +168,7 @@ function errors(): Obj[] {
     }
     const expect: Obj = { kind: given.kind };
     for (const key of ERROR_FIELDS) expect[key] = given[key] ?? null;
+    if (!("docs_url" in given)) expect.docs_url = docsUrl(sentJson(item), given.code);
     for (const key of ERROR_LISTS) expect[key] = (given[key] as Json[] | undefined) ?? [];
     return {
       name,
@@ -237,6 +261,8 @@ function options(): Obj[] {
       scope: item.scope,
       value: item.value ?? null,
       valid: item.valid as boolean,
+      // An invalid value is reported against the option's name.
+      param: item.valid === true ? null : (item.option as string),
       skip: (item.skip as Obj | undefined) ?? {},
     };
   });

@@ -6,7 +6,13 @@
  * `chat.completions.create({ tools })` call.
  */
 
-import { DEFAULT_CONTEXT_MAX_CHARS, type FetchError, type Keenable, type Page } from "./client.js";
+import {
+  DEFAULT_CONTEXT_MAX_CHARS,
+  type FetchError,
+  type FetchResponse,
+  type Keenable,
+  type Page,
+} from "./client.js";
 import { KeenableAPIError, KeenableInvalidRequestError } from "./errors.js";
 import { type Filter, TOOL_FILTERS, toolProperties } from "./filters.js";
 import { nonEmpty } from "./internal.js";
@@ -117,9 +123,9 @@ function parseArguments(args: string | Record<string, unknown>): Record<string, 
   return parsed as Record<string, unknown>;
 }
 
-function requireString(value: unknown, message: string): string {
+function requireString(value: unknown, message: string, param: string): string {
   const text = nonEmpty(value);
-  if (text === undefined) throw new KeenableInvalidRequestError(message);
+  if (text === undefined) throw new KeenableInvalidRequestError(message, { param });
   return text;
 }
 
@@ -131,7 +137,7 @@ function toolValue(filter: Filter, value: unknown): unknown {
   }
   if (filter.enum && value !== null && value !== undefined && typeof value !== "string") {
     const choices = filter.enum.map((v) => `"${v}"`).join(" or ");
-    throw new KeenableInvalidRequestError(`${filter.wire} must be ${choices}. Pass a JSON string, or leave it out.`);
+    throw new KeenableInvalidRequestError(`${filter.wire} must be ${choices}. Pass a JSON string, or leave it out.`, { param: filter.wire });
   }
   if (filter.jsonType !== "array") return nonEmpty(value);
   return value === "" || value === null ? undefined : value;
@@ -162,7 +168,7 @@ function fetchUrls(args: Record<string, unknown>): string[] {
     urls.length === 0 ||
     !urls.every((url) => nonEmpty(url) !== undefined)
   ) {
-    throw new KeenableInvalidRequestError("keenable_fetch needs 'urls': a list of 1 to 20 URLs");
+    throw new KeenableInvalidRequestError("keenable_fetch needs 'urls': a list of 1 to 20 URLs", { param: "urls" });
   }
   return urls as string[];
 }
@@ -215,7 +221,7 @@ export async function runToolCall(
   const parsed = parseArguments(args);
 
   if (name === "keenable_search") {
-    const query = requireString(parsed.query, "keenable_search needs a 'query'");
+    const query = requireString(parsed.query, "keenable_search needs a 'query'", "query");
     const response = await client.search(query, toolFilterOptions(parsed));
     return response.toContext();
   }
@@ -226,7 +232,16 @@ export async function runToolCall(
       const value = parsed[wire];
       if (value !== undefined && value !== null && value !== "") options[option] = value;
     }
-    const response = await client.fetch(fetchUrls(parsed), options as FetchOptions);
+    let response: FetchResponse;
+    try {
+      response = await client.fetch(fetchUrls(parsed), options as FetchOptions);
+    } catch (error) {
+      // A refused target is in the tool's urls, not fetch()'s url.
+      if (error instanceof KeenableInvalidRequestError && error.param === "url") {
+        throw new KeenableInvalidRequestError(error.message, { param: "urls" });
+      }
+      throw error;
+    }
     return pagesContext(response.results, options.maxChars);
   }
 

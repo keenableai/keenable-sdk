@@ -165,9 +165,14 @@ def _fetch_urls(args: dict[str, Any]) -> list[str]:
         or not all(isinstance(u, str) and u.strip() for u in urls)
     ):
         raise KeenableInvalidRequestError(
-            "keenable_fetch needs 'urls': a list of 1 to 20 URLs"
+            "keenable_fetch needs 'urls': a list of 1 to 20 URLs", param="urls"
         )
     return urls
+
+
+def _urls_error(exc: KeenableInvalidRequestError) -> KeenableInvalidRequestError:
+    """A refused target is in the tool's ``urls``, not fetch()'s ``url``."""
+    return KeenableInvalidRequestError(str(exc), param="urls")
 
 
 def _parse_arguments(arguments: str | dict[str, Any]) -> dict[str, Any]:
@@ -197,10 +202,10 @@ def _parse_arguments(arguments: str | dict[str, Any]) -> dict[str, Any]:
     return parsed
 
 
-def _require_str(value: Any, message: str) -> str:
+def _require_str(value: object, message: str, param: str) -> str:
     """Read a required string argument the model was supposed to supply."""
     if not isinstance(value, str) or not value.strip():
-        raise KeenableInvalidRequestError(message)
+        raise KeenableInvalidRequestError(message, param=param)
     return value
 
 
@@ -213,7 +218,9 @@ def _plan(name: str, arguments: str | dict[str, Any]) -> _Call:
     args = _parse_arguments(arguments)
 
     if name == "keenable_search":
-        query = _require_str(args.get("query"), "keenable_search needs a 'query'")
+        query = _require_str(
+            args.get("query"), "keenable_search needs a 'query'", "query"
+        )
         return _Call(
             "search",
             (query,),
@@ -257,7 +264,13 @@ def run_tool_call(
         is raised.
     """
     call = _plan(name, arguments)
-    return call.render(getattr(client, call.method)(*call.args, **call.kwargs))
+    try:
+        result = getattr(client, call.method)(*call.args, **call.kwargs)
+    except KeenableInvalidRequestError as exc:
+        if exc.param != "url":
+            raise
+        raise _urls_error(exc) from exc
+    return call.render(result)
 
 
 async def arun_tool_call(
@@ -267,4 +280,10 @@ async def arun_tool_call(
 ) -> str:
     """Async counterpart of :func:`run_tool_call`."""
     call = _plan(name, arguments)
-    return call.render(await getattr(client, call.method)(*call.args, **call.kwargs))
+    try:
+        result = await getattr(client, call.method)(*call.args, **call.kwargs)
+    except KeenableInvalidRequestError as exc:
+        if exc.param != "url":
+            raise
+        raise _urls_error(exc) from exc
+    return call.render(result)

@@ -8,7 +8,9 @@ use std::time::Duration;
 use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
 use serde_json::{Map, Value};
 
-use crate::error::{ApiError, ConnectionError, Error, RateLimitError, RateLimitInfo, Result};
+use crate::error::{
+    docs_url_for, ApiError, ConnectionError, Error, RateLimitError, RateLimitInfo, Result,
+};
 use crate::guard::{reject_private_fetch_target, resolve_base_url};
 use crate::models::{
     billing_from_json, identity_from_json, non_blank, page_from_json, safe_count,
@@ -22,10 +24,11 @@ use crate::{json, types, VERSION};
 pub(crate) fn missing_api_key(what: &str) -> Error {
     let mut api = ApiError::plain(
         401,
-        format!("Keenable authentication failed (401): {what} an API key. Set Options::api_key or KEENABLE_API_KEY; create one at https://keenable.ai/console."),
+        format!("Keenable: {what} an API key. Set Options::api_key or KEENABLE_API_KEY; create one at https://app.keenable.ai/console/api-keys."),
         None,
     );
     api.code = Some("missing_api_key".into());
+    api.docs_url = crate::error::docs_url_for(None, api.code.as_deref());
     api.error_type = types::AUTHENTICATION_ERROR.into();
     api.retryable = Some(false);
     Error::Auth(Box::new(api))
@@ -229,7 +232,7 @@ pub struct FetchOptions {
 ///
 /// Keyless by default: with no API key it uses the public endpoints, which
 /// are rate limited per hour. Pass an API key, or set `KEENABLE_API_KEY`, to
-/// lift that limit. Create a key at <https://keenable.ai/console>.
+/// lift that limit. Create a key at <https://app.keenable.ai/console/api-keys>.
 ///
 /// Cloning is cheap and shares the connection pool, so build one client and
 /// reuse it.
@@ -299,7 +302,7 @@ impl Client {
             Some(t) if t.is_zero() => {
                 return Err(Error::invalid(
                     "Options::timeout must be more than zero. Leave it None for the default of 30 seconds.",
-                ))
+                ).with_param("timeout"))
             }
             Some(t) => t,
         };
@@ -416,7 +419,8 @@ impl Client {
         if query.trim().is_empty() {
             return Err(Error::invalid(
                 "search() needs a non-empty query. Pass the question as the query argument.",
-            ));
+            )
+            .with_param("query"));
         }
         payload.insert("query".into(), Value::String(query.to_string()));
         // An unset mode is left out so the organization's default search mode applies.
@@ -585,33 +589,39 @@ impl Client {
     /// different key or turn a keyless call keyed.
     fn headers(&self, json_body: bool, extra: &HashMap<String, String>) -> Result<HeaderMap> {
         let mut h = HeaderMap::new();
-        let mut set = |name: &str, value: &str| -> Result<()> {
+        // `param` is the option the value came from.
+        let mut set = |name: &str, value: &str, param: &str| -> Result<()> {
             let name = HeaderName::from_bytes(name.as_bytes())
-                .map_err(|_| Error::invalid(format!("header name {name:?} is not a valid HTTP header name. Use letters, digits and -.")))?;
+                .map_err(|_| Error::invalid(format!("header name {name:?} is not a valid HTTP header name. Use letters, digits and -.")).with_param(param))?;
             let value = HeaderValue::from_bytes(value.as_bytes()).map_err(|_| {
                 Error::invalid(format!(
                     "header {name:?} has a character HTTP does not allow in its value. Remove it."
                 ))
+                .with_param(param)
             })?;
             h.insert(name, value);
             Ok(())
         };
-        set("Accept", "application/json")?;
-        set("User-Agent", &format!("keenable-rust/{VERSION}"))?;
+        set("Accept", "application/json", "headers")?;
+        set("User-Agent", &format!("keenable-rust/{VERSION}"), "headers")?;
         // The public tier rejects requests without this header.
-        set("X-Keenable-Title", &self.inner.client_source)?;
+        set(
+            "X-Keenable-Title",
+            &self.inner.client_source,
+            "client_source",
+        )?;
         for src in [&self.inner.headers, extra] {
             for (k, v) in src {
                 if !k.eq_ignore_ascii_case("x-api-key") {
-                    set(k, v)?;
+                    set(k, v, "headers")?;
                 }
             }
         }
         if !self.inner.api_key.is_empty() {
-            set("X-API-Key", &self.inner.api_key)?;
+            set("X-API-Key", &self.inner.api_key, "api_key")?;
         }
         if json_body {
-            set("Content-Type", "application/json")?;
+            set("Content-Type", "application/json", "headers")?;
         }
         Ok(h)
     }
@@ -662,7 +672,7 @@ impl Client {
             Some(t) if t.is_zero() => {
                 return Err(Error::invalid(
                     "RequestOptions::timeout must be more than zero. Leave it None to keep the client's.",
-                ))
+                ).with_param("timeout"))
             }
             Some(t) => t,
         }
@@ -828,7 +838,8 @@ fn with_session_id<'a>(
     if !session_id.bytes().all(|b| (0x20..=0x7e).contains(&b)) {
         return Err(Error::invalid(format!(
             "session_id must be printable ASCII (U+0020 to U+007E), got {session_id:?}"
-        )));
+        ))
+        .with_param("session_id"));
     }
     let value = session_id.trim_matches(' ');
     if value.is_empty() {
@@ -850,12 +861,14 @@ fn check_headers(h: &HashMap<String, String>) -> Result<()> {
         if name.is_empty() || !name.chars().all(token) {
             return Err(Error::invalid(format!(
                 "header name {name:?} is not a valid HTTP header name. Use letters, digits and -."
-            )));
+            ))
+            .with_param("headers"));
         }
         if value.contains(['\r', '\n', '\0']) {
             return Err(Error::invalid(format!(
                 "header {name:?} has a CR, LF or NUL in its value. Remove it."
-            )));
+            ))
+            .with_param("headers"));
         }
     }
     Ok(())
@@ -977,6 +990,7 @@ fn build_api_error(
         api.value = field("value");
         api.reason = field("reason");
     }
+    api.docs_url = docs_url_for(field("docs_url").as_deref(), code.as_deref());
     api.code = code;
 
     // A 401/403 about the page being fetched is not an authentication failure.
@@ -1005,7 +1019,7 @@ fn build_api_error(
     } else if status == 429 && not_your_limit(api.code.as_deref()) {
         msg.push_str(". Wait for the rate limit window to reset, then retry.");
     } else if status == 429 && keyless {
-        msg.push_str(". Set KEENABLE_API_KEY to lift the keyless hourly cap. Create a key at https://keenable.ai/console.");
+        msg.push_str(". Set KEENABLE_API_KEY to lift the keyless hourly cap. Create a key at https://app.keenable.ai/console/api-keys.");
     } else if status == 429 {
         msg.push_str(". Wait for the rate limit window to reset, then retry.");
     } else if (400..500).contains(&status) && status != 408 && api.retryable != Some(true) {

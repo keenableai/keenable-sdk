@@ -24,8 +24,10 @@ from keenable import (
     KeenableAuthError,
     KeenableCreditsError,
     KeenableInsufficientCreditsError,
+    KeenableInvalidRequestError,
     KeenableRateLimitError,
     RateLimitInfo,
+    run_tool_call,
 )
 
 FIXTURE = Path(__file__).parent / "fixtures" / "error_contract.json"
@@ -39,7 +41,7 @@ KINDS: dict[str, type[KeenableAPIError]] = {
     "api": KeenableAPIError,
 }
 # Body fields the SDK reads past: no attribute holds them.
-UNEXPOSED = ("docs_url", "billing_url", "auto_top_up_url", "pay_per_request", "raw")
+UNEXPOSED = ("billing_url", "auto_top_up_url", "pay_per_request", "raw")
 
 
 def _client(response: httpx.Response, api_key: str | None = "k") -> Keenable:
@@ -71,6 +73,7 @@ def test_backend_error_bodies_parse_into_typed_errors(case: dict[str, Any]) -> N
     assert err.retry_after_seconds == want["retry_after_seconds"]
     assert err.request_id == want["request_id"]
     assert err.param == want["param"]
+    assert err.docs_url == want["docs_url"]
     assert want["message_contains"] in str(err)
     assert str(err).endswith(
         f" (code: {want['code']}) (request_id: {want['request_id']})"
@@ -284,7 +287,49 @@ def test_the_message_ends_with_the_request_id_and_no_docs_link() -> None:
         "Keenable API error (500): Internal server error (request_id: req-h)"
     )
     assert err.body == "Internal server error"
-    assert not hasattr(err, "docs_url")
+    # Not a link into the error reference, and no code to build one from.
+    assert err.docs_url is None
+
+
+def test_docs_url_is_built_from_the_code() -> None:
+    err = _raise(httpx.Response(429, json={"code": "rate_limit_per_second"}))
+
+    assert err.docs_url == "https://docs.keenable.ai/errors#rate-limit-per-second"
+    assert "docs.keenable.ai" not in str(err)
+
+
+def test_a_local_error_has_the_invalid_request_code_and_the_param() -> None:
+    with pytest.raises(KeenableInvalidRequestError) as excinfo:
+        Keenable("k").search("  ")
+
+    assert excinfo.value.code == "invalid_request"
+    assert excinfo.value.param == "query"
+
+
+def test_the_search_tool_and_session_id_name_the_argument_at_fault() -> None:
+    client = Keenable("k")
+    with pytest.raises(KeenableInvalidRequestError) as excinfo:
+        run_tool_call(client, "keenable_search", {"query": " "})
+    assert excinfo.value.param == "query"
+
+    with pytest.raises(KeenableInvalidRequestError) as excinfo:
+        client.search("q", session_id="caf\u00e9")
+    assert excinfo.value.param == "session_id"
+
+
+def test_a_local_error_without_one_argument_at_fault_has_no_param() -> None:
+    with pytest.raises(KeenableInvalidRequestError) as excinfo:
+        Keenable("k").monitors_v1.bulk("pause")
+
+    assert excinfo.value.code == "invalid_request"
+    assert excinfo.value.param is None
+
+
+def test_the_invalid_request_error_takes_the_arguments_exception_takes() -> None:
+    assert KeenableInvalidRequestError().args == ()
+    err = KeenableInvalidRequestError("bad", "more")
+    assert err.args == ("bad", "more")
+    assert err.param is None
 
 
 def test_the_message_names_the_api_code_before_the_request_id() -> None:
