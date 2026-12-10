@@ -44,7 +44,8 @@ interface ToolSpec {
   parameters: ToolInputSchema;
 }
 
-const SEARCH_SPEC: ToolSpec = {
+// Builders, not constants: each format gets its own schema objects.
+const searchSpec = (): ToolSpec => ({
   name: "keenable_search",
   description:
     "Search the web for current information. Returns ranked pages with their " +
@@ -63,9 +64,9 @@ const SEARCH_SPEC: ToolSpec = {
     },
     required: ["query"],
   },
-};
+});
 
-const FETCH_SPEC: ToolSpec = {
+const fetchSpec = (): ToolSpec => ({
   name: "keenable_fetch",
   description:
     "Fetch up to 20 web pages and return each one's main content as markdown. " +
@@ -104,13 +105,13 @@ const FETCH_SPEC: ToolSpec = {
     },
     required: ["urls"],
   },
-};
+});
 
-const SPECS = [SEARCH_SPEC, FETCH_SPEC];
+const specs = (): ToolSpec[] => [searchSpec(), fetchSpec()];
 
-export const SEARCH_TOOL: ToolDefinition = { type: "function", function: { ...SEARCH_SPEC } };
+export const SEARCH_TOOL: ToolDefinition = { type: "function", function: searchSpec() };
 
-export const FETCH_TOOL: ToolDefinition = { type: "function", function: { ...FETCH_SPEC } };
+export const FETCH_TOOL: ToolDefinition = { type: "function", function: fetchSpec() };
 
 export const TOOLS: ToolDefinition[] = [SEARCH_TOOL, FETCH_TOOL];
 
@@ -135,10 +136,10 @@ export interface GeminiToolDefinition {
  * Each of `TOOLS`, `ANTHROPIC_TOOLS` and `GEMINI_TOOLS` has its own copy of
  * the schemas, so changing one in place leaves the others as they are.
  */
-export const ANTHROPIC_TOOLS: AnthropicToolDefinition[] = SPECS.map((spec) => ({
+export const ANTHROPIC_TOOLS: AnthropicToolDefinition[] = specs().map((spec) => ({
   name: spec.name,
   description: spec.description,
-  input_schema: structuredClone(spec.parameters),
+  input_schema: spec.parameters,
 }));
 
 /**
@@ -147,11 +148,11 @@ export const ANTHROPIC_TOOLS: AnthropicToolDefinition[] = SPECS.map((spec) => ({
  * For `generateContent`, make a function declaration of each entry's `name`,
  * `description` and `parameters`, the last as `parametersJsonSchema`.
  */
-export const GEMINI_TOOLS: GeminiToolDefinition[] = SPECS.map((spec) => ({
+export const GEMINI_TOOLS: GeminiToolDefinition[] = specs().map((spec) => ({
   type: "function",
   name: spec.name,
   description: spec.description,
-  parameters: structuredClone(spec.parameters),
+  parameters: spec.parameters,
 }));
 
 function parseArguments(args: unknown): Record<string, unknown> {

@@ -27,49 +27,58 @@ type ToolFunction struct {
 var SearchTool = newSearchTool()
 
 // FetchTool is the keenable_fetch function definition. It requires urls.
-var FetchTool = ToolDefinition{
-	Type: "function",
-	Function: ToolFunction{
-		Name: "keenable_fetch",
-		Description: "Fetch up to 20 web pages and return each one's main content as markdown. " +
-			"Use after keenable_search when a search snippet is not enough. Add a prompt " +
-			"to get back only the part you need from long pages.",
-		Parameters: map[string]any{
-			"type": "object",
-			"properties": map[string]any{
-				"urls": map[string]any{
-					"type":        "array",
-					"items":       map[string]any{"type": "string"},
-					"minItems":    1,
-					"maxItems":    20,
-					"description": "The URLs of the pages to read, 1 to 20.",
-				},
-				"max_chars": map[string]any{
-					"type":        "integer",
-					"minimum":     1,
-					"description": "The most characters of content to return for each page.",
-				},
-				"prompt": map[string]any{
-					"type": "string",
-					"description": "An instruction applied to every page; each page's content is then only " +
-						"the answer to it. Use it to get one detail from long pages.",
-				},
-				"max_age_hours": map[string]any{
-					"type":    "number",
-					"minimum": -1,
-					"maximum": 720,
-					"description": "How old Keenable's stored copy may be, in hours; an older copy is read " +
-						"again from the source. 0 reads every page live. -1 reads only the stored " +
-						"copy, never the live page; other negative values are refused.",
-				},
-			},
-			"required": []string{"urls"},
-		},
-	},
-}
+var FetchTool = newFetchTool()
 
 // Tools is keenable_search and keenable_fetch, in that order.
 var Tools = []ToolDefinition{SearchTool, FetchTool}
+
+// newTools builds both tools afresh, so each format owns its schemas.
+func newTools() []ToolDefinition {
+	return []ToolDefinition{newSearchTool(), newFetchTool()}
+}
+
+func newFetchTool() ToolDefinition {
+	return ToolDefinition{
+		Type: "function",
+		Function: ToolFunction{
+			Name: "keenable_fetch",
+			Description: "Fetch up to 20 web pages and return each one's main content as markdown. " +
+				"Use after keenable_search when a search snippet is not enough. Add a prompt " +
+				"to get back only the part you need from long pages.",
+			Parameters: map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"urls": map[string]any{
+						"type":        "array",
+						"items":       map[string]any{"type": "string"},
+						"minItems":    1,
+						"maxItems":    20,
+						"description": "The URLs of the pages to read, 1 to 20.",
+					},
+					"max_chars": map[string]any{
+						"type":        "integer",
+						"minimum":     1,
+						"description": "The most characters of content to return for each page.",
+					},
+					"prompt": map[string]any{
+						"type": "string",
+						"description": "An instruction applied to every page; each page's content is then only " +
+							"the answer to it. Use it to get one detail from long pages.",
+					},
+					"max_age_hours": map[string]any{
+						"type":    "number",
+						"minimum": -1,
+						"maximum": 720,
+						"description": "How old Keenable's stored copy may be, in hours; an older copy is read " +
+							"again from the source. 0 reads every page live. -1 reads only the stored " +
+							"copy, never the live page; other negative values are refused.",
+					},
+				},
+				"required": []string{"urls"},
+			},
+		},
+	}
+}
 
 // AnthropicToolDefinition is a tool in the Anthropic Messages API shape: the
 // schema goes under input_schema.
@@ -93,17 +102,17 @@ type GeminiToolDefinition struct {
 // AnthropicTools is [Tools] in the Anthropic Messages API shape. Pass each
 // tool_use block's name and input to [RunToolCall]. Its schemas are copies, so
 // changing one leaves [Tools] and [GeminiTools] as they are.
-var AnthropicTools = anthropicTools(Tools)
+var AnthropicTools = anthropicTools(newTools())
 
 // GeminiTools is [Tools] in the Gemini Interactions API shape. Pass each
 // function_call step's name and arguments to [RunToolCall]. Its schemas are
 // copies, so changing one leaves [Tools] and [AnthropicTools] as they are.
-var GeminiTools = geminiTools(Tools)
+var GeminiTools = geminiTools(newTools())
 
 func anthropicTools(tools []ToolDefinition) []AnthropicToolDefinition {
 	out := make([]AnthropicToolDefinition, len(tools))
 	for i, t := range tools {
-		out[i] = AnthropicToolDefinition{Name: t.Function.Name, Description: t.Function.Description, InputSchema: cloneSchema(t.Function.Parameters)}
+		out[i] = AnthropicToolDefinition{Name: t.Function.Name, Description: t.Function.Description, InputSchema: t.Function.Parameters}
 	}
 	return out
 }
@@ -111,34 +120,9 @@ func anthropicTools(tools []ToolDefinition) []AnthropicToolDefinition {
 func geminiTools(tools []ToolDefinition) []GeminiToolDefinition {
 	out := make([]GeminiToolDefinition, len(tools))
 	for i, t := range tools {
-		out[i] = GeminiToolDefinition{Type: "function", Name: t.Function.Name, Description: t.Function.Description, Parameters: cloneSchema(t.Function.Parameters)}
+		out[i] = GeminiToolDefinition{Type: "function", Name: t.Function.Name, Description: t.Function.Description, Parameters: t.Function.Parameters}
 	}
 	return out
-}
-
-func cloneSchema(schema map[string]any) map[string]any {
-	out := make(map[string]any, len(schema))
-	for k, v := range schema {
-		out[k] = cloneSchemaValue(v)
-	}
-	return out
-}
-
-func cloneSchemaValue(v any) any {
-	switch v := v.(type) {
-	case map[string]any:
-		return cloneSchema(v)
-	case []any:
-		out := make([]any, len(v))
-		for i, e := range v {
-			out[i] = cloneSchemaValue(e)
-		}
-		return out
-	case []string:
-		return append([]string(nil), v...)
-	default:
-		return v
-	}
 }
 
 func newSearchTool() ToolDefinition {

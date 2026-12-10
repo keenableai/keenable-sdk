@@ -289,8 +289,9 @@ page the way it cites a search result. Arguments may be a JSON string,
 `description`, `input_schema`) and `GeminiTools` in the Gemini Interactions
 shape (`type: "function"`, `name`, `description`, `parameters`). Both marshal
 to the JSON those APIs take. Pass an Anthropic `tool_use` block's `Input`
-(`json.RawMessage`) or a Gemini function call's `Args` (`map[string]any`) to
-`RunToolCall` as it comes. For Gemini's `generateContent`, make a function
+(`json.RawMessage`) or a Gemini Interactions `FunctionCallStep`'s `Arguments`
+(`map[string]any`) to `RunToolCall` as it comes; `generateContent`'s
+`FunctionCall.Args` works the same way. For Gemini's `generateContent`, make a function
 declaration of `Name`, `Description` and `Parameters`, the last as
 `ParametersJsonSchema` (it is JSON Schema, not Gemini's `Schema`). Each of
 `Tools`, `AnthropicTools` and `GeminiTools` has its own copy of the schemas, so

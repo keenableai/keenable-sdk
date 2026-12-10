@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, expectTypeOf, it } from "vitest";
 
 import {
   ANTHROPIC_TOOLS,
@@ -516,6 +516,33 @@ describe("tool formats", () => {
       expect(Object.keys(tool).sort()).toEqual(["description", "input_schema", "name"]);
       expect(tool.input_schema.type).toBe("object");
     }
+  });
+
+  it("fits the provider SDKs' tool types without a cast", () => {
+    // The fields @anthropic-ai/sdk's Tool and @google/genai's interactions
+    // Function tool require; tsc --noEmit fails if the exports stop fitting.
+    type AnthropicTool = {
+      name: string;
+      description?: string;
+      input_schema: {
+        type: "object";
+        properties?: unknown;
+        required?: string[] | null;
+        [key: string]: unknown;
+      };
+    };
+    type GeminiFunctionTool = {
+      type: "function";
+      name?: string;
+      description?: string;
+      parameters?: unknown;
+    };
+    const anthropic: AnthropicTool[] = ANTHROPIC_TOOLS;
+    const gemini: GeminiFunctionTool[] = GEMINI_TOOLS;
+    expectTypeOf(ANTHROPIC_TOOLS[0]!.input_schema.type).toEqualTypeOf<"object">();
+    expectTypeOf(GEMINI_TOOLS[0]!.type).toEqualTypeOf<"function">();
+    expect(anthropic).toHaveLength(2);
+    expect(gemini).toHaveLength(2);
   });
 
   it("each tool format has its own schemas", () => {
