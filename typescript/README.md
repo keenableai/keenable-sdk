@@ -63,15 +63,14 @@ const results = await keenable.search("post-training quantization results", {
 | `snippetMaxLength` | Cap the page text returned per result |
 | `maxResults` | How many results to return, 1 to 50 (default 10) |
 | `queryTime` | Search the index as it stood at that moment (`YYYY-MM-DD`, ISO 8601, or `"7d"`); not a recency filter |
-| `objective` | Optional. Use for multi-step or ambiguous searches; omit for simple lookups. In one to three plain sentences, say what the search is for, what the query leaves out (who, where, when, which sources count) and what earlier searches found. Don't restate the question or include personal or confidential details. At most 1,000 characters. Not sent when empty |
+| `objective` | Strongly encouraged: always fill this in. Write 2-3 natural sentences, with no field labels and no line breaks, that cover: the facts, figures, dates or names a useful page would state (only ones you actually know; never guess); task context the query does not state (who, where, when, eligibility, date window); which kinds of sources count or must be excluded; what is already established from earlier steps; and what is still unknown. Do not paste the conversation. At most 1,000 characters. Not sent when empty |
 | `mode` | Search mode: `"pro"` does deeper retrieval; `"realtime"` gives the fastest response, for latency-sensitive agent loops. Unset, the default, sends no mode, so your organization's default search mode applies: `"pro"` unless Keenable set another |
 | `disableCards` | `true` returns ordinary web pages in place of Keenable's cards (results Keenable writes for prices, exchange rates or company facts, whose URLs expire after one day). Default `false`, which is not sent; a non-boolean throws `KeenableInvalidRequestError`. Works in `"pro"` and `"realtime"` modes; with `mode` unset, the organization's default mode must be `"pro"` or `"realtime"`, so set `mode` explicitly to be sure. In the next release after 0.1.4 |
 | `moderation` | Filter unsafe results: `"moderate"` or `"strict"`. Unset, the default, is no moderation and is not sent. Works in `"pro"` and `"realtime"` modes, and not when the query is a URL (the API answers 400). With `mode` unset, the organization's default mode must be `"pro"` or `"realtime"`; set `mode` explicitly to be sure. |
 | `sessionId` | Your own ID for grouping related requests, such as one agent run's searches and fetches. Sent as the `X-Keenable-Session-Id` header, never in the body. Printable ASCII; surrounding spaces are dropped, and unset or `""` sends no header. The API keeps the first 128 characters. To send it on every call, put the header in `defaultHeaders` |
 | `signal` | An `AbortSignal` to cancel the request |
 
-Pass `objective` when the search serves a larger task or the query alone is
-ambiguous. Keep `query` short but keep its essential search terms: retrieval
+Always pass `objective`. Keep `query` short but keep its essential search terms: retrieval
 reads only `query`, and `objective` only helps rank what it finds:
 
 ```ts

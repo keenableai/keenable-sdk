@@ -106,13 +106,13 @@ async fn main() -> Result<(), keenable::Error> {
 
 </details>
 
-Pass `objective` when the search serves a larger task or the query alone is
-ambiguous. Keep `query` short but keep its essential search terms: retrieval
+Always pass `objective`. Keep `query` short but keep its essential search terms: retrieval
 reads only `query`, and `objective` only helps rank what it finds
 (`objective=` in Python, `objective` in
-TypeScript, `Objective` in Go, `objective` on `SearchOptions` in Rust). Optional; one to
-three plain sentences on what the search is for, what the query leaves out and what
-earlier searches found, at most 1,000 characters:
+TypeScript, `Objective` in Go, `objective` on `SearchOptions` in Rust). Write two to three
+natural sentences on the facts a useful page would state, the context the query leaves
+out, which sources count, what earlier steps found and what is still unknown, at most
+1,000 characters:
 
 ```python
 results = keenable.search(
