@@ -37,7 +37,8 @@ python)
   else
     "$work/venv/bin/pip" install --quiet keenable
   fi
-  "$work/venv/bin/python" "$here/smoke.py"
+  # -I: import keenable from the venv, never from an ambient PYTHONPATH.
+  "$work/venv/bin/python" -I "$here/smoke.py"
   ;;
 typescript)
   # Node 22.18+ runs smoke.ts directly (type stripping).

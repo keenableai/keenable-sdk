@@ -16,8 +16,12 @@ const QUESTION = 'What did Cerebras announce most recently, and when?';
 const keenable = new Keenable({ apiKey: process.env['KEENABLE_API_KEY'] });
 const cerebras = new Cerebras({ apiKey: process.env['CEREBRAS_API_KEY'] });
 
+/** @typedef {{ role: 'system' | 'user', content: string }} TextMessage */
+/** @typedef {{ role: 'assistant', content?: string | null, tool_calls?: unknown[] }} AssistantMessage */
+/** @typedef {{ role: 'tool', tool_call_id: string, content: string }} ToolMessage */
+
 // The conversation grows with assistant and tool messages as the model works.
-/** @type {Array<Record<string, unknown>>} */
+/** @type {Array<TextMessage | AssistantMessage | ToolMessage>} */
 const messages = [
   {
     role: 'system',

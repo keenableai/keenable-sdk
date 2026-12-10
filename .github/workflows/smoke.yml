@@ -52,9 +52,9 @@ jobs:
           SDK: ${{ matrix.sdk }}
           SOURCE: ${{ matrix.source }}
         run: |
-          echo "::error title=Live smoke failed::The $SDK SDK ($SOURCE) could not search or fetch against the production API. See the step above for the request and the reason."
+          echo "::error title=Live smoke failed::The $SDK smoke job ($SOURCE) failed. Check the failing step: setup, the SDK install or build, or the search and fetch calls."
           {
             echo "### Live smoke failed: $SDK ($SOURCE)"
             echo
-            echo "The $SDK SDK, installed from $SOURCE, failed a keyless search or fetch against the production API."
+            echo "The $SDK smoke job, SDK installed from $SOURCE, failed. The failing step's log shows whether toolchain setup, the SDK install or build, or a keyless search or fetch against the production API broke."
           } >> "$GITHUB_STEP_SUMMARY"
