@@ -257,6 +257,12 @@ For Gemini's `generate_content`, make a function declaration of each
 Each of `TOOLS`, `ANTHROPIC_TOOLS` and `GEMINI_TOOLS` has its own copy of the
 schemas, so changing one in place leaves the others as they are.
 
+They are typed as Keenable's own TypedDicts (`ToolDefinition`,
+`AnthropicToolDefinition`, `GeminiToolDefinition`). The provider SDKs' tool
+param types have extra optional keys, so a type checker wants a `cast` when you
+pass them there, for example
+`cast("list[anthropic.types.ToolParam]", ANTHROPIC_TOOLS)`.
+
 The model may set `site`, `exclude_domains`, `published_after`, `objective`,
 `disable_cards` and `moderation` on search. The other filters stay on
 `search()` for you to set yourself.

@@ -24,7 +24,7 @@ from __future__ import annotations
 
 import copy
 import json
-from typing import Any, Callable, NamedTuple
+from typing import Any, Callable, Literal, NamedTuple, TypedDict, Union
 
 from ._filters import tool_filter_kwargs, tool_properties
 from .client import AsyncKeenable, Keenable
@@ -37,11 +37,64 @@ __all__ = [
     "GEMINI_TOOLS",
     "SEARCH_TOOL",
     "TOOLS",
+    "AnthropicToolDefinition",
+    "GeminiToolDefinition",
+    "JSONValue",
+    "ToolDefinition",
+    "ToolFunction",
+    "ToolInputSchema",
     "arun_tool_call",
     "run_tool_call",
 ]
 
-SEARCH_TOOL: dict[str, Any] = {
+# Union, not |: Python 3.9 evaluates this alias at runtime.
+JSONValue = Union[
+    str, int, float, bool, None, list["JSONValue"], dict[str, "JSONValue"]
+]
+"""Any JSON value."""
+
+
+class ToolInputSchema(TypedDict):
+    """The JSON Schema of a tool's arguments: always an object."""
+
+    type: Literal["object"]
+    properties: dict[str, dict[str, JSONValue]]
+    required: list[str]
+
+
+class ToolFunction(TypedDict):
+    """The function half of a :class:`ToolDefinition`."""
+
+    name: str
+    description: str
+    parameters: ToolInputSchema
+
+
+class ToolDefinition(TypedDict):
+    """An OpenAI-compatible function tool."""
+
+    type: Literal["function"]
+    function: ToolFunction
+
+
+class AnthropicToolDefinition(TypedDict):
+    """A tool in the Anthropic Messages API shape."""
+
+    name: str
+    description: str
+    input_schema: ToolInputSchema
+
+
+class GeminiToolDefinition(TypedDict):
+    """A function tool in the Gemini Interactions API shape."""
+
+    type: Literal["function"]
+    name: str
+    description: str
+    parameters: ToolInputSchema
+
+
+SEARCH_TOOL: ToolDefinition = {
     "type": "function",
     "function": {
         "name": "keenable_search",
@@ -68,7 +121,7 @@ SEARCH_TOOL: dict[str, Any] = {
     },
 }
 
-FETCH_TOOL: dict[str, Any] = {
+FETCH_TOOL: ToolDefinition = {
     "type": "function",
     "function": {
         "name": "keenable_fetch",
@@ -120,9 +173,9 @@ FETCH_TOOL: dict[str, Any] = {
     },
 }
 
-TOOLS: list[dict[str, Any]] = [SEARCH_TOOL, FETCH_TOOL]
+TOOLS: list[ToolDefinition] = [SEARCH_TOOL, FETCH_TOOL]
 
-ANTHROPIC_TOOLS: list[Any] = [
+ANTHROPIC_TOOLS: list[AnthropicToolDefinition] = [
     {
         "name": tool["function"]["name"],
         "description": tool["function"]["description"],
@@ -133,11 +186,11 @@ ANTHROPIC_TOOLS: list[Any] = [
 """``TOOLS`` in the Anthropic Messages API shape, for ``messages.create``.
 
 Pass each ``tool_use`` block's ``name`` and ``input`` to :func:`run_tool_call`.
-Typed ``list[Any]`` so it type-checks as the Anthropic SDK's tool params. Each
-schema is a copy, so changing it leaves ``TOOLS`` and ``GEMINI_TOOLS`` alone.
+Each schema is a copy, so changing it leaves ``TOOLS`` and ``GEMINI_TOOLS``
+alone.
 """
 
-GEMINI_TOOLS: list[Any] = [
+GEMINI_TOOLS: list[GeminiToolDefinition] = [
     {
         "type": "function",
         "name": tool["function"]["name"],
@@ -151,9 +204,8 @@ GEMINI_TOOLS: list[Any] = [
 Pass each ``function_call`` step's ``name`` and ``arguments`` to
 :func:`run_tool_call`. For ``generate_content``, make a function declaration
 of each entry's ``name``, ``description`` and ``parameters`` as
-``parameters_json_schema``. Typed ``list[Any]`` so it type-checks as the Gemini
-SDK's tool params. Each schema is a copy, so changing it leaves ``TOOLS`` and
-``ANTHROPIC_TOOLS`` alone.
+``parameters_json_schema``. Each schema is a copy, so changing it leaves
+``TOOLS`` and ``ANTHROPIC_TOOLS`` alone.
 """
 
 
