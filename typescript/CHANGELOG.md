@@ -6,6 +6,17 @@ All notable changes to the `keenable` npm package. Versions follow
 ## Unreleased
 
 - **Changed (behaviour):** `search()`, `fetch()` and the other calls no longer retry a target error other than `target_timeout` (such as `target_unreachable` or the site's own `target_rate_limited`), or a `payment_*` error, even when the API marks it `retryable`. The API has already tried the site before answering, so each SDK retry read the site again, and a site that had just answered 429 was read once more. `KeenableAPIError.retryable` still carries the API's value, so you can try again later yourself. Other errors are retried as before.
+
+## 0.6.0
+
+- **Changed (breaking):** The primary monitors client now uses Live Monitors v2. Use `monitorsV1` for v1 topic and page monitors. V2 supports bulk operations, delivery usage and result pagination.
+- **Changed (breaking):** Live Monitors v2 `schedule` is `"live"` or a `LiveSchedule` (`interval`, or `cron` with `timezone`), never `null` (`LiveScheduleValue`). Send `schedule: "live"` for live delivery; a `create()` without a schedule delivers every 10 minutes.
+- **Changed:** `update()` and `updateMany()` take a partial `search`: only the search fields you send change, and the rest keep their values.
+- **Added:** `snippetMaxLength` on `create()`, `update()`, `updateMany()` and `LiveMonitor`: 180 to 10,000 characters, `null` for the snippet's own length.
+- **Added:** `LiveMonitor.deletedAt`; `status` can be `"deleted"`. `delete()` returns the deleted monitor with `deletedAt` and `restorableUntil`; `restore()` brings it back until then.
+- **Changed (breaking):** `deleteMany()` returns a `LiveBulkDeleteResult` (`affected`, `notFound`, `data`: the deleted monitors); `updateMany()` returns a `LiveBulkUpdateResult`. `deliveryPage()` returns a `LiveResultPage`.
+- **Changed:** `LiveDelivery.usage` is a `LiveUsage` with `Money` amounts. Delivery ids are strings such as `dlv_123`, and so are the `after` cursor and a delivery's result cursor (`dlv_123.50`, with its `next_url`).
+- **Changed:** a v2 webhook event's `data.monitor` is the whole `LiveMonitor` (`monitor.created`, `updated`, `deleted`, `restored`, `paused`, `resumed`).
 - **Added:** `VERSION`, the installed SDK version as a string, the same value the `User-Agent` header carries. Python (`__version__`), Go (`Version`) and Rust (`VERSION`) already export it.
 
 ## 0.5.0

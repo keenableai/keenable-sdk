@@ -3,6 +3,18 @@
 ## Unreleased
 
 - **Changed (behaviour):** `Search`, `Fetch` and the other calls no longer retry a target error other than `target_timeout` (such as `target_unreachable` or the site's own `target_rate_limited`), or a `payment_*` error, even when the API marks it `Retryable`. The API has already tried the site before answering, so each SDK retry read the site again, and a site that had just answered 429 was read once more. `APIError.Retryable` still carries the API's value, so you can try again later yourself. Other errors are retried as before.
+
+## 0.6.0
+
+- **Changed (breaking):** The primary monitors client now uses Live Monitors v2. Use `MonitorsV1` for v1 topic and page monitors. V2 supports bulk operations, delivery usage and result pagination.
+- **Changed (breaking):** Live Monitors v2 schedules read and write `"live"`: `ScheduleLive()` makes one and `LiveSchedule.IsLive()` tells it apart; decoding a monitor with `"schedule":"live"` no longer fails. A nil `LiveCreateParams.Schedule` is left out and delivers every 10 minutes; nothing sends a null schedule.
+- **Added:** `LiveCreateParams.SnippetMaxLength` and `LiveMonitor.SnippetMaxLength` (180 to 10,000 characters; nil for the snippet's own length), and `snippet_max_length` in `Update` and `UpdateMany`.
+- **Added:** `LiveMonitor.DeletedAt`; `Status` can be `deleted`. `Delete` returns the deleted monitor with `DeletedAt` and `RestorableUntil`; `Restore` brings it back until then.
+- **Changed (breaking):** `DeleteMany` returns a `LiveBulkDeleteResult` with `Data`, the deleted monitors; `UpdateMany` returns a `LiveBulkUpdateResult` (it was `LiveBulkResult`).
+- **Changed (breaking):** `LiveDelivery.Usage` is a `*LiveUsage` (`Items` of `SKU`, `Quantity`, `Price`, and `Total`, as `Money`), not raw JSON. Delivery ids are strings such as `dlv_123`, and so are the `after` cursor and a delivery's result cursor (`dlv_123.50`, with its `next_url`).
+- **Changed (breaking):** a v2 webhook event's monitor is `WebhookEventData.LiveMonitor`, the whole v2 monitor; `Monitor` is set only for v1 monitors. The v2 fields added to `Monitor`, `MonitorSearch` and `MonitorSchedule` for signed events are gone.
+- **Fixed:** formatting a v1 `Monitor` or a `List` with `fmt` (`%v`, `%+v`, `%#v`) no longer prints `Raw`, which holds the webhook secret in the response to `Create`. The v2 `LiveWebhook` formats without `Secret` and `Headers`.
+
 ## 0.5.0
 
 - **Added:** `SessionID` on `SearchOptions` and `FetchOptions`: your own ID for grouping related requests, such as one agent run's searches and fetches. It is sent as the `X-Keenable-Session-Id` header, keyed or keyless, never in the body, and replaces a header of that name from `Options.Headers` or `RequestOptions.Headers`. Printable ASCII only (U+0020 to U+007E): anything else is an `InvalidRequestError` and sends nothing. Surrounding spaces are dropped and empty means unset. The API keeps the first 128 characters. Put the header in `Options.Headers` to send it on every call.

@@ -178,32 +178,29 @@ and the [cookbook](https://docs.keenable.ai/cookbook) cover more patterns.
 
 ## Monitors
 
-A search monitor is a standing search: it watches the web for a topic and
-reports every new result that matches, by webhook, in scheduled runs, or when
-you poll it. A page monitor watches one page and reports the changes worth
-telling. Every SDK has a `monitors` namespace for
-`https://api.keenable.ai/v1/monitors` (create, list, get, update, pause,
-resume, delete, trigger, runs, results, versions, deliveries, stats, bulk) and a
-`verify_webhook` helper for the signed deliveries. Monitors need an API key.
+A Live Monitor is a standing search: it watches the web for a topic and
+delivers the new results, by webhook and in a list you read when you like.
+`client.monitors` is the Live Monitors client in every SDK.
 
 ```python
 from keenable import Keenable
 
-keenable = Keenable()  # reads KEENABLE_API_KEY
-monitor = keenable.monitors.create(search={"query": "new open-weights LLM releases"})
-for result in keenable.monitors.results(monitor.id):
-    print(result.title, result.url)
-
-pricing = keenable.monitors.create(
-    type="page",
-    page={"url": "https://example.com/pricing", "watch_for": "plan prices"},
-    schedule={"type": "interval", "value": "6h"},
-)
-for version in keenable.monitors.versions(pricing.id):
-    print(version.version, version.summary)
+with Keenable() as client:
+    funding = client.monitors.create(
+        search={"query": "Funding rounds for AI infrastructure startups"}
+    )  # no schedule: a delivery every 10 minutes
+    breaches = client.monitors.create(
+        search={"query": "Data breaches and zero-day exploits"}, schedule="live"
+    )  # each result as soon as it is found
+    for delivery in client.monitors.deliveries(funding.id).data:
+        for result in delivery.results:
+            print(result.title, result.url)
 ```
 
-See each SDK's README for the full list, and [`examples/monitors`](./examples/monitors).
+Each SDK's README covers schedules, deliveries, webhooks and the full list of
+methods. The v1 Monitors client (`monitors_v1` in Python, `monitorsV1` in
+TypeScript, `MonitorsV1` in Go, `monitors_v1()` in Rust) is deprecated and will
+be removed on 9 March 2027.
 
 ## Examples
 
@@ -211,12 +208,11 @@ See each SDK's README for the full list, and [`examples/monitors`](./examples/mo
   live web results, and letting it call Keenable as a tool. Python and Node.
 - [`examples/domain-filters/`](./examples/domain-filters) - keeping sites out
   of the results with `exclude_domains`. Python and TypeScript.
-- [`examples/monitors/`](./examples/monitors) - a monitor that reads new results
-  and a webhook receiver that verifies deliveries, and a page monitor that
-  watches a pricing page (`pricing_page.py`, `pricing_page.ts`). Python and
-  TypeScript; Go
-  in [`go/example/monitors`](./go/example/monitors), Rust in
-  [`rust/examples/monitors.rs`](./rust/examples/monitors.rs).
+- [`examples/monitors/`](./examples/monitors) - a Live Monitor whose
+  deliveries are read after a saved delivery ID. Python and TypeScript; Go in
+  [`go/example/monitors`](./go/example/monitors) and Rust in
+  [`rust/examples/monitors.rs`](./rust/examples/monitors.rs), with a webhook
+  handler that verifies deliveries.
 
 ## Documentation for partners
 

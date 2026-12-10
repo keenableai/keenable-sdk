@@ -72,3 +72,5 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// The `reqwest` this crate is built on, for [`Options::http_client`].
 pub use reqwest;
+
+pub use monitors::live::*;

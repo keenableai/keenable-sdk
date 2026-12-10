@@ -30,6 +30,8 @@ import type {
 } from "../src/index.js";
 import { backoffMs, retryAfterHeader } from "../src/client.js";
 import { SEARCH_FILTERS } from "../src/filters.js";
+import type { LiveMonitor } from "../src/live-monitors.js";
+import type { Monitor } from "../src/monitors.js";
 
 type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 
@@ -117,6 +119,7 @@ interface Fixture {
     tolerance: number;
     valid: boolean;
     type: string | null;
+    monitor: Record<string, unknown> | null;
   }[];
 }
 
@@ -685,6 +688,39 @@ describe("the whole-attempt deadline", () => {
   });
 });
 
+function webhookMonitor(monitor: Monitor | LiveMonitor | undefined): Record<string, unknown> | null {
+  if (monitor === undefined) return null;
+  if ("maxResults" in monitor) {
+    const schedule = monitor.schedule;
+    return {
+      version: "v2",
+      id: monitor.id,
+      status: monitor.status,
+      schedule:
+        schedule === "live" || schedule === undefined || schedule === null
+          ? (schedule ?? null)
+          : {
+              interval: schedule.interval ?? null,
+              cron: schedule.cron ?? null,
+              timezone: schedule.timezone ?? null,
+            },
+      max_results: monitor.maxResults,
+      min_importance: monitor.minImportance,
+      snippet_max_length: monitor.snippetMaxLength,
+      deleted_at: monitor.deletedAt ?? null,
+      restorable_until: monitor.restorableUntil ?? null,
+    };
+  }
+  const schedule = monitor.schedule;
+  return {
+    version: "v1",
+    id: monitor.id,
+    status: monitor.status,
+    type: monitor.type,
+    schedule: schedule ? { type: schedule.type, value: schedule.value, timezone: schedule.timezone } : null,
+  };
+}
+
 describe("webhook", () => {
   it.each(FIXTURE.webhook.map((c) => [c.name, c] as const))("%s", async (_name, c) => {
     const verify = verifyWebhook(new TextEncoder().encode(c.body), c.headers, c.secret, {
@@ -692,7 +728,25 @@ describe("webhook", () => {
       now: c.now,
     });
     if (c.valid) {
-      expect((await verify).type).toBe(c.type);
+      const event = await verify;
+      expect(event.type).toBe(c.type);
+      if (event.type === "monitor.delivered") {
+        expect(event.data.monitor).toBeUndefined();
+        expect(event.data.delivery).toMatchObject({
+          id: "dlv_41",
+          nextCursor: "dlv_41.50",
+          nextUrl: "https://api.keenable.ai/v2/monitors/mon_test01/deliveries/dlv_41?cursor=dlv_41.50",
+          results: [{ duplicates: 2, sourceUrl: "https://example.com/feed" }],
+          usage: {
+            items: [
+              { sku: "monitors.delivery", quantity: 1 },
+              { sku: "monitors.extra_result", quantity: 5 },
+            ],
+            total: { amountDecimal: "0.007", currency: "usd" },
+          },
+        });
+      }
+      expect(webhookMonitor(event.data.monitor)).toEqual(c.monitor);
     } else {
       await expect(verify).rejects.toBeInstanceOf(WebhookVerificationError);
     }

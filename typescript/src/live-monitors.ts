@@ -1,0 +1,370 @@
+import type { Money, RequestOptions } from "./types.js";
+import { KeenableAPIError } from "./errors.js";
+import { objects, toMoney } from "./internal.js";
+import { newKey, segment, type MonitorCall, type Send } from "./monitors.js";
+
+export type LiveImportance = "regular" | "notable" | "major";
+export type LiveEvent =
+  | "monitor.delivered"
+  | "monitor.created"
+  | "monitor.updated"
+  | "monitor.deleted"
+  | "monitor.restored"
+  | "monitor.paused"
+  | "monitor.resumed";
+export interface LiveSearch {
+  query: string;
+  objective?: string | null;
+  excludeDomains?: string[] | null;
+  moderation?: "moderate" | "strict" | "" | null;
+}
+/**
+ * A delivery every `interval` ("6h", "90m"; from 5m), or at the times of
+ * `cron` in `timezone` (UTC when not sent).
+ */
+export type LiveSchedule =
+  | { interval: string; cron?: never; timezone?: never }
+  | { cron: string; timezone?: string; interval?: never };
+/**
+ * `"live"` delivers each result as soon as it is found. Leave `schedule` out
+ * on create for a delivery every 10 minutes; it is never null.
+ */
+export type LiveScheduleValue = LiveSchedule | "live";
+export interface LiveWebhookInput {
+  url: string;
+  events?: LiveEvent[];
+  headers?: Record<string, string> | null;
+}
+export interface LiveWebhook {
+  url: string;
+  events: LiveEvent[];
+  secret?: string;
+}
+export interface LiveFields {
+  name?: string;
+  search?: LiveSearch;
+  schedule?: LiveScheduleValue;
+  webhook?: LiveWebhookInput | null;
+  deduplicate?: boolean;
+  maxResults?: number | null;
+  /** Most characters of a result's snippet, 180 to 10,000; null keeps the snippet's own length. */
+  snippetMaxLength?: number | null;
+  minImportance?: LiveImportance;
+  metadata?: Record<string, string>;
+}
+export interface LiveMonitor {
+  id: string;
+  name: string;
+  search: {
+    query: string;
+    objective: string | null;
+    excludeDomains: string[] | null;
+    moderation: "moderate" | "strict";
+  };
+  status: "active" | "paused" | "deleted";
+  pausedReason?: "client" | "internal_error" | "insufficient_credits";
+  schedule: LiveScheduleValue;
+  webhook?: LiveWebhook;
+  deduplicate?: boolean;
+  maxResults: number | null;
+  snippetMaxLength: number | null;
+  minImportance: LiveImportance;
+  metadata?: Record<string, string> | null;
+  lastDeliveryAt: string | null;
+  nextDeliveryAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  /** On a deleted monitor: when it was deleted. */
+  deletedAt?: string;
+  /** On a deleted monitor: until when `restore()` brings it back. */
+  restorableUntil?: string;
+  requestId?: string;
+}
+export interface LiveResult {
+  sourceUrl?: string | null;
+  duplicates?: number;
+  duplicateOf?: string | null;
+  id: string;
+  url: string;
+  title: string;
+  snippet: string;
+  publishedAt?: string;
+  acquiredAt?: string;
+  matchedAt: string;
+  importance: LiveImportance;
+}
+/** What a delivery was billed: one item per SKU, and the total. */
+export interface LiveUsage {
+  items: { sku: string; quantity: number; price: Money }[];
+  total: Money;
+}
+export interface LiveDelivery {
+  usage?: LiveUsage;
+  /** `dlv_` and a number, growing; pass it as `after`. */
+  id: string;
+  deliveredAt: string;
+  results: LiveResult[];
+  truncated: boolean;
+  nextCursor: string | null;
+  nextUrl: string | null;
+  reason: "insufficient_credits" | null;
+  webhookStatus: "pending" | "sent" | "failed" | null;
+  webhookStatusCode: number | null;
+}
+type Selector =
+  | { ids: string[]; filter?: never }
+  | {
+      filter: {
+        status?: string;
+        name?: string;
+        metadata?: Record<string, string>;
+      };
+      ids?: never;
+    };
+export interface LiveBulkUpdateResult {
+  affected: string[];
+  notFound: string[];
+  secrets?: { id: string; webhook: { secret: string } }[];
+}
+export interface LiveBulkDeleteResult {
+  affected: string[];
+  notFound: string[];
+  /** The deleted monitors. */
+  data: LiveMonitor[];
+}
+export type LiveResultPage = Pick<LiveDelivery, "results" | "nextCursor" | "nextUrl">;
+export interface LivePage<T> {
+  data: T[];
+  hasMore: boolean;
+  nextCursor?: string | null;
+  requestId?: string;
+}
+/** Only the fields sent change; inside `search`, the fields left out keep their values. */
+type Patch = Omit<LiveFields, "search"> & {
+  search?: Partial<LiveSearch>;
+  status?: "active" | "paused";
+};
+type ListOptions = RequestOptions & {
+  status?: "active" | "paused" | "deleted";
+  name?: string;
+  metadata?: Record<string, string>;
+  limit?: number;
+  cursor?: string;
+};
+
+function convert(value: unknown, toWire: boolean): unknown {
+  if (toWire && typeof value === "number" && !Number.isFinite(value)) {
+    throw new TypeError("Monitor numeric fields must be finite");
+  }
+  if (Array.isArray(value)) return value.map((v) => convert(v, toWire));
+  if (value === null || typeof value !== "object") return value;
+  const result: Record<string, unknown> = {};
+  for (const [key, val] of Object.entries(value)) {
+    if (val === undefined) continue;
+    const name = toWire
+      ? key.replace(/[A-Z]/g, (c) => "_" + c.toLowerCase())
+      : key.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase());
+    result[name] =
+      key === "metadata" || key === "headers" ? val : convert(val, toWire);
+  }
+  return result;
+}
+/** @internal Decode the same delivery shape returned by REST and signed webhooks. */
+export function decodeLiveMonitor(raw: Record<string, unknown>): LiveMonitor {
+  return convert(raw, false) as LiveMonitor;
+}
+
+export function decodeLiveDelivery(raw: Record<string, unknown>): LiveDelivery {
+  const delivery = convert(raw, false) as LiveDelivery;
+  const usage = raw.usage;
+  if (usage !== null && typeof usage === "object" && !Array.isArray(usage)) {
+    const wire = usage as Record<string, unknown>;
+    delivery.usage = {
+      items: objects(wire.items).map((entry) => {
+        return {
+          sku: typeof entry.sku === "string" ? entry.sku : "",
+          quantity: typeof entry.quantity === "number" ? entry.quantity : 0,
+          price: toMoney(entry.price),
+        };
+      }),
+      total: toMoney(wire.total),
+    };
+  }
+  return delivery;
+}
+
+function livePage<T>(
+  reply: { data: Record<string, unknown>; requestId?: string; status?: number },
+  decode: (row: Record<string, unknown>) => T,
+): LivePage<T> {
+  const { data: rows, ...meta } = reply.data;
+  const requestId = reply.requestId;
+  const malformed = (what: string) =>
+    new KeenableAPIError(
+      `Unexpected response from the Keenable API: ${what}. Retry the request. If it keeps failing, confirm KEENABLE_API_URL.`,
+      reply.status ?? 200,
+      undefined,
+      { requestId },
+    );
+  if (!Array.isArray(rows)) throw malformed("data must be a list");
+  const records = objects(rows);
+  if (records.length !== rows.length) throw malformed("each entry of data must be an object");
+  const page = convert(meta, false) as Omit<LivePage<T>, "data">;
+  return { ...page, data: records.map(decode), ...(requestId && { requestId }) };
+}
+
+const path = (id: string, suffix = "") =>
+  "monitors/" + segment("monitor id", id) + suffix;
+export class LiveMonitors {
+  constructor(private readonly send: Send) {}
+  private async call<T>(
+    method: MonitorCall["method"],
+    path: string,
+    options: RequestOptions,
+    body?: object,
+    query?: Record<string, string>,
+    key?: string,
+  ): Promise<T> {
+    const { data, requestId } = await this.wire(method, path, options, body, query, key);
+    return { ...(convert(data, false) as object), ...(requestId && { requestId }) } as T;
+  }
+  private async wire(
+    method: MonitorCall["method"],
+    path: string,
+    options: RequestOptions,
+    body?: object,
+    query?: Record<string, string>,
+    key?: string,
+  ) {
+    return this.send(
+      {
+        method,
+        path,
+        version: "v2",
+        safe: method === "GET" || !!key,
+        body: convert(body, true) as Record<string, unknown> | undefined,
+        query,
+        headers: key ? { "Idempotency-Key": key } : undefined,
+      },
+      options,
+    );
+  }
+  async create(
+    params: LiveFields & {
+      search: LiveSearch;
+      idempotencyKey?: string;
+    } & RequestOptions,
+  ): Promise<LiveMonitor> {
+    const { signal, timeoutMs, maxRetries, headers, idempotencyKey, ...body } =
+      params;
+    return this.call(
+      "POST",
+      "monitors",
+      { signal, timeoutMs, maxRetries, headers },
+      body,
+      undefined,
+      idempotencyKey || newKey(),
+    );
+  }
+  async deliveryPage(
+    id: string,
+    deliveryId: string,
+    cursor: string,
+    options: RequestOptions = {},
+  ): Promise<LiveResultPage> {
+    return this.call(
+      "GET",
+      path(id, "/deliveries/" + segment("delivery id", deliveryId)),
+      options,
+      undefined,
+      { cursor },
+    );
+  }
+  async createMany(
+    monitors: (LiveFields & { search: LiveSearch })[],
+    options: RequestOptions & { idempotencyKey?: string } = {},
+  ): Promise<{ data: LiveMonitor[] }> {
+    const { idempotencyKey, ...opts } = options;
+    return this.call(
+      "POST",
+      "monitors",
+      opts,
+      { monitors },
+      undefined,
+      idempotencyKey || newKey(),
+    );
+  }
+  async updateMany(
+    selector: Selector,
+    changes: Patch,
+    options: RequestOptions = {},
+  ): Promise<LiveBulkUpdateResult> {
+    return this.call("PATCH", "monitors", options, {
+      ...selector,
+      set: changes,
+    });
+  }
+  async deleteMany(
+    selector: Selector,
+    options: RequestOptions = {},
+  ): Promise<LiveBulkDeleteResult> {
+    return this.call("DELETE", "monitors", options, selector);
+  }
+  async list(params: ListOptions = {}): Promise<LivePage<LiveMonitor>> {
+    const { status, name, limit, cursor, metadata, ...opts } = params;
+    const q: Record<string, string> = {};
+    for (const [k, v] of Object.entries({ status, name, limit, cursor }))
+      if (v !== undefined) q[k] = String(v);
+    for (const [k, v] of Object.entries(metadata ?? {}))
+      q["metadata[" + k + "]"] = v;
+    return livePage(await this.wire("GET", "monitors", opts, undefined, q), decodeLiveMonitor);
+  }
+  async *listAll(params: ListOptions = {}): AsyncGenerator<LiveMonitor> {
+    let cursor = params.cursor;
+    do {
+      const page = await this.list({ ...params, cursor });
+      yield* page.data;
+      cursor = page.hasMore ? (page.nextCursor ?? undefined) : undefined;
+    } while (cursor);
+  }
+  async get(id: string, options: RequestOptions = {}): Promise<LiveMonitor> {
+    return this.call("GET", path(id), options);
+  }
+  async update(id: string, params: Patch & RequestOptions): Promise<LiveMonitor> {
+    const { signal, timeoutMs, maxRetries, headers, ...body } = params;
+    return this.call(
+      "PATCH",
+      path(id),
+      { signal, timeoutMs, maxRetries, headers },
+      body,
+    );
+  }
+  async pause(id: string, options: RequestOptions = {}): Promise<LiveMonitor> {
+    return this.update(id, { ...options, status: "paused" });
+  }
+  async resume(id: string, options: RequestOptions = {}): Promise<LiveMonitor> {
+    return this.update(id, { ...options, status: "active" });
+  }
+  async trigger(id: string, options: RequestOptions = {}): Promise<LiveMonitor> {
+    return this.call("POST", path(id, "/trigger"), options);
+  }
+  async restore(id: string, options: RequestOptions = {}): Promise<LiveMonitor> {
+    return this.call("POST", path(id, "/restore"), options);
+  }
+  async delete(id: string, options: RequestOptions = {}): Promise<LiveMonitor> {
+    return this.call("DELETE", path(id), options);
+  }
+  async deliveries(
+    id: string,
+    params: RequestOptions & { after?: string; limit?: number } = {},
+  ): Promise<LivePage<LiveDelivery>> {
+    const { after, limit, ...options } = params;
+    const q: Record<string, string> = {};
+    if (after !== undefined) q.after = after;
+    if (limit !== undefined) q.limit = String(limit);
+    return livePage(
+      await this.wire("GET", path(id, "/deliveries"), options, undefined, q),
+      decodeLiveDelivery,
+    );
+  }
+}

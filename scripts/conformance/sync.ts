@@ -317,6 +317,10 @@ function deadline(): Obj {
 }
 
 const WEBHOOK_HEADERS = ["webhook-id", "webhook-timestamp", "webhook-signature"];
+const WEBHOOK_MONITOR_KEYS: Record<string, string[]> = {
+  v1: ["version", "id", "status", "type", "schedule"],
+  v2: ["version", "id", "status", "schedule", "max_results", "min_importance", "snippet_max_length", "deleted_at", "restorable_until"],
+};
 
 function webhooks(): Obj[] {
   const source = load("webhook.json");
@@ -338,6 +342,14 @@ function webhooks(): Obj[] {
       if (value !== null) sent[upper ? key.toUpperCase() : key] = value;
     }
     if (item.valid === true && typeof item.type !== "string") fail(`webhook ${name}: a valid case names its type`);
+    const monitor = (item.monitor as Obj | undefined) ?? null;
+    if (monitor !== null) {
+      if (item.valid !== true) fail(`webhook ${name}: only a valid case expects a monitor`);
+      const keys = WEBHOOK_MONITOR_KEYS[monitor.version as string];
+      if (!keys) fail(`webhook ${name}: monitor.version is v1 or v2`);
+      const given = Object.keys(monitor).sort().join(",");
+      if (given !== [...keys].sort().join(",")) fail(`webhook ${name}: a ${monitor.version} monitor names ${keys.join(", ")}`);
+    }
     return {
       name,
       secret: (item.secret ?? source.secret) as string,
@@ -347,6 +359,7 @@ function webhooks(): Obj[] {
       tolerance: (item.tolerance as number | undefined) ?? 300,
       valid: item.valid as boolean,
       type: (item.type as string | undefined) ?? null,
+      monitor,
     };
   });
 }

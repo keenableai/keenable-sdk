@@ -127,7 +127,8 @@ type Client struct {
 	defaultHeaders map[string]string
 	// Monitors is Keenable Monitors: standing searches that report new results
 	// as they appear. It needs an API key.
-	Monitors *MonitorsService
+	Monitors   *LiveMonitorsService
+	MonitorsV1 *MonitorsService
 }
 
 // RequestOptions are per-call transport settings. Each overrides the client's
@@ -308,7 +309,8 @@ func New(opts *Options) (*Client, error) {
 		maxRetries:     maxRetries,
 		defaultHeaders: headers,
 	}
-	c.Monitors = &MonitorsService{client: c}
+	c.MonitorsV1 = &MonitorsService{client: c}
+	c.Monitors = &LiveMonitorsService{transport: c.MonitorsV1}
 	if opts.HTTPClient != nil {
 		c.http = opts.HTTPClient
 		c.clientTimeout = opts.HTTPClient.Timeout
@@ -610,24 +612,30 @@ func (c *Client) do(ctx context.Context, method, endpoint string, body []byte, q
 // headers. When safe is false (a call that may act twice), only a 429 is
 // retried: the API sends it before doing anything.
 func (c *Client) send(ctx context.Context, method, rawURL string, body []byte, opts *RequestOptions, extraHeaders map[string]string, safe bool) (map[string]any, string, error) {
+	data, id, _, err := c.sendStatus(ctx, method, rawURL, body, opts, extraHeaders, safe)
+	return data, id, err
+}
+
+// sendStatus is send that also returns the HTTP status of the reply.
+func (c *Client) sendStatus(ctx context.Context, method, rawURL string, body []byte, opts *RequestOptions, extraHeaders map[string]string, safe bool) (map[string]any, string, int, error) {
 	timeout := c.sdkTimeout
 	retries := c.maxRetries
 	var extra map[string]string
 	if opts != nil {
 		if opts.Timeout != nil {
 			if *opts.Timeout <= 0 {
-				return nil, "", &InvalidRequestError{msg: fmt.Sprintf("RequestOptions.Timeout must be more than zero, got %s. Leave it nil to keep the client's.", *opts.Timeout)}
+				return nil, "", 0, &InvalidRequestError{msg: fmt.Sprintf("RequestOptions.Timeout must be more than zero, got %s. Leave it nil to keep the client's.", *opts.Timeout)}
 			}
 			timeout = *opts.Timeout
 		}
 		if opts.MaxRetries != nil {
 			if *opts.MaxRetries < 0 {
-				return nil, "", &InvalidRequestError{msg: fmt.Sprintf("MaxRetries must be zero or more, got %d", *opts.MaxRetries)}
+				return nil, "", 0, &InvalidRequestError{msg: fmt.Sprintf("MaxRetries must be zero or more, got %d", *opts.MaxRetries)}
 			}
 			retries = *opts.MaxRetries
 		}
 		if err := checkHeaders(opts.Headers); err != nil {
-			return nil, "", err
+			return nil, "", 0, err
 		}
 		extra = opts.Headers
 	}
@@ -651,31 +659,31 @@ func (c *Client) send(ctx context.Context, method, rawURL string, body []byte, o
 	timeout = min(timeout, maxTimeout)
 	header := c.headers(body != nil, extra)
 	for retry := 0; ; retry++ {
-		data, id, err := c.attempt(ctx, method, rawURL, body, header, timeout)
+		data, id, status, err := c.attempt(ctx, method, rawURL, body, header, timeout)
 		if err == nil {
-			return data, id, nil
+			return data, id, status, nil
 		}
 		if retry >= retries || (!safe && !isRateLimited(err)) {
-			return nil, "", err
+			return nil, "", 0, err
 		}
 		wait, ok := retryDelay(err, retry, rand.Float64())
 		if !ok {
-			return nil, "", err
+			return nil, "", 0, err
 		}
 		// A wait the caller's deadline cannot outlast would only end in
 		// ctx.Err(); return the error that caused it instead, with its
 		// RetryAfter, Fix and RequestID.
 		if deadline, has := ctx.Deadline(); has && time.Until(deadline) <= wait {
-			return nil, "", err
+			return nil, "", 0, err
 		}
 		if serr := sleep(ctx, wait); serr != nil {
-			return nil, "", serr
+			return nil, "", 0, serr
 		}
 	}
 }
 
 // attempt sends one request with its own deadline and decodes the reply.
-func (c *Client) attempt(ctx context.Context, method, rawURL string, body []byte, header http.Header, timeout time.Duration) (map[string]any, string, error) {
+func (c *Client) attempt(ctx context.Context, method, rawURL string, body []byte, header http.Header, timeout time.Duration) (map[string]any, string, int, error) {
 	var reader io.Reader
 	if body != nil {
 		reader = bytes.NewReader(body)
@@ -688,18 +696,18 @@ func (c *Client) attempt(ctx context.Context, method, rawURL string, body []byte
 	}
 	req, err := http.NewRequestWithContext(reqCtx, method, rawURL, reader)
 	if err != nil {
-		return nil, "", &InvalidRequestError{msg: "could not build the request: " + err.Error() + ". Check Options.BaseURL or KEENABLE_API_URL."}
+		return nil, "", 0, &InvalidRequestError{msg: "could not build the request: " + err.Error() + ". Check Options.BaseURL or KEENABLE_API_URL."}
 	}
 	req.Header = header.Clone()
 
 	resp, err := c.requestClient().Do(req)
 	if err != nil {
-		return nil, "", c.transportError(ctx, reqCtx, err, timeout)
+		return nil, "", 0, c.transportError(ctx, reqCtx, err, timeout)
 	}
 	defer resp.Body.Close()
 	raw, err := io.ReadAll(resp.Body)
 	if err != nil {
-		return nil, "", c.transportError(ctx, reqCtx, err, timeout)
+		return nil, "", 0, c.transportError(ctx, reqCtx, err, timeout)
 	}
 	if resp.StatusCode >= 300 && resp.StatusCode < 400 {
 		// No redirect is followed (refuseRedirect). Report it as Python and
@@ -708,16 +716,16 @@ func (c *Client) attempt(ctx context.Context, method, rawURL string, body []byte
 		if loc := headerValue(resp.Header, "Location"); loc != "" {
 			where = " to " + loc
 		}
-		return nil, "", &ConnectionError{redirect: true, msg: fmt.Sprintf(
+		return nil, "", 0, &ConnectionError{redirect: true, msg: fmt.Sprintf(
 			"the Keenable API redirected%s. The redirect was not followed, so the API key was not sent. Check KEENABLE_API_URL.",
 			where,
 		)}
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, "", toAPIError(resp.StatusCode, raw, resp.Header, c.Keyless())
+		return nil, "", 0, toAPIError(resp.StatusCode, raw, resp.Header, c.Keyless())
 	}
 	data, err := decodeObject(resp.StatusCode, raw, resp.Header)
-	return data, headerValue(resp.Header, "X-Request-Id"), err
+	return data, headerValue(resp.Header, "X-Request-Id"), resp.StatusCode, err
 }
 
 // requestClient applies the redirect guard. A caller-supplied client is cloned

@@ -6,6 +6,19 @@ All notable changes to the `keenable` Python package. Versions follow
 ## Unreleased
 
 - **Changed (behaviour):** `search()`, `fetch()` and the other calls (sync and async) no longer retry a target error other than `target_timeout` (such as `target_unreachable` or the site's own `target_rate_limited`), or a `payment_*` error, even when the API marks it `retryable`. The API has already tried the site before answering, so each SDK retry read the site again, and a site that had just answered 429 was read once more. `KeenableAPIError.retryable` still carries the API's value, so you can try again later yourself. Other errors are retried as before.
+
+## 0.6.0
+
+- **Changed (breaking):** The primary monitors client now uses Live Monitors v2. Use `monitors_v1` for v1 topic and page monitors. V2 supports bulk operations, delivery usage and result pagination.
+- **Changed (breaking):** Live Monitors v2 `schedule` is `"live"` or a `LiveSchedule` (`interval`, or `cron` with `timezone`), never `None`. `create()` and `update()` send `schedule="live"` for live delivery; a `create()` without a schedule delivers every 10 minutes. `LiveMonitor.schedule` reads `"live"` back as the string `"live"` (it was an empty `LiveSchedule`). `LiveScheduleValue` is the union.
+- **Added:** `snippet_max_length` on `LiveMonitor`, and typed on `create()`, `update()` and `update_many()` (`LiveMonitorFields`, `LiveMonitorChanges`): 180 to 10,000 characters, `None` for the snippet's own length. Also typed: `min_importance` (`regular`, `notable`, `major`) and `status` (`active`, `paused`).
+- **Added:** `LiveMonitor.deleted_at`; `status` can be `deleted`. `delete()` returns the deleted monitor with `deleted_at` and `restorable_until`; `restore()` brings it back until then.
+- **Changed (breaking):** `delete_many()` returns a `LiveBulkDeleteResult` (`affected`, `not_found`, `data`: the deleted monitors), `update_many()` a `LiveBulkUpdateResult` (`affected`, `not_found`, `secrets`) and `delivery_page()` a `LiveResultPage` (`results`, `next_cursor`, `next_url`), in place of dicts.
+- **Changed:** `LiveDelivery.usage` is a `LiveUsage` (`items` of `sku`, `quantity`, `price`, and `total`, as `Money`). Delivery ids are strings such as `dlv_123`, and so are the `after` cursor and a delivery's result cursor (`dlv_123.50`, with its `next_url`).
+- **Changed:** a v2 webhook event's `data.monitor` is the whole `LiveMonitor` (`monitor.created`, `updated`, `deleted`, `restored`, `paused`, `resumed`), with `schedule`, `snippet_max_length` and `deleted_at`.
+- **Changed:** on Python 3.9 and 3.10 the package depends on `typing_extensions` (4.7 or later) for the `Unpack[...]` keyword annotations of `create()` and `update()`. On Python 3.10 and later those annotations resolve at runtime, for example with `typing.get_type_hints()`; on 3.9 they don't, because the signatures use `X | None`.
+- **Fixed:** `repr()` of a v1 `MonitorWebhook` no longer shows `secret`, so printing the `Monitor` that `create()` returns no longer shows the signing secret. The v2 `LiveWebhook` leaves `secret` and `headers` out of `repr()` too.
+
 ## 0.5.0
 
 - **Added:** `session_id` on `search()` and `fetch()` (`Keenable` and `AsyncKeenable`): your own ID for grouping related requests, such as one agent run's searches and fetches. It is sent as the `X-Keenable-Session-Id` header, keyed or keyless, never in the body, and replaces a header of that name from `default_headers` or `extra_headers`. Printable ASCII only (U+0020 to U+007E): anything else raises `KeenableInvalidRequestError` and sends nothing. Surrounding spaces are dropped and an empty value is unset. The API keeps the first 128 characters. Put the header in `default_headers` to send it on every call.

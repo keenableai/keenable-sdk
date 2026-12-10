@@ -269,81 +269,88 @@ block; `runToolCall` throws its error only when no URL could be read.
 
 ## Monitors
 
-A search monitor is a standing search: it watches the web for a topic and
-hands over every new result that matches, by webhook, in scheduled runs, or when
-you poll it. A page monitor (`type: "page"`) reads one page on a schedule and
-reports the changes worth telling. Monitors need an API key
-(`KEENABLE_API_KEY`); without one, every call throws `KeenableAuthError` with
-`code === "missing_api_key"` and sends nothing. An organization can have 100 active monitors.
+A Live Monitor is a standing search: it watches the web for a topic and
+delivers the new results, by webhook and in a list you read when you like.
+Monitors need an API key (`KEENABLE_API_KEY`); without one, every call throws
+`KeenableAuthError` with `code === "missing_api_key"` and sends nothing. An
+organization can have 20 active monitors.
 
-```ts
+```typescript
 import { Keenable } from "keenable";
 
-const keenable = new Keenable();
-const monitor = await keenable.monitors.create({
-  search: { query: "new open-weights LLM releases", maxResults: 20 },
-  schedule: { type: "cron", value: "0 9 * * 1-5", timezone: "Europe/Paris" },
+const client = new Keenable();
+const funding = await client.monitors.create({
+  search: { query: "Funding rounds for AI infrastructure startups" },
+  minImportance: "notable",
+});
+const breaches = await client.monitors.create({
+  search: { query: "Data breaches and zero-day exploits" },
+  schedule: "live",
   webhook: { url: "https://example.com/keenable" },
-  metadata: { team: "research" },
 });
-const secret = monitor.webhook?.secret; // whsec_..., returned by create() only
+const secret = breaches.webhook?.secret; // whsec_..., returned by create() only
 
-const results = await keenable.monitors.results(monitor.id, { minImportance: 4 });
-for (const result of results.data) console.log(result.importance, result.title, result.url);
-```
-
-A page monitor watches one page, here a pricing page every 6 hours:
-
-```ts
-const pricing = await keenable.monitors.create({
-  type: "page",
-  page: {
-    url: "https://example.com/pricing",
-    watchFor: "plan prices and new plans",
-    sensitivity: "meaningful", // or "any": every change that is not cosmetic
-  },
-  schedule: { type: "interval", value: "6h" },
-});
-const runs = await keenable.monitors.runs(pricing.id);
-for (const run of runs.data) {
-  if (run.changes?.notified) console.log(run.changes.summary, run.changes.items);
+let after: string | undefined; // the last delivery you handled, such as "dlv_123"
+const page = await client.monitors.deliveries(funding.id, { after });
+for (const delivery of page.data) {
+  for (const result of delivery.results) console.log(result.importance, result.title, result.url);
+  let cursor = delivery.nextCursor; // more results than maxResults
+  while (cursor) {
+    const rest = await client.monitors.deliveryPage(funding.id, delivery.id, cursor);
+    for (const result of rest.results) console.log(result.importance, result.title, result.url);
+    cursor = rest.nextCursor;
+  }
+  after = delivery.id;
 }
-const versions = await keenable.monitors.versions(pricing.id, { limit: 10 });
-for (const version of versions.data) console.log(version.version, version.fetchedAt, version.diff?.added);
 ```
 
-Schedules: `cron` (runs at least 10 minutes apart, in `timezone`), `interval`
-(`"10m"` to `"90d"`) or `once`. Without one, a search monitor runs only on
-`trigger()` and a page monitor every hour. The API checks the schedule and the
-`outputSchema`: one that breaks a rule throws `KeenableAPIError` with status
-400, `code === "invalid_request"` and a message that names the rule.
+`schedule` is when deliveries happen. Leave it out for a delivery every 10
+minutes, send `"live"` to get each result as soon as it is found, or send
+`{ interval: "6h" }` (5 minutes or more) or `{ cron: "0 9 * * 1-5", timezone:
+"Europe/Paris" }`. It is never `null`. Deliveries are ordered by ID: save the
+last one you handled and pass it as `after` to read on from there. The API
+checks every field; one that breaks a rule throws `KeenableAPIError` with
+status 400, `code === "invalid_request"` and a message that names the rule.
+
+| Option | What it does |
+|---|---|
+| `search` | `query` (what to watch, in plain words), `objective` (what the results are for; the monitor's judge reads it), `excludeDomains`, `moderation` (`"moderate"`, the default, or `"strict"`) |
+| `schedule` | Leave out for every 10 minutes; `"live"`, `{ interval }` or `{ cron, timezone }` |
+| `webhook` | `url`, `events` (default `["monitor.delivered"]`) and `headers` (up to 10, never returned) |
+| `maxResults` | Most results in a delivery (default 10); `null` for no limit |
+| `snippetMaxLength` | Most characters of a result's snippet, 180 to 10,000; `null` (the default) keeps the snippet's own length |
+| `minImportance` | `"regular"` (the default), `"notable"` or `"major"` |
+| `deduplicate` | One result per news item (default `true`) |
+| `name`, `metadata` | Your label and tags |
 
 | Method | What it does |
 |---|---|
-| `create({ type, search, page, name, schedule, outputSchema, webhook, metadata, idempotencyKey })` | Make a search monitor (`search`) or a page monitor (`type: "page"`, `page`) (`POST /v1/monitors`) |
-| `list({ status, name, metadata, limit, cursor })` / `listAll(...)` | One page of monitors / an async iterator over all of them |
-| `get(id)`, `update(id, fields)`, `delete(id)` | Read, change (only the fields set; `search`, `page` and `webhook` are merged; `null` removes the schedule, webhook or output schema), delete |
-| `pause(id)`, `resume(id)` | `update(id, { status: "paused" / "active" })` |
-| `trigger(id)` | Start a run now; returns the queued `MonitorRun` |
-| `runs(id, { limit, cursor })`, `run(id, runId)` | A monitor's runs |
-| `results(id, { limit, cursor, minImportance })` | The results a search monitor accepted, newest first, one per story (`GET /v1/monitors/{id}/results`) |
-| `versions(id, { limit, cursor })` | A page monitor's history, newest first: each version whose text changed, with its `diff` |
-| `deliveries(id, { limit, cursor })` | Webhook events of the last 7 days, with attempts and errors |
-| `stats()` | Counts by status and by kind of schedule |
-| `bulk(action, { ids, filter, limit, dryRun })` | Pause, resume or delete many; a dry run unless `dryRun: false` |
+| `create(params)` / `createMany(monitors, { idempotencyKey })` | Make one monitor / up to 500 at once, all or none |
+| `list({ status, name, metadata })` / `listAll(...)` | One page of monitors / an async iterator over all of them; `status: "deleted"` lists the deleted ones |
+| `get(id)`, `update(id, fields)` | Read; change only the fields set |
+| `pause(id)`, `resume(id)`, `trigger(id)` | Stop and start deliveries; deliver now |
+| `delete(id)`, `restore(id)` | Delete (the monitor comes back with `status: "deleted"`, `deletedAt` and `restorableUntil`); bring it back within 30 days |
+| `updateMany(selector, changes)`, `deleteMany(selector)` | Change or delete the monitors a selector names: `{ ids }` or `{ filter: { status, name, metadata } }` |
+| `deliveries(id, { after })` | The deliveries after `after`, oldest first |
+| `deliveryPage(id, deliveryId, cursor)` | The next results of one delivery |
 
-Every call also takes `signal`, `timeoutMs`, `maxRetries` and `headers`. Reads
-and deletes are retried like a search; `create()` sends an `Idempotency-Key`
-(yours, or a new one per call), so its retries cannot make a second monitor;
-`update()`, `trigger()` and `bulk()` are retried only on a 429.
+Every call also takes `signal`, `timeoutMs`, `maxRetries` and `headers`. Reads,
+and `create()` and `createMany()`, are retried like a search: the creates send
+an `Idempotency-Key` (yours, or a new one per call), so their retries cannot
+make a second monitor. Every other call, deletes included, is retried only when
+rate limited (429).
 
-A `Monitor` has `type` (`"search"` or `"page"`), `search` (null for a page
-monitor), `page` (null for a search monitor), `disabledReason` (`code`
-`runs_failed`, `webhook_unreachable` or `data_policy` (a page monitor whose organization turned on zero data retention), while it is
-disabled). A completed `MonitorRun`
-has, for a page monitor, `changes`
-(`changed`, `notified`, `baseline`, `version`, `source`, `summary`, `items`,
-`diff`). With an output schema, `output` has `structured`, `fresh` and `error`.
+A `LiveDelivery` has `id` (`dlv_` and a number), `deliveredAt`, `results`,
+`truncated`, `nextCursor` and `nextUrl` (the rest of its results),
+`webhookStatus` and `usage` (what it was billed). A `LiveResult` has `url`,
+`title`, `snippet`, `publishedAt`, `matchedAt`, `importance` and `duplicates`
+(other reports of the same news item).
+
+### Legacy v1 monitors
+
+`client.monitorsV1` is the v1 Monitors API (`/v1/monitors`, topic and page
+monitors). It is deprecated and will be removed on 9 March 2027: move to
+`client.monitors`.
 
 ### Verify webhooks
 
@@ -355,18 +362,22 @@ import { verifyWebhook, WebhookVerificationError } from "keenable";
 
 try {
   const event = await verifyWebhook(rawBody, request.headers, secret);
-  if (event.type === "monitor.result.found") console.log(event.data.result?.url);
-  if (event.type === "monitor.page.changed") console.log(event.data.run?.changes?.summary);
+  if (event.type === "monitor.delivered") {
+    for (const result of event.data.delivery?.results ?? []) console.log(result.title, result.url);
+  }
 } catch (error) {
   if (error instanceof WebhookVerificationError) return new Response(null, { status: 400 });
   throw error;
 }
 ```
 
+The events are `monitor.delivered`, `monitor.created`, `monitor.updated`,
+`monitor.deleted`, `monitor.restored`, `monitor.paused` and `monitor.resumed`;
+all but `monitor.delivered` carry the whole monitor in `event.data.monitor`.
 `verifyWebhook` is async (it uses Web Crypto), checks the HMAC-SHA256
 signature in constant time and refuses a timestamp more than 5 minutes from
-now (`{ toleranceSeconds }` changes it). Drop repeats by `event.id`, which stays
-the same across retries.
+now (`{ toleranceSeconds }` changes it). Drop repeats by `event.id`, which
+stays the same across retries.
 
 ## Errors
 
