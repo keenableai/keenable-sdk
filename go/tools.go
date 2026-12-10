@@ -23,14 +23,14 @@ type ToolFunction struct {
 	Parameters  map[string]any `json:"parameters"`
 }
 
+// Tools is keenable_search and keenable_fetch, in that order.
+var Tools = newTools()
+
 // SearchTool is the keenable_search function definition.
-var SearchTool = newSearchTool()
+var SearchTool = Tools[0]
 
 // FetchTool is the keenable_fetch function definition. It requires urls.
-var FetchTool = newFetchTool()
-
-// Tools is keenable_search and keenable_fetch, in that order.
-var Tools = []ToolDefinition{SearchTool, FetchTool}
+var FetchTool = Tools[1]
 
 // newTools builds both tools afresh, so each format owns its schemas.
 func newTools() []ToolDefinition {

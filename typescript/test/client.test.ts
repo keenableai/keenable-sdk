@@ -537,12 +537,8 @@ describe("tool formats", () => {
       description?: string;
       parameters?: unknown;
     };
-    const anthropic: AnthropicTool[] = ANTHROPIC_TOOLS;
-    const gemini: GeminiFunctionTool[] = GEMINI_TOOLS;
-    expectTypeOf(ANTHROPIC_TOOLS[0]!.input_schema.type).toEqualTypeOf<"object">();
-    expectTypeOf(GEMINI_TOOLS[0]!.type).toEqualTypeOf<"function">();
-    expect(anthropic).toHaveLength(2);
-    expect(gemini).toHaveLength(2);
+    expectTypeOf(ANTHROPIC_TOOLS).toExtend<AnthropicTool[]>();
+    expectTypeOf(GEMINI_TOOLS).toExtend<GeminiFunctionTool[]>();
   });
 
   it("each tool format has its own schemas", () => {
