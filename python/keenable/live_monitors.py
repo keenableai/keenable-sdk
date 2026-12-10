@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import sys
-from collections.abc import AsyncIterator, Callable, Iterator, Mapping
+from collections.abc import AsyncIterator, Callable, Iterator, Mapping, Sequence
 from dataclasses import asdict, dataclass, field, fields, is_dataclass
-from typing import TYPE_CHECKING, Literal, TypedDict, TypeVar, Union
+from typing import TYPE_CHECKING, Literal, TypedDict, TypeVar, Union, cast
 from uuid import uuid4
 
 if sys.version_info >= (3, 11):
@@ -220,10 +220,9 @@ def _schedule(value: object) -> ScheduleValue | None:
     return None
 
 
-def _object(value: object, what: str) -> Mapping[str, object]:
-    if not isinstance(value, Mapping):
-        raise _Malformed(f"{what} must be an object")
-    return value
+# The casts below type what the decoders take on trust, as they always have;
+# they check nothing at runtime.
+_Object = Mapping[str, object]
 
 
 def _monitor(obj: Mapping[str, object], request_id: str | None = None) -> Monitor:
@@ -231,13 +230,11 @@ def _monitor(obj: Mapping[str, object], request_id: str | None = None) -> Monito
         Monitor,
         obj,
         request_id=request_id or obj.get("request_id"),
-        search=_model(Search, _object(obj.get("search") or {"query": ""}, "search")),
+        search=_model(Search, cast(_Object, obj.get("search") or {"query": ""})),
         schedule=_schedule(obj.get("schedule")),
-        webhook=(
-            _model(Webhook, _object(obj["webhook"], "webhook"))
-            if obj.get("webhook")
-            else None
-        ),
+        webhook=_model(Webhook, cast(_Object, obj["webhook"]))
+        if obj.get("webhook")
+        else None,
     )
 
 
@@ -327,21 +324,13 @@ def _ids(obj: Mapping[str, object], key: str) -> list[str]:
     return list(value)
 
 
-def _optional_objects(obj: Mapping[str, object], key: str) -> list[JSONObject]:
+def _optional_list(obj: Mapping[str, object], key: str) -> list[JSONObject]:
     value = obj.get(key)
     if value is None:
         return []
     if not isinstance(value, list):
         raise _Malformed(f"{key} must be a list")
-    if not all(isinstance(row, dict) for row in value):
-        raise _Malformed(f"each entry of {key} must be an object")
-    return list(value)
-
-
-def _monitor_rows(obj: JSONObject, request_id: str | None) -> list[Monitor]:
-    if not isinstance(obj.get("data"), list):
-        raise _Malformed("data must be a list")
-    return [_monitor(m, request_id) for m in _optional_objects(obj, "data")]
+    return cast("list[JSONObject]", list(value))
 
 
 _T = TypeVar("_T")
@@ -365,7 +354,7 @@ def _bulk_update(obj: Mapping[str, object], request_id: str | None) -> BulkUpdat
     return BulkUpdateResult(
         affected=_ids(obj, "affected"),
         not_found=_ids(obj, "not_found"),
-        secrets=_optional_objects(obj, "secrets"),
+        secrets=_optional_list(obj, "secrets"),
     )
 
 
@@ -373,7 +362,7 @@ def _bulk_delete(obj: Mapping[str, object], request_id: str | None) -> BulkDelet
     return BulkDeleteResult(
         affected=_ids(obj, "affected"),
         not_found=_ids(obj, "not_found"),
-        data=[_monitor(m, request_id) for m in _optional_objects(obj, "data")],
+        data=[_monitor(m, request_id) for m in _optional_list(obj, "data")],
     )
 
 
@@ -425,7 +414,7 @@ class Monitors:
 
     def create_many(
         self,
-        monitors: list[Mapping[str, object]],
+        monitors: Sequence[Mapping[str, object]],
         *,
         idempotency_key: str | None = None,
         timeout: Timeout = None,
@@ -443,7 +432,7 @@ class Monitors:
         data, rid = self._client._monitors_request(
             call, timeout=timeout, max_retries=max_retries, extra_headers=extra_headers
         )
-        return _checked(call, data, rid, _monitor_rows)
+        return [_monitor(m, rid) for m in cast("list[JSONObject]", data["data"])]
 
     def update_many(
         self,
@@ -693,7 +682,7 @@ class AsyncMonitors:
 
     async def create_many(
         self,
-        monitors: list[Mapping[str, object]],
+        monitors: Sequence[Mapping[str, object]],
         *,
         idempotency_key: str | None = None,
         timeout: Timeout = None,
@@ -711,7 +700,7 @@ class AsyncMonitors:
         data, rid = await self._client._monitors_request(
             call, timeout=timeout, max_retries=max_retries, extra_headers=extra_headers
         )
-        return _checked(call, data, rid, _monitor_rows)
+        return [_monitor(m, rid) for m in cast("list[JSONObject]", data["data"])]
 
     async def update_many(
         self,

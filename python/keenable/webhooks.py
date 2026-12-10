@@ -30,6 +30,7 @@ import math
 import time
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from typing import Protocol
 
 from ._json import JSONObject
 from .errors import WebhookVerificationError
@@ -48,6 +49,12 @@ DEFAULT_WEBHOOK_TOLERANCE = 300.0
 """How far, in seconds, a delivery's timestamp may be from now."""
 
 _SECRET_PREFIX = "whsec_"
+
+
+class _Headers(Protocol):
+    """Headers with ``get(name)``, such as a web framework's request headers."""
+
+    def get(self, name: str, /) -> object: ...
 
 
 @dataclass
@@ -164,8 +171,7 @@ def _key(secret: str) -> bytes:
 
 def verify_webhook(
     payload: bytes | bytearray | str,
-    # Or any object with get(name), such as a web framework's headers.
-    headers: Mapping[str, str] | object,
+    headers: Mapping[str, str] | _Headers,
     secret: str,
     *,
     tolerance: float = DEFAULT_WEBHOOK_TOLERANCE,

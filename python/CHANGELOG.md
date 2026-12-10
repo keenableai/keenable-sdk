@@ -5,7 +5,7 @@ All notable changes to the `keenable` Python package. Versions follow
 
 ## Unreleased
 
-- **Changed:** public types are now precise instead of `Any`. JSON from the API (`raw`, `usage`, `Page.structured`, `MonitorRunOutput.structured` and `grounding`, ...) is typed as the new `keenable.JSONValue` and `keenable.JSONObject`, and mappings you pass in (`schema`, `output_schema`, Live Monitors `search`, `webhook` and selectors) as `Mapping[str, object]`. Nothing changes at runtime; type checkers now ask you to narrow a `raw` value (`isinstance(...)`) before you use it.
+- **Changed:** public types are now precise instead of `Any`. JSON from the API (`raw`, `usage`, `Page.structured`, `MonitorRunOutput.structured` and `grounding`, ...) is typed as the new `keenable.JSONValue` and `keenable.JSONObject`, mappings you pass in (`schema`, `output_schema`, Live Monitors `search`, `webhook` and selectors) as `Mapping[str, object]`, and `create_many()` takes any sequence of them. Nothing changes at runtime; type checkers now ask you to narrow a `raw` value (`isinstance(...)`) before you use it.
 
 ## 0.6.0
 
