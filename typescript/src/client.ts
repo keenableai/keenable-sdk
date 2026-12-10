@@ -679,10 +679,8 @@ class KeenableRedirectError extends KeenableConnectionError {}
  * `Retry-After` over a minute is not waited out.
  */
 export function retryDelayMs(error: unknown, retry: number): number | undefined {
+  if (!isRetryable(error)) return undefined;
   if (error instanceof KeenableAPIError) {
-    const status = error.statusCode;
-    const retryable = error.retryable ?? (status === 408 || status === 429 || status >= 500);
-    if (!retryable) return undefined;
     if (error.retryAfterSeconds !== undefined) {
       return error.retryAfterSeconds <= MAX_RETRY_AFTER_WAIT_SECONDS
         ? error.retryAfterSeconds * 1000
@@ -690,9 +688,20 @@ export function retryDelayMs(error: unknown, retry: number): number | undefined 
     }
     return backoffMs(retry);
   }
-  if (error instanceof KeenableRedirectError) return undefined;
-  if (error instanceof KeenableConnectionError) return backoffMs(retry);
-  return undefined;
+  return backoffMs(retry);
+}
+
+/**
+ * Whether sending the same request again can succeed. The API's `retryable`
+ * decides when it sent one; otherwise 408, 429 and 5xx are retryable, and so
+ * are network failures and timeouts, but not a refused redirect.
+ */
+export function isRetryable(error: unknown): boolean {
+  if (error instanceof KeenableAPIError) {
+    const status = error.statusCode;
+    return error.retryable ?? (status === 408 || status === 429 || status >= 500);
+  }
+  return error instanceof KeenableConnectionError && !(error instanceof KeenableRedirectError);
 }
 
 /** A 429: the API refused the request before acting on it. */

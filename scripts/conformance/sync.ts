@@ -289,6 +289,42 @@ function toolCalls(): Obj[] {
   });
 }
 
+/** Tool results: a fetch call's failed blocks, and the tool error result. */
+function toolResults(): { tool_fetch: Obj[]; tool_error: Obj[] } {
+  const source = load("tool-result.json");
+  const page = source.page as Obj;
+  const tool_fetch = (source.tool_fetch as Obj[]).map((item) => {
+    const name = item.name as string;
+    const invalid = item.invalid === true;
+    if (invalid === ("blocks" in item)) fail(`tool_fetch ${name}: give exactly one of "blocks" and "invalid"`);
+    if (invalid === ("sent" in item)) fail(`tool_fetch ${name}: "sent" goes with "blocks"`);
+    return {
+      name,
+      urls: item.urls as string[],
+      refuse: (item.refuse as string[] | undefined) ?? [],
+      results: ((item.results as Json[] | undefined) ?? []).map((r) => (r === "page" ? page : r)),
+      sent: (item.sent as string[] | undefined) ?? null,
+      blocks: (item.blocks as string[] | undefined) ?? [],
+      invalid,
+    };
+  });
+  const tool_error = (source.tool_error as Obj[]).map((item) => {
+    const name = item.name as string;
+    const api = "status" in item;
+    if (api === ("tool" in item)) fail(`tool_error ${name}: give exactly one of "status" and "tool"`);
+    return {
+      name,
+      status: api ? (item.status as number) : null,
+      headers: (item.headers as Obj | undefined) ?? {},
+      json: api ? JSON.stringify(item.json) : null,
+      tool: api ? "keenable_search" : (item.tool as string),
+      arguments: JSON.stringify(api ? { query: "q" } : item.args),
+      expect: item.expect as Obj,
+    };
+  });
+  return { tool_fetch, tool_error };
+}
+
 const DEADLINE_PHASES = new Set(["headers", "body", "terminator", "none"]);
 
 function deadline(): Obj {
@@ -381,6 +417,7 @@ export function buildConformance(): string {
     search_body: searchBodies(),
     session_id: sessionIds(),
     tool_call: toolCalls(),
+    ...toolResults(),
     deadline: deadline(),
     webhook: webhooks(),
   };

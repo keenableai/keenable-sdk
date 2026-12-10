@@ -33,24 +33,27 @@ pub(crate) fn backoff(retry: u32, jitter: f64) -> Duration {
 /// 408, 429 and 5xx are retried, and so are network failures and timeouts. A
 /// Retry-After over a minute is not waited out. A redirect is never retried.
 pub(crate) fn retry_delay(err: &Error, retry: u32, jitter: f64) -> Option<Duration> {
+    if !is_retryable(err) {
+        return None;
+    }
+    match err.api_error().and_then(|api| api.retry_after) {
+        Some(wait) if wait > MAX_RETRY_AFTER_WAIT => None,
+        Some(wait) => Some(wait),
+        None => Some(backoff(retry, jitter)),
+    }
+}
+
+/// Whether sending the same request again can succeed. The API's `retryable`
+/// decides when it sent one; otherwise 408, 429 and 5xx are retryable, and so
+/// are network failures and timeouts, but not a refused redirect.
+pub(crate) fn is_retryable(err: &Error) -> bool {
     if let Some(api) = err.api_error() {
         let status = api.status_code;
-        let retryable = api
+        return api
             .retryable
             .unwrap_or(status == 408 || status == 429 || status >= 500);
-        if !retryable {
-            return None;
-        }
-        return match api.retry_after {
-            Some(wait) if wait > MAX_RETRY_AFTER_WAIT => None,
-            Some(wait) => Some(wait),
-            None => Some(backoff(retry, jitter)),
-        };
     }
-    match err {
-        Error::Connection(conn) if !conn.redirect => Some(backoff(retry, jitter)),
-        _ => None,
-    }
+    matches!(err, Error::Connection(conn) if !conn.redirect)
 }
 
 /// A delay in seconds from a JSON number: finite, at least 0, capped at a year.

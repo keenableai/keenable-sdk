@@ -219,21 +219,17 @@ The SDK ships OpenAI-compatible tool definitions, so any inference API that
 speaks that schema can call Keenable directly:
 
 ```python
-from keenable import Keenable, TOOLS, run_tool_call
+from keenable import Keenable, KeenableError, TOOLS, run_tool_call, tool_error_result
 
 keenable = Keenable()
 response = client.chat.completions.create(model=..., messages=messages, tools=TOOLS)
 
 for call in response.choices[0].message.tool_calls or []:
-    messages.append(
-        {
-            "role": "tool",
-            "tool_call_id": call.id,
-            "content": run_tool_call(
-                keenable, call.function.name, call.function.arguments
-            ),
-        }
-    )
+    try:
+        content = run_tool_call(keenable, call.function.name, call.function.arguments)
+    except KeenableError as exc:
+        content = tool_error_result(exc)
+    messages.append({"role": "tool", "tool_call_id": call.id, "content": content})
 ```
 
 `TOOLS` exposes `keenable_search` and `keenable_fetch`; `run_tool_call` executes
@@ -250,8 +246,39 @@ On fetch the model sets `urls` (1 to 20) and may set `max_chars` (per page),
 `prompt` (applied to every page) and `max_age_hours` (0 reads every page
 live, -1 only the stored copy), as on the hosted MCP tool. A call without
 `urls` is an invalid request. Each page comes back as its own numbered block. A URL
-that failed while others were read becomes a `[n] <url> - failed: <reason>`
-block; `run_tool_call` raises its error only when no URL could be read.
+that failed while others were read becomes a block like
+`[2] <url> - failed: The page returned 404. (status: 404, code: page_not_found, retryable: false) Fix: Check the URL, or search for the page.`,
+with only the parts the API sent. `run_tool_call` raises its error only when no
+URL could be read.
+
+`tool_error_result(exc)` turns a raised error into the tool result to send back,
+as compact JSON: `error` (a stable code such as `rate_limit_per_second`,
+`invalid_request`, `timeout` or `connection`), `message` and, when set,
+`status`, `retryable`, `retry_after_seconds`, `fix` and `request_id`. The model
+can then wait and retry, change its arguments or try another source instead of
+the loop crashing.
+
+Pass `allow_url` to check each URL before it is sent. A model with private data
+in its context could put that data into a URL it asks to fetch and send it to
+someone else's server. `allow_url` is your URL policy: it gets each URL and
+returns `True` to allow it (any other value refuses it). A refused URL is not
+fetched; it keeps its number and comes back as
+`[n] <url> - failed: the host's URL policy does not allow this URL (code: url_not_allowed, retryable: false)`.
+If every URL is refused, nothing is sent and `KeenableInvalidRequestError` is
+raised.
+
+```python
+from urllib.parse import urlsplit
+
+ALLOWED_HOSTS = {"docs.python.org", "en.wikipedia.org"}
+
+content = run_tool_call(
+    keenable,
+    call.function.name,
+    call.function.arguments,
+    allow_url=lambda url: urlsplit(url).hostname in ALLOWED_HOSTS,
+)
+```
 
 ## Async
 

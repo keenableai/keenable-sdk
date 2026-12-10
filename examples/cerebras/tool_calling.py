@@ -10,7 +10,7 @@ import os
 
 from cerebras.cloud.sdk import Cerebras
 
-from keenable import TOOLS, Keenable, KeenableError, run_tool_call
+from keenable import TOOLS, Keenable, KeenableError, run_tool_call, tool_error_result
 
 MODEL = "gpt-oss-120b"
 QUESTION = "What did Cerebras announce most recently, and when?"
@@ -31,30 +31,36 @@ messages = [
 
 # TOOLS holds OpenAI-compatible definitions for keenable_search and
 # keenable_fetch, so they go straight into the request.
-while True:
+MAX_ROUNDS = 8  # stop a model that keeps calling tools
+
+for _ in range(MAX_ROUNDS):
     completion = cerebras.chat.completions.create(
         model=MODEL, messages=messages, tools=TOOLS
     )
-    message = completion.choices[0].message
+    choice = completion.choices[0]
+    message = choice.message
     tool_calls = getattr(message, "tool_calls", None)
 
     if not tool_calls:
+        # "stop" is a finished answer; "length" means it was cut off.
+        if choice.finish_reason != "stop":
+            print(f"[finish_reason: {choice.finish_reason}]")
         print(message.content)
         break
 
     messages.append(message.model_dump())
     for call in tool_calls:
-        # run_tool_call executes whichever tool the model picked and returns
-        # text ready to hand back.
         try:
             output = run_tool_call(
                 keenable, call.function.name, call.function.arguments
             )
         except KeenableError as exc:
-            # Hand the failure back as the tool result so the model can try
-            # another source instead of the run dying on one bad URL.
-            output = f"Tool call failed: {exc}"
+            # Hand the failure to the model with its code and whether a retry
+            # can help, so it can retry, fix its arguments or try another source.
+            output = tool_error_result(exc)
 
         messages.append(
             {"role": "tool", "tool_call_id": call.id, "content": output}
         )
+else:
+    print(f"[stopped after {MAX_ROUNDS} rounds of tool calls]")

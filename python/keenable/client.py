@@ -1192,29 +1192,34 @@ def _backoff(retry: int, jitter: float | None = None) -> float:
     return base * (1 - 0.25 * (random.random() if jitter is None else jitter))
 
 
+def _is_retryable(error: BaseException) -> bool:
+    """Whether sending the same request again can succeed.
+
+    The API's ``retryable`` decides when it sent one; otherwise 408, 429 and
+    5xx are retryable, and so are network failures and timeouts, but not a
+    refused redirect.
+    """
+    if isinstance(error, KeenableAPIError):
+        if error.retryable is not None:
+            return error.retryable
+        return error.status_code in (408, 429) or error.status_code >= 500
+    return isinstance(error, KeenableConnectionError) and not isinstance(
+        error, _RedirectError
+    )
+
+
 def _retry_delay(error: Exception, retry: int) -> float | None:
     """Seconds to wait before retrying after ``error``, or None not to retry.
 
-    The API's ``retryable`` decides when it sent one; otherwise 408, 429 and
-    5xx are retried, and so are network failures and timeouts. A
-    ``Retry-After`` over a minute is not waited out.
+    Whether to retry is :func:`_is_retryable`. A ``Retry-After`` over a minute
+    is not waited out.
     """
-    if isinstance(error, KeenableAPIError):
-        status = error.status_code
-        retryable = error.retryable
-        if retryable is None:
-            retryable = status in (408, 429) or status >= 500
-        if not retryable:
-            return None
-        if error.retry_after_seconds is not None:
-            wait = float(error.retry_after_seconds)
-            return wait if wait <= _MAX_RETRY_AFTER_WAIT else None
-        return _backoff(retry)
-    if isinstance(error, _RedirectError):
+    if not _is_retryable(error):
         return None
-    if isinstance(error, KeenableConnectionError):
-        return _backoff(retry)
-    return None
+    if isinstance(error, KeenableAPIError) and error.retry_after_seconds is not None:
+        wait = float(error.retry_after_seconds)
+        return wait if wait <= _MAX_RETRY_AFTER_WAIT else None
+    return _backoff(retry)
 
 
 def _rate_limited(error: Exception) -> bool:

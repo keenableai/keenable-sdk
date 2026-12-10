@@ -242,10 +242,16 @@ let tools = serde_json::to_value(keenable::tools())?;
 // ... send `tools` with your chat request, then for each tool call:
 let content = match client.run_tool_call(&call.name, &call.arguments).await {
     Ok(text) => text,
-    // One bad URL should not end the agent loop.
-    Err(e) => format!("Tool call failed: {e}"),
+    // One failed call should not end the agent loop: tell the model what
+    // went wrong so it can retry, change its arguments or try another source.
+    Err(err) => keenable::tool_error_result(&err),
 };
 ```
+
+`tool_error_result` renders the error as a JSON object such as
+`{"error":"rate_limit_per_second","message":"Too many requests per second.","status":429,"retryable":true,"retry_after_seconds":2}`:
+a stable `error` code, the API's own `message`, and, when set, `status`,
+`retryable`, `retry_after_seconds`, `fix` and `request_id`.
 
 `arguments` is the JSON text the model sent, or a `serde_json::Value`. The
 model may set `site`, `exclude_domains`, `published_after`, `objective`,
@@ -255,8 +261,32 @@ On fetch the model sets `urls` (1 to 20) and may set `max_chars` (per page),
 `prompt` (applied to every page) and `max_age_hours` (0 reads every page
 live, -1 only the stored copy), as on the hosted MCP tool. A call without
 `urls` is an invalid request. Each page comes back as its own numbered block. A URL
-that failed while others were read becomes a `[n] <url> - failed: <reason>`
-block; `run_tool_call` returns its error only when no URL could be read.
+that failed while others were read becomes a block like
+`[2] <url> - failed: The page returned 404. (status: 404, code: page_not_found, retryable: false) Fix: Check the URL, or search for the page.`,
+with only the parts the API set; `run_tool_call` returns its error only when
+no URL could be read.
+
+`run_tool_call_with` takes a `ToolCallOptions`: `request` sets the timeout,
+retry budget and headers of the search or fetch the call makes, and
+`allow_url` is your URL policy for `keenable_fetch`. A model with private data
+in its context (an email, a document, a customer record) can be steered by a
+page it reads into putting that data in a URL it then fetches, which sends it
+to whoever runs that host. The policy is asked about each URL before anything
+is sent; a refused URL is not fetched and comes back to the model as a failed
+block with code `url_not_allowed`. If every URL is refused, nothing is sent
+and the call returns `Error::InvalidRequest`.
+
+```rust
+let opts = keenable::ToolCallOptions::default()
+    .allow_url(|url| url.starts_with("https://docs.example.com/"));
+let content = match client
+    .run_tool_call_with(&call.name, &call.arguments, &opts)
+    .await
+{
+    Ok(text) => text,
+    Err(err) => keenable::tool_error_result(&err),
+};
+```
 
 ## Retries
 

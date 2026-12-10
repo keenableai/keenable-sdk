@@ -13,7 +13,7 @@ import json
 import socket
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -35,6 +35,7 @@ from keenable import (
     WebhookVerificationError,
     arun_tool_call,
     run_tool_call,
+    tool_error_result,
     verify_webhook,
 )
 from keenable import client as client_module
@@ -114,9 +115,10 @@ async def run(
     arg: Any = "q",
     options: dict[str, Any] | None = None,
     call: dict[str, Any] | None = None,
+    invoke: Callable[[Any], Any] | None = None,
 ) -> Outcome:
-    """Call ``method(arg)`` (``method()`` for ``NO_ARG``) on a client whose
-    attempt n gets ``replies[n]``."""
+    """Call ``method(arg)`` (``method()`` for ``NO_ARG``), or ``invoke(client)``,
+    on a client whose attempt n gets ``replies[n]``."""
     outcome = Outcome()
     outcome.waits = waits
 
@@ -131,12 +133,16 @@ async def run(
     try:
         if kind == "sync":
             with Keenable(client=httpx.Client(transport=transport), **settings) as c:
-                outcome.result = getattr(c, method)(*args, **(call or {}))
+                outcome.result = (
+                    invoke(c) if invoke else getattr(c, method)(*args, **(call or {}))
+                )
         else:
             async with AsyncKeenable(
                 client=httpx.AsyncClient(transport=transport), **settings
             ) as ac:
-                outcome.result = await getattr(ac, method)(*args, **(call or {}))
+                outcome.result = await (
+                    invoke(ac) if invoke else getattr(ac, method)(*args, **(call or {}))
+                )
     except KeenableError as error:
         outcome.error = error
     return outcome
@@ -508,6 +514,77 @@ async def test_tool_call(kind: str, case: dict[str, Any], waits: list[float]) ->
         assert json.loads(seen[0].content) == case["sent"]
 
 
+async def _tool(
+    kind: str,
+    replies: list[Reply],
+    waits: list[float],
+    name: str,
+    arguments: str | dict[str, Any],
+    **kwargs: Any,
+) -> Outcome:
+    """Run one tool call, retries off, on a client whose attempt n gets
+    ``replies[n]``."""
+    run_call = run_tool_call if kind == "sync" else arun_tool_call
+    return await run(
+        kind,
+        replies,
+        waits,
+        options={"max_retries": 0},
+        invoke=lambda client: run_call(client, name, arguments, **kwargs),
+    )
+
+
+@pytest.mark.parametrize("kind", CLIENTS)
+@pytest.mark.parametrize("case", cases("tool_fetch"))
+async def test_tool_fetch(kind: str, case: dict[str, Any], waits: list[float]) -> None:
+    body = json.dumps({"results": case["results"]}).encode("utf-8")
+    outcome = await _tool(
+        kind,
+        [(200, {}, body)],
+        waits,
+        "keenable_fetch",
+        {"urls": case["urls"]},
+        allow_url=lambda url: url not in case["refuse"],
+    )
+    if case["invalid"]:
+        assert isinstance(outcome.error, KeenableInvalidRequestError)
+        assert outcome.requests == []
+        return
+    assert outcome.error is None
+    assert json.loads(outcome.requests[0].content)["urls"] == case["sent"]
+    blocks = outcome.result.split("\n\n")
+    for block in case["blocks"]:
+        assert block in blocks
+
+
+TOOL_ERROR_KEYS = [
+    "error",
+    "message",
+    "status",
+    "retryable",
+    "retry_after_seconds",
+    "fix",
+    "request_id",
+]
+
+
+@pytest.mark.parametrize("kind", CLIENTS)
+@pytest.mark.parametrize("case", cases("tool_error"))
+async def test_tool_error(kind: str, case: dict[str, Any], waits: list[float]) -> None:
+    body = (case["json"] or "").encode("utf-8")
+    replies: list[Reply] = [(case["status"] or 200, case["headers"], body)]
+    outcome = await _tool(kind, replies, waits, case["tool"], case["arguments"])
+    assert outcome.error is not None
+    result = json.loads(tool_error_result(outcome.error))
+    keys = list(result)
+    assert keys == [key for key in TOOL_ERROR_KEYS if key in result]
+    want = case["expect"]
+    if "message" not in want:
+        message = result.pop("message")
+        assert isinstance(message, str) and message.strip()
+    assert result == want
+
+
 def test_the_fixture_has_every_section() -> None:
     sections = set(FIXTURE) - {"_comment"}
     assert sections == {
@@ -523,6 +600,8 @@ def test_the_fixture_has_every_section() -> None:
         "search_body",
         "session_id",
         "tool_call",
+        "tool_fetch",
+        "tool_error",
         "deadline",
         "webhook",
     }

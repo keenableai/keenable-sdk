@@ -409,7 +409,55 @@ async fn a_fetch_tool_call_reads_several_urls_and_keeps_a_failed_one() {
     );
     assert_eq!(
         text,
-        "[1] T (https://e.com/)\nBody\n\n[2] https://e.com/x - failed: Not found"
+        "[1] T (https://e.com/)\nBody\n\n[2] https://e.com/x - failed: Not found (status: 404)"
+    );
+}
+
+#[tokio::test]
+async fn tool_call_options_reach_the_request() {
+    let server = start(Script::Replies(vec![search_reply()])).await;
+    let mut request = RequestOptions::default();
+    request.headers.insert("X-Trace".into(), "agent-7".into());
+    let opts = crate::ToolCallOptions::default().request(request);
+    keyed(&server)
+        .run_tool_call_with("keenable_search", json!({"query": "q"}), &opts)
+        .await
+        .unwrap();
+    assert_eq!(server.requests()[0].header("X-Trace"), Some("agent-7"));
+}
+
+#[test]
+fn a_timeout_renders_as_a_retryable_tool_error() {
+    let err = Error::Connection(crate::ConnectionError {
+        msg: "the request timed out after 1s".into(),
+        timeout: true,
+        redirect: false,
+    });
+    let got = crate::tool_error_result(&err);
+    assert_eq!(
+        got,
+        r#"{"error":"timeout","message":"the request timed out after 1s","retryable":true}"#
+    );
+}
+
+#[tokio::test]
+async fn every_page_failing_returns_the_api_message_as_the_body() {
+    let server = start(Script::Replies(vec![Reply::new(
+        200,
+        r#"{"results":[{"url":"https://e.com/x","error":{"status":404,"error":"Not found","code":"page_not_found","message":"The page returned 404."}}]}"#,
+    )]))
+    .await;
+    let err = keyed(&server)
+        .run_tool_call("keenable_fetch", json!({"urls": ["https://e.com/x"]}))
+        .await
+        .unwrap_err();
+    let api = err.api_error().unwrap();
+    assert_eq!(api.body.as_deref(), Some("The page returned 404."));
+    let result: Value = serde_json::from_str(&crate::tool_error_result(&err)).unwrap();
+    assert_eq!(
+        result,
+        json!({"error": "page_not_found", "message": "The page returned 404.",
+               "status": 404, "retryable": false})
     );
 }
 

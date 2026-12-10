@@ -119,7 +119,14 @@ from .monitors import (
     RunList,
     VersionList,
 )
-from .tools import FETCH_TOOL, SEARCH_TOOL, TOOLS, arun_tool_call, run_tool_call
+from .tools import (
+    FETCH_TOOL,
+    SEARCH_TOOL,
+    TOOLS,
+    arun_tool_call,
+    run_tool_call,
+    tool_error_result,
+)
 from .webhooks import (
     DEFAULT_WEBHOOK_TOLERANCE,
     WebhookEvent,
@@ -210,6 +217,7 @@ __all__ = [
     "WebhookVerificationError",
     "arun_tool_call",
     "run_tool_call",
+    "tool_error_result",
     "verify_webhook",
     "__version__",
 ]

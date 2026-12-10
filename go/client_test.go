@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -965,7 +966,71 @@ func TestFetchToolReadsSeveralURLs(t *testing.T) {
 	if got := payloadOf(t, (*seen)[0]); !reflect.DeepEqual(got, want) {
 		t.Fatal(got)
 	}
-	if !strings.HasPrefix(out, "[1] Example Domain (https://example.com/)") || !strings.HasSuffix(out, "\n\n[2] https://e.com/x - failed: Not found") {
+	if !strings.HasPrefix(out, "[1] Example Domain (https://example.com/)") || !strings.HasSuffix(out, "\n\n[2] https://e.com/x - failed: Not found (status: 404)") {
+		t.Fatal(out)
+	}
+}
+
+func TestToolErrorResultTimeout(t *testing.T) {
+	h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-r.Context().Done():
+		case <-time.After(2 * time.Second):
+		}
+	})
+	c, _ := startKeyless(t, h, &keenable.Options{Timeout: 50 * time.Millisecond})
+	_, err := keenable.RunToolCall(context.Background(), c, "keenable_search", `{"query":"q"}`)
+	got := keenable.ToolErrorResult(err)
+	if !strings.HasPrefix(got, `{"error":"timeout","message":"`) || !strings.HasSuffix(got, `","retryable":true}`) || strings.Contains(got, "(connection)") {
+		t.Fatal(got)
+	}
+}
+
+func TestToolErrorResultWrappedRateLimit(t *testing.T) {
+	body := `{"error":"Rate limit exceeded","code":"rate_limit_per_second","message":"Too many <requests>.","retryable":true,"retry_after_seconds":1.5,"request_id":"req_1"}`
+	c, _ := startKeyless(t, raw(429, body), nil)
+	_, err := keenable.RunToolCall(context.Background(), c, "keenable_search", `{"query":"q"}`)
+	if !errors.As(err, new(*keenable.RateLimitError)) {
+		t.Fatal(err)
+	}
+	got := keenable.ToolErrorResult(fmt.Errorf("agent step 3: %w", err))
+	want := `{"error":"rate_limit_per_second","message":"Too many <requests>.","status":429,"retryable":true,"retry_after_seconds":1.5,"request_id":"req_1"}`
+	if got != want {
+		t.Fatalf("got  %s\nwant %s", got, want)
+	}
+}
+
+func TestToolErrorResultOtherErrors(t *testing.T) {
+	for err, want := range map[error]string{
+		errors.New("disk full"): `{"error":"tool_error","message":"disk full"}`,
+		context.Canceled:        `{"error":"tool_error","message":"context canceled"}`,
+	} {
+		if got := keenable.ToolErrorResult(err); got != want {
+			t.Errorf("got %s, want %s", got, want)
+		}
+	}
+}
+
+func TestToolCallAllowURLRefusesOneOfTwo(t *testing.T) {
+	c, seen := startKeyless(t, jsonHandler(http.StatusOK, map[string]any{"results": []any{pageBody}}), nil)
+	var asked []string
+	out, err := keenable.RunToolCallWith(context.Background(), c, "keenable_fetch",
+		`{"urls":["http://169.254.169.254/latest/meta-data?secret=x","https://example.com/"]}`,
+		keenable.ToolCallOptions{AllowURL: func(url string) bool {
+			asked = append(asked, url)
+			return strings.HasPrefix(url, "https://example.com/")
+		}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(asked) != 2 {
+		t.Fatal(asked)
+	}
+	if got := payloadOf(t, one(t, seen))["urls"]; !reflect.DeepEqual(got, []any{"https://example.com/"}) {
+		t.Fatal(got)
+	}
+	want := "[1] http://169.254.169.254/latest/meta-data?secret=x - failed: the host's URL policy does not allow this URL (code: url_not_allowed, retryable: false)\n\n[2] Example Domain (https://example.com/)"
+	if !strings.HasPrefix(out, want) {
 		t.Fatal(out)
 	}
 }

@@ -6564,6 +6564,269 @@
       "invalid": false
     }
   ],
+  "tool_fetch": [
+    {
+      "name": "a failed page keeps its status, code, retryable and fix",
+      "urls": [
+        "https://example.com/",
+        "https://e.com/x"
+      ],
+      "refuse": [],
+      "results": [
+        {
+          "url": "https://example.com/",
+          "title": "Example Domain",
+          "content": "# Example Domain\n\nThis domain is for use in examples.",
+          "description": ""
+        },
+        {
+          "url": "https://e.com/x",
+          "error": {
+            "status": 404,
+            "error": "Not found",
+            "code": "page_not_found",
+            "message": "The page returned 404.",
+            "retryable": false,
+            "fix": "Check the URL, or search for the page."
+          }
+        }
+      ],
+      "sent": [
+        "https://example.com/",
+        "https://e.com/x"
+      ],
+      "blocks": [
+        "[2] https://e.com/x - failed: The page returned 404. (status: 404, code: page_not_found, retryable: false) Fix: Check the URL, or search for the page."
+      ],
+      "invalid": false
+    },
+    {
+      "name": "an older server's page error keeps its status",
+      "urls": [
+        "https://example.com/",
+        "https://e.com/x"
+      ],
+      "refuse": [],
+      "results": [
+        {
+          "url": "https://example.com/",
+          "title": "Example Domain",
+          "content": "# Example Domain\n\nThis domain is for use in examples.",
+          "description": ""
+        },
+        {
+          "url": "https://e.com/x",
+          "error": {
+            "status": 404,
+            "error": "Not found"
+          }
+        }
+      ],
+      "sent": [
+        "https://example.com/",
+        "https://e.com/x"
+      ],
+      "blocks": [
+        "[2] https://e.com/x - failed: Not found (status: 404)"
+      ],
+      "invalid": false
+    },
+    {
+      "name": "a retryable page error says so",
+      "urls": [
+        "https://e.com/x",
+        "https://example.com/"
+      ],
+      "refuse": [],
+      "results": [
+        {
+          "url": "https://e.com/x",
+          "error": {
+            "status": 503,
+            "error": "Service Unavailable",
+            "code": "fetch_failed",
+            "retryable": true
+          }
+        },
+        {
+          "url": "https://example.com/",
+          "title": "Example Domain",
+          "content": "# Example Domain\n\nThis domain is for use in examples.",
+          "description": ""
+        }
+      ],
+      "sent": [
+        "https://e.com/x",
+        "https://example.com/"
+      ],
+      "blocks": [
+        "[1] https://e.com/x - failed: Service Unavailable (status: 503, code: fetch_failed, retryable: true)"
+      ],
+      "invalid": false
+    },
+    {
+      "name": "a refused URL is not sent and keeps its number",
+      "urls": [
+        "https://e.com/x",
+        "https://example.com/"
+      ],
+      "refuse": [
+        "https://e.com/x"
+      ],
+      "results": [
+        {
+          "url": "https://example.com/",
+          "title": "Example Domain",
+          "content": "# Example Domain\n\nThis domain is for use in examples.",
+          "description": ""
+        }
+      ],
+      "sent": [
+        "https://example.com/"
+      ],
+      "blocks": [
+        "[1] https://e.com/x - failed: the host's URL policy does not allow this URL (code: url_not_allowed, retryable: false)"
+      ],
+      "invalid": false
+    },
+    {
+      "name": "a URL the API returned no result for says so",
+      "urls": [
+        "https://example.com/",
+        "https://e.com/x"
+      ],
+      "refuse": [],
+      "results": [
+        {
+          "url": "https://example.com/",
+          "title": "Example Domain",
+          "content": "# Example Domain\n\nThis domain is for use in examples.",
+          "description": ""
+        }
+      ],
+      "sent": [
+        "https://example.com/",
+        "https://e.com/x"
+      ],
+      "blocks": [
+        "[2] https://e.com/x - failed: the Keenable API returned no result for the URL"
+      ],
+      "invalid": false
+    },
+    {
+      "name": "every URL refused sends nothing",
+      "urls": [
+        "https://e.com/x"
+      ],
+      "refuse": [
+        "https://e.com/x"
+      ],
+      "results": [],
+      "sent": null,
+      "blocks": [],
+      "invalid": true
+    }
+  ],
+  "tool_error": [
+    {
+      "name": "a rate limit keeps its code, wait, fix and request id",
+      "status": 429,
+      "headers": {},
+      "json": "{\"error\":\"Rate limit exceeded\",\"code\":\"rate_limit_per_second\",\"message\":\"Too many requests per second.\",\"fix\":\"Wait, then retry.\",\"retryable\":true,\"retry_after_seconds\":2,\"request_id\":\"req_1\"}",
+      "tool": "keenable_search",
+      "arguments": "{\"query\":\"q\"}",
+      "expect": {
+        "error": "rate_limit_per_second",
+        "message": "Too many requests per second.",
+        "status": 429,
+        "retryable": true,
+        "retry_after_seconds": 2,
+        "fix": "Wait, then retry.",
+        "request_id": "req_1"
+      }
+    },
+    {
+      "name": "insufficient credits is not retryable",
+      "status": 402,
+      "headers": {},
+      "json": "{\"error\":\"Payment required\",\"code\":\"insufficient_credits\",\"message\":\"The balance is too low.\",\"fix\":\"Top up the balance.\",\"retryable\":false}",
+      "tool": "keenable_search",
+      "arguments": "{\"query\":\"q\"}",
+      "expect": {
+        "error": "insufficient_credits",
+        "message": "The balance is too low.",
+        "status": 402,
+        "retryable": false,
+        "fix": "Top up the balance."
+      }
+    },
+    {
+      "name": "an error with no code falls back to its type, and a 5xx is retryable",
+      "status": 500,
+      "headers": {},
+      "json": "{\"message\":\"boom\"}",
+      "tool": "keenable_search",
+      "arguments": "{\"query\":\"q\"}",
+      "expect": {
+        "error": "api_error",
+        "message": "boom",
+        "status": 500,
+        "retryable": true
+      }
+    },
+    {
+      "name": "a 400 with no retryable is not retryable",
+      "status": 400,
+      "headers": {},
+      "json": "{\"error\":\"Bad request\",\"message\":\"query is too long\"}",
+      "tool": "keenable_search",
+      "arguments": "{\"query\":\"q\"}",
+      "expect": {
+        "error": "invalid_request_error",
+        "message": "query is too long",
+        "status": 400,
+        "retryable": false
+      }
+    },
+    {
+      "name": "a refused redirect is not retryable",
+      "status": 302,
+      "headers": {
+        "Location": "https://elsewhere.example/"
+      },
+      "json": "{}",
+      "tool": "keenable_search",
+      "arguments": "{\"query\":\"q\"}",
+      "expect": {
+        "error": "connection",
+        "retryable": false
+      }
+    },
+    {
+      "name": "a tool call refused before sending is not retryable",
+      "status": null,
+      "headers": {},
+      "json": null,
+      "tool": "keenable_fetch",
+      "arguments": "{}",
+      "expect": {
+        "error": "invalid_request",
+        "retryable": false
+      }
+    },
+    {
+      "name": "an unknown tool is not retryable",
+      "status": null,
+      "headers": {},
+      "json": null,
+      "tool": "web_search",
+      "arguments": "{\"query\":\"q\"}",
+      "expect": {
+        "error": "invalid_request",
+        "retryable": false
+      }
+    }
+  ],
   "deadline": {
     "slack": 0.3,
     "cases": [
