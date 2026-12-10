@@ -106,6 +106,19 @@ async fn main() -> Result<(), keenable::Error> {
 
 </details>
 
+Pass `objective` when the search serves a larger task or the query alone is
+ambiguous, and keep `query` short (`objective=` in Python, `objective` in
+TypeScript, `Objective` in Go, `objective` on `SearchOptions` in Rust). Optional; one to
+three plain sentences on what the search is for, what the query leaves out and what
+earlier searches found, at most 1,000 characters:
+
+```python
+results = keenable.search(
+    "vercel pro seat price",
+    objective="I am comparing hosting costs for a 5-person team; need the current per-seat price, not older blog posts.",
+)
+```
+
 Keep sites out of a search with `exclude_domains` (`excludeDomains` in
 TypeScript, `ExcludeDomains` in Go, `exclude_domains` on `SearchOptions` in Rust). Each entry is a host and also covers its
 subdomains, up to 1,000 hosts:
@@ -208,6 +221,10 @@ be removed on 9 March 2027.
   live web results, and letting it call Keenable as a tool. Python and Node.
 - [`examples/domain-filters/`](./examples/domain-filters) - keeping sites out
   of the results with `exclude_domains`. Python and TypeScript.
+- [`examples/objective/`](./examples/objective) - passing the goal behind a
+  search as `objective`. Python and TypeScript; Go in
+  [`go/example/objective`](./go/example/objective) and Rust in
+  [`rust/examples/objective.rs`](./rust/examples/objective.rs).
 - [`examples/monitors/`](./examples/monitors) - a Live Monitor whose
   deliveries are read after a saved delivery ID. Python and TypeScript; Go in
   [`go/example/monitors`](./go/example/monitors) and Rust in

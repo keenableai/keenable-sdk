@@ -78,11 +78,20 @@ results, err := client.Search(context.Background(), "post-training quantization 
 | `SnippetMaxLength` | Cap the page text returned per result. Nil means unset; a pointer to zero is sent |
 | `MaxResults` | How many results to return, 1 to 50. Zero means the API default of 10 |
 | `QueryTime` | Search the index as it stood at that moment (`YYYY-MM-DD`, ISO 8601, or `"7d"`); not a recency filter |
-| `Objective` | What the search is for, in two or three sentences (up to 1,000 characters); the ranker scores results for it together with the query (retrieval reads only the query), same price. Not sent when empty |
+| `Objective` | Optional. Use for multi-step or ambiguous searches; omit for simple lookups. In one to three plain sentences, say what the search is for, what the query leaves out (who, where, when, which sources count) and what earlier searches found. Don't restate the question or include personal or confidential details. At most 1,000 characters. Not sent when empty |
 | `Mode` | Search mode: `"pro"` does deeper retrieval; `"realtime"` gives the fastest response, for latency-sensitive agent loops. Empty, the default, sends no mode, so your organization's default search mode applies: `"pro"` unless Keenable set another |
 | `DisableCards` | `true` returns ordinary web pages in place of Keenable's cards (results Keenable writes for prices, exchange rates or company facts, whose URLs expire after one day). False, the default, is not sent. Works in `"pro"` and `"realtime"` modes; with `Mode` unset, the organization's default mode must be `"pro"` or `"realtime"`, so set `Mode` explicitly to be sure. In the next release after `v0.1.1` |
 | `Moderation` | Filter unsafe results: `"moderate"` or `"strict"`. Empty, the default, is no moderation and is not sent. Works in `"pro"` and `"realtime"` modes, and not when the query is a URL (the API answers 400). With `Mode` unset, the organization's default mode must be `"pro"` or `"realtime"`; set `Mode` explicitly to be sure. |
 | `SessionID` | Your own ID for grouping related requests, such as one agent run's searches and fetches. Sent as the `X-Keenable-Session-Id` header, never in the body. Printable ASCII; surrounding spaces are dropped, and empty means unset. The API keeps the first 128 characters. To send it on every call, put the header in `Options.Headers` |
+
+Pass `Objective` when the search serves a larger task or the query alone is
+ambiguous, and keep the query short:
+
+```go
+results, err := client.Search(ctx, "vercel pro seat price", &keenable.SearchOptions{
+	Objective: "I am comparing hosting costs for a 5-person team; need the current per-seat price, not older blog posts.",
+})
+```
 
 ### Excluding domains
 
