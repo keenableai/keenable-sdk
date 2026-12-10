@@ -129,7 +129,11 @@ type Client struct {
 	defaultHeaders map[string]string
 	// Monitors is Keenable Monitors: standing searches that report new results
 	// as they appear. It needs an API key.
-	Monitors   *LiveMonitorsService
+	Monitors *LiveMonitorsService
+	// MonitorsV1 is the v1 Monitors API (/v1/monitors).
+	//
+	// Deprecated: Monitors v1 is removed on 9 March 2027. Use Monitors (Live
+	// Monitors v2), which returns [LiveMonitor].
 	MonitorsV1 *MonitorsService
 }
 
