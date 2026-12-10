@@ -55,6 +55,10 @@ type conformance struct {
 		Retried    bool              `json:"retried"`
 		Wait       json.RawMessage   `json:"wait"`
 		Kind       *string           `json:"kind"`
+		// ChecksRetryable says to compare the returned error's Retryable
+		// with ErrorRetryable (nil: none).
+		ChecksRetryable bool  `json:"checks_retryable"`
+		ErrorRetryable  *bool `json:"error_retryable"`
 	} `json:"retry"`
 	Errors []struct {
 		Name    string            `json:"name"`
@@ -358,6 +362,15 @@ func TestConformanceRetry(t *testing.T) {
 					t.Fatalf("err=%v requests=%d waits=%v", err, n.Load(), waits)
 				}
 				assertKind(t, err, *tc.Kind)
+				if tc.ChecksRetryable {
+					var api *keenable.APIError
+					if !errors.As(err, &api) {
+						t.Fatalf("%v is not an *APIError", err)
+					}
+					if !reflect.DeepEqual(api.Retryable, tc.ErrorRetryable) {
+						t.Fatalf("retryable %v, want %v", api.Retryable, tc.ErrorRetryable)
+					}
+				}
 				return
 			}
 			if err != nil || n.Load() != 2 || len(waits) != 1 {

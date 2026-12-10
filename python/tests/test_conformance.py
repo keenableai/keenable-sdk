@@ -209,6 +209,8 @@ async def test_retry(kind: str, case: dict[str, Any], waits: list[float]) -> Non
             assert "redirect" in str(outcome.error)
         else:
             assert type(outcome.error) is KINDS[case["kind"]]
+            if case["checks_retryable"]:
+                assert outcome.error.retryable == case["error_retryable"]
 
 
 # --- error and success bodies ------------------------------------------------

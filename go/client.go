@@ -85,7 +85,9 @@ type Options struct {
 	//
 	// Connection errors, timeouts, 408, 429 and 5xx are retried, unless the
 	// API says the error is not retryable (APIError.Retryable decides when
-	// sent). The wait is the API's Retry-After when it sent one, else
+	// sent). A target error other than target_timeout and a payment_* error
+	// are never retried, even when the API marks them retryable; the error
+	// keeps the API's Retryable, so you can still try again later yourself. The wait is the API's Retry-After when it sent one, else
 	// exponential backoff from 0.5s up to 8s with jitter. A Retry-After
 	// longer than 60s is not waited out: the error is returned at once. A
 	// canceled ctx stops the wait.

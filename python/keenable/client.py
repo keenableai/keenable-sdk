@@ -1371,8 +1371,11 @@ class Keenable(_BaseClient):
         max_retries: How many times to retry a failed request (default 2,
             ``0`` turns retries off). Connection errors, timeouts, 408, 429
             and 5xx are retried, unless the API says the error is not
-            retryable. The wait is the API's ``Retry-After`` when it sent one,
-            else exponential backoff from 0.5 s to 8 s with jitter. A
+            retryable. A target error other than ``target_timeout`` and a
+            ``payment_*`` error are never retried, even when the API marks
+            them retryable; the error keeps the API's ``retryable``. The wait
+            is the API's ``Retry-After`` when it sent one, else exponential
+            backoff from 0.5 s to 8 s with jitter. A
             ``Retry-After`` over 60 s (such as the keyless hourly cap) is not
             waited out: the error is raised at once.
         default_headers: Headers sent with every request.

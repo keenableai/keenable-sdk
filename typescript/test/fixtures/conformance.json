@@ -1123,7 +1123,9 @@
       "max_retries": 1,
       "retried": true,
       "wait": "backoff",
-      "kind": null
+      "kind": null,
+      "checks_retryable": false,
+      "error_retryable": null
     },
     {
       "name": "502 with no body",
@@ -1133,7 +1135,9 @@
       "max_retries": 1,
       "retried": true,
       "wait": "backoff",
-      "kind": null
+      "kind": null,
+      "checks_retryable": false,
+      "error_retryable": null
     },
     {
       "name": "503",
@@ -1143,7 +1147,9 @@
       "max_retries": 1,
       "retried": true,
       "wait": "backoff",
-      "kind": null
+      "kind": null,
+      "checks_retryable": false,
+      "error_retryable": null
     },
     {
       "name": "504",
@@ -1153,7 +1159,9 @@
       "max_retries": 1,
       "retried": true,
       "wait": "backoff",
-      "kind": null
+      "kind": null,
+      "checks_retryable": false,
+      "error_retryable": null
     },
     {
       "name": "599",
@@ -1163,7 +1171,9 @@
       "max_retries": 1,
       "retried": true,
       "wait": "backoff",
-      "kind": null
+      "kind": null,
+      "checks_retryable": false,
+      "error_retryable": null
     },
     {
       "name": "408",
@@ -1173,7 +1183,9 @@
       "max_retries": 1,
       "retried": true,
       "wait": "backoff",
-      "kind": null
+      "kind": null,
+      "checks_retryable": false,
+      "error_retryable": null
     },
     {
       "name": "429 without Retry-After",
@@ -1183,7 +1195,9 @@
       "max_retries": 1,
       "retried": true,
       "wait": "backoff",
-      "kind": null
+      "kind": null,
+      "checks_retryable": false,
+      "error_retryable": null
     },
     {
       "name": "429 with Retry-After 3",
@@ -1195,7 +1209,9 @@
       "max_retries": 1,
       "retried": true,
       "wait": 3,
-      "kind": null
+      "kind": null,
+      "checks_retryable": false,
+      "error_retryable": null
     },
     {
       "name": "429 with Retry-After 60, the most waited out",
@@ -1207,7 +1223,9 @@
       "max_retries": 1,
       "retried": true,
       "wait": 60,
-      "kind": null
+      "kind": null,
+      "checks_retryable": false,
+      "error_retryable": null
     },
     {
       "name": "429 with Retry-After 61 is not waited out",
@@ -1219,7 +1237,9 @@
       "max_retries": 1,
       "retried": false,
       "wait": null,
-      "kind": "rate_limit"
+      "kind": "rate_limit",
+      "checks_retryable": false,
+      "error_retryable": null
     },
     {
       "name": "429 with Retry-After 0",
@@ -1231,7 +1251,9 @@
       "max_retries": 1,
       "retried": true,
       "wait": 0,
-      "kind": null
+      "kind": null,
+      "checks_retryable": false,
+      "error_retryable": null
     },
     {
       "name": "body retry_after_seconds over the header",
@@ -1243,7 +1265,9 @@
       "max_retries": 1,
       "retried": true,
       "wait": 2,
-      "kind": null
+      "kind": null,
+      "checks_retryable": false,
+      "error_retryable": null
     },
     {
       "name": "body retry_after_seconds as a fraction",
@@ -1253,7 +1277,9 @@
       "max_retries": 1,
       "retried": true,
       "wait": 0.25,
-      "kind": null
+      "kind": null,
+      "checks_retryable": false,
+      "error_retryable": null
     },
     {
       "name": "header over the legacy retryAfter",
@@ -1265,7 +1291,9 @@
       "max_retries": 1,
       "retried": true,
       "wait": 4,
-      "kind": null
+      "kind": null,
+      "checks_retryable": false,
+      "error_retryable": null
     },
     {
       "name": "the legacy retryAfter",
@@ -1275,7 +1303,9 @@
       "max_retries": 1,
       "retried": true,
       "wait": 3,
-      "kind": null
+      "kind": null,
+      "checks_retryable": false,
+      "error_retryable": null
     },
     {
       "name": "a negative body delay falls through to the header",
@@ -1287,7 +1317,9 @@
       "max_retries": 1,
       "retried": true,
       "wait": 2,
-      "kind": null
+      "kind": null,
+      "checks_retryable": false,
+      "error_retryable": null
     },
     {
       "name": "a string body delay falls through to the header",
@@ -1299,7 +1331,9 @@
       "max_retries": 1,
       "retried": true,
       "wait": 2,
-      "kind": null
+      "kind": null,
+      "checks_retryable": false,
+      "error_retryable": null
     },
     {
       "name": "a boolean body delay falls through to the header",
@@ -1311,7 +1345,9 @@
       "max_retries": 1,
       "retried": true,
       "wait": 2,
-      "kind": null
+      "kind": null,
+      "checks_retryable": false,
+      "error_retryable": null
     },
     {
       "name": "an overflowing body delay falls through to the header",
@@ -1323,7 +1359,9 @@
       "max_retries": 1,
       "retried": true,
       "wait": 2,
-      "kind": null
+      "kind": null,
+      "checks_retryable": false,
+      "error_retryable": null
     },
     {
       "name": "a numeric-zone date falls back to backoff",
@@ -1335,7 +1373,9 @@
       "max_retries": 1,
       "retried": true,
       "wait": "backoff",
-      "kind": null
+      "kind": null,
+      "checks_retryable": false,
+      "error_retryable": null
     },
     {
       "name": "a zoneless date falls back to backoff",
@@ -1347,7 +1387,9 @@
       "max_retries": 1,
       "retried": true,
       "wait": "backoff",
-      "kind": null
+      "kind": null,
+      "checks_retryable": false,
+      "error_retryable": null
     },
     {
       "name": "a past HTTP date is no wait",
@@ -1359,7 +1401,9 @@
       "max_retries": 1,
       "retried": true,
       "wait": 0,
-      "kind": null
+      "kind": null,
+      "checks_retryable": false,
+      "error_retryable": null
     },
     {
       "name": "Retry-After 1.5 falls back to backoff",
@@ -1371,7 +1415,9 @@
       "max_retries": 1,
       "retried": true,
       "wait": "backoff",
-      "kind": null
+      "kind": null,
+      "checks_retryable": false,
+      "error_retryable": null
     },
     {
       "name": "400",
@@ -1381,7 +1427,9 @@
       "max_retries": 1,
       "retried": false,
       "wait": null,
-      "kind": "api"
+      "kind": "api",
+      "checks_retryable": false,
+      "error_retryable": null
     },
     {
       "name": "401",
@@ -1391,7 +1439,9 @@
       "max_retries": 1,
       "retried": false,
       "wait": null,
-      "kind": "auth"
+      "kind": "auth",
+      "checks_retryable": false,
+      "error_retryable": null
     },
     {
       "name": "402",
@@ -1401,7 +1451,9 @@
       "max_retries": 1,
       "retried": false,
       "wait": null,
-      "kind": "insufficient_credits"
+      "kind": "insufficient_credits",
+      "checks_retryable": false,
+      "error_retryable": null
     },
     {
       "name": "403",
@@ -1411,7 +1463,9 @@
       "max_retries": 1,
       "retried": false,
       "wait": null,
-      "kind": "auth"
+      "kind": "auth",
+      "checks_retryable": false,
+      "error_retryable": null
     },
     {
       "name": "404",
@@ -1421,7 +1475,9 @@
       "max_retries": 1,
       "retried": false,
       "wait": null,
-      "kind": "api"
+      "kind": "api",
+      "checks_retryable": false,
+      "error_retryable": null
     },
     {
       "name": "409",
@@ -1431,7 +1487,9 @@
       "max_retries": 1,
       "retried": false,
       "wait": null,
-      "kind": "api"
+      "kind": "api",
+      "checks_retryable": false,
+      "error_retryable": null
     },
     {
       "name": "422",
@@ -1441,7 +1499,9 @@
       "max_retries": 1,
       "retried": false,
       "wait": null,
-      "kind": "api"
+      "kind": "api",
+      "checks_retryable": false,
+      "error_retryable": null
     },
     {
       "name": "retryable false overrides a 500",
@@ -1451,7 +1511,9 @@
       "max_retries": 1,
       "retried": false,
       "wait": null,
-      "kind": "api"
+      "kind": "api",
+      "checks_retryable": false,
+      "error_retryable": null
     },
     {
       "name": "retryable true overrides a 400",
@@ -1461,7 +1523,9 @@
       "max_retries": 1,
       "retried": true,
       "wait": "backoff",
-      "kind": null
+      "kind": null,
+      "checks_retryable": false,
+      "error_retryable": null
     },
     {
       "name": "retryable true with a delay",
@@ -1471,7 +1535,9 @@
       "max_retries": 1,
       "retried": true,
       "wait": 4,
-      "kind": null
+      "kind": null,
+      "checks_retryable": false,
+      "error_retryable": null
     },
     {
       "name": "retryable as a string is ignored",
@@ -1481,7 +1547,9 @@
       "max_retries": 1,
       "retried": false,
       "wait": null,
-      "kind": "api"
+      "kind": "api",
+      "checks_retryable": false,
+      "error_retryable": null
     },
     {
       "name": "retryable as a number is ignored",
@@ -1491,7 +1559,9 @@
       "max_retries": 1,
       "retried": true,
       "wait": "backoff",
-      "kind": null
+      "kind": null,
+      "checks_retryable": false,
+      "error_retryable": null
     },
     {
       "name": "retryable null is ignored",
@@ -1501,7 +1571,9 @@
       "max_retries": 1,
       "retried": true,
       "wait": "backoff",
-      "kind": null
+      "kind": null,
+      "checks_retryable": false,
+      "error_retryable": null
     },
     {
       "name": "target_unreachable is not retried though marked retryable",
@@ -1511,7 +1583,9 @@
       "max_retries": 1,
       "retried": false,
       "wait": null,
-      "kind": "api"
+      "kind": "api",
+      "checks_retryable": true,
+      "error_retryable": true
     },
     {
       "name": "target_unreachable without a type is not retried",
@@ -1521,7 +1595,9 @@
       "max_retries": 1,
       "retried": false,
       "wait": null,
-      "kind": "api"
+      "kind": "api",
+      "checks_retryable": true,
+      "error_retryable": null
     },
     {
       "name": "a target_error with no code is not retried",
@@ -1531,7 +1607,9 @@
       "max_retries": 1,
       "retried": false,
       "wait": null,
-      "kind": "api"
+      "kind": "api",
+      "checks_retryable": true,
+      "error_retryable": null
     },
     {
       "name": "the site's 429 is not retried, whatever its Retry-After",
@@ -1543,7 +1621,21 @@
       "max_retries": 1,
       "retried": false,
       "wait": null,
-      "kind": "rate_limit"
+      "kind": "rate_limit",
+      "checks_retryable": true,
+      "error_retryable": true
+    },
+    {
+      "name": "content_not_extracted without a type is not retried, though marked retryable",
+      "status": 422,
+      "headers": {},
+      "body": "{\"code\":\"content_not_extracted\",\"retryable\":true}",
+      "max_retries": 1,
+      "retried": false,
+      "wait": null,
+      "kind": "api",
+      "checks_retryable": true,
+      "error_retryable": true
     },
     {
       "name": "target_timeout is retried",
@@ -1553,7 +1645,9 @@
       "max_retries": 1,
       "retried": true,
       "wait": "backoff",
-      "kind": null
+      "kind": null,
+      "checks_retryable": false,
+      "error_retryable": null
     },
     {
       "name": "target_timeout waits its Retry-After",
@@ -1565,7 +1659,9 @@
       "max_retries": 1,
       "retried": true,
       "wait": 3,
-      "kind": null
+      "kind": null,
+      "checks_retryable": false,
+      "error_retryable": null
     },
     {
       "name": "target_timeout marked not retryable is not retried",
@@ -1575,7 +1671,9 @@
       "max_retries": 1,
       "retried": false,
       "wait": null,
-      "kind": "api"
+      "kind": "api",
+      "checks_retryable": true,
+      "error_retryable": false
     },
     {
       "name": "payment_facilitator_error is not retried though marked retryable",
@@ -1587,7 +1685,9 @@
       "max_retries": 1,
       "retried": false,
       "wait": null,
-      "kind": "api"
+      "kind": "api",
+      "checks_retryable": true,
+      "error_retryable": true
     },
     {
       "name": "payment_verification_unavailable is not retried",
@@ -1597,7 +1697,9 @@
       "max_retries": 1,
       "retried": false,
       "wait": null,
-      "kind": "api"
+      "kind": "api",
+      "checks_retryable": true,
+      "error_retryable": true
     },
     {
       "name": "a payment_ code is not retried on a 503",
@@ -1607,7 +1709,9 @@
       "max_retries": 1,
       "retried": false,
       "wait": null,
-      "kind": "api"
+      "kind": "api",
+      "checks_retryable": true,
+      "error_retryable": null
     },
     {
       "name": "another code on a 502 is still retried",
@@ -1617,7 +1721,9 @@
       "max_retries": 1,
       "retried": true,
       "wait": "backoff",
-      "kind": null
+      "kind": null,
+      "checks_retryable": false,
+      "error_retryable": null
     },
     {
       "name": "a non-JSON 500",
@@ -1627,7 +1733,9 @@
       "max_retries": 1,
       "retried": true,
       "wait": "backoff",
-      "kind": null
+      "kind": null,
+      "checks_retryable": false,
+      "error_retryable": null
     },
     {
       "name": "a JSON array 500",
@@ -1637,7 +1745,9 @@
       "max_retries": 1,
       "retried": true,
       "wait": "backoff",
-      "kind": null
+      "kind": null,
+      "checks_retryable": false,
+      "error_retryable": null
     },
     {
       "name": "a JSON string 400",
@@ -1647,7 +1757,9 @@
       "max_retries": 1,
       "retried": false,
       "wait": null,
-      "kind": "api"
+      "kind": "api",
+      "checks_retryable": false,
+      "error_retryable": null
     },
     {
       "name": "no budget",
@@ -1657,7 +1769,9 @@
       "max_retries": 0,
       "retried": false,
       "wait": null,
-      "kind": "api"
+      "kind": "api",
+      "checks_retryable": false,
+      "error_retryable": null
     },
     {
       "name": "301 is never followed or retried",
@@ -1669,7 +1783,9 @@
       "max_retries": 1,
       "retried": false,
       "wait": null,
-      "kind": "redirect"
+      "kind": "redirect",
+      "checks_retryable": false,
+      "error_retryable": null
     },
     {
       "name": "302 to the same host",
@@ -1681,7 +1797,9 @@
       "max_retries": 1,
       "retried": false,
       "wait": null,
-      "kind": "redirect"
+      "kind": "redirect",
+      "checks_retryable": false,
+      "error_retryable": null
     },
     {
       "name": "307 without Location",
@@ -1691,7 +1809,9 @@
       "max_retries": 1,
       "retried": false,
       "wait": null,
-      "kind": "redirect"
+      "kind": "redirect",
+      "checks_retryable": false,
+      "error_retryable": null
     },
     {
       "name": "308",
@@ -1703,7 +1823,9 @@
       "max_retries": 1,
       "retried": false,
       "wait": null,
-      "kind": "redirect"
+      "kind": "redirect",
+      "checks_retryable": false,
+      "error_retryable": null
     },
     {
       "name": "300",
@@ -1713,7 +1835,9 @@
       "max_retries": 1,
       "retried": false,
       "wait": null,
-      "kind": "redirect"
+      "kind": "redirect",
+      "checks_retryable": false,
+      "error_retryable": null
     },
     {
       "name": "304",
@@ -1723,7 +1847,9 @@
       "max_retries": 1,
       "retried": false,
       "wait": null,
-      "kind": "redirect"
+      "kind": "redirect",
+      "checks_retryable": false,
+      "error_retryable": null
     }
   ],
   "errors": [
