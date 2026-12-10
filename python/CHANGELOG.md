@@ -6,6 +6,7 @@ All notable changes to the `keenable` Python package. Versions follow
 ## Unreleased
 
 - **Changed:** the `User-Agent` header adds the Python version and the platform: `keenable-python/<version> python/<Python version> <os>/<arch>`, for example `keenable-python/0.4.0 python/3.12.4 linux/x86_64`. Only known OS and architecture names are sent; anything else is dropped. Nothing else is sent in it, and it is worked out on the first request, not at import. A `User-Agent` in `default_headers` or `extra_headers` still replaces it.
+- **Changed:** public types are now precise instead of `Any`. JSON from the API (`raw`, `usage`, `Page.structured`, `MonitorRunOutput.structured` and `grounding`, ...) is typed as the new `keenable.JSONValue` and `keenable.JSONObject`, mappings you pass in (`schema`, `output_schema`, Live Monitors `search`, `webhook` and selectors) as `Mapping[str, object]`, and `create_many()` takes any sequence of them. Nothing changes at runtime; type checkers now ask you to narrow a `raw` value (`isinstance(...)`) before you use it.
 - **Changed:** the README links the Keenable Discord community and X account.
 
 ## 0.6.0

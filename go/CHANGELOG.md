@@ -3,6 +3,8 @@
 ## Unreleased
 
 - **Changed:** the `User-Agent` header adds the Go version and the platform: `keenable-go/<Version> go/<Go version> <GOOS>/<GOARCH>`, for example `keenable-go/0.4.0 go/1.23.4 linux/amd64`. Only the Go release number is sent, not a toolchain's build suffix, and only known OS and architecture names. Nothing else is sent in it. A `User-Agent` in `Options.Headers` or `RequestOptions.Headers` still replaces it.
+- **Added:** `SDKCode()` on every error (and on the `keenable.Error` interface): the SDK's category, one of the `Code*` constants (`invalid_request`, `connection`, `api_error`, `auth`, `rate_limit`, `webhook_verification`), as Rust's `Error::sdk_code`. To branch on the API's own reason, such as `invalid_parameter`, read `APIError.APICode`: that is the value the Python, TypeScript and Rust SDKs call the error's `code`.
+- **Deprecated:** `Code()` on every error. It returns the same value as `SDKCode()`, as before, and will be removed in a later release. Replace `Code()` with `SDKCode()` to keep every existing match. A comparison of `err.Code()` with an API-only code such as `"invalid_parameter"` never matched; to branch on the server's reason, compare `APIError.APICode`. `"invalid_request"` is both an SDK category (local validation, as for an empty query) and an API code, so keep it on `SDKCode()` unless you mean only the server's rejection. `Error()` is unchanged and still ends with `(<SDKCode()>)`.
 - **Changed:** the README links the Keenable Discord community and X account.
 
 ## 0.6.0
