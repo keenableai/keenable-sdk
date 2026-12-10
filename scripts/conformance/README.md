@@ -319,7 +319,7 @@ Each SDK sends `keenable-<lang>/<sdk version>`, then `<runtime>/<runtime
 version>` where it can tell, then `<os>/<arch>` where it can tell, separated by
 single spaces, and nothing else: no host name, user, path, key or locale.
 
-- Python: `keenable-python/<v> python/<platform.python_version()>
+- Python: `keenable-python/<v> python/<sys.version_info major.minor.micro>
   <platform.system()>/<platform.machine()>`, both lowercased.
 - TypeScript: `keenable-typescript/<v>`, then `node/<v>`, `bun/<v>` or
   `deno/<v>` with `process.platform`/`process.arch` (Deno: `Deno.build`), or

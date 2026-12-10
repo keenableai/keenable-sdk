@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import platform
 import re
+import sys
 from collections.abc import Iterable
 
 from ._version import __version__
@@ -37,6 +38,11 @@ def format_user_agent(parts: Iterable[tuple[str, str]]) -> str:
     return " ".join(out)
 
 
+def _python_version() -> str:
+    v = sys.version_info
+    return f"{v.major}.{v.minor}.{v.micro}"
+
+
 def _platform_part() -> tuple[str, str]:
     try:
         return platform.system().lower(), platform.machine().lower()
@@ -47,7 +53,7 @@ def _platform_part() -> tuple[str, str]:
 USER_AGENT = format_user_agent(
     [
         ("keenable-python", __version__),
-        ("python", platform.python_version()),
+        ("python", _python_version()),
         _platform_part(),
     ]
 )
