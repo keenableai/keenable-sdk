@@ -36,7 +36,7 @@ from collections.abc import (
     Sequence,
 )
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Generic, Literal, TypedDict, TypeVar, Union
+from typing import TYPE_CHECKING, Generic, Literal, TypedDict, TypeVar, Union, cast
 from urllib.parse import quote
 
 import httpx
@@ -909,9 +909,8 @@ def _check_page(page: object, required: bool) -> dict[str, object]:
 
 def _webhook_body(webhook: Mapping[str, object]) -> dict[str, object]:
     body = dict(webhook)
-    events = body.get("events")
-    if isinstance(events, Iterable):
-        body["events"] = list(events)
+    if body.get("events") is not None:
+        body["events"] = list(cast("Iterable[str]", body["events"]))
     return body
 
 
@@ -969,8 +968,8 @@ def _update_call(monitor_id: str, fields: Mapping[str, object]) -> _Call:
             body[key] = _check_search(value, False)
         elif key == "page":
             body[key] = _check_page(value, False)
-        elif key == "webhook" and isinstance(value, Mapping):
-            body[key] = _webhook_body(value)
+        elif key == "webhook":
+            body[key] = _webhook_body(cast("Mapping[str, object]", value))
         elif isinstance(value, Mapping):
             body[key] = dict(value)
         else:

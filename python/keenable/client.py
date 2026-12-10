@@ -337,8 +337,11 @@ def _search_payload(
     return payload
 
 
-class _FetchPayload(TypedDict, total=False):
+class _FetchUrls(TypedDict):
     urls: list[str]
+
+
+class _FetchPayload(_FetchUrls, total=False):
     content: Mapping[str, object]
     retrieval: Mapping[str, float]
 
