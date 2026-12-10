@@ -10,6 +10,7 @@ the hourly rate limit.
     context = results.to_context()
 """
 
+from ._json import JSONObject, JSONValue
 from ._version import __version__
 from .client import DEFAULT_BASE_URL, DEFAULT_MAX_RETRIES, AsyncKeenable, Keenable
 from .errors import (
@@ -144,6 +145,8 @@ __all__ = [
     "FetchError",
     "FetchResponse",
     "Identity",
+    "JSONObject",
+    "JSONValue",
     "Keenable",
     "KeenableAPIError",
     "KeenableAuthError",

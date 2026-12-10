@@ -57,3 +57,10 @@ select = ["E", "F", "I", "UP", "B", "SIM"]
 
 [tool.mypy]
 strict = true
+# No explicit Any: API data is JSONValue/JSONObject (keenable/_json.py).
+disallow_any_explicit = true
+
+[[tool.mypy.overrides]]
+# Pending its own change (PR #110).
+module = "keenable.tools"
+disallow_any_explicit = false
