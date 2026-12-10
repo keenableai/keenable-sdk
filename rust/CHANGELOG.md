@@ -3,6 +3,7 @@
 ## Unreleased
 
 - **Changed:** the `User-Agent` header adds the platform: `keenable-rust/<version> <os>/<arch>`, for example `keenable-rust/0.4.0 linux/x86_64`, from `std::env::consts`. Only known OS and architecture names are sent. Nothing else is sent in it, not the compiler version. A `User-Agent` in `headers` (client or call) still replaces it.
+- **Changed:** the README links the Keenable Discord community and X account.
 
 ## 0.6.0
 

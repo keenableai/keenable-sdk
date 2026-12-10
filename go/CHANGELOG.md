@@ -3,6 +3,7 @@
 ## Unreleased
 
 - **Changed:** the `User-Agent` header adds the Go version and the platform: `keenable-go/<Version> go/<Go version> <GOOS>/<GOARCH>`, for example `keenable-go/0.4.0 go/1.23.4 linux/amd64`. Only the Go release number is sent, not a toolchain's build suffix, and only known OS and architecture names. Nothing else is sent in it. A `User-Agent` in `Options.Headers` or `RequestOptions.Headers` still replaces it.
+- **Changed:** the README links the Keenable Discord community and X account.
 
 ## 0.6.0
 

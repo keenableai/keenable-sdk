@@ -497,9 +497,12 @@ cannot tell is left out. Nothing else is sent in it: no host name, user name,
 path, key or locale. A `User-Agent` in `defaultHeaders` or a call's `headers`
 replaces it. Browsers may not send it at all.
 
-## Feedback
+## Community
 
-Something hard or missing? [Tell us](https://github.com/keenableai/keenable-sdk/issues/new?template=feedback.yml) or ask on [Discord](https://discord.gg/be3QybVZ2P).
+Questions, feedback and news: join the [Keenable Discord](https://discord.gg/be3QybVZ2P)
+and follow [@KeenableAI on X](https://x.com/KeenableAI). Report SDK bugs in the
+[issue tracker](https://github.com/keenableai/keenable-sdk/issues).
+Something hard or missing? [Tell us](https://github.com/keenableai/keenable-sdk/issues/new?template=feedback.yml).
 
 ## License
 
