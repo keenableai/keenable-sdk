@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.7.0
+
 - **Added:** `anthropic_tools()` (`Vec<AnthropicToolDefinition>`) and `gemini_tools()` (`Vec<GeminiToolDefinition>`): `keenable_search` and `keenable_fetch` in the Anthropic Messages shape (`name`, `description`, `input_schema`) and the Gemini Interactions API shape (`type: "function"`, `name`, `description`, `parameters`), built from `tools()` so the definitions are the same. `run_tool_call` already takes an Anthropic `tool_use` block's `input` and a Gemini function call's `arguments` as a `serde_json::Value`.
 - **Deprecated:** the docs of `monitors_v1()` and the v1 `Monitors`, `Monitor`, `MonitorResult` and `MonitorDelivery` say they are deprecated (the v1 Monitors API is removed on 9 March 2027) and name the v2 type to use (`LiveMonitors`, `LiveMonitor`, `LiveResult`, `LiveDelivery`). They have no `#[deprecated]` attribute, so builds with `-D warnings` keep compiling.
 - **Changed:** the README says which type names are v1 and which are v2 (`LiveMonitor`, `LiveDelivery`, `LiveResult`).
