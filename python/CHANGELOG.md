@@ -5,6 +5,8 @@ All notable changes to the `keenable` Python package. Versions follow
 
 ## Unreleased
 
+## 0.7.0
+
 - **Added:** `ANTHROPIC_TOOLS` and `GEMINI_TOOLS`: `keenable_search` and `keenable_fetch` in the Anthropic Messages shape (`name`, `description`, `input_schema`) and the Gemini Interactions API shape (`type: "function"`, `name`, `description`, `parameters`), built from `TOOLS` so the definitions are the same. `run_tool_call` and `arun_tool_call` already take an Anthropic `tool_use` block's `input` and a Gemini `function_call`'s `arguments` as they come; their docstrings now say so.
 - **Changed:** The tool exports are typed with TypedDicts instead of `dict[str, Any]`: `TOOLS`, `SEARCH_TOOL` and `FETCH_TOOL` are `ToolDefinition`, `ANTHROPIC_TOOLS` is `list[AnthropicToolDefinition]`, `GEMINI_TOOLS` is `list[GeminiToolDefinition]`, all with a `ToolInputSchema`. `JSONValue` is exported for the schema values. At runtime they are the same dicts. A type checker now catches passing one provider's format to another, but the provider SDKs' own tool param types have extra optional keys, so mypy and pyright need a `cast` to pass these to them.
 - **Added:** a generated API reference at https://keenableai.github.io/keenable-sdk/python/ (pdoc, rebuilt and published on pushes to `main` only, not on release tags), linked from the README and as the package's `Documentation` URL. `SearchResponse.query`, `results`, `mode` and `raw` now have docstrings.
