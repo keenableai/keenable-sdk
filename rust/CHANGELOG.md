@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Added:** `client_model: Option<String>` on `SearchOptions` and `FetchOptions`: the exact, versioned ID of the model making the call, such as `claude-opus-5-5`, `gpt-5.5`, `gemini-2.5-pro` or `anthropic/claude-sonnet-4.5`. It is sent as the `X-Keenable-Client-Model` header, keyed or keyless, never in the body, and replaces a header of that name from `Options::headers` or `RequestOptions::headers`. Analytics only: it does not change the results or the price. Leave it out if you don't know the exact ID. It is checked like `session_id`: printable ASCII only (U+0020 to U+007E), anything else is an invalid-request error and sends nothing, surrounding spaces are dropped and `None` or `""` is unset. The SDK checks nothing more: the API refuses placeholders and bare family names such as `unknown` or `claude` (and values over 100 characters or with other characters) with a 400 `invalid_parameter`. Servers that predate it ignore the header. Code that builds these structs with a struct literal and no `..Default::default()` needs the new field.
+
 ## 0.7.0
 
 - **Added:** `anthropic_tools()` (`Vec<AnthropicToolDefinition>`) and `gemini_tools()` (`Vec<GeminiToolDefinition>`): `keenable_search` and `keenable_fetch` in the Anthropic Messages shape (`name`, `description`, `input_schema`) and the Gemini Interactions API shape (`type: "function"`, `name`, `description`, `parameters`), built from `tools()` so the definitions are the same. `run_tool_call` already takes an Anthropic `tool_use` block's `input` and a Gemini function call's `arguments` as a `serde_json::Value`.

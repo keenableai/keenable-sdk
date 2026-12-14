@@ -135,6 +135,17 @@ export interface SearchOptions extends RequestOptions {
    * put the header in the client's `defaultHeaders`.
    */
   sessionId?: string;
+  /**
+   * The exact, versioned ID of the model making the call, such as
+   * `"claude-opus-5-5"`, `"gpt-5.5"`, `"gemini-2.5-pro"` or
+   * `"anthropic/claude-sonnet-4.5"`. Sent as the `X-Keenable-Client-Model`
+   * header, for Keenable's analytics only: it does not change the results or
+   * the price. Printable ASCII; surrounding spaces are dropped and an empty
+   * value is unset. Leave it out if you don't know the exact ID: the API
+   * refuses placeholders and bare family names such as `"unknown"` or
+   * `"claude"`.
+   */
+  clientModel?: string;
 }
 
 /** Optional arguments for `fetch()`. The API checks their values. */
@@ -165,6 +176,17 @@ export interface FetchOptions extends RequestOptions {
    * put the header in the client's `defaultHeaders`.
    */
   sessionId?: string;
+  /**
+   * The exact, versioned ID of the model making the call, such as
+   * `"claude-opus-5-5"`, `"gpt-5.5"`, `"gemini-2.5-pro"` or
+   * `"anthropic/claude-sonnet-4.5"`. Sent as the `X-Keenable-Client-Model`
+   * header, for Keenable's analytics only: it does not change the results or
+   * the price. Printable ASCII; surrounding spaces are dropped and an empty
+   * value is unset. Leave it out if you don't know the exact ID: the API
+   * refuses placeholders and bare family names such as `"unknown"` or
+   * `"claude"`.
+   */
+  clientModel?: string;
 }
 
 /** Options for rendering results into a prompt block. */

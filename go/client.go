@@ -185,6 +185,16 @@ type FetchOptions struct {
 	// unset. The API keeps the first 128 characters. To send it on every
 	// call, put the header in Options.Headers.
 	SessionID string
+	// ClientModel is the exact, versioned ID of the model making the call,
+	// such as "claude-opus-5-5", "gpt-5.5", "gemini-2.5-pro" or
+	// "anthropic/claude-sonnet-4.5". It is sent as the
+	// X-Keenable-Client-Model header, replacing one of that name in Headers,
+	// for Keenable's analytics only: it does not change the results or the
+	// price. Printable ASCII only (anything else is an [InvalidRequestError]);
+	// surrounding spaces are dropped, and empty means unset. Leave it empty if
+	// you don't know the exact ID: the API refuses placeholders and bare
+	// family names such as "unknown" or "claude".
+	ClientModel string
 }
 
 // body is the POST /v1/fetch request, unset options and empty groups left out.
@@ -222,18 +232,33 @@ func (o *FetchOptions) body(urls []string) map[string]any {
 // FetchOptions.SessionID are sent in.
 const sessionHeader = "X-Keenable-Session-Id"
 
+// clientModelHeader is the header SearchOptions.ClientModel and
+// FetchOptions.ClientModel are sent in.
+const clientModelHeader = "X-Keenable-Client-Model"
+
 // withSessionID returns the call's options with sessionID as the
-// X-Keenable-Session-Id header, replacing one of that name. The value must be
-// printable ASCII (U+0020 to U+007E), the one range every HTTP client sends
-// the same way; surrounding spaces are dropped, as the API drops them, and an
-// empty value is unset.
-func withSessionID(req *RequestOptions, sessionID string) (*RequestOptions, error) {
-	for i := 0; i < len(sessionID); i++ {
-		if sessionID[i] < 0x20 || sessionID[i] > 0x7e {
-			return nil, &InvalidRequestError{msg: fmt.Sprintf("SessionID must be printable ASCII (U+0020 to U+007E), got %q", sessionID)}
+// X-Keenable-Session-Id header and clientModel as the X-Keenable-Client-Model
+// header, each replacing one of that name.
+func withSessionID(req *RequestOptions, sessionID, clientModel string) (*RequestOptions, error) {
+	req, err := withHeaderOption(req, "SessionID", sessionHeader, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	return withHeaderOption(req, "ClientModel", clientModelHeader, clientModel)
+}
+
+// withHeaderOption returns the call's options with given as the header
+// header, replacing one of that name. The value must be printable ASCII
+// (U+0020 to U+007E), the one range every HTTP client sends the same way;
+// surrounding spaces are dropped, as the API drops them, and an empty value
+// is unset.
+func withHeaderOption(req *RequestOptions, option, header, given string) (*RequestOptions, error) {
+	for i := 0; i < len(given); i++ {
+		if given[i] < 0x20 || given[i] > 0x7e {
+			return nil, &InvalidRequestError{msg: fmt.Sprintf("%s must be printable ASCII (U+0020 to U+007E), got %q", option, given)}
 		}
 	}
-	value := strings.Trim(sessionID, " ")
+	value := strings.Trim(given, " ")
 	if value == "" {
 		return req, nil
 	}
@@ -246,23 +271,22 @@ func withSessionID(req *RequestOptions, sessionID string) (*RequestOptions, erro
 		// ASCII case folding only, as HTTP compares names: strings.EqualFold
 		// would also match a Kelvin sign for K, and drop a name checkHeaders
 		// must refuse.
-		if !isSessionHeader(k) {
+		if !asciiEqualFold(k, header) {
 			headers[k] = v
 		}
 	}
-	headers[sessionHeader] = value
+	headers[header] = value
 	out.Headers = headers
 	return &out, nil
 }
 
-// isSessionHeader reports whether name is X-Keenable-Session-Id in any ASCII
-// letter case.
-func isSessionHeader(name string) bool {
-	if len(name) != len(sessionHeader) {
+// asciiEqualFold reports whether name is header in any ASCII letter case.
+func asciiEqualFold(name, header string) bool {
+	if len(name) != len(header) {
 		return false
 	}
 	for i := 0; i < len(name); i++ {
-		a, b := name[i], sessionHeader[i]
+		a, b := name[i], header[i]
 		if 'A' <= a && a <= 'Z' {
 			a += 'a' - 'A'
 		}
@@ -375,7 +399,7 @@ func (c *Client) Search(ctx context.Context, query string, opts *SearchOptions) 
 	}
 	var req *RequestOptions
 	if opts != nil {
-		if req, err = withSessionID(&opts.RequestOptions, opts.SessionID); err != nil {
+		if req, err = withSessionID(&opts.RequestOptions, opts.SessionID, opts.ClientModel); err != nil {
 			return nil, err
 		}
 	}
@@ -423,7 +447,7 @@ func (c *Client) FetchWithOptions(ctx context.Context, urls []string, opts *Fetc
 	}
 	var req *RequestOptions
 	if opts != nil {
-		if req, err = withSessionID(&opts.RequestOptions, opts.SessionID); err != nil {
+		if req, err = withSessionID(&opts.RequestOptions, opts.SessionID, opts.ClientModel); err != nil {
 			return nil, err
 		}
 	}

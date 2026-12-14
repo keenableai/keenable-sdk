@@ -78,6 +78,16 @@ type SearchOptions struct {
 	// unset. The API keeps the first 128 characters. To send it on every
 	// call, put the header in Options.Headers.
 	SessionID string
+	// ClientModel is the exact, versioned ID of the model making the call,
+	// such as "claude-opus-5-5", "gpt-5.5", "gemini-2.5-pro" or
+	// "anthropic/claude-sonnet-4.5". It is sent as the
+	// X-Keenable-Client-Model header, replacing one of that name in Headers,
+	// for Keenable's analytics only: it does not change the results or the
+	// price. Printable ASCII only (anything else is an [InvalidRequestError]);
+	// surrounding spaces are dropped, and empty means unset. Leave it empty if
+	// you don't know the exact ID: the API refuses placeholders and bare
+	// family names such as "unknown" or "claude".
+	ClientModel string
 
 	// excludeDomainsJSON is a tool call's exclude_domains as the model sent
 	// it, which []string cannot always hold; the API judges it.

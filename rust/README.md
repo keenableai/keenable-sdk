@@ -109,6 +109,7 @@ for result in &results {
 | `disable_cards` | `true` returns ordinary web pages in place of Keenable's cards. Works in `"pro"` and `"realtime"` modes; with `mode` unset, the organization's default mode must be `"pro"` or `"realtime"`, so set `mode` explicitly to be sure. |
 | `moderation` | Filter unsafe results: `"moderate"` or `"strict"`. `None` is no moderation. Works in `"pro"` and `"realtime"` modes, and not when the query is a URL (the API answers 400). With `mode` unset, the organization's default mode must be `"pro"` or `"realtime"`; set `mode` explicitly to be sure. |
 | `session_id` | Your own ID for grouping related requests, such as one agent run's searches and fetches. Sent as the `X-Keenable-Session-Id` header, never in the body. Printable ASCII; surrounding spaces are dropped, and `None` or `""` is unset. The API keeps the first 128 characters. To send it on every call, put the header in `Options::headers` |
+| `client_model` | The exact, versioned ID of the model making the call, such as `claude-opus-5-5`, `gpt-5.5`, `gemini-2.5-pro` or `anthropic/claude-sonnet-4.5`. Sent as the `X-Keenable-Client-Model` header, never in the body, for Keenable's analytics only: it does not change the results or the price. Printable ASCII; surrounding spaces are dropped, and `None` or `""` is unset. Leave it out if you don't know the exact ID: the API refuses placeholders and bare family names such as `unknown` or `claude` |
 | `request` | This call's timeout, retry budget and headers (`RequestOptions`) |
 
 Always pass `objective`. Keep the query short but keep its essential search terms: retrieval
@@ -184,7 +185,9 @@ it), `schema` (each page's answer is in `page.structured`), `links`,
 `images` and `max_age_hours` (`Some(0.0)` reads every page live, `Some(-1.0)`
 only the stored copy, never the live page), sent only when set; the API
 checks their values. `session_id` groups the call with your other requests, as on
-search; it is sent as the `X-Keenable-Session-Id` header.
+search; it is sent as the `X-Keenable-Session-Id` header. `client_model` names
+the model making the call, as on search; it is sent as the
+`X-Keenable-Client-Model` header.
 
 Internal hosts and private addresses are refused before a request is sent:
 `localhost` and names under `.localhost`, `metadata.google.internal`, and IP

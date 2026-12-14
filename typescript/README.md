@@ -71,6 +71,7 @@ const results = await keenable.search("post-training quantization results", {
 | `disableCards` | `true` returns ordinary web pages in place of Keenable's cards (results Keenable writes for prices, exchange rates or company facts, whose URLs expire after one day). Default `false`, which is not sent; a non-boolean throws `KeenableInvalidRequestError`. Works in `"pro"` and `"realtime"` modes; with `mode` unset, the organization's default mode must be `"pro"` or `"realtime"`, so set `mode` explicitly to be sure. In the next release after 0.1.4 |
 | `moderation` | Filter unsafe results: `"moderate"` or `"strict"`. Unset, the default, is no moderation and is not sent. Works in `"pro"` and `"realtime"` modes, and not when the query is a URL (the API answers 400). With `mode` unset, the organization's default mode must be `"pro"` or `"realtime"`; set `mode` explicitly to be sure. |
 | `sessionId` | Your own ID for grouping related requests, such as one agent run's searches and fetches. Sent as the `X-Keenable-Session-Id` header, never in the body. Printable ASCII; surrounding spaces are dropped, and unset or `""` sends no header. The API keeps the first 128 characters. To send it on every call, put the header in `defaultHeaders` |
+| `clientModel` | The exact, versioned ID of the model making the call, such as `claude-opus-5-5`, `gpt-5.5`, `gemini-2.5-pro` or `anthropic/claude-sonnet-4.5`. Sent as the `X-Keenable-Client-Model` header, never in the body, for Keenable's analytics only: it does not change the results or the price. Printable ASCII; surrounding spaces are dropped, and unset or `""` sends no header. Leave it out if you don't know the exact ID: the API refuses placeholders and bare family names such as `unknown` or `claude` |
 | `signal` | An `AbortSignal` to cancel the request |
 
 Always pass `objective`. Keep `query` short but keep its essential search terms: retrieval
@@ -197,6 +198,7 @@ per-request ones, are sent only when set (the API checks their values):
 | `images` | The most images per page to return, in `page.images` |
 | `maxAgeHours` | Use a stored copy only if younger than this many hours; `0` reads every page live; `-1` reads only the stored copy, never the live page (no stored copy: a 404 error entry) |
 | `sessionId` | Your own ID for grouping related requests, such as one agent run's searches and fetches. Sent as the `X-Keenable-Session-Id` header, never in the body. Printable ASCII; surrounding spaces are dropped, and unset or `""` sends no header. The API keeps the first 128 characters. To send it on every call, put the header in `defaultHeaders` |
+| `clientModel` | The exact, versioned ID of the model making the call, such as `claude-opus-5-5`, `gpt-5.5`, `gemini-2.5-pro` or `anthropic/claude-sonnet-4.5`. Sent as the `X-Keenable-Client-Model` header, never in the body, for Keenable's analytics only: it does not change the results or the price. Printable ASCII; surrounding spaces are dropped, and unset or `""` sends no header. Leave it out if you don't know the exact ID: the API refuses placeholders and bare family names such as `unknown` or `claude` |
 
 ## Billing
 

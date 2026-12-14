@@ -248,6 +248,19 @@ query parameter where those exist).
   header name it makes the call the invalid-request error. When it is unset, such a header is
   sent as given, which is how to send one session ID on every call.
 
+## client_model (`client_model`)
+
+`client_model` on `search()` and `fetch()` (`clientModel`, `ClientModel`) is
+the exact, versioned ID of the model making the call, such as
+`claude-opus-5-5` or `gpt-5.5`, for Keenable's analytics. It is sent as the
+`X-Keenable-Client-Model` header and never in the body, and is checked exactly
+like `session_id`: printable ASCII or the invalid-request error, surrounding
+spaces dropped, empty or all-space unset, and it replaces a header of the same
+name (ASCII case folding) from the default or the call's headers. The SDKs
+check nothing more: the API's length limit, character set and refusal of
+placeholders (`unknown`) and bare family names (`claude`) are the API's, which
+answers them with a 400, so such values are sent as given.
+
 ## The whole-attempt deadline (`deadline`)
 
 Each case runs one keyless search, with no retries and the case's timeout,

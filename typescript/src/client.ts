@@ -738,36 +738,53 @@ function checkHeaders(name: string, headers: Record<string, string>): Record<str
 }
 
 const SESSION_HEADER = "X-Keenable-Session-Id";
+const CLIENT_MODEL_HEADER = "X-Keenable-Client-Model";
 
 /**
- * The call's options with `sessionId` as the `X-Keenable-Session-Id` header,
- * replacing one of the same name. The value must be printable ASCII (U+0020
- * to U+007E), the one range every HTTP client sends the same way; surrounding
- * spaces are dropped, as the API drops them, and an empty value is unset.
+ * The call's options with `sessionId` as the `X-Keenable-Session-Id` header
+ * and `clientModel` as the `X-Keenable-Client-Model` header, each replacing
+ * one of the same name.
  */
-function withSessionId(options: RequestOptions & { sessionId?: unknown }): RequestOptions {
-  const sessionId = options.sessionId;
-  if (sessionId === undefined || sessionId === null) return options;
-  if (typeof sessionId !== "string" || !/^[\x20-\x7e]*$/.test(sessionId)) {
+function withSessionId(
+  options: RequestOptions & { sessionId?: unknown; clientModel?: unknown },
+): RequestOptions {
+  const withSession = withHeaderOption(options, "sessionId", SESSION_HEADER, options.sessionId);
+  return withHeaderOption(withSession, "clientModel", CLIENT_MODEL_HEADER, options.clientModel);
+}
+
+/**
+ * The call's options with `given` as the `header` header, replacing one of
+ * the same name. The value must be printable ASCII (U+0020 to U+007E), the
+ * one range every HTTP client sends the same way; surrounding spaces are
+ * dropped, as the API drops them, and an empty value is unset.
+ */
+function withHeaderOption(
+  options: RequestOptions,
+  option: string,
+  header: string,
+  given: unknown,
+): RequestOptions {
+  if (given === undefined || given === null) return options;
+  if (typeof given !== "string" || !/^[\x20-\x7e]*$/.test(given)) {
     // The rejected value is not quoted: a BigInt or a circular object cannot
     // be serialized, and the error must be the SDK's own.
-    const kind = typeof sessionId === "string" ? "a string with other characters" : `a ${typeof sessionId}`;
+    const kind = typeof given === "string" ? "a string with other characters" : `a ${typeof given}`;
     throw new KeenableInvalidRequestError(
-      `sessionId must be a string of printable ASCII characters (U+0020 to U+007E), got ${kind}`,
+      `${option} must be a string of printable ASCII characters (U+0020 to U+007E), got ${kind}`,
     );
   }
   // Only spaces can surround a printable ASCII value, so trim() drops just
   // those, in linear time.
-  const value = sessionId.trim();
+  const value = given.trim();
   if (value === "") return options;
   const headers: Record<string, string> = {};
-  for (const [name, header] of Object.entries(options.headers ?? {})) {
+  for (const [name, sent] of Object.entries(options.headers ?? {})) {
     // ASCII case folding only, as HTTP compares names: a name that matches
     // only under Unicode folding (a Kelvin sign for K) stays, for
     // checkHeaders to refuse.
-    if (!isSessionHeader(name)) headers[name] = header;
+    if (!isHeaderNamed(name, header)) headers[name] = sent;
   }
-  headers[SESSION_HEADER] = value;
+  headers[header] = value;
   // Read the transport settings rather than spreading options: a spread drops
   // inherited and non-enumerable properties, such as a getter on a class.
   return {
@@ -778,8 +795,8 @@ function withSessionId(options: RequestOptions & { sessionId?: unknown }): Reque
   };
 }
 
-function isSessionHeader(name: string): boolean {
-  return /^[\x00-\x7f]*$/.test(name) && name.toLowerCase() === SESSION_HEADER.toLowerCase();
+function isHeaderNamed(name: string, header: string): boolean {
+  return /^[\x00-\x7f]*$/.test(name) && name.toLowerCase() === header.toLowerCase();
 }
 
 /** The longest delay a JavaScript timer can wait; a longer one fires at once. */
