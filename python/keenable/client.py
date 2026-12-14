@@ -1667,8 +1667,8 @@ class Keenable(_BaseClient):
                 Sent as the ``X-Keenable-Client-Model`` header, for Keenable's
                 analytics only: it does not change the results or the price.
                 Printable ASCII; leave it out if you don't know the exact ID
-                (the API refuses placeholders and bare family names such as
-                ``"unknown"`` or ``"claude"``).
+                (the API ignores placeholders and bare family names such as
+                ``"unknown"`` or ``"claude"``, and still answers).
             timeout: Deadline in seconds (or an ``httpx.Timeout``) for each
                 attempt of this call. ``None`` keeps the client's timeout.
             max_retries: Retry budget for this call; ``0`` turns retries off.

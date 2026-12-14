@@ -6461,7 +6461,7 @@
       "skip": {}
     },
     {
-      "name": "characters the API refuses are left to it",
+      "name": "characters the API ignores are left to it",
       "endpoint": "fetch",
       "keyed": true,
       "value": "my model (v2)",

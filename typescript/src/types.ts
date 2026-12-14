@@ -142,8 +142,8 @@ export interface SearchOptions extends RequestOptions {
    * header, for Keenable's analytics only: it does not change the results or
    * the price. Printable ASCII; surrounding spaces are dropped and an empty
    * value is unset. Leave it out if you don't know the exact ID: the API
-   * refuses placeholders and bare family names such as `"unknown"` or
-   * `"claude"`.
+   * ignores placeholders and bare family names such as `"unknown"` or
+   * `"claude"`, and still answers.
    */
   clientModel?: string;
 }
@@ -183,8 +183,8 @@ export interface FetchOptions extends RequestOptions {
    * header, for Keenable's analytics only: it does not change the results or
    * the price. Printable ASCII; surrounding spaces are dropped and an empty
    * value is unset. Leave it out if you don't know the exact ID: the API
-   * refuses placeholders and bare family names such as `"unknown"` or
-   * `"claude"`.
+   * ignores placeholders and bare family names such as `"unknown"` or
+   * `"claude"`, and still answers.
    */
   clientModel?: string;
 }

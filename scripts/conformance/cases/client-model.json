@@ -12,7 +12,7 @@
     {"name": "all spaces is unset", "endpoint": "search", "keyed": true, "value": "   ", "header": null, "path": "/v1/search"},
     {"name": "surrounding spaces are dropped", "endpoint": "search", "keyed": true, "value": "  claude-opus-5-5  ", "header": "claude-opus-5-5", "path": "/v1/search"},
     {"name": "a placeholder is left to the API", "endpoint": "search", "keyed": true, "value": "unknown", "header": "unknown", "path": "/v1/search"},
-    {"name": "characters the API refuses are left to it", "endpoint": "fetch", "keyed": true, "value": "my model (v2)", "header": "my model (v2)", "path": "/v1/fetch"},
+    {"name": "characters the API ignores are left to it", "endpoint": "fetch", "keyed": true, "value": "my model (v2)", "header": "my model (v2)", "path": "/v1/fetch"},
     {"name": "it replaces an extra header of the same name", "endpoint": "search", "keyed": true, "value": "from-option", "headers": {"x-keenable-client-model": "from-header"}, "header": "from-option", "path": "/v1/search"},
     {"name": "an extra header is sent when it is unset", "endpoint": "fetch", "keyed": true, "value": null, "headers": {"X-Keenable-Client-Model": "from-header"}, "header": "from-header", "path": "/v1/fetch"},
     {"name": "it replaces a default header in any letter case", "endpoint": "fetch", "keyed": false, "value": "from-option", "default_headers": {"x-KEENABLE-client-MODEL": "from-default"}, "header": "from-option", "path": "/v1/fetch/public"},

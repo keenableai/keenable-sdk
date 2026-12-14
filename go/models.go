@@ -85,8 +85,8 @@ type SearchOptions struct {
 	// for Keenable's analytics only: it does not change the results or the
 	// price. Printable ASCII only (anything else is an [InvalidRequestError]);
 	// surrounding spaces are dropped, and empty means unset. Leave it empty if
-	// you don't know the exact ID: the API refuses placeholders and bare
-	// family names such as "unknown" or "claude".
+	// you don't know the exact ID: the API ignores placeholders and bare
+	// family names such as "unknown" or "claude", and still answers.
 	ClientModel string
 
 	// excludeDomainsJSON is a tool call's exclude_domains as the model sent

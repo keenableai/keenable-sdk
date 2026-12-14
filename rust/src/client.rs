@@ -195,8 +195,9 @@ pub struct SearchOptions {
     /// Keenable's analytics only: it does not change the results or the
     /// price. Printable ASCII only (anything else is an invalid-request
     /// error); surrounding spaces are dropped, and `None` or "" is unset.
-    /// Leave it out if you don't know the exact ID: the API refuses
-    /// placeholders and bare family names such as "unknown" or "claude".
+    /// Leave it out if you don't know the exact ID: the API ignores
+    /// placeholders and bare family names such as "unknown" or "claude",
+    /// and still answers.
     pub client_model: Option<String>,
     /// This call's timeout, retry budget and headers.
     pub request: RequestOptions,
@@ -238,8 +239,9 @@ pub struct FetchOptions {
     /// Keenable's analytics only: it does not change the results or the
     /// price. Printable ASCII only (anything else is an invalid-request
     /// error); surrounding spaces are dropped, and `None` or "" is unset.
-    /// Leave it out if you don't know the exact ID: the API refuses
-    /// placeholders and bare family names such as "unknown" or "claude".
+    /// Leave it out if you don't know the exact ID: the API ignores
+    /// placeholders and bare family names such as "unknown" or "claude",
+    /// and still answers.
     pub client_model: Option<String>,
     /// This call's timeout, retry budget and headers.
     pub request: RequestOptions,
