@@ -30,6 +30,9 @@ import type {
   Billing,
   BillingAccount,
   BillingPrice,
+  FeedbackOptions,
+  FeedbackRating,
+  FeedbackTarget,
   Identity,
   Money,
   KeenableOptions,
@@ -71,11 +74,12 @@ const MAX_RETRY_AFTER_WAIT_SECONDS = 60;
 // (auth/user) takes only a key, so keyless it is never sent.
 // Every endpoint states here whether it has a /public variant, so url() cannot
 // build a keyless path that does not exist.
-type Endpoint = "search" | "fetch" | "billing" | "auth/user";
+type Endpoint = "search" | "fetch" | "billing" | "feedback" | "auth/user";
 const HAS_PUBLIC_VARIANT: Readonly<Record<Endpoint, boolean>> = {
   search: true,
   fetch: true,
   billing: false,
+  feedback: false,
   "auth/user": false,
 };
 
@@ -1041,6 +1045,62 @@ export class Keenable {
       requestId,
       raw: data,
     };
+  }
+
+  /**
+   * Tell Keenable whether a search, fetch, session, monitor or delivery
+   * helped, with `POST /v1/feedback`. Resolves to the feedback's `fb_` id.
+   *
+   * ```ts
+   * const response = await keenable.search("rust async runtimes");
+   * await keenable.feedback({ type: "search", id: response.requestId! }, "negative", {
+   *   results: [{ position: 1, rating: "negative" }],
+   *   comment: "#1 is from 2019; I asked for this year.",
+   * });
+   * ```
+   *
+   * `rating` is the verdict on the target as a whole; for a session, whether
+   * the task was finished with Keenable's help (send it once, at the end).
+   * The same body sent again within 24 hours returns the first id, so a retry
+   * never stores it twice. The API checks every value; this SDK sends them as
+   * given. Organizations with zero data retention cannot send feedback: the
+   * API answers 403 `feedback_zdr_unsupported`.
+   */
+  async feedback(
+    target: FeedbackTarget,
+    rating: FeedbackRating | (string & {}),
+    options: FeedbackOptions = {},
+  ): Promise<string> {
+    if (!isRecord(target)) {
+      throw new KeenableInvalidRequestError(
+        'feedback() needs a target such as { type: "search", id: response.requestId }',
+      );
+    }
+    const payload: Record<string, unknown> = { target, rating };
+    if (options.results !== undefined && options.results !== null) {
+      if (!Array.isArray(options.results)) {
+        throw new KeenableInvalidRequestError("results must be an array of { position, rating }");
+      }
+      if (options.results.length > 0) payload.results = options.results;
+    }
+    if (options.comment !== undefined && options.comment !== null && options.comment !== "") {
+      payload.comment = options.comment;
+    }
+    let body: string;
+    try {
+      body = JSON.stringify(payload, (_key, value: unknown) => {
+        if (typeof value === "number" && !Number.isFinite(value)) {
+          throw new Error(`${value} is not a JSON number`);
+        }
+        return value;
+      });
+    } catch (error) {
+      throw new KeenableInvalidRequestError(
+        `could not encode the feedback request: ${(error as Error).message}. Pass JSON-encodable arguments.`,
+      );
+    }
+    const { data } = await this.request("feedback", { method: "POST", body }, options);
+    return nonEmpty(data.id) ?? "";
   }
 
   /**

@@ -203,6 +203,38 @@ from decimal import Decimal
 total = sum(Decimal(p.unit_price.amount_decimal) for p in billing.prices)
 ```
 
+## Feedback
+
+Tell Keenable whether a search, fetch, session, monitor or delivery helped.
+Every search and fetch result carries `request_id`; pass it as the target:
+
+```python
+response = keenable.search("rust async runtimes this year")
+feedback_id = keenable.feedback(
+    {"type": "search", "id": response.request_id},
+    "negative",
+    results=[{"position": 1, "rating": "negative"}],  # 1 = the first result
+    comment="#1 is from 2019; I asked for this year.",
+)
+```
+
+`feedback(target, rating, results=None, comment=None)` sends `POST
+/v1/feedback`, with or without a key, and returns the `fb_` id.
+
+| Argument | What it is |
+|---|---|
+| `target` | `{"type", "id"}`: `"search"` or `"fetch"` with that response's `request_id`, `"session"` with your `session_id` (send it once, at the end of the task), `"monitor"` with a `mon_` id, or `"delivery"` with a `dlv_` id (`FeedbackTarget`) |
+| `rating` | `"positive"` or `"negative"`: did the target, as a whole, give you what you needed (`FeedbackRating`) |
+| `results` | Up to 100 `{"position", "rating"}` verdicts on single results, for search, fetch and delivery (`FeedbackResultLabel`). Positions count from 1: the rank in a search, the order of the URLs sent to a fetch, the position across a delivery's pages |
+| `comment` | Up to 2,000 characters on what went wrong or right |
+
+A position left out is not judged, never negative. The same body sent again
+within 24 hours returns the first id, so retrying is safe. The API checks every
+value and the SDK sends them as given; enum values it doesn't know yet are sent
+too. Organizations with zero data retention cannot send feedback: the API
+answers 403 `feedback_zdr_unsupported`. Never put keys or other secrets in
+`comment`: the API refuses them (`feedback_contains_secret`).
+
 ## Key identity
 
 ```python

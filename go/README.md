@@ -251,6 +251,45 @@ fmt.Println(total.FloatString(9))
 
 `opts` is a `*RequestOptions` and may be nil.
 
+## Feedback
+
+Tell Keenable whether a search, fetch, session, monitor or delivery helped.
+Every `SearchResponse` and `FetchResponse` carries `RequestID`; pass it as the
+target:
+
+```go
+resp, err := client.Search(ctx, "rust async runtimes this year", nil)
+if err != nil {
+	log.Fatal(err)
+}
+id, err := client.Feedback(ctx,
+	keenable.FeedbackTarget{Type: keenable.FeedbackTargetSearch, ID: resp.RequestID},
+	keenable.FeedbackNegative,
+	&keenable.FeedbackOptions{
+		Results: []keenable.FeedbackResultLabel{{Position: 1, Rating: keenable.FeedbackNegative}}, // 1 = the first result
+		Comment: "#1 is from 2019; I asked for this year.",
+	})
+```
+
+`Feedback` sends `POST /v1/feedback`, with or without a key, and returns the
+`fb_` id. `opts` may be nil.
+
+| Argument | What it is |
+|---|---|
+| `target` | `FeedbackTarget{Type, ID}`: `FeedbackTargetSearch` or `FeedbackTargetFetch` with that response's `RequestID`, `FeedbackTargetSession` with your `SessionID` (send it once, at the end of the task), `FeedbackTargetMonitor` with a `mon_` id, or `FeedbackTargetDelivery` with a `dlv_` id |
+| `rating` | `FeedbackPositive` or `FeedbackNegative`: did the target, as a whole, give you what you needed |
+| `opts.Results` | Up to 100 `FeedbackResultLabel{Position, Rating}` verdicts on single results, for search, fetch and delivery. Positions count from 1: the rank in a search, the order of the URLs sent to a fetch, the position across a delivery's pages |
+| `opts.Comment` | Up to 2,000 characters on what went wrong or right |
+
+`FeedbackTargetType` and `FeedbackRating` are string types, so a value the API
+adds later can be sent before this SDK names it.
+A position left out is not judged, never negative. The same body sent again
+within 24 hours returns the first id, so retrying is safe. The API checks every
+value and the SDK sends them as given; enum values it doesn't know yet are sent
+too. Organizations with zero data retention cannot send feedback: the API
+answers 403 `feedback_zdr_unsupported`, an `AuthError`. Never put keys or other secrets in
+`comment`: the API refuses them (`feedback_contains_secret`).
+
 ## Key identity
 
 ```go

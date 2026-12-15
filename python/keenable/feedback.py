@@ -1,0 +1,79 @@
+"""Types and the request body for ``feedback()`` (``POST /v1/feedback``)."""
+
+from __future__ import annotations
+
+import json as jsonlib
+from collections.abc import Iterable, Mapping
+from typing import Literal, TypedDict
+
+from ._json import JSONObject
+from .errors import KeenableInvalidRequestError
+
+FeedbackTargetType = Literal["search", "fetch", "session", "monitor", "delivery"]
+"""What a feedback call rates. The API may add types: any string is sent."""
+
+FeedbackRating = Literal["positive", "negative"]
+"""A verdict. The API may add values: any string is sent."""
+
+
+class FeedbackTarget(TypedDict):
+    """The search, fetch, session, monitor or delivery being rated.
+
+    ``id`` is a search's or fetch's ``request_id``, your ``session_id``, a
+    monitor's ``mon_`` id or a delivery's ``dlv_`` id.
+    """
+
+    type: FeedbackTargetType | str
+    id: str
+
+
+class FeedbackResultLabel(TypedDict):
+    """A verdict on one result. ``position`` counts from 1: the rank in a
+    search, the order of the URLs sent to a fetch, or the position in the whole
+    delivery across its pages. A position left out is not judged."""
+
+    position: int
+    rating: FeedbackRating | str
+
+
+def _feedback_payload(
+    target: FeedbackTarget | Mapping[str, object],
+    rating: FeedbackRating | str,
+    results: Iterable[FeedbackResultLabel | Mapping[str, object]] | None,
+    comment: str | None,
+) -> JSONObject:
+    """The request body. Values are sent as given for the API to judge; ``None``,
+    an empty ``results`` and an empty ``comment`` are left out."""
+    if not isinstance(target, Mapping):
+        raise KeenableInvalidRequestError(
+            "feedback() needs a target such as "
+            '{"type": "search", "id": response.request_id}, '
+            f"got a {type(target).__name__}"
+        )
+    payload: dict[str, object] = {"target": dict(target), "rating": rating}
+    if results is not None:
+        if isinstance(results, (str, bytes, Mapping)):
+            raise KeenableInvalidRequestError(
+                "results must be a list of {position, rating} dicts, "
+                f"got a {type(results).__name__}"
+            )
+        labels = [dict(label) for label in results]
+        if labels:
+            payload["results"] = labels
+    if comment is not None and comment != "":
+        payload["comment"] = comment
+    try:
+        # Round-trips to plain JSON, so the body is exactly what is sent.
+        decoded: JSONObject = jsonlib.loads(jsonlib.dumps(payload, allow_nan=False))
+    except (TypeError, ValueError) as exc:
+        raise KeenableInvalidRequestError(
+            f"could not encode the feedback request: {exc}. "
+            "Pass JSON-encodable arguments."
+        ) from exc
+    return decoded
+
+
+def _feedback_id(data: JSONObject) -> str:
+    """The ``fb_`` id from a 2xx body, or ``""`` when it sent none."""
+    value = data.get("id")
+    return value if isinstance(value, str) and value.strip() else ""
