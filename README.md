@@ -156,7 +156,7 @@ results = keenable.search(
 Each SDK exposes the same surface: search, fetch, billing (prices, and with a
 key your balance), the key's identity (its organization and creator),
 feedback on a search, fetch, session, monitor or delivery (pass the
-`request_id` every search and fetch result carries), a `to_context()` /
+search's or fetch's `request_id`), a `to_context()` /
 `toContext()` / `ToContext()` / `to_context()` renderer for prompts, and OpenAI-compatible tool
 definitions for tool calling. See the per-language READMEs for the full
 reference.

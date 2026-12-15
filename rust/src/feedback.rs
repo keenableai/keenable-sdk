@@ -1,0 +1,197 @@
+//! Types for [`Client::feedback`](crate::Client::feedback), `POST /v1/feedback`.
+
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+
+use crate::client::RequestOptions;
+
+/// The target types the API knows today. The API may add types: any string
+/// is sent as given.
+pub mod feedback_types {
+    /// A search, rated by its response's `request_id`.
+    pub const SEARCH: &str = "search";
+    /// A fetch, rated by its response's `request_id`.
+    pub const FETCH: &str = "fetch";
+    /// Your own session id: did the task succeed with Keenable's help.
+    pub const SESSION: &str = "session";
+    /// A monitor, by its `mon_` id.
+    pub const MONITOR: &str = "monitor";
+    /// A monitor delivery, by its `dlv_` id.
+    pub const DELIVERY: &str = "delivery";
+}
+
+/// The ratings the API knows today. The API may add values: any string is
+/// sent as given.
+pub mod feedback_ratings {
+    /// It gave you what you needed.
+    pub const POSITIVE: &str = "positive";
+    /// It did not.
+    pub const NEGATIVE: &str = "negative";
+}
+
+/// The search, fetch, session, monitor or delivery being rated.
+///
+/// `id` is a search's or fetch's `request_id`, your `session_id`, a
+/// monitor's `mon_` id or a delivery's `dlv_` id.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FeedbackTarget {
+    /// One of [`feedback_types`], or a type the API added later.
+    #[serde(rename = "type")]
+    pub target_type: String,
+    /// The id of the thing rated.
+    pub id: String,
+}
+
+impl FeedbackTarget {
+    /// A target of any type, sent as given.
+    pub fn new(target_type: impl Into<String>, id: impl Into<String>) -> Self {
+        Self {
+            target_type: target_type.into(),
+            id: id.into(),
+        }
+    }
+
+    /// A search, by its response's `request_id`.
+    pub fn search(request_id: impl Into<String>) -> Self {
+        Self::new(feedback_types::SEARCH, request_id)
+    }
+
+    /// A fetch, by its response's `request_id`.
+    pub fn fetch(request_id: impl Into<String>) -> Self {
+        Self::new(feedback_types::FETCH, request_id)
+    }
+
+    /// A session, by your own session id.
+    pub fn session(session_id: impl Into<String>) -> Self {
+        Self::new(feedback_types::SESSION, session_id)
+    }
+
+    /// A monitor, by its `mon_` id.
+    pub fn monitor(monitor_id: impl Into<String>) -> Self {
+        Self::new(feedback_types::MONITOR, monitor_id)
+    }
+
+    /// A delivery, by its `dlv_` id.
+    pub fn delivery(delivery_id: impl Into<String>) -> Self {
+        Self::new(feedback_types::DELIVERY, delivery_id)
+    }
+}
+
+/// A verdict on one result.
+///
+/// `position` counts from 1: the rank in a search, the order of the URLs sent
+/// to a fetch, or the position in the whole delivery across its pages. A
+/// position left out is not judged.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FeedbackResultLabel {
+    /// The result's position, from 1. Sent as given for the API to check.
+    pub position: i64,
+    /// One of [`feedback_ratings`], or a value the API added later.
+    pub rating: String,
+}
+
+impl FeedbackResultLabel {
+    /// A verdict of any rating, sent as given.
+    pub fn new(position: i64, rating: impl Into<String>) -> Self {
+        Self {
+            position,
+            rating: rating.into(),
+        }
+    }
+
+    /// The result at `position` helped.
+    pub fn positive(position: i64) -> Self {
+        Self::new(position, feedback_ratings::POSITIVE)
+    }
+
+    /// The result at `position` did not help.
+    pub fn negative(position: i64) -> Self {
+        Self::new(position, feedback_ratings::NEGATIVE)
+    }
+}
+
+/// The optional arguments to [`Client::feedback_with`](crate::Client::feedback_with).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct FeedbackOptions {
+    /// Up to 100 verdicts on single results, for search, fetch and delivery
+    /// targets, each position at most once. Empty is unset and not sent.
+    pub results: Vec<FeedbackResultLabel>,
+    /// Up to 2,000 characters on what went wrong or right. Never put keys or
+    /// other secrets in it: the API refuses them (`feedback_contains_secret`).
+    /// `None` or `""` is unset and not sent.
+    pub comment: Option<String>,
+    /// This call's timeout, retry budget and headers.
+    pub request: RequestOptions,
+}
+
+/// The request body: target and rating as given, results and comment only
+/// when set.
+pub(crate) fn feedback_body(
+    target: &FeedbackTarget,
+    rating: &str,
+    opts: &FeedbackOptions,
+) -> Map<String, Value> {
+    let mut body = Map::new();
+    body.insert(
+        "target".into(),
+        serde_json::json!({ "type": target.target_type, "id": target.id }),
+    );
+    body.insert("rating".into(), Value::String(rating.to_string()));
+    if !opts.results.is_empty() {
+        let labels = opts
+            .results
+            .iter()
+            .map(|l| serde_json::json!({ "position": l.position, "rating": l.rating }))
+            .collect();
+        body.insert("results".into(), Value::Array(labels));
+    }
+    if let Some(comment) = opts.comment.as_deref().filter(|c| !c.is_empty()) {
+        body.insert("comment".into(), Value::String(comment.to_string()));
+    }
+    body
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unset_fields_are_left_out() {
+        let target = FeedbackTarget::session("run-42");
+        for opts in [
+            FeedbackOptions::default(),
+            FeedbackOptions {
+                comment: Some(String::new()),
+                ..Default::default()
+            },
+        ] {
+            let body = feedback_body(&target, feedback_ratings::POSITIVE, &opts);
+            assert_eq!(
+                Value::Object(body),
+                serde_json::json!({"target": {"type": "session", "id": "run-42"}, "rating": "positive"})
+            );
+        }
+    }
+
+    #[test]
+    fn results_and_comment_are_sent() {
+        let opts = FeedbackOptions {
+            results: vec![
+                FeedbackResultLabel::negative(1),
+                FeedbackResultLabel::positive(3),
+            ],
+            comment: Some("#1 is from 2025.".into()),
+            ..Default::default()
+        };
+        let body = feedback_body(&FeedbackTarget::search("rid"), "negative", &opts);
+        assert_eq!(
+            Value::Object(body),
+            serde_json::json!({
+                "target": {"type": "search", "id": "rid"},
+                "rating": "negative",
+                "results": [{"position": 1, "rating": "negative"}, {"position": 3, "rating": "positive"}],
+                "comment": "#1 is from 2025."
+            })
+        );
+    }
+}

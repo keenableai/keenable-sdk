@@ -22,6 +22,7 @@
 mod client;
 mod context_clean;
 mod error;
+mod feedback;
 mod guard;
 mod json;
 mod models;
@@ -42,6 +43,9 @@ pub use client::{
 pub use error::{
     codes, types, ApiError, ConnectionError, Error, InvalidRequestError, RateLimitError,
     RateLimitInfo, Result, WebhookVerificationError,
+};
+pub use feedback::{
+    feedback_ratings, feedback_types, FeedbackOptions, FeedbackResultLabel, FeedbackTarget,
 };
 pub use models::{
     AnswerError, Billing, BillingAccount, BillingBalance, BillingPrice, ContextOptions, FetchError,

@@ -1081,6 +1081,11 @@ export class Keenable {
       if (!Array.isArray(options.results)) {
         throw new KeenableInvalidRequestError("results must be an array of { position, rating }");
       }
+      for (const label of options.results as unknown[]) {
+        if (!isRecord(label)) {
+          throw new KeenableInvalidRequestError("each result must be an object { position, rating }");
+        }
+      }
       if (options.results.length > 0) payload.results = options.results;
     }
     if (options.comment !== undefined && options.comment !== null && options.comment !== "") {

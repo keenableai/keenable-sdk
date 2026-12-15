@@ -120,6 +120,22 @@ type conformance struct {
 			Identity  any     `json:"identity"`
 		} `json:"expect"`
 	} `json:"identity"`
+	Feedback []struct {
+		Name    string            `json:"name"`
+		Keyed   bool              `json:"keyed"`
+		Args    json.RawMessage   `json:"args"`
+		Status  int               `json:"status"`
+		Headers map[string]string `json:"headers"`
+		Body    *string           `json:"body"`
+		Expect  struct {
+			Invalid bool           `json:"invalid"`
+			Path    *string        `json:"path"`
+			Sent    map[string]any `json:"sent"`
+			ID      *string        `json:"id"`
+			Error   *string        `json:"error"`
+		} `json:"expect"`
+		Skip map[string]string `json:"skip"`
+	} `json:"feedback"`
 	Options []struct {
 		Name   string            `json:"name"`
 		Option string            `json:"option"`
@@ -586,6 +602,73 @@ func TestConformanceBilling(t *testing.T) {
 			delete(got, "request_id")
 			if !reflect.DeepEqual(got, tc.Expect.Billing) {
 				t.Fatalf("got %s, want %v", encoded, tc.Expect.Billing)
+			}
+		})
+	}
+}
+
+func TestConformanceFeedback(t *testing.T) {
+	for _, tc := range loadConformance(t).Feedback {
+		t.Run(tc.Name, func(t *testing.T) {
+			if why, ok := tc.Skip["go"]; ok {
+				t.Skip(why)
+			}
+			if tc.Expect.Invalid {
+				t.Fatal("Go refuses nothing before sending feedback: skip this case")
+			}
+			var args struct {
+				Target  keenable.FeedbackTarget        `json:"target"`
+				Rating  keenable.FeedbackRating        `json:"rating"`
+				Results []keenable.FeedbackResultLabel `json:"results"`
+				Comment *string                        `json:"comment"`
+			}
+			if err := json.Unmarshal(tc.Args, &args); err != nil {
+				t.Fatalf("args %s: %v", tc.Args, err)
+			}
+			var methods []string
+			reply := raw(tc.Status, deref(tc.Body), headerList(tc.Headers)...)
+			h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				methods = append(methods, r.Method)
+				reply(w, r)
+			})
+			var c *keenable.Client
+			var seen *[]captured
+			retries := 0
+			if tc.Keyed {
+				key := "k"
+				c, seen = start(t, h, &keenable.Options{APIKey: &key, MaxRetries: &retries})
+			} else {
+				c, seen = startKeyless(t, h, &keenable.Options{MaxRetries: &retries})
+			}
+			opts := &keenable.FeedbackOptions{Results: args.Results, Comment: deref(args.Comment)}
+			id, err := c.Feedback(context.Background(), args.Target, args.Rating, opts)
+			req := one(t, seen)
+			if methods[0] != http.MethodPost || req.Path != deref(tc.Expect.Path) || len(req.Query) != 0 {
+				t.Fatalf("sent %s %s?%v, want POST %v", methods[0], req.Path, req.Query, deref(tc.Expect.Path))
+			}
+			var sent map[string]any
+			if e := json.Unmarshal(req.Body, &sent); e != nil || !reflect.DeepEqual(sent, tc.Expect.Sent) {
+				t.Fatalf("sent %s, want %v", req.Body, tc.Expect.Sent)
+			}
+			wantKey := ""
+			if tc.Keyed {
+				wantKey = "k"
+			}
+			if got := req.Header.Get("X-API-Key"); got != wantKey {
+				t.Fatalf("X-API-Key %q, want %q", got, wantKey)
+			}
+			if tc.Expect.Error != nil {
+				if err == nil {
+					t.Fatal("want an error")
+				}
+				assertKind(t, err, *tc.Expect.Error)
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if id != deref(tc.Expect.ID) {
+				t.Fatalf("id %q, want %v", id, deref(tc.Expect.ID))
 			}
 		})
 	}

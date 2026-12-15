@@ -57,7 +57,14 @@ def _feedback_payload(
                 "results must be a list of {position, rating} dicts, "
                 f"got a {type(results).__name__}"
             )
-        labels = [dict(label) for label in results]
+        labels = []
+        for label in results:
+            if not isinstance(label, Mapping):
+                raise KeenableInvalidRequestError(
+                    "each result must be a {position, rating} dict, "
+                    f"got a {type(label).__name__}"
+                )
+            labels.append(dict(label))
         if labels:
             payload["results"] = labels
     if comment is not None and comment != "":

@@ -224,6 +224,49 @@ function identity(): Obj[] {
   });
 }
 
+function feedback(): Obj[] {
+  return (load("feedback.json").cases as Obj[]).map((item) => {
+    const name = item.name as string;
+    if (typeof item.keyed !== "boolean") fail(`feedback ${name}: keyed must be true or false`);
+    const args = item.args as Obj;
+    if (!args || !("target" in args) || !("rating" in args)) fail(`feedback ${name}: args need a target and a rating`);
+    for (const key of Object.keys(args)) {
+      if (!["target", "rating", "results", "comment"].includes(key)) fail(`feedback ${name}: unknown arg ${key}`);
+    }
+    const given = item.expect as Obj;
+    const invalid = given.invalid === true;
+    if (invalid) {
+      if ("json" in item || "body" in item || "status" in item || "headers" in item) fail(`feedback ${name}: a refused case has no reply`);
+      if (Object.keys(given).length !== 1) fail(`feedback ${name}: a refused case expects only invalid`);
+    } else {
+      if (given.path !== "/v1/feedback") fail(`feedback ${name}: a sent case posts to /v1/feedback`);
+      if (typeof given.sent !== "object" || given.sent === null) fail(`feedback ${name}: expect needs the body sent`);
+      if (("error" in given) === ("id" in given)) fail(`feedback ${name}: give exactly one of "error" and "id"`);
+    }
+    return {
+      name,
+      keyed: item.keyed,
+      args: {
+        target: args.target as Json,
+        rating: args.rating as Json,
+        results: (args.results as Json | undefined) ?? null,
+        comment: (args.comment as Json | undefined) ?? null,
+      },
+      status: invalid ? null : ((item.status as number | undefined) ?? 200),
+      headers: headers(item),
+      body: invalid ? null : bodyText(item, `feedback ${name}`),
+      expect: {
+        invalid,
+        path: (given.path as Json | undefined) ?? null,
+        sent: (given.sent as Json | undefined) ?? null,
+        id: (given.id as Json | undefined) ?? null,
+        error: (given.error as Json | undefined) ?? null,
+      },
+      skip: (item.skip as Obj | undefined) ?? {},
+    };
+  });
+}
+
 const OPTIONS = new Set(["max_retries", "timeout", "headers", "query", "url", "disable_cards"]);
 
 function options(): Obj[] {
@@ -381,6 +424,7 @@ export function buildConformance(): string {
     responses: responses(),
     billing: billing(),
     identity: identity(),
+    feedback: feedback(),
     options: options(),
     search_body: searchBodies(),
     session_id: headerOptions("session-id.json", "session_id"),

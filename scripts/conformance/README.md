@@ -172,6 +172,24 @@ bodies (not a JSON object is an API error), with these fields:
 - `prices` keeps its object entries and is empty when not a list.
 - The request id follows the success-body rule above.
 
+## Feedback (`feedback`)
+
+`feedback()` sends `POST /v1/feedback`, keyed or keyless: feedback has no
+`/public` variant, and the key is sent only when the client has one. The body
+is `target` and `rating` as given, plus `results` and `comment` as given
+unless they are null, an empty list or `""`, which are left out (Go cannot
+tell an empty value from an unset one, so the others match it). The SDKs check
+no values: unknown enum values, out-of-range positions and long comments go to
+the API. They refuse, with the invalid-request error and nothing sent, only
+what cannot be the body's shape: a target that is not an object, results that
+are not a list, a result that is not an object, or a value JSON cannot encode
+(`NaN`). Go and Rust types cannot express those and skip them. The returned
+id is the body's `id` when a string with more than whitespace, kept as sent,
+else `""`; a body that is not a JSON object is an API error. Errors map as in
+Errors above: 403 `feedback_zdr_unsupported` is the authentication error, and
+404 `feedback_target_not_found`, 400 `feedback_contains_secret` and 503
+`feedback_unavailable` are the API error.
+
 ## Key identity (`identity`)
 
 `identity()` sends `GET /v1/auth/user` with the key, no body and no query.
