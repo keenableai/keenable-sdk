@@ -188,7 +188,11 @@ id is the body's `id` when a string with more than whitespace, kept as sent,
 else `""`; a body that is not a JSON object is an API error. Errors map as in
 Errors above: 403 `feedback_zdr_unsupported` is the authentication error, and
 404 `feedback_target_not_found`, 400 `feedback_contains_secret` and 503
-`feedback_unavailable` are the API error.
+`feedback_unavailable` are the API error. A case with `catalog` takes its
+reply (status, headers and body) from that code's case in the error-contract
+fixture, so these replies are the backend catalog's. `sync.ts` fails when a
+case's `error` is not the class the catalog maps the code to, or when a
+`feedback_` code in the catalog has no case.
 
 ## Key identity (`identity`)
 

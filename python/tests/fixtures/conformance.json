@@ -5481,8 +5481,10 @@
         "comment": null
       },
       "status": 403,
-      "headers": {},
-      "body": "{\"type\":\"permission_error\",\"code\":\"feedback_zdr_unsupported\",\"message\":\"Feedback is not available with zero data retention.\"}",
+      "headers": {
+        "X-Request-Id": "req-feedback_zdr_unsupported"
+      },
+      "body": "{\"error\":\"Feedback not stored under zero data retention\",\"type\":\"permission_error\",\"code\":\"feedback_zdr_unsupported\",\"message\":\"Feedback was refused because it would be stored: the organization runs under zero data retention, the request asked for it in the X-Keenable-Data-Policy header, or the rated session ran under it.\",\"fix\":\"Feedback is stored, so it is not taken under zero data retention. Nothing was stored. Retrying the same request returns the same 403; send feedback only on calls and sessions that ran under standard retention.\",\"docs_url\":\"https://docs.keenable.ai/errors#feedback-zdr-unsupported\",\"request_id\":\"req-feedback_zdr_unsupported\",\"retryable\":false}",
       "expect": {
         "invalid": false,
         "path": "/v1/feedback",
@@ -5511,8 +5513,10 @@
         "comment": null
       },
       "status": 404,
-      "headers": {},
-      "body": "{\"type\":\"invalid_request_error\",\"code\":\"feedback_target_not_found\",\"message\":\"No such monitor.\"}",
+      "headers": {
+        "X-Request-Id": "req-feedback_target_not_found"
+      },
+      "body": "{\"error\":\"Feedback target not found\",\"type\":\"invalid_request_error\",\"code\":\"feedback_target_not_found\",\"message\":\"The monitor or delivery named in target.id does not exist or does not belong to the caller.\",\"fix\":\"Check target.id: send the id of a monitor (mon_...) or delivery (dlv_...) your own organization owns, with the same API key, and retry. Retrying the same id returns the same 404.\",\"docs_url\":\"https://docs.keenable.ai/errors#feedback-target-not-found\",\"request_id\":\"req-feedback_target_not_found\",\"retryable\":false}",
       "expect": {
         "invalid": false,
         "path": "/v1/feedback",
@@ -5541,8 +5545,10 @@
         "comment": "my key is kee_live_0123456789abcdef"
       },
       "status": 400,
-      "headers": {},
-      "body": "{\"type\":\"invalid_request_error\",\"code\":\"feedback_contains_secret\",\"message\":\"The comment contains a secret.\"}",
+      "headers": {
+        "X-Request-Id": "req-feedback_contains_secret"
+      },
+      "body": "{\"error\":\"Feedback contains a secret\",\"type\":\"invalid_request_error\",\"code\":\"feedback_contains_secret\",\"message\":\"The comment or target.id looks like it contains an API key, an access token or another credential.\",\"fix\":\"Remove the key or token from comment and target.id (describe the problem without it), then retry. Nothing was stored.\",\"docs_url\":\"https://docs.keenable.ai/errors#feedback-contains-secret\",\"request_id\":\"req-feedback_contains_secret\",\"retryable\":false}",
       "expect": {
         "invalid": false,
         "path": "/v1/feedback",
@@ -5573,9 +5579,10 @@
       },
       "status": 503,
       "headers": {
+        "X-Request-Id": "req-feedback_unavailable",
         "Retry-After": "1"
       },
-      "body": "{\"type\":\"api_error\",\"code\":\"feedback_unavailable\",\"retryable\":true,\"message\":\"Try again.\"}",
+      "body": "{\"error\":\"Feedback temporarily unavailable\",\"type\":\"api_error\",\"code\":\"feedback_unavailable\",\"message\":\"The feedback could not be stored just now, or the monitor or delivery it names could not be checked.\",\"fix\":\"Nothing was stored. Wait for Retry-After and send the same request again; a repeat of a stored request returns the first id, so retrying is safe.\",\"docs_url\":\"https://docs.keenable.ai/errors#feedback-unavailable\",\"request_id\":\"req-feedback_unavailable\",\"retryable\":true,\"retry_after_seconds\":1}",
       "expect": {
         "invalid": false,
         "path": "/v1/feedback",

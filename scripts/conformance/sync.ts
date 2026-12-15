@@ -224,8 +224,37 @@ function identity(): Obj[] {
   });
 }
 
+/** Catalog cases of the error-contract fixture, by code. */
+function contractReplies(): Map<string, Obj> {
+  const path = fileURLToPath(new URL("go/testdata/error_contract.json", ROOT));
+  const cases = (JSON.parse(readFileSync(path, "utf8")) as { cases: Obj[] }).cases;
+  return new Map(cases.filter((c) => c.name === (c.body as Obj).code).map((c) => [c.name as string, c]));
+}
+
 function feedback(): Obj[] {
-  return (load("feedback.json").cases as Obj[]).map((item) => {
+  const contract = contractReplies();
+  const cases = (load("feedback.json").cases as Obj[]).map((item) => {
+    if ("catalog" in item) {
+      const code = item.catalog as string;
+      const reply = contract.get(code);
+      if (!reply) fail(`feedback ${item.name}: ${code} is not in the error catalog`);
+      if ("json" in item || "body" in item || "status" in item || "headers" in item) fail(`feedback ${item.name}: a catalog case takes its reply from the catalog`);
+      const kind = (reply.expect as Obj).kind;
+      if ((item.expect as Obj).error !== kind) fail(`feedback ${item.name}: the catalog maps ${code} to ${kind}`);
+      const { status, headers, body } = reply;
+      if (status === undefined || headers === undefined || body === undefined) fail(`feedback ${item.name}: ${code} has no reply`);
+      const rest: Obj = { ...item, status, headers, json: body };
+      delete rest.catalog;
+      return rest;
+    }
+    return item;
+  });
+  for (const code of contract.keys()) {
+    if (code.startsWith("feedback_") && !cases.some((c) => (c.json as Obj | undefined)?.code === code)) {
+      fail(`feedback: no case for catalog code ${code}`);
+    }
+  }
+  return cases.map((item) => {
     const name = item.name as string;
     if (typeof item.keyed !== "boolean") fail(`feedback ${name}: keyed must be true or false`);
     const args = item.args as Obj;
