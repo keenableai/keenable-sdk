@@ -5957,6 +5957,9 @@
       "invalid": false,
       "header": "agent-run-42",
       "path": "/v1/search",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -5969,6 +5972,9 @@
       "invalid": false,
       "header": "agent-run-42",
       "path": "/v1/search/public",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -5981,6 +5987,9 @@
       "invalid": false,
       "header": "agent-run-42",
       "path": "/v1/fetch",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -5993,6 +6002,9 @@
       "invalid": false,
       "header": "agent-run-42",
       "path": "/v1/fetch/public",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6005,6 +6017,9 @@
       "invalid": false,
       "header": null,
       "path": "/v1/search",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6017,6 +6032,9 @@
       "invalid": false,
       "header": null,
       "path": "/v1/fetch",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6029,6 +6047,9 @@
       "invalid": false,
       "header": null,
       "path": "/v1/search",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6041,6 +6062,9 @@
       "invalid": false,
       "header": null,
       "path": "/v1/fetch",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6053,6 +6077,9 @@
       "invalid": false,
       "header": null,
       "path": "/v1/search",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6065,6 +6092,9 @@
       "invalid": false,
       "header": "run 7",
       "path": "/v1/search",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6077,6 +6107,9 @@
       "invalid": false,
       "header": "user:42/run#7?a=b&c=\"d\"",
       "path": "/v1/fetch",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6089,6 +6122,9 @@
       "invalid": false,
       "header": "abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyz",
       "path": "/v1/search",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6103,6 +6139,9 @@
       "invalid": false,
       "header": "from-option",
       "path": "/v1/search",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6117,6 +6156,9 @@
       "invalid": false,
       "header": "from-header",
       "path": "/v1/fetch",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6131,6 +6173,9 @@
       "invalid": false,
       "header": "from-option",
       "path": "/v1/search",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6145,6 +6190,9 @@
       "invalid": false,
       "header": "from-option",
       "path": "/v1/fetch/public",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6159,6 +6207,9 @@
       "invalid": false,
       "header": "from-default",
       "path": "/v1/search/public",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6173,6 +6224,9 @@
       "invalid": false,
       "header": "from-default",
       "path": "/v1/fetch",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6187,6 +6241,9 @@
       "invalid": true,
       "header": null,
       "path": null,
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6201,6 +6258,9 @@
       "invalid": true,
       "header": null,
       "path": null,
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6213,6 +6273,9 @@
       "invalid": true,
       "header": null,
       "path": null,
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6225,6 +6288,9 @@
       "invalid": true,
       "header": null,
       "path": null,
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6237,6 +6303,9 @@
       "invalid": true,
       "header": null,
       "path": null,
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6249,6 +6318,9 @@
       "invalid": true,
       "header": null,
       "path": null,
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6261,6 +6333,9 @@
       "invalid": true,
       "header": null,
       "path": null,
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6273,6 +6348,9 @@
       "invalid": true,
       "header": null,
       "path": null,
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6285,6 +6363,9 @@
       "invalid": true,
       "header": null,
       "path": null,
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6297,6 +6378,9 @@
       "invalid": true,
       "header": null,
       "path": null,
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6309,6 +6393,9 @@
       "invalid": true,
       "header": null,
       "path": null,
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6321,6 +6408,454 @@
       "invalid": true,
       "header": null,
       "path": null,
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
+      "skip": {
+        "go": "a string",
+        "rust": "an Option<String>"
+      }
+    }
+  ],
+  "client_model": [
+    {
+      "name": "search sends it as the header",
+      "endpoint": "search",
+      "keyed": true,
+      "value": "claude-opus-5-5",
+      "headers": {},
+      "default_headers": {},
+      "invalid": false,
+      "header": "claude-opus-5-5",
+      "path": "/v1/search",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
+      "skip": {}
+    },
+    {
+      "name": "a keyless search sends it too",
+      "endpoint": "search",
+      "keyed": false,
+      "value": "gpt-5.5",
+      "headers": {},
+      "default_headers": {},
+      "invalid": false,
+      "header": "gpt-5.5",
+      "path": "/v1/search/public",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
+      "skip": {}
+    },
+    {
+      "name": "fetch sends it as the header",
+      "endpoint": "fetch",
+      "keyed": true,
+      "value": "gemini-2.5-pro",
+      "headers": {},
+      "default_headers": {},
+      "invalid": false,
+      "header": "gemini-2.5-pro",
+      "path": "/v1/fetch",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
+      "skip": {}
+    },
+    {
+      "name": "a keyless fetch sends it too",
+      "endpoint": "fetch",
+      "keyed": false,
+      "value": "anthropic/claude-sonnet-4.5",
+      "headers": {},
+      "default_headers": {},
+      "invalid": false,
+      "header": "anthropic/claude-sonnet-4.5",
+      "path": "/v1/fetch/public",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
+      "skip": {}
+    },
+    {
+      "name": "search: unset sends no header",
+      "endpoint": "search",
+      "keyed": true,
+      "value": null,
+      "headers": {},
+      "default_headers": {},
+      "invalid": false,
+      "header": null,
+      "path": "/v1/search",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
+      "skip": {}
+    },
+    {
+      "name": "fetch: unset sends no header",
+      "endpoint": "fetch",
+      "keyed": true,
+      "value": null,
+      "headers": {},
+      "default_headers": {},
+      "invalid": false,
+      "header": null,
+      "path": "/v1/fetch",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
+      "skip": {}
+    },
+    {
+      "name": "search: empty is unset",
+      "endpoint": "search",
+      "keyed": true,
+      "value": "",
+      "headers": {},
+      "default_headers": {},
+      "invalid": false,
+      "header": null,
+      "path": "/v1/search",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
+      "skip": {}
+    },
+    {
+      "name": "fetch: empty is unset",
+      "endpoint": "fetch",
+      "keyed": true,
+      "value": "",
+      "headers": {},
+      "default_headers": {},
+      "invalid": false,
+      "header": null,
+      "path": "/v1/fetch",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
+      "skip": {}
+    },
+    {
+      "name": "all spaces is unset",
+      "endpoint": "search",
+      "keyed": true,
+      "value": "   ",
+      "headers": {},
+      "default_headers": {},
+      "invalid": false,
+      "header": null,
+      "path": "/v1/search",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
+      "skip": {}
+    },
+    {
+      "name": "surrounding spaces are dropped",
+      "endpoint": "search",
+      "keyed": true,
+      "value": "  claude-opus-5-5  ",
+      "headers": {},
+      "default_headers": {},
+      "invalid": false,
+      "header": "claude-opus-5-5",
+      "path": "/v1/search",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
+      "skip": {}
+    },
+    {
+      "name": "a placeholder is left to the API",
+      "endpoint": "search",
+      "keyed": true,
+      "value": "unknown",
+      "headers": {},
+      "default_headers": {},
+      "invalid": false,
+      "header": "unknown",
+      "path": "/v1/search",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
+      "skip": {}
+    },
+    {
+      "name": "characters the API ignores are left to it",
+      "endpoint": "fetch",
+      "keyed": true,
+      "value": "my model (v2)",
+      "headers": {},
+      "default_headers": {},
+      "invalid": false,
+      "header": "my model (v2)",
+      "path": "/v1/fetch",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
+      "skip": {}
+    },
+    {
+      "name": "an id over 100 characters is sent unchanged",
+      "endpoint": "search",
+      "keyed": true,
+      "value": "mxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "headers": {},
+      "default_headers": {},
+      "invalid": false,
+      "header": "mxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "path": "/v1/search",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
+      "skip": {}
+    },
+    {
+      "name": "with session_id: search sends both headers and keeps the others",
+      "endpoint": "search",
+      "keyed": true,
+      "value": "claude-opus-5-5",
+      "headers": {
+        "X-Trace": "t1"
+      },
+      "default_headers": {},
+      "invalid": false,
+      "header": "claude-opus-5-5",
+      "path": "/v1/search",
+      "session_id": "run-42",
+      "session_header": "run-42",
+      "sent_headers": {
+        "X-Trace": "t1"
+      },
+      "skip": {}
+    },
+    {
+      "name": "with session_id: a keyless fetch sends both headers and keeps the others",
+      "endpoint": "fetch",
+      "keyed": false,
+      "value": "gpt-5.5",
+      "headers": {
+        "X-Trace": "t2"
+      },
+      "default_headers": {
+        "X-Default": "d",
+        "x-trace": "from-default"
+      },
+      "invalid": false,
+      "header": "gpt-5.5",
+      "path": "/v1/fetch/public",
+      "session_id": "run-43",
+      "session_header": "run-43",
+      "sent_headers": {
+        "X-Trace": "t2",
+        "X-Default": "d"
+      },
+      "skip": {}
+    },
+    {
+      "name": "with session_id: a blank session id sends no session header",
+      "endpoint": "search",
+      "keyed": true,
+      "value": "claude-opus-5-5",
+      "headers": {},
+      "default_headers": {},
+      "invalid": false,
+      "header": "claude-opus-5-5",
+      "path": "/v1/search",
+      "session_id": " ",
+      "session_header": null,
+      "sent_headers": {},
+      "skip": {}
+    },
+    {
+      "name": "it replaces an extra header of the same name",
+      "endpoint": "search",
+      "keyed": true,
+      "value": "from-option",
+      "headers": {
+        "x-keenable-client-model": "from-header"
+      },
+      "default_headers": {},
+      "invalid": false,
+      "header": "from-option",
+      "path": "/v1/search",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
+      "skip": {}
+    },
+    {
+      "name": "an extra header is sent when it is unset",
+      "endpoint": "fetch",
+      "keyed": true,
+      "value": null,
+      "headers": {
+        "X-Keenable-Client-Model": "from-header"
+      },
+      "default_headers": {},
+      "invalid": false,
+      "header": "from-header",
+      "path": "/v1/fetch",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
+      "skip": {}
+    },
+    {
+      "name": "it replaces a default header in any letter case",
+      "endpoint": "fetch",
+      "keyed": false,
+      "value": "from-option",
+      "headers": {},
+      "default_headers": {
+        "x-KEENABLE-client-MODEL": "from-default"
+      },
+      "invalid": false,
+      "header": "from-option",
+      "path": "/v1/fetch/public",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
+      "skip": {}
+    },
+    {
+      "name": "a default header is sent when it is unset",
+      "endpoint": "search",
+      "keyed": false,
+      "value": null,
+      "headers": {},
+      "default_headers": {
+        "X-Keenable-Client-Model": "from-default"
+      },
+      "invalid": false,
+      "header": "from-default",
+      "path": "/v1/search/public",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
+      "skip": {}
+    },
+    {
+      "name": "search: CRLF is refused",
+      "endpoint": "search",
+      "keyed": true,
+      "value": "gpt-5.5\r\nX-Evil: 1",
+      "headers": {},
+      "default_headers": {},
+      "invalid": true,
+      "header": null,
+      "path": null,
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
+      "skip": {}
+    },
+    {
+      "name": "fetch: CRLF is refused",
+      "endpoint": "fetch",
+      "keyed": true,
+      "value": "gpt-5.5\r\nX-Evil: 1",
+      "headers": {},
+      "default_headers": {},
+      "invalid": true,
+      "header": null,
+      "path": null,
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
+      "skip": {}
+    },
+    {
+      "name": "LF is refused",
+      "endpoint": "search",
+      "keyed": false,
+      "value": "a\nb",
+      "headers": {},
+      "default_headers": {},
+      "invalid": true,
+      "header": null,
+      "path": null,
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
+      "skip": {}
+    },
+    {
+      "name": "NUL is refused",
+      "endpoint": "search",
+      "keyed": true,
+      "value": "a\u0000b",
+      "headers": {},
+      "default_headers": {},
+      "invalid": true,
+      "header": null,
+      "path": null,
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
+      "skip": {}
+    },
+    {
+      "name": "a tab is refused",
+      "endpoint": "fetch",
+      "keyed": true,
+      "value": "a\tb",
+      "headers": {},
+      "default_headers": {},
+      "invalid": true,
+      "header": null,
+      "path": null,
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
+      "skip": {}
+    },
+    {
+      "name": "DEL is refused",
+      "endpoint": "search",
+      "keyed": true,
+      "value": "ab",
+      "headers": {},
+      "default_headers": {},
+      "invalid": true,
+      "header": null,
+      "path": null,
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
+      "skip": {}
+    },
+    {
+      "name": "a non-ASCII letter is refused",
+      "endpoint": "fetch",
+      "keyed": false,
+      "value": "modèle",
+      "headers": {},
+      "default_headers": {},
+      "invalid": true,
+      "header": null,
+      "path": null,
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
+      "skip": {}
+    },
+    {
+      "name": "a number is refused",
+      "endpoint": "search",
+      "keyed": true,
+      "value": 5,
+      "headers": {},
+      "default_headers": {},
+      "invalid": true,
+      "header": null,
+      "path": null,
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
       "skip": {
         "go": "a string",
         "rust": "an Option<String>"

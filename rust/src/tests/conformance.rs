@@ -635,9 +635,20 @@ async fn search_body() {
 
 #[tokio::test]
 async fn session_id() {
+    header_option("session_id", "x-keenable-session-id").await;
+}
+
+#[tokio::test]
+async fn client_model() {
+    header_option("client_model", "x-keenable-client-model").await;
+}
+
+/// Runs the cases of an option sent as a header: `section` is its fixture
+/// section and its name in the body, which it must never be in.
+async fn header_option(section: &str, header: &str) {
     let fixture = fixture();
     let mut failures = Vec::new();
-    for case in cases(&fixture, "session_id") {
+    for case in cases(&fixture, section) {
         if skipped(case).is_some() {
             continue;
         }
@@ -654,10 +665,16 @@ async fn session_id() {
             headers: serde_json::from_value(case["headers"].clone()).unwrap(),
             ..Default::default()
         };
-        let session_id = opt_string(&case["value"]);
+        let value = opt_string(&case["value"]);
+        let (session_id, client_model) = if section == "session_id" {
+            (value, None)
+        } else {
+            (opt_string(&case["session_id"]), value)
+        };
         let got = if case["endpoint"] == "fetch" {
             let opts = FetchOptions {
                 session_id,
+                client_model,
                 request,
                 ..Default::default()
             };
@@ -668,6 +685,7 @@ async fn session_id() {
         } else {
             let opts = SearchOptions {
                 session_id,
+                client_model,
                 request,
                 ..Default::default()
             };
@@ -677,22 +695,41 @@ async fn session_id() {
         let ok = if case["invalid"].as_bool().unwrap() {
             is_invalid(&got) && seen.is_empty()
         } else {
-            let sent: Vec<&str> = seen
-                .first()
-                .map(|r| {
-                    r.headers
-                        .iter()
-                        .filter(|(k, _)| k.eq_ignore_ascii_case("x-keenable-session-id"))
-                        .map(|(_, v)| v.as_str())
-                        .collect()
-                })
-                .unwrap_or_default();
-            let want: Vec<&str> = case["header"].as_str().into_iter().collect();
+            let values = |name: &str| -> Vec<String> {
+                seen.first()
+                    .map(|r| {
+                        r.headers
+                            .iter()
+                            .filter(|(k, _)| k.eq_ignore_ascii_case(name))
+                            .map(|(_, v)| v.clone())
+                            .collect()
+                    })
+                    .unwrap_or_default()
+            };
+            let want: Vec<String> = case["header"]
+                .as_str()
+                .map(String::from)
+                .into_iter()
+                .collect();
+            let session_ok = case["session_id"].is_null()
+                || values("x-keenable-session-id")
+                    == case["session_header"]
+                        .as_str()
+                        .map(String::from)
+                        .into_iter()
+                        .collect::<Vec<_>>();
+            let extras_ok = case["sent_headers"]
+                .as_object()
+                .unwrap()
+                .iter()
+                .all(|(name, value)| values(name) == [value.as_str().unwrap().to_string()]);
             got.is_ok()
                 && seen.len() == 1
                 && seen[0].path == case["path"].as_str().unwrap()
-                && sent == want
-                && only_body(&server).get("session_id").is_none()
+                && values(header) == want
+                && session_ok
+                && extras_ok
+                && only_body(&server).get(section).is_none()
         };
         if !ok {
             failures.push(format!(
@@ -705,7 +742,7 @@ async fn session_id() {
             ));
         }
     }
-    report("session_id", failures);
+    report(section, failures);
 }
 
 fn only_body(server: &Server) -> Value {

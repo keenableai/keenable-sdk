@@ -248,6 +248,23 @@ query parameter where those exist).
   header name it makes the call the invalid-request error. When it is unset, such a header is
   sent as given, which is how to send one session ID on every call.
 
+## client_model (`client_model`)
+
+`client_model` on `search()` and `fetch()` (`clientModel`, `ClientModel`) is
+the exact, versioned ID of the model making the call, such as
+`claude-opus-5-5` or `gpt-5.5`, for Keenable's analytics. It is sent as the
+`X-Keenable-Client-Model` header and never in the body, and is checked exactly
+like `session_id`: printable ASCII or the invalid-request error, surrounding
+spaces dropped, empty or all-space unset, and it replaces a header of the same
+name (ASCII case folding) from the default or the call's headers. The SDKs
+check nothing more: the API's length limit, character set and handling of
+placeholders (`unknown`) and bare family names (`claude`) are the API's, which
+ignores such values and still answers the request, so they are sent as given,
+one over 100 characters too. With `session_id` set as well, both headers are
+sent, and the headers a case lists in `sent_headers` arrive once, unchanged. A
+blank session id is unset, as above: it adds no session header of its own and
+leaves a default or per-call session header in place.
+
 ## The whole-attempt deadline (`deadline`)
 
 Each case runs one keyless search, with no retries and the case's timeout,

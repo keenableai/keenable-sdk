@@ -41,6 +41,22 @@ interface Reply {
   body: string;
 }
 
+interface HeaderOptionCase {
+  name: string;
+  endpoint: "search" | "fetch";
+  keyed: boolean;
+  value: Json;
+  headers: Record<string, string>;
+  default_headers: Record<string, string>;
+  invalid: boolean;
+  header: string | null;
+  path: string | null;
+  session_id: string | null;
+  session_header: string | null;
+  sent_headers: Record<string, string>;
+  skip: Record<string, string>;
+}
+
 interface Fixture {
   fetch_url: { name: string; url: string; allowed: boolean }[];
   base_url: { name: string; base_url: string; valid: boolean }[];
@@ -85,18 +101,8 @@ interface Fixture {
     sent: Json;
     skip: Record<string, string>;
   }[];
-  session_id: {
-    name: string;
-    endpoint: "search" | "fetch";
-    keyed: boolean;
-    value: Json;
-    headers: Record<string, string>;
-    default_headers: Record<string, string>;
-    invalid: boolean;
-    header: string | null;
-    path: string | null;
-    skip: Record<string, string>;
-  }[];
+  session_id: HeaderOptionCase[];
+  client_model: HeaderOptionCase[];
   tool_call: { name: string; arguments: string; sent: Json; invalid: boolean }[];
   deadline: {
     slack: number;
@@ -519,40 +525,99 @@ describe("the fetch body", () => {
   });
 });
 
-describe("session_id", () => {
-  const cases = FIXTURE.session_id.filter((c) => !("typescript" in c.skip));
-  it.each(cases.map((c) => [c.name, c] as const))("%s", async (_name, c) => {
-    const options: Record<string, unknown> = {};
-    if (c.value !== null) options.sessionId = c.value;
-    if (Object.keys(c.headers).length > 0) options.headers = c.headers;
-    const fetch = c.endpoint === "fetch";
-    const outcome = await call([fetch ? PAGE_OK : SEARCH_OK], { apiKey: c.keyed ? "k" : "", defaultHeaders: c.default_headers }, (k) =>
-      fetch ? k.fetch("https://example.com/", options) : k.search("q", options as SearchOptions),
-    );
-    if (c.invalid) {
+const HEADER_OPTIONS = [
+  { section: "session_id", option: "sessionId", header: "X-Keenable-Session-Id" },
+  { section: "client_model", option: "clientModel", header: "X-Keenable-Client-Model" },
+] as const;
+
+for (const { section, option, header } of HEADER_OPTIONS) {
+  describe(section, () => {
+    const cases = FIXTURE[section].filter((c) => !("typescript" in c.skip));
+    it.each(cases.map((c) => [c.name, c] as const))("%s", async (_name, c) => {
+      const options: Record<string, unknown> = {};
+      if (c.value !== null) options[option] = c.value;
+      if (c.session_id != null) options.sessionId = c.session_id;
+      if (Object.keys(c.headers).length > 0) options.headers = c.headers;
+      const fetch = c.endpoint === "fetch";
+      const outcome = await call([fetch ? PAGE_OK : SEARCH_OK], { apiKey: c.keyed ? "k" : "", defaultHeaders: c.default_headers }, (k) =>
+        fetch ? k.fetch("https://example.com/", options) : k.search("q", options as SearchOptions),
+      );
+      if (c.invalid) {
+        expect(outcome.error).toBeInstanceOf(KeenableInvalidRequestError);
+        expect(outcome.requests).toHaveLength(0);
+        return;
+      }
+      expect(outcome.error).toBeUndefined();
+      expect(outcome.requests).toHaveLength(1);
+      const { url, init } = outcome.requests[0]!;
+      expect(new URL(url).pathname).toBe(c.path);
+      const sent = new Headers(init.headers);
+      expect(sent.get(header)).toBe(c.header);
+      if (c.session_id != null) expect(sent.get("X-Keenable-Session-Id")).toBe(c.session_header);
+      // Headers.get joins repeated values with ", ", so equality means once.
+      for (const [name, value] of Object.entries(c.sent_headers)) expect(sent.get(name)).toBe(value);
+      expect(JSON.parse(String(init.body))).not.toHaveProperty(section);
+    });
+
+    it.each([
+      ["a BigInt", 42n],
+      ["a circular object", (() => { const o: Record<string, unknown> = {}; o.self = o; return o; })()],
+    ])("%s is the SDK's invalid-request error, not a TypeError", async (_name, value) => {
+      const outcome = await call([SEARCH_OK], { apiKey: "k" }, (k) =>
+        k.search("q", { [option]: value } as unknown as SearchOptions),
+      );
       expect(outcome.error).toBeInstanceOf(KeenableInvalidRequestError);
       expect(outcome.requests).toHaveLength(0);
-      return;
-    }
+    });
+  });
+}
+
+describe("sessionId and clientModel together", () => {
+  it("sends both headers and keeps the call's other headers", async () => {
+    const outcome = await call([PAGE_OK], { apiKey: "k" }, (k) =>
+      k.fetch("https://example.com/", {
+        sessionId: "run-42",
+        clientModel: "claude-opus-5-5",
+        headers: { "X-Other": "kept" },
+      }),
+    );
     expect(outcome.error).toBeUndefined();
-    expect(outcome.requests).toHaveLength(1);
-    const { url, init } = outcome.requests[0]!;
-    expect(new URL(url).pathname).toBe(c.path);
-    expect(new Headers(init.headers).get("X-Keenable-Session-Id")).toBe(c.header);
-    expect(JSON.parse(String(init.body))).not.toHaveProperty("session_id");
+    const headers = new Headers(outcome.requests[0]!.init.headers);
+    expect(headers.get("X-Keenable-Session-Id")).toBe("run-42");
+    expect(headers.get("X-Keenable-Client-Model")).toBe("claude-opus-5-5");
+    expect(headers.get("X-Other")).toBe("kept");
   });
 
-  it.each([
-    ["a BigInt", 42n],
-    ["a circular object", (() => { const o: Record<string, unknown> = {}; o.self = o; return o; })()],
-  ])("%s is the SDK's invalid-request error, not a TypeError", async (_name, value) => {
+  it.each(["sessionId", "clientModel"] as const)(
+    "with %s set, an own __proto__ header with a newline is still refused before sending",
+    async (option) => {
+      const headers = JSON.parse('{"__proto__": "a\\nb"}') as Record<string, string>;
+      const outcome = await call([SEARCH_OK], { apiKey: "k" }, (k) =>
+        k.search("q", { [option]: "v", headers } as SearchOptions),
+      );
+      expect(outcome.error).toBeInstanceOf(KeenableInvalidRequestError);
+      expect(outcome.requests).toHaveLength(0);
+    },
+  );
+
+  it("keeps inherited transport settings with only clientModel set", async () => {
+    const controller = new AbortController();
+    controller.abort();
+    class Options {
+      clientModel = "gpt-5.5";
+      get signal(): AbortSignal {
+        return controller.signal;
+      }
+    }
     const outcome = await call([SEARCH_OK], { apiKey: "k" }, (k) =>
-      k.search("q", { sessionId: value } as unknown as SearchOptions),
+      k.search("q", new Options() as SearchOptions),
     );
-    expect(outcome.error).toBeInstanceOf(KeenableInvalidRequestError);
+    expect(outcome.error).toBeDefined();
     expect(outcome.requests).toHaveLength(0);
   });
+});
 
+describe("session_id", () => {
   it("keeps inherited transport settings: an already-aborted signal sends nothing", async () => {
     const controller = new AbortController();
     controller.abort();

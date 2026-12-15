@@ -394,26 +394,37 @@ def _fetch_payload(
 
 
 _SESSION_HEADER = "X-Keenable-Session-Id"
+_CLIENT_MODEL_HEADER = "X-Keenable-Client-Model"
 
 
-def _session_headers(
-    extra_headers: Mapping[str, str] | None, session_id: str | None
+def _option_header(
+    extra_headers: Mapping[str, str] | None,
+    option: str,
+    header: str,
+    given: str | None,
 ) -> Mapping[str, str] | None:
-    """The call's headers with ``session_id`` as ``X-Keenable-Session-Id``.
+    """The call's headers with the option ``given`` sent as ``header``.
 
     The value must be printable ASCII (U+0020 to U+007E), the one range every
     HTTP client sends the same way; surrounding spaces are dropped, as the API
     drops them, and an empty value is unset. It replaces a header of the same
     name from ``default_headers`` or ``extra_headers``.
     """
-    if session_id is None:
+    if given is None:
         return extra_headers
-    if not isinstance(session_id, str) or any(not " " <= c <= "~" for c in session_id):
-        raise KeenableInvalidRequestError(
-            "session_id must be a string of printable ASCII characters "
-            f"(U+0020 to U+007E), got {session_id!r}"
+    if not isinstance(given, str) or any(not " " <= c <= "~" for c in given):
+        # Name the kind, never repr() the value: repr can raise (a huge int)
+        # or run caller code, and the error must be the SDK's own.
+        kind = (
+            "a string with other characters"
+            if isinstance(given, str)
+            else f"a {type(given).__name__}"
         )
-    value = session_id.strip(" ")
+        raise KeenableInvalidRequestError(
+            f"{option} must be a string of printable ASCII characters "
+            f"(U+0020 to U+007E), got {kind}"
+        )
+    value = given.strip(" ")
     if not value:
         return extra_headers
     headers = {
@@ -423,13 +434,22 @@ def _session_headers(
         # also match a Kelvin sign for K, and drop a name the transport check
         # must refuse.
         if not (
-            isinstance(name, str)
-            and name.isascii()
-            and name.lower() == _SESSION_HEADER.lower()
+            isinstance(name, str) and name.isascii() and name.lower() == header.lower()
         )
     }
-    headers[_SESSION_HEADER] = value
+    headers[header] = value
     return headers
+
+
+def _session_headers(
+    extra_headers: Mapping[str, str] | None,
+    session_id: str | None,
+    client_model: str | None = None,
+) -> Mapping[str, str] | None:
+    """The call's headers with ``session_id`` as ``X-Keenable-Session-Id``
+    and ``client_model`` as ``X-Keenable-Client-Model``."""
+    headers = _option_header(extra_headers, "session_id", _SESSION_HEADER, session_id)
+    return _option_header(headers, "client_model", _CLIENT_MODEL_HEADER, client_model)
 
 
 def _as_list(value: object) -> object:
@@ -1588,6 +1608,7 @@ class Keenable(_BaseClient):
         disable_cards: bool | None = None,
         moderation: Literal["moderate", "strict"] | None = None,
         session_id: str | None = None,
+        client_model: str | None = None,
         timeout: float | httpx.Timeout | None = None,
         max_retries: int | None = None,
         extra_headers: Mapping[str, str] | None = None,
@@ -1647,6 +1668,14 @@ class Keenable(_BaseClient):
                 ``X-Keenable-Session-Id`` header. Printable ASCII; the API
                 keeps the first 128 characters. To send it on every call, put
                 the header in ``default_headers``.
+            client_model: The exact, versioned ID of the model making the
+                call, such as ``"claude-opus-5-5"``, ``"gpt-5.5"``,
+                ``"gemini-2.5-pro"`` or ``"anthropic/claude-sonnet-4.5"``.
+                Sent as the ``X-Keenable-Client-Model`` header, for Keenable's
+                analytics only: it does not change the results or the price.
+                Printable ASCII; leave it out if you don't know the exact ID
+                (the API ignores placeholders and bare family names such as
+                ``"unknown"`` or ``"claude"``, and still answers).
             timeout: Deadline in seconds (or an ``httpx.Timeout``) for each
                 attempt of this call. ``None`` keeps the client's timeout.
             max_retries: Retry budget for this call; ``0`` turns retries off.
@@ -1672,7 +1701,7 @@ class Keenable(_BaseClient):
             disable_cards=disable_cards,
             moderation=moderation,
         )
-        headers = _session_headers(extra_headers, session_id)
+        headers = _session_headers(extra_headers, session_id, client_model)
         body, request_id = self._request(
             _SEARCH,
             json=payload,
@@ -1693,6 +1722,7 @@ class Keenable(_BaseClient):
         images: int | None = None,
         max_age_hours: float | None = None,
         session_id: str | None = None,
+        client_model: str | None = None,
         timeout: float | httpx.Timeout | None = None,
         max_retries: int | None = None,
         extra_headers: Mapping[str, str] | None = None,
@@ -1721,6 +1751,8 @@ class Keenable(_BaseClient):
                 age, or reads live when there is none.
             session_id: Your own ID for grouping related requests, as in
                 :meth:`search`.
+            client_model: The exact ID of the model making the call, as in
+                :meth:`search`.
             timeout: Deadline for each attempt of this call, as in
                 :meth:`search`.
             max_retries: Retry budget for this call, as in :meth:`search`.
@@ -1729,7 +1761,7 @@ class Keenable(_BaseClient):
         payload = _fetch_payload(
             urls, max_chars, prompt, schema, links, images, max_age_hours
         )
-        headers = _session_headers(extra_headers, session_id)
+        headers = _session_headers(extra_headers, session_id, client_model)
         body, request_id = self._request(
             _FETCH,
             json=payload,
@@ -1959,6 +1991,7 @@ class AsyncKeenable(_BaseClient):
         disable_cards: bool | None = None,
         moderation: Literal["moderate", "strict"] | None = None,
         session_id: str | None = None,
+        client_model: str | None = None,
         timeout: float | httpx.Timeout | None = None,
         max_retries: int | None = None,
         extra_headers: Mapping[str, str] | None = None,
@@ -1980,7 +2013,7 @@ class AsyncKeenable(_BaseClient):
             disable_cards=disable_cards,
             moderation=moderation,
         )
-        headers = _session_headers(extra_headers, session_id)
+        headers = _session_headers(extra_headers, session_id, client_model)
         body, request_id = await self._request(
             _SEARCH,
             json=payload,
@@ -2001,6 +2034,7 @@ class AsyncKeenable(_BaseClient):
         images: int | None = None,
         max_age_hours: float | None = None,
         session_id: str | None = None,
+        client_model: str | None = None,
         timeout: float | httpx.Timeout | None = None,
         max_retries: int | None = None,
         extra_headers: Mapping[str, str] | None = None,
@@ -2009,7 +2043,7 @@ class AsyncKeenable(_BaseClient):
         payload = _fetch_payload(
             urls, max_chars, prompt, schema, links, images, max_age_hours
         )
-        headers = _session_headers(extra_headers, session_id)
+        headers = _session_headers(extra_headers, session_id, client_model)
         body, request_id = await self._request(
             _FETCH,
             json=payload,

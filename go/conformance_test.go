@@ -135,19 +135,9 @@ type conformance struct {
 		Sent    map[string]any    `json:"sent"`
 		Skip    map[string]string `json:"skip"`
 	} `json:"search_body"`
-	SessionID []struct {
-		Name     string            `json:"name"`
-		Endpoint string            `json:"endpoint"`
-		Keyed    bool              `json:"keyed"`
-		Value    json.RawMessage   `json:"value"`
-		Headers  map[string]string `json:"headers"`
-		Defaults map[string]string `json:"default_headers"`
-		Invalid  bool              `json:"invalid"`
-		Header   *string           `json:"header"`
-		Path     *string           `json:"path"`
-		Skip     map[string]string `json:"skip"`
-	} `json:"session_id"`
-	ToolCall []struct {
+	SessionID   []headerOptionCase `json:"session_id"`
+	ClientModel []headerOptionCase `json:"client_model"`
+	ToolCall    []struct {
 		Name      string         `json:"name"`
 		Arguments string         `json:"arguments"`
 		Sent      map[string]any `json:"sent"`
@@ -815,8 +805,44 @@ func TestConformanceSearchBody(t *testing.T) {
 	}
 }
 
+// headerOptionCase is a case of an option sent as a header (session_id,
+// client_model).
+type headerOptionCase struct {
+	Name     string            `json:"name"`
+	Endpoint string            `json:"endpoint"`
+	Keyed    bool              `json:"keyed"`
+	Value    json.RawMessage   `json:"value"`
+	Headers  map[string]string `json:"headers"`
+	Defaults map[string]string `json:"default_headers"`
+	Invalid  bool              `json:"invalid"`
+	Header   *string           `json:"header"`
+	Path     *string           `json:"path"`
+	// SessionID, when set, is also sent as the session_id option, and
+	// SessionHeader is the X-Keenable-Session-Id value the API receives.
+	SessionID     *string `json:"session_id"`
+	SessionHeader *string `json:"session_header"`
+	// SentHeaders are other headers the API must receive once, unchanged.
+	SentHeaders map[string]string `json:"sent_headers"`
+	Skip        map[string]string `json:"skip"`
+}
+
 func TestConformanceSessionID(t *testing.T) {
-	for _, tc := range loadConformance(t).SessionID {
+	runHeaderOption(t, loadConformance(t).SessionID, "session_id", "X-Keenable-Session-Id",
+		func(o *keenable.SearchOptions, v string) { o.SessionID = v },
+		func(o *keenable.FetchOptions, v string) { o.SessionID = v })
+}
+
+func TestConformanceClientModel(t *testing.T) {
+	runHeaderOption(t, loadConformance(t).ClientModel, "client_model", "X-Keenable-Client-Model",
+		func(o *keenable.SearchOptions, v string) { o.ClientModel = v },
+		func(o *keenable.FetchOptions, v string) { o.ClientModel = v })
+}
+
+// runHeaderOption runs one header option's cases: section is its name in the
+// body (which it must never be in) and header the header it is sent as.
+func runHeaderOption(t *testing.T, cases []headerOptionCase, section, header string,
+	setSearch func(*keenable.SearchOptions, string), setFetch func(*keenable.FetchOptions, string)) {
+	for _, tc := range cases {
 		t.Run(tc.Name, func(t *testing.T) {
 			skipKnown(t, tc.Name)
 			if why, ok := tc.Skip["go"]; ok {
@@ -837,11 +863,13 @@ func TestConformanceSessionID(t *testing.T) {
 			req := keenable.RequestOptions{Headers: tc.Headers}
 			var err error
 			if tc.Endpoint == "fetch" {
-				_, err = client.FetchWithOptions(context.Background(), []string{"https://example.com/"},
-					&keenable.FetchOptions{RequestOptions: req, SessionID: value})
+				opts := &keenable.FetchOptions{RequestOptions: req, SessionID: deref(tc.SessionID)}
+				setFetch(opts, value)
+				_, err = client.FetchWithOptions(context.Background(), []string{"https://example.com/"}, opts)
 			} else {
-				_, err = client.Search(context.Background(), "q",
-					&keenable.SearchOptions{RequestOptions: req, SessionID: value})
+				opts := &keenable.SearchOptions{RequestOptions: req, SessionID: deref(tc.SessionID)}
+				setSearch(opts, value)
+				_, err = client.Search(context.Background(), "q", opts)
 			}
 			if tc.Invalid {
 				if !isInvalid(err) || len(*seen) != 0 {
@@ -856,20 +884,34 @@ func TestConformanceSessionID(t *testing.T) {
 			if sent.Path != deref(tc.Path) {
 				t.Fatalf("path %q, want %q", sent.Path, deref(tc.Path))
 			}
-			got := sent.Header.Values("X-Keenable-Session-Id")
+			got := sent.Header.Values(header)
 			var want []string
 			if tc.Header != nil {
 				want = []string{*tc.Header}
 			}
 			if !reflect.DeepEqual(got, want) {
-				t.Fatalf("X-Keenable-Session-Id %q, want %q", got, want)
+				t.Fatalf("%s %q, want %q", header, got, want)
+			}
+			if tc.SessionID != nil {
+				var want []string
+				if tc.SessionHeader != nil {
+					want = []string{*tc.SessionHeader}
+				}
+				if got := sent.Header.Values("X-Keenable-Session-Id"); !reflect.DeepEqual(got, want) {
+					t.Fatalf("X-Keenable-Session-Id %q, want %q", got, want)
+				}
+			}
+			for name, value := range tc.SentHeaders {
+				if got := sent.Header.Values(name); !reflect.DeepEqual(got, []string{value}) {
+					t.Fatalf("%s %q, want [%q]", name, got, value)
+				}
 			}
 			var body map[string]any
 			if err := json.Unmarshal(sent.Body, &body); err != nil {
 				t.Fatal(err)
 			}
-			if _, ok := body["session_id"]; ok {
-				t.Fatal("session_id is in the body")
+			if _, ok := body[section]; ok {
+				t.Fatalf("%s is in the body", section)
 			}
 		})
 	}

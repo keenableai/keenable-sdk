@@ -5,6 +5,8 @@ All notable changes to the `keenable` npm package. Versions follow
 
 ## Unreleased
 
+- **Added:** `clientModel` on `SearchOptions` and `FetchOptions`: the exact, versioned ID of the model making the call, such as `claude-opus-5-5`, `gpt-5.5`, `gemini-2.5-pro` or `anthropic/claude-sonnet-4.5`. It is sent as the `X-Keenable-Client-Model` header, keyed or keyless, never in the body, and replaces a header of that name from `defaultHeaders` or `headers`. Analytics only: it does not change the results or the price. Leave it out if you don't know the exact ID. It is checked like `sessionId`: printable ASCII only (U+0020 to U+007E), anything else throws `KeenableInvalidRequestError` and sends nothing, surrounding spaces are dropped and an empty value is unset. The SDK checks nothing more: the API ignores placeholders and bare family names such as `unknown` or `claude` (and values over 100 characters or with other characters) and still answers the request. Servers that predate it ignore the header.
+
 ## 0.7.0
 
 - **Added:** `ANTHROPIC_TOOLS` and `GEMINI_TOOLS` (types `AnthropicToolDefinition`, `GeminiToolDefinition`): `keenable_search` and `keenable_fetch` in the Anthropic Messages shape (`name`, `description`, `input_schema`) and the Gemini Interactions API shape (`type: "function"`, `name`, `description`, `parameters`), built from `TOOLS` so the definitions are the same.

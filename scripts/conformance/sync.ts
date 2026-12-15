@@ -252,14 +252,15 @@ function searchBodies(): Obj[] {
   }));
 }
 
-function sessionIds(): Obj[] {
-  return (load("session-id.json").cases as Obj[]).map((item) => {
+function headerOptions(file: string, section: string): Obj[] {
+  return (load(file).cases as Obj[]).map((item) => {
     const name = item.name as string;
-    if (item.endpoint !== "search" && item.endpoint !== "fetch") fail(`session_id ${name}: endpoint must be search or fetch`);
-    if (typeof item.keyed !== "boolean") fail(`session_id ${name}: keyed must be true or false`);
+    if (item.endpoint !== "search" && item.endpoint !== "fetch") fail(`${section} ${name}: endpoint must be search or fetch`);
+    if (typeof item.keyed !== "boolean") fail(`${section} ${name}: keyed must be true or false`);
     const invalid = item.invalid === true;
-    if (invalid === ("header" in item)) fail(`session_id ${name}: give exactly one of "header" and "invalid"`);
-    if (invalid === ("path" in item)) fail(`session_id ${name}: a valid case names its path, an invalid one none`);
+    if (invalid === ("header" in item)) fail(`${section} ${name}: give exactly one of "header" and "invalid"`);
+    if (invalid === ("path" in item)) fail(`${section} ${name}: a valid case names its path, an invalid one none`);
+    if (("session_id" in item) !== ("session_header" in item)) fail(`${section} ${name}: give both or neither of "session_id" and "session_header"`);
     return {
       name,
       endpoint: item.endpoint as string,
@@ -270,6 +271,9 @@ function sessionIds(): Obj[] {
       invalid,
       header: (item.header as Json | undefined) ?? null,
       path: (item.path as Json | undefined) ?? null,
+      session_id: (item.session_id as Json | undefined) ?? null,
+      session_header: (item.session_header as Json | undefined) ?? null,
+      sent_headers: (item.sent_headers as Obj | undefined) ?? {},
       skip: (item.skip as Obj | undefined) ?? {},
     };
   });
@@ -379,7 +383,8 @@ export function buildConformance(): string {
     identity: identity(),
     options: options(),
     search_body: searchBodies(),
-    session_id: sessionIds(),
+    session_id: headerOptions("session-id.json", "session_id"),
+    client_model: headerOptions("client-model.json", "client_model"),
     tool_call: toolCalls(),
     deadline: deadline(),
     webhook: webhooks(),
