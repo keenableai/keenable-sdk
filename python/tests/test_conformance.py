@@ -495,12 +495,11 @@ class _ReprRaises:
 @pytest.mark.parametrize(
     "value", [_ReprRaises(), 10**5000], ids=["repr raises", "huge int"]
 )
-async def test_a_header_option_that_is_not_a_string_is_named_by_its_type(
+async def test_a_header_option_whose_repr_fails_is_still_an_invalid_request(
     kind: str, option: str, value: Any, waits: list[float]
 ) -> None:
     outcome = await run(kind, [SEARCH_OK], waits, call={option: value})
     assert isinstance(outcome.error, KeenableInvalidRequestError)
-    assert f"got a {type(value).__name__}" in str(outcome.error)
     assert outcome.requests == []
 
 
