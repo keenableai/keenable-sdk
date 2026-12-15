@@ -669,7 +669,7 @@ async fn header_option(section: &str, header: &str) {
         let (session_id, client_model) = if section == "session_id" {
             (value, None)
         } else {
-            (None, value)
+            (opt_string(&case["session_id"]), value)
         };
         let got = if case["endpoint"] == "fetch" {
             let opts = FetchOptions {
@@ -695,21 +695,38 @@ async fn header_option(section: &str, header: &str) {
         let ok = if case["invalid"].as_bool().unwrap() {
             is_invalid(&got) && seen.is_empty()
         } else {
-            let sent: Vec<&str> = seen
-                .first()
-                .map(|r| {
-                    r.headers
-                        .iter()
-                        .filter(|(k, _)| k.eq_ignore_ascii_case(header))
-                        .map(|(_, v)| v.as_str())
-                        .collect()
+            let values = |name: &str| -> Vec<String> {
+                seen.first()
+                    .map(|r| {
+                        r.headers
+                            .iter()
+                            .filter(|(k, _)| k.eq_ignore_ascii_case(name))
+                            .map(|(_, v)| v.clone())
+                            .collect()
+                    })
+                    .unwrap_or_default()
+            };
+            let want: Vec<String> = case["header"]
+                .as_str()
+                .map(String::from)
+                .into_iter()
+                .collect();
+            let session_ok = case["session_header"]
+                .as_str()
+                .is_none_or(|v| values("x-keenable-session-id") == [v.to_string()]);
+            let extras_ok = ["default_headers", "headers"].iter().all(|key| {
+                case[*key].as_object().unwrap().iter().all(|(name, value)| {
+                    name.eq_ignore_ascii_case("x-keenable-session-id")
+                        || name.eq_ignore_ascii_case("x-keenable-client-model")
+                        || values(name) == [value.as_str().unwrap().to_string()]
                 })
-                .unwrap_or_default();
-            let want: Vec<&str> = case["header"].as_str().into_iter().collect();
+            });
             got.is_ok()
                 && seen.len() == 1
                 && seen[0].path == case["path"].as_str().unwrap()
-                && sent == want
+                && values(header) == want
+                && session_ok
+                && extras_ok
                 && only_body(&server).get(section).is_none()
         };
         if !ok {

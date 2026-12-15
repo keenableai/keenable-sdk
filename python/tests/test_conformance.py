@@ -449,6 +449,8 @@ async def test_header_option(
     call: dict[str, Any] = {}
     if case["value"] is not None:
         call[option] = case["value"]
+    if case.get("session_id") is not None:
+        call["session_id"] = case["session_id"]
     if case["headers"]:
         call["extra_headers"] = case["headers"]
     outcome = await run(
@@ -474,7 +476,33 @@ async def test_header_option(
     assert request.headers.get_list(HEADER_OPTIONS[option]) == (
         [] if case["header"] is None else [case["header"]]
     )
+    if case.get("session_header") is not None:
+        assert request.headers.get_list(HEADER_OPTIONS["session_id"]) == [
+            case["session_header"]
+        ]
+    for name, value in {**case["default_headers"], **case["headers"]}.items():
+        if name.lower() not in {h.lower() for h in HEADER_OPTIONS.values()}:
+            assert request.headers.get_list(name) == [value]
     assert option not in json.loads(request.content)
+
+
+class _ReprRaises:
+    def __repr__(self) -> str:
+        raise RuntimeError("repr must not be called")
+
+
+@pytest.mark.parametrize("kind", CLIENTS)
+@pytest.mark.parametrize("option", list(HEADER_OPTIONS))
+@pytest.mark.parametrize(
+    "value", [_ReprRaises(), 10**5000], ids=["repr raises", "huge int"]
+)
+async def test_a_header_option_that_is_not_a_string_is_named_by_its_type(
+    kind: str, option: str, value: Any, waits: list[float]
+) -> None:
+    outcome = await run(kind, [SEARCH_OK], waits, call={option: value})
+    assert isinstance(outcome.error, KeenableInvalidRequestError)
+    assert f"got a {type(value).__name__}" in str(outcome.error)
+    assert outcome.requests == []
 
 
 @pytest.mark.parametrize("kind", CLIENTS)

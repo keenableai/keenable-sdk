@@ -777,7 +777,9 @@ function withHeaderOption(
   // those, in linear time.
   const value = given.trim();
   if (value === "") return options;
-  const headers: Record<string, string> = {};
+  // No prototype: an own "__proto__" header must stay a key, for
+  // checkHeaders to see, not hit Object.prototype's setter.
+  const headers: Record<string, string> = Object.create(null) as Record<string, string>;
   for (const [name, sent] of Object.entries(options.headers ?? {})) {
     // ASCII case folding only, as HTTP compares names: a name that matches
     // only under Unicode folding (a Kelvin sign for K) stays, for

@@ -257,9 +257,11 @@ the exact, versioned ID of the model making the call, such as
 like `session_id`: printable ASCII or the invalid-request error, surrounding
 spaces dropped, empty or all-space unset, and it replaces a header of the same
 name (ASCII case folding) from the default or the call's headers. The SDKs
-check nothing more: the API's length limit, character set and refusal of
+check nothing more: the API's length limit, character set and handling of
 placeholders (`unknown`) and bare family names (`claude`) are the API's, which
-answers them with a 400, so such values are sent as given.
+ignores such values and still answers the request, so they are sent as given,
+one over 100 characters too. With `session_id` set as well, both headers are
+sent, and the call's other headers are kept unchanged.
 
 ## The whole-attempt deadline (`deadline`)
 

@@ -5957,6 +5957,8 @@
       "invalid": false,
       "header": "agent-run-42",
       "path": "/v1/search",
+      "session_id": null,
+      "session_header": null,
       "skip": {}
     },
     {
@@ -5969,6 +5971,8 @@
       "invalid": false,
       "header": "agent-run-42",
       "path": "/v1/search/public",
+      "session_id": null,
+      "session_header": null,
       "skip": {}
     },
     {
@@ -5981,6 +5985,8 @@
       "invalid": false,
       "header": "agent-run-42",
       "path": "/v1/fetch",
+      "session_id": null,
+      "session_header": null,
       "skip": {}
     },
     {
@@ -5993,6 +5999,8 @@
       "invalid": false,
       "header": "agent-run-42",
       "path": "/v1/fetch/public",
+      "session_id": null,
+      "session_header": null,
       "skip": {}
     },
     {
@@ -6005,6 +6013,8 @@
       "invalid": false,
       "header": null,
       "path": "/v1/search",
+      "session_id": null,
+      "session_header": null,
       "skip": {}
     },
     {
@@ -6017,6 +6027,8 @@
       "invalid": false,
       "header": null,
       "path": "/v1/fetch",
+      "session_id": null,
+      "session_header": null,
       "skip": {}
     },
     {
@@ -6029,6 +6041,8 @@
       "invalid": false,
       "header": null,
       "path": "/v1/search",
+      "session_id": null,
+      "session_header": null,
       "skip": {}
     },
     {
@@ -6041,6 +6055,8 @@
       "invalid": false,
       "header": null,
       "path": "/v1/fetch",
+      "session_id": null,
+      "session_header": null,
       "skip": {}
     },
     {
@@ -6053,6 +6069,8 @@
       "invalid": false,
       "header": null,
       "path": "/v1/search",
+      "session_id": null,
+      "session_header": null,
       "skip": {}
     },
     {
@@ -6065,6 +6083,8 @@
       "invalid": false,
       "header": "run 7",
       "path": "/v1/search",
+      "session_id": null,
+      "session_header": null,
       "skip": {}
     },
     {
@@ -6077,6 +6097,8 @@
       "invalid": false,
       "header": "user:42/run#7?a=b&c=\"d\"",
       "path": "/v1/fetch",
+      "session_id": null,
+      "session_header": null,
       "skip": {}
     },
     {
@@ -6089,6 +6111,8 @@
       "invalid": false,
       "header": "abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyz",
       "path": "/v1/search",
+      "session_id": null,
+      "session_header": null,
       "skip": {}
     },
     {
@@ -6103,6 +6127,8 @@
       "invalid": false,
       "header": "from-option",
       "path": "/v1/search",
+      "session_id": null,
+      "session_header": null,
       "skip": {}
     },
     {
@@ -6117,6 +6143,8 @@
       "invalid": false,
       "header": "from-header",
       "path": "/v1/fetch",
+      "session_id": null,
+      "session_header": null,
       "skip": {}
     },
     {
@@ -6131,6 +6159,8 @@
       "invalid": false,
       "header": "from-option",
       "path": "/v1/search",
+      "session_id": null,
+      "session_header": null,
       "skip": {}
     },
     {
@@ -6145,6 +6175,8 @@
       "invalid": false,
       "header": "from-option",
       "path": "/v1/fetch/public",
+      "session_id": null,
+      "session_header": null,
       "skip": {}
     },
     {
@@ -6159,6 +6191,8 @@
       "invalid": false,
       "header": "from-default",
       "path": "/v1/search/public",
+      "session_id": null,
+      "session_header": null,
       "skip": {}
     },
     {
@@ -6173,6 +6207,8 @@
       "invalid": false,
       "header": "from-default",
       "path": "/v1/fetch",
+      "session_id": null,
+      "session_header": null,
       "skip": {}
     },
     {
@@ -6187,6 +6223,8 @@
       "invalid": true,
       "header": null,
       "path": null,
+      "session_id": null,
+      "session_header": null,
       "skip": {}
     },
     {
@@ -6201,6 +6239,8 @@
       "invalid": true,
       "header": null,
       "path": null,
+      "session_id": null,
+      "session_header": null,
       "skip": {}
     },
     {
@@ -6213,6 +6253,8 @@
       "invalid": true,
       "header": null,
       "path": null,
+      "session_id": null,
+      "session_header": null,
       "skip": {}
     },
     {
@@ -6225,6 +6267,8 @@
       "invalid": true,
       "header": null,
       "path": null,
+      "session_id": null,
+      "session_header": null,
       "skip": {}
     },
     {
@@ -6237,6 +6281,8 @@
       "invalid": true,
       "header": null,
       "path": null,
+      "session_id": null,
+      "session_header": null,
       "skip": {}
     },
     {
@@ -6249,6 +6295,8 @@
       "invalid": true,
       "header": null,
       "path": null,
+      "session_id": null,
+      "session_header": null,
       "skip": {}
     },
     {
@@ -6261,6 +6309,8 @@
       "invalid": true,
       "header": null,
       "path": null,
+      "session_id": null,
+      "session_header": null,
       "skip": {}
     },
     {
@@ -6273,6 +6323,8 @@
       "invalid": true,
       "header": null,
       "path": null,
+      "session_id": null,
+      "session_header": null,
       "skip": {}
     },
     {
@@ -6285,6 +6337,8 @@
       "invalid": true,
       "header": null,
       "path": null,
+      "session_id": null,
+      "session_header": null,
       "skip": {}
     },
     {
@@ -6297,6 +6351,8 @@
       "invalid": true,
       "header": null,
       "path": null,
+      "session_id": null,
+      "session_header": null,
       "skip": {}
     },
     {
@@ -6309,6 +6365,8 @@
       "invalid": true,
       "header": null,
       "path": null,
+      "session_id": null,
+      "session_header": null,
       "skip": {}
     },
     {
@@ -6321,6 +6379,8 @@
       "invalid": true,
       "header": null,
       "path": null,
+      "session_id": null,
+      "session_header": null,
       "skip": {
         "go": "a string",
         "rust": "an Option<String>"
@@ -6338,6 +6398,8 @@
       "invalid": false,
       "header": "claude-opus-5-5",
       "path": "/v1/search",
+      "session_id": null,
+      "session_header": null,
       "skip": {}
     },
     {
@@ -6350,6 +6412,8 @@
       "invalid": false,
       "header": "gpt-5.5",
       "path": "/v1/search/public",
+      "session_id": null,
+      "session_header": null,
       "skip": {}
     },
     {
@@ -6362,6 +6426,8 @@
       "invalid": false,
       "header": "gemini-2.5-pro",
       "path": "/v1/fetch",
+      "session_id": null,
+      "session_header": null,
       "skip": {}
     },
     {
@@ -6374,6 +6440,8 @@
       "invalid": false,
       "header": "anthropic/claude-sonnet-4.5",
       "path": "/v1/fetch/public",
+      "session_id": null,
+      "session_header": null,
       "skip": {}
     },
     {
@@ -6386,6 +6454,8 @@
       "invalid": false,
       "header": null,
       "path": "/v1/search",
+      "session_id": null,
+      "session_header": null,
       "skip": {}
     },
     {
@@ -6398,6 +6468,8 @@
       "invalid": false,
       "header": null,
       "path": "/v1/fetch",
+      "session_id": null,
+      "session_header": null,
       "skip": {}
     },
     {
@@ -6410,6 +6482,8 @@
       "invalid": false,
       "header": null,
       "path": "/v1/search",
+      "session_id": null,
+      "session_header": null,
       "skip": {}
     },
     {
@@ -6422,6 +6496,8 @@
       "invalid": false,
       "header": null,
       "path": "/v1/fetch",
+      "session_id": null,
+      "session_header": null,
       "skip": {}
     },
     {
@@ -6434,6 +6510,8 @@
       "invalid": false,
       "header": null,
       "path": "/v1/search",
+      "session_id": null,
+      "session_header": null,
       "skip": {}
     },
     {
@@ -6446,6 +6524,8 @@
       "invalid": false,
       "header": "claude-opus-5-5",
       "path": "/v1/search",
+      "session_id": null,
+      "session_header": null,
       "skip": {}
     },
     {
@@ -6458,6 +6538,8 @@
       "invalid": false,
       "header": "unknown",
       "path": "/v1/search",
+      "session_id": null,
+      "session_header": null,
       "skip": {}
     },
     {
@@ -6470,6 +6552,56 @@
       "invalid": false,
       "header": "my model (v2)",
       "path": "/v1/fetch",
+      "session_id": null,
+      "session_header": null,
+      "skip": {}
+    },
+    {
+      "name": "an id over 100 characters is sent unchanged",
+      "endpoint": "search",
+      "keyed": true,
+      "value": "mxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "headers": {},
+      "default_headers": {},
+      "invalid": false,
+      "header": "mxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "path": "/v1/search",
+      "session_id": null,
+      "session_header": null,
+      "skip": {}
+    },
+    {
+      "name": "with session_id: search sends both headers and keeps the others",
+      "endpoint": "search",
+      "keyed": true,
+      "value": "claude-opus-5-5",
+      "headers": {
+        "X-Trace": "t1"
+      },
+      "default_headers": {},
+      "invalid": false,
+      "header": "claude-opus-5-5",
+      "path": "/v1/search",
+      "session_id": "run-42",
+      "session_header": "run-42",
+      "skip": {}
+    },
+    {
+      "name": "with session_id: a keyless fetch sends both headers and keeps the others",
+      "endpoint": "fetch",
+      "keyed": false,
+      "value": "gpt-5.5",
+      "headers": {
+        "X-Trace": "t2"
+      },
+      "default_headers": {
+        "X-Default": "d"
+      },
+      "invalid": false,
+      "header": "gpt-5.5",
+      "path": "/v1/fetch/public",
+      "session_id": "run-43",
+      "session_header": "run-43",
       "skip": {}
     },
     {
@@ -6484,6 +6616,8 @@
       "invalid": false,
       "header": "from-option",
       "path": "/v1/search",
+      "session_id": null,
+      "session_header": null,
       "skip": {}
     },
     {
@@ -6498,6 +6632,8 @@
       "invalid": false,
       "header": "from-header",
       "path": "/v1/fetch",
+      "session_id": null,
+      "session_header": null,
       "skip": {}
     },
     {
@@ -6512,6 +6648,8 @@
       "invalid": false,
       "header": "from-option",
       "path": "/v1/fetch/public",
+      "session_id": null,
+      "session_header": null,
       "skip": {}
     },
     {
@@ -6526,6 +6664,8 @@
       "invalid": false,
       "header": "from-default",
       "path": "/v1/search/public",
+      "session_id": null,
+      "session_header": null,
       "skip": {}
     },
     {
@@ -6538,6 +6678,8 @@
       "invalid": true,
       "header": null,
       "path": null,
+      "session_id": null,
+      "session_header": null,
       "skip": {}
     },
     {
@@ -6550,6 +6692,8 @@
       "invalid": true,
       "header": null,
       "path": null,
+      "session_id": null,
+      "session_header": null,
       "skip": {}
     },
     {
@@ -6562,6 +6706,8 @@
       "invalid": true,
       "header": null,
       "path": null,
+      "session_id": null,
+      "session_header": null,
       "skip": {}
     },
     {
@@ -6574,6 +6720,8 @@
       "invalid": true,
       "header": null,
       "path": null,
+      "session_id": null,
+      "session_header": null,
       "skip": {}
     },
     {
@@ -6586,6 +6734,8 @@
       "invalid": true,
       "header": null,
       "path": null,
+      "session_id": null,
+      "session_header": null,
       "skip": {}
     },
     {
@@ -6598,6 +6748,8 @@
       "invalid": true,
       "header": null,
       "path": null,
+      "session_id": null,
+      "session_header": null,
       "skip": {}
     },
     {
@@ -6610,6 +6762,8 @@
       "invalid": true,
       "header": null,
       "path": null,
+      "session_id": null,
+      "session_header": null,
       "skip": {}
     },
     {
@@ -6622,6 +6776,8 @@
       "invalid": true,
       "header": null,
       "path": null,
+      "session_id": null,
+      "session_header": null,
       "skip": {
         "go": "a string",
         "rust": "an Option<String>"

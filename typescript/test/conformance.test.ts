@@ -51,6 +51,8 @@ interface HeaderOptionCase {
   invalid: boolean;
   header: string | null;
   path: string | null;
+  session_id: string | null;
+  session_header: string | null;
   skip: Record<string, string>;
 }
 
@@ -533,6 +535,7 @@ for (const { section, option, header } of HEADER_OPTIONS) {
     it.each(cases.map((c) => [c.name, c] as const))("%s", async (_name, c) => {
       const options: Record<string, unknown> = {};
       if (c.value !== null) options[option] = c.value;
+      if (c.session_id != null) options.sessionId = c.session_id;
       if (Object.keys(c.headers).length > 0) options.headers = c.headers;
       const fetch = c.endpoint === "fetch";
       const outcome = await call([fetch ? PAGE_OK : SEARCH_OK], { apiKey: c.keyed ? "k" : "", defaultHeaders: c.default_headers }, (k) =>
@@ -547,7 +550,13 @@ for (const { section, option, header } of HEADER_OPTIONS) {
       expect(outcome.requests).toHaveLength(1);
       const { url, init } = outcome.requests[0]!;
       expect(new URL(url).pathname).toBe(c.path);
-      expect(new Headers(init.headers).get(header)).toBe(c.header);
+      const sent = new Headers(init.headers);
+      expect(sent.get(header)).toBe(c.header);
+      if (c.session_header != null) expect(sent.get("X-Keenable-Session-Id")).toBe(c.session_header);
+      const options_headers = HEADER_OPTIONS.map((h) => h.header.toLowerCase());
+      for (const [name, value] of Object.entries({ ...c.default_headers, ...c.headers })) {
+        if (!options_headers.includes(name.toLowerCase())) expect(sent.get(name)).toBe(value);
+      }
       expect(JSON.parse(String(init.body))).not.toHaveProperty(section);
     });
 
@@ -579,6 +588,18 @@ describe("sessionId and clientModel together", () => {
     expect(headers.get("X-Keenable-Client-Model")).toBe("claude-opus-5-5");
     expect(headers.get("X-Other")).toBe("kept");
   });
+
+  it.each(["sessionId", "clientModel"] as const)(
+    "with %s set, an own __proto__ header with a newline is still refused before sending",
+    async (option) => {
+      const headers = JSON.parse('{"__proto__": "a\\nb"}') as Record<string, string>;
+      const outcome = await call([SEARCH_OK], { apiKey: "k" }, (k) =>
+        k.search("q", { [option]: "v", headers } as SearchOptions),
+      );
+      expect(outcome.error).toBeInstanceOf(KeenableInvalidRequestError);
+      expect(outcome.requests).toHaveLength(0);
+    },
+  );
 
   it("keeps inherited transport settings with only clientModel set", async () => {
     const controller = new AbortController();

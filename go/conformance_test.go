@@ -817,7 +817,11 @@ type headerOptionCase struct {
 	Invalid  bool              `json:"invalid"`
 	Header   *string           `json:"header"`
 	Path     *string           `json:"path"`
-	Skip     map[string]string `json:"skip"`
+	// SessionID, when set, is also sent as the session_id option, and
+	// SessionHeader is the X-Keenable-Session-Id value the API receives.
+	SessionID     *string           `json:"session_id"`
+	SessionHeader *string           `json:"session_header"`
+	Skip          map[string]string `json:"skip"`
 }
 
 func TestConformanceSessionID(t *testing.T) {
@@ -857,11 +861,11 @@ func runHeaderOption(t *testing.T, cases []headerOptionCase, section, header str
 			req := keenable.RequestOptions{Headers: tc.Headers}
 			var err error
 			if tc.Endpoint == "fetch" {
-				opts := &keenable.FetchOptions{RequestOptions: req}
+				opts := &keenable.FetchOptions{RequestOptions: req, SessionID: deref(tc.SessionID)}
 				setFetch(opts, value)
 				_, err = client.FetchWithOptions(context.Background(), []string{"https://example.com/"}, opts)
 			} else {
-				opts := &keenable.SearchOptions{RequestOptions: req}
+				opts := &keenable.SearchOptions{RequestOptions: req, SessionID: deref(tc.SessionID)}
 				setSearch(opts, value)
 				_, err = client.Search(context.Background(), "q", opts)
 			}
@@ -885,6 +889,22 @@ func runHeaderOption(t *testing.T, cases []headerOptionCase, section, header str
 			}
 			if !reflect.DeepEqual(got, want) {
 				t.Fatalf("%s %q, want %q", header, got, want)
+			}
+			if tc.SessionHeader != nil {
+				if got := sent.Header.Values("X-Keenable-Session-Id"); !reflect.DeepEqual(got, []string{*tc.SessionHeader}) {
+					t.Fatalf("X-Keenable-Session-Id %q, want %q", got, *tc.SessionHeader)
+				}
+			}
+			for _, extra := range []map[string]string{tc.Defaults, tc.Headers} {
+				for name, value := range extra {
+					canonical := http.CanonicalHeaderKey(name)
+					if canonical == "X-Keenable-Session-Id" || canonical == "X-Keenable-Client-Model" {
+						continue
+					}
+					if got := sent.Header.Values(name); !reflect.DeepEqual(got, []string{value}) {
+						t.Fatalf("%s %q, want [%q]", name, got, value)
+					}
+				}
 			}
 			var body map[string]any
 			if err := json.Unmarshal(sent.Body, &body); err != nil {

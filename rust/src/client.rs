@@ -855,25 +855,25 @@ fn with_session_id<'a>(
     session_id: Option<&str>,
     client_model: Option<&str>,
 ) -> Result<Cow<'a, RequestOptions>> {
-    let request = with_header_option(request, "session_id", SESSION_HEADER, session_id)?;
-    match with_header_option(&request, "client_model", CLIENT_MODEL_HEADER, client_model)? {
-        Cow::Borrowed(_) => Ok(request),
-        Cow::Owned(out) => Ok(Cow::Owned(out)),
-    }
+    let mut out = Cow::Borrowed(request);
+    with_header_option(&mut out, "session_id", SESSION_HEADER, session_id)?;
+    with_header_option(&mut out, "client_model", CLIENT_MODEL_HEADER, client_model)?;
+    Ok(out)
 }
 
-/// The call's options with `given` as the `header` header, replacing one of
-/// that name. The value must be printable ASCII (U+0020 to U+007E), the one
-/// range every HTTP client sends the same way; surrounding spaces are
-/// dropped, as the API drops them, and an empty value is unset.
-fn with_header_option<'a>(
-    request: &'a RequestOptions,
+/// Sets `given` as the `header` header of the call's options, replacing one
+/// of that name; the options are cloned only on the first change. The value
+/// must be printable ASCII (U+0020 to U+007E), the one range every HTTP
+/// client sends the same way; surrounding spaces are dropped, as the API
+/// drops them, and an empty value is unset.
+fn with_header_option(
+    request: &mut Cow<'_, RequestOptions>,
     option: &str,
     header: &str,
     given: Option<&str>,
-) -> Result<Cow<'a, RequestOptions>> {
+) -> Result<()> {
     let Some(given) = given else {
-        return Ok(Cow::Borrowed(request));
+        return Ok(());
     };
     if !given.bytes().all(|b| (0x20..=0x7e).contains(&b)) {
         return Err(Error::invalid(format!(
@@ -882,13 +882,12 @@ fn with_header_option<'a>(
     }
     let value = given.trim_matches(' ');
     if value.is_empty() {
-        return Ok(Cow::Borrowed(request));
+        return Ok(());
     }
-    let mut out = request.clone();
-    out.headers
-        .retain(|name, _| !name.eq_ignore_ascii_case(header));
-    out.headers.insert(header.into(), value.into());
-    Ok(Cow::Owned(out))
+    let headers = &mut request.to_mut().headers;
+    headers.retain(|name, _| !name.eq_ignore_ascii_case(header));
+    headers.insert(header.into(), value.into());
+    Ok(())
 }
 
 /// Refuses a header the transport would refuse, before anything is sent: a

@@ -260,6 +260,7 @@ function headerOptions(file: string, section: string): Obj[] {
     const invalid = item.invalid === true;
     if (invalid === ("header" in item)) fail(`${section} ${name}: give exactly one of "header" and "invalid"`);
     if (invalid === ("path" in item)) fail(`${section} ${name}: a valid case names its path, an invalid one none`);
+    if (("session_id" in item) !== ("session_header" in item)) fail(`${section} ${name}: give both or neither of "session_id" and "session_header"`);
     return {
       name,
       endpoint: item.endpoint as string,
@@ -270,6 +271,8 @@ function headerOptions(file: string, section: string): Obj[] {
       invalid,
       header: (item.header as Json | undefined) ?? null,
       path: (item.path as Json | undefined) ?? null,
+      session_id: (item.session_id as Json | undefined) ?? null,
+      session_header: (item.session_header as Json | undefined) ?? null,
       skip: (item.skip as Obj | undefined) ?? {},
     };
   });

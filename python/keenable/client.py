@@ -413,9 +413,16 @@ def _option_header(
     if given is None:
         return extra_headers
     if not isinstance(given, str) or any(not " " <= c <= "~" for c in given):
+        # Name the kind, never repr() the value: repr can raise (a huge int)
+        # or run caller code, and the error must be the SDK's own.
+        kind = (
+            "a string with other characters"
+            if isinstance(given, str)
+            else f"a {type(given).__name__}"
+        )
         raise KeenableInvalidRequestError(
             f"{option} must be a string of printable ASCII characters "
-            f"(U+0020 to U+007E), got {given!r}"
+            f"(U+0020 to U+007E), got {kind}"
         )
     value = given.strip(" ")
     if not value:
