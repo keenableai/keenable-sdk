@@ -261,8 +261,9 @@ check nothing more: the API's length limit, character set and handling of
 placeholders (`unknown`) and bare family names (`claude`) are the API's, which
 ignores such values and still answers the request, so they are sent as given,
 one over 100 characters too. With `session_id` set as well, both headers are
-sent (or, for a blank session id, the session header alone is left out), and
-the headers a case lists in `sent_headers` arrive once, unchanged.
+sent, and the headers a case lists in `sent_headers` arrive once, unchanged. A
+blank session id is unset, as above: it adds no session header of its own and
+leaves a default or per-call session header in place.
 
 ## The whole-attempt deadline (`deadline`)
 
