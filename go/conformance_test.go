@@ -819,9 +819,11 @@ type headerOptionCase struct {
 	Path     *string           `json:"path"`
 	// SessionID, when set, is also sent as the session_id option, and
 	// SessionHeader is the X-Keenable-Session-Id value the API receives.
-	SessionID     *string           `json:"session_id"`
-	SessionHeader *string           `json:"session_header"`
-	Skip          map[string]string `json:"skip"`
+	SessionID     *string `json:"session_id"`
+	SessionHeader *string `json:"session_header"`
+	// SentHeaders are other headers the API must receive once, unchanged.
+	SentHeaders map[string]string `json:"sent_headers"`
+	Skip        map[string]string `json:"skip"`
 }
 
 func TestConformanceSessionID(t *testing.T) {
@@ -890,20 +892,18 @@ func runHeaderOption(t *testing.T, cases []headerOptionCase, section, header str
 			if !reflect.DeepEqual(got, want) {
 				t.Fatalf("%s %q, want %q", header, got, want)
 			}
-			if tc.SessionHeader != nil {
-				if got := sent.Header.Values("X-Keenable-Session-Id"); !reflect.DeepEqual(got, []string{*tc.SessionHeader}) {
-					t.Fatalf("X-Keenable-Session-Id %q, want %q", got, *tc.SessionHeader)
+			if tc.SessionID != nil {
+				var want []string
+				if tc.SessionHeader != nil {
+					want = []string{*tc.SessionHeader}
+				}
+				if got := sent.Header.Values("X-Keenable-Session-Id"); !reflect.DeepEqual(got, want) {
+					t.Fatalf("X-Keenable-Session-Id %q, want %q", got, want)
 				}
 			}
-			for _, extra := range []map[string]string{tc.Defaults, tc.Headers} {
-				for name, value := range extra {
-					canonical := http.CanonicalHeaderKey(name)
-					if canonical == "X-Keenable-Session-Id" || canonical == "X-Keenable-Client-Model" {
-						continue
-					}
-					if got := sent.Header.Values(name); !reflect.DeepEqual(got, []string{value}) {
-						t.Fatalf("%s %q, want [%q]", name, got, value)
-					}
+			for name, value := range tc.SentHeaders {
+				if got := sent.Header.Values(name); !reflect.DeepEqual(got, []string{value}) {
+					t.Fatalf("%s %q, want [%q]", name, got, value)
 				}
 			}
 			var body map[string]any

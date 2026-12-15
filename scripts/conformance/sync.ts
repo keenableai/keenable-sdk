@@ -273,6 +273,7 @@ function headerOptions(file: string, section: string): Obj[] {
       path: (item.path as Json | undefined) ?? null,
       session_id: (item.session_id as Json | undefined) ?? null,
       session_header: (item.session_header as Json | undefined) ?? null,
+      sent_headers: (item.sent_headers as Obj | undefined) ?? {},
       skip: (item.skip as Obj | undefined) ?? {},
     };
   });

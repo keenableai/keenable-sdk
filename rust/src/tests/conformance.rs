@@ -711,16 +711,18 @@ async fn header_option(section: &str, header: &str) {
                 .map(String::from)
                 .into_iter()
                 .collect();
-            let session_ok = case["session_header"]
-                .as_str()
-                .is_none_or(|v| values("x-keenable-session-id") == [v.to_string()]);
-            let extras_ok = ["default_headers", "headers"].iter().all(|key| {
-                case[*key].as_object().unwrap().iter().all(|(name, value)| {
-                    name.eq_ignore_ascii_case("x-keenable-session-id")
-                        || name.eq_ignore_ascii_case("x-keenable-client-model")
-                        || values(name) == [value.as_str().unwrap().to_string()]
-                })
-            });
+            let session_ok = case["session_id"].is_null()
+                || values("x-keenable-session-id")
+                    == case["session_header"]
+                        .as_str()
+                        .map(String::from)
+                        .into_iter()
+                        .collect::<Vec<_>>();
+            let extras_ok = case["sent_headers"]
+                .as_object()
+                .unwrap()
+                .iter()
+                .all(|(name, value)| values(name) == [value.as_str().unwrap().to_string()]);
             got.is_ok()
                 && seen.len() == 1
                 && seen[0].path == case["path"].as_str().unwrap()

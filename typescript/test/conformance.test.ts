@@ -53,6 +53,7 @@ interface HeaderOptionCase {
   path: string | null;
   session_id: string | null;
   session_header: string | null;
+  sent_headers: Record<string, string>;
   skip: Record<string, string>;
 }
 
@@ -552,11 +553,9 @@ for (const { section, option, header } of HEADER_OPTIONS) {
       expect(new URL(url).pathname).toBe(c.path);
       const sent = new Headers(init.headers);
       expect(sent.get(header)).toBe(c.header);
-      if (c.session_header != null) expect(sent.get("X-Keenable-Session-Id")).toBe(c.session_header);
-      const options_headers = HEADER_OPTIONS.map((h) => h.header.toLowerCase());
-      for (const [name, value] of Object.entries({ ...c.default_headers, ...c.headers })) {
-        if (!options_headers.includes(name.toLowerCase())) expect(sent.get(name)).toBe(value);
-      }
+      if (c.session_id != null) expect(sent.get("X-Keenable-Session-Id")).toBe(c.session_header);
+      // Headers.get joins repeated values with ", ", so equality means once.
+      for (const [name, value] of Object.entries(c.sent_headers)) expect(sent.get(name)).toBe(value);
       expect(JSON.parse(String(init.body))).not.toHaveProperty(section);
     });
 

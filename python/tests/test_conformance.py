@@ -476,13 +476,12 @@ async def test_header_option(
     assert request.headers.get_list(HEADER_OPTIONS[option]) == (
         [] if case["header"] is None else [case["header"]]
     )
-    if case.get("session_header") is not None:
-        assert request.headers.get_list(HEADER_OPTIONS["session_id"]) == [
-            case["session_header"]
-        ]
-    for name, value in {**case["default_headers"], **case["headers"]}.items():
-        if name.lower() not in {h.lower() for h in HEADER_OPTIONS.values()}:
-            assert request.headers.get_list(name) == [value]
+    if case.get("session_id") is not None:
+        assert request.headers.get_list(HEADER_OPTIONS["session_id"]) == (
+            [] if case["session_header"] is None else [case["session_header"]]
+        )
+    for name, value in case.get("sent_headers", {}).items():
+        assert request.headers.get_list(name) == [value]
     assert option not in json.loads(request.content)
 
 

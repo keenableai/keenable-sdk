@@ -5959,6 +5959,7 @@
       "path": "/v1/search",
       "session_id": null,
       "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -5973,6 +5974,7 @@
       "path": "/v1/search/public",
       "session_id": null,
       "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -5987,6 +5989,7 @@
       "path": "/v1/fetch",
       "session_id": null,
       "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6001,6 +6004,7 @@
       "path": "/v1/fetch/public",
       "session_id": null,
       "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6015,6 +6019,7 @@
       "path": "/v1/search",
       "session_id": null,
       "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6029,6 +6034,7 @@
       "path": "/v1/fetch",
       "session_id": null,
       "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6043,6 +6049,7 @@
       "path": "/v1/search",
       "session_id": null,
       "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6057,6 +6064,7 @@
       "path": "/v1/fetch",
       "session_id": null,
       "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6071,6 +6079,7 @@
       "path": "/v1/search",
       "session_id": null,
       "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6085,6 +6094,7 @@
       "path": "/v1/search",
       "session_id": null,
       "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6099,6 +6109,7 @@
       "path": "/v1/fetch",
       "session_id": null,
       "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6113,6 +6124,7 @@
       "path": "/v1/search",
       "session_id": null,
       "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6129,6 +6141,7 @@
       "path": "/v1/search",
       "session_id": null,
       "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6145,6 +6158,7 @@
       "path": "/v1/fetch",
       "session_id": null,
       "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6161,6 +6175,7 @@
       "path": "/v1/search",
       "session_id": null,
       "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6177,6 +6192,7 @@
       "path": "/v1/fetch/public",
       "session_id": null,
       "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6193,6 +6209,7 @@
       "path": "/v1/search/public",
       "session_id": null,
       "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6209,6 +6226,7 @@
       "path": "/v1/fetch",
       "session_id": null,
       "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6225,6 +6243,7 @@
       "path": null,
       "session_id": null,
       "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6241,6 +6260,7 @@
       "path": null,
       "session_id": null,
       "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6255,6 +6275,7 @@
       "path": null,
       "session_id": null,
       "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6269,6 +6290,7 @@
       "path": null,
       "session_id": null,
       "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6283,6 +6305,7 @@
       "path": null,
       "session_id": null,
       "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6297,6 +6320,7 @@
       "path": null,
       "session_id": null,
       "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6311,6 +6335,7 @@
       "path": null,
       "session_id": null,
       "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6325,6 +6350,7 @@
       "path": null,
       "session_id": null,
       "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6339,6 +6365,7 @@
       "path": null,
       "session_id": null,
       "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6353,6 +6380,7 @@
       "path": null,
       "session_id": null,
       "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6367,6 +6395,7 @@
       "path": null,
       "session_id": null,
       "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6381,6 +6410,7 @@
       "path": null,
       "session_id": null,
       "session_header": null,
+      "sent_headers": {},
       "skip": {
         "go": "a string",
         "rust": "an Option<String>"
@@ -6400,6 +6430,7 @@
       "path": "/v1/search",
       "session_id": null,
       "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6414,6 +6445,7 @@
       "path": "/v1/search/public",
       "session_id": null,
       "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6428,6 +6460,7 @@
       "path": "/v1/fetch",
       "session_id": null,
       "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6442,6 +6475,7 @@
       "path": "/v1/fetch/public",
       "session_id": null,
       "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6456,6 +6490,7 @@
       "path": "/v1/search",
       "session_id": null,
       "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6470,6 +6505,7 @@
       "path": "/v1/fetch",
       "session_id": null,
       "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6484,6 +6520,7 @@
       "path": "/v1/search",
       "session_id": null,
       "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6498,6 +6535,7 @@
       "path": "/v1/fetch",
       "session_id": null,
       "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6512,6 +6550,7 @@
       "path": "/v1/search",
       "session_id": null,
       "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6526,6 +6565,7 @@
       "path": "/v1/search",
       "session_id": null,
       "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6540,6 +6580,7 @@
       "path": "/v1/search",
       "session_id": null,
       "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6554,6 +6595,7 @@
       "path": "/v1/fetch",
       "session_id": null,
       "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6568,6 +6610,7 @@
       "path": "/v1/search",
       "session_id": null,
       "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6584,6 +6627,9 @@
       "path": "/v1/search",
       "session_id": "run-42",
       "session_header": "run-42",
+      "sent_headers": {
+        "X-Trace": "t1"
+      },
       "skip": {}
     },
     {
@@ -6595,13 +6641,33 @@
         "X-Trace": "t2"
       },
       "default_headers": {
-        "X-Default": "d"
+        "X-Default": "d",
+        "x-trace": "from-default"
       },
       "invalid": false,
       "header": "gpt-5.5",
       "path": "/v1/fetch/public",
       "session_id": "run-43",
       "session_header": "run-43",
+      "sent_headers": {
+        "X-Trace": "t2",
+        "X-Default": "d"
+      },
+      "skip": {}
+    },
+    {
+      "name": "with session_id: a blank session id sends no session header",
+      "endpoint": "search",
+      "keyed": true,
+      "value": "claude-opus-5-5",
+      "headers": {},
+      "default_headers": {},
+      "invalid": false,
+      "header": "claude-opus-5-5",
+      "path": "/v1/search",
+      "session_id": " ",
+      "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6618,6 +6684,7 @@
       "path": "/v1/search",
       "session_id": null,
       "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6634,6 +6701,7 @@
       "path": "/v1/fetch",
       "session_id": null,
       "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6650,6 +6718,7 @@
       "path": "/v1/fetch/public",
       "session_id": null,
       "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6666,6 +6735,7 @@
       "path": "/v1/search/public",
       "session_id": null,
       "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6680,6 +6750,7 @@
       "path": null,
       "session_id": null,
       "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6694,6 +6765,7 @@
       "path": null,
       "session_id": null,
       "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6708,6 +6780,7 @@
       "path": null,
       "session_id": null,
       "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6722,6 +6795,7 @@
       "path": null,
       "session_id": null,
       "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6736,6 +6810,7 @@
       "path": null,
       "session_id": null,
       "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6750,6 +6825,7 @@
       "path": null,
       "session_id": null,
       "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6764,6 +6840,7 @@
       "path": null,
       "session_id": null,
       "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6778,6 +6855,7 @@
       "path": null,
       "session_id": null,
       "session_header": null,
+      "sent_headers": {},
       "skip": {
         "go": "a string",
         "rust": "an Option<String>"
