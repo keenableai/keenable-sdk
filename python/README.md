@@ -206,15 +206,17 @@ total = sum(Decimal(p.unit_price.amount_decimal) for p in billing.prices)
 ## Feedback
 
 Tell Keenable whether a search, fetch, session, monitor or delivery helped.
-Every search and fetch result carries `id` (the same value as the
-`X-Request-Id` header); pass it as the target:
+Every search and fetch response carries `id` (the same value as the
+`X-Request-Id` header); pass it as the target. Each search result and each
+fetched page carries its own `id` too, `<response id>.<n>` with `n` its rank
+(or the order of its URL in the fetch) from 1; pass it to label that result:
 
 ```python
 response = keenable.search("rust async runtimes this year")
 feedback_id = keenable.feedback(
     {"type": "search", "id": response.id},
     "negative",
-    results=[{"position": 1, "rating": "negative"}],  # 1 = the first result
+    results=[{"id": response[0].id, "rating": "negative"}],  # the first result
     comment="#1 is from 2019; I asked for this year.",
 )
 ```
@@ -226,10 +228,10 @@ feedback_id = keenable.feedback(
 |---|---|
 | `target` | `{"type", "id"}`: `"search"` or `"fetch"` with that response's `id`, `"session"` with your `session_id` (send it once, at the end of the task), `"monitor"` with a `mon_` id, or `"delivery"` with a `dlv_` id (`FeedbackTarget`) |
 | `rating` | `"positive"` or `"negative"`: did the target, as a whole, give you what you needed (`FeedbackRating`) |
-| `results` | Up to 100 `{"position", "rating"}` verdicts on single results, for search, fetch and delivery (`FeedbackResultLabel`). Positions count from 1: the rank in a search, the order of the URLs sent to a fetch, the position across a delivery's pages |
+| `results` | Up to 100 `{"id", "rating"}` verdicts on single results, for search, fetch and delivery (`FeedbackResultLabel`). `id` is the result's `id`: `SearchResult.id`, `Page.id`, or a delivery result's `id`; each at most once |
 | `comment` | Up to 2,000 characters on what went wrong or right |
 
-A position left out is not judged, never negative. The same body sent again
+A result id names the result as shown (the page at that rank, with the title and snippet Keenable generated), not the URL, so the same page in two searches has two ids. A verdict judges it as shown: was the page relevant at that rank, and were the title and snippet right; say in the comment which part was wrong. A result left out is not judged, never negative. The same body sent again
 within 24 hours returns the first id, so retrying is safe. The API checks every
 value and the SDK sends them as given; enum values it doesn't know yet are sent
 too. Organizations with zero data retention cannot send feedback: the API
@@ -550,7 +552,7 @@ keenable.fetch(["https://example.com"], timeout=60, extra_headers={"X-Trace": "a
 ```
 
 Every call takes `timeout`, `max_retries` and `extra_headers`, which override
-the client's settings for that call. Search and fetch results carry `id`
+the client's settings for that call. Search and fetch responses carry `id`
 (quote it when reporting a problem; billing and identity results carry
 `request_id`). A search response's `warnings` lists what the request
 should change, such as a deprecated parameter it used; it is empty otherwise. Redirects are never followed, so the API key cannot leak

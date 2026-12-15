@@ -77,36 +77,37 @@ impl FeedbackTarget {
     }
 }
 
-/// A verdict on one result.
+/// A verdict on one result, named by its id.
 ///
-/// `position` counts from 1: the rank in a search, the order of the URLs sent
-/// to a fetch, or the position in the whole delivery across its pages. A
-/// position left out is not judged.
+/// `id` is a [`SearchResult::id`](crate::SearchResult::id), a fetched
+/// [`Page::id`](crate::Page::id) (`<response id>.<n>`) or a delivery result's
+/// id. It judges the result as shown: was the page relevant at that rank, and
+/// were the title and snippet right. A result left out is not judged.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FeedbackResultLabel {
-    /// The result's position, from 1. Sent as given for the API to check.
-    pub position: i64,
+    /// The result's id. Sent as given for the API to check.
+    pub id: String,
     /// One of [`feedback_ratings`], or a value the API added later.
     pub rating: String,
 }
 
 impl FeedbackResultLabel {
     /// A verdict of any rating, sent as given.
-    pub fn new(position: i64, rating: impl Into<String>) -> Self {
+    pub fn new(id: impl Into<String>, rating: impl Into<String>) -> Self {
         Self {
-            position,
+            id: id.into(),
             rating: rating.into(),
         }
     }
 
-    /// The result at `position` helped.
-    pub fn positive(position: i64) -> Self {
-        Self::new(position, feedback_ratings::POSITIVE)
+    /// The result with this id helped.
+    pub fn positive(id: impl Into<String>) -> Self {
+        Self::new(id, feedback_ratings::POSITIVE)
     }
 
-    /// The result at `position` did not help.
-    pub fn negative(position: i64) -> Self {
-        Self::new(position, feedback_ratings::NEGATIVE)
+    /// The result with this id did not help.
+    pub fn negative(id: impl Into<String>) -> Self {
+        Self::new(id, feedback_ratings::NEGATIVE)
     }
 }
 
@@ -114,7 +115,7 @@ impl FeedbackResultLabel {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct FeedbackOptions {
     /// Up to 100 verdicts on single results, for search, fetch and delivery
-    /// targets, each position at most once. Empty is unset and not sent.
+    /// targets, each id at most once. Empty is unset and not sent.
     pub results: Vec<FeedbackResultLabel>,
     /// Up to 2,000 characters on what went wrong or right. Never put keys or
     /// other secrets in it: the API refuses them (`feedback_contains_secret`).
@@ -141,7 +142,7 @@ pub(crate) fn feedback_body(
         let labels = opts
             .results
             .iter()
-            .map(|l| serde_json::json!({ "position": l.position, "rating": l.rating }))
+            .map(|l| serde_json::json!({ "id": l.id, "rating": l.rating }))
             .collect();
         body.insert("results".into(), Value::Array(labels));
     }
@@ -177,8 +178,8 @@ mod tests {
     fn results_and_comment_are_sent() {
         let opts = FeedbackOptions {
             results: vec![
-                FeedbackResultLabel::negative(1),
-                FeedbackResultLabel::positive(3),
+                FeedbackResultLabel::negative("rid.1"),
+                FeedbackResultLabel::positive("rid.3"),
             ],
             comment: Some("#1 is from 2025.".into()),
             ..Default::default()
@@ -189,7 +190,7 @@ mod tests {
             serde_json::json!({
                 "target": {"type": "search", "id": "rid"},
                 "rating": "negative",
-                "results": [{"position": 1, "rating": "negative"}, {"position": 3, "rating": "positive"}],
+                "results": [{"id": "rid.1", "rating": "negative"}, {"id": "rid.3", "rating": "positive"}],
                 "comment": "#1 is from 2025."
             })
         );

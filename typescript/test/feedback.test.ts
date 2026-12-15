@@ -37,8 +37,8 @@ describe("feedback", () => {
     const { client, seen } = mockClient(accepted, { apiKey: "sk-test" });
     const id = await client.feedback({ type: "search", id: SEARCH_ID }, "negative", {
       results: [
-        { position: 1, rating: "negative" },
-        { position: 3, rating: "positive" },
+        { id: `${SEARCH_ID}.1`, rating: "negative" },
+        { id: `${SEARCH_ID}.3`, rating: "positive" },
       ],
       comment: "#1 is from 2025.",
     });
@@ -53,8 +53,8 @@ describe("feedback", () => {
       target: { type: "search", id: SEARCH_ID },
       rating: "negative",
       results: [
-        { position: 1, rating: "negative" },
-        { position: 3, rating: "positive" },
+        { id: `${SEARCH_ID}.1`, rating: "negative" },
+        { id: `${SEARCH_ID}.3`, rating: "positive" },
       ],
       comment: "#1 is from 2025.",
     });
@@ -76,12 +76,12 @@ describe("feedback", () => {
   it("sends enum values it does not know", async () => {
     const { client, seen } = mockClient(accepted, { apiKey: "k" });
     await client.feedback({ type: "bookmark", id: "bk_1" }, "mixed", {
-      results: [{ position: 2, rating: "neutral" }],
+      results: [{ id: "bk_1.2", rating: "neutral" }],
     });
     expect(sentBody(seen[0]!.init)).toEqual({
       target: { type: "bookmark", id: "bk_1" },
       rating: "mixed",
-      results: [{ position: 2, rating: "neutral" }],
+      results: [{ id: "bk_1.2", rating: "neutral" }],
     });
   });
 
@@ -103,7 +103,7 @@ describe("feedback", () => {
       client.feedback(target, "negative", { results: "1:-" as unknown as FeedbackResultLabel[] }),
     ).rejects.toBeInstanceOf(KeenableInvalidRequestError);
     await expect(
-      client.feedback(target, "negative", { results: [{ position: Number.NaN, rating: "negative" }] }),
+      client.feedback(target, "negative", { results: [{ id: Number.NaN as unknown as string, rating: "negative" }] }),
     ).rejects.toBeInstanceOf(KeenableInvalidRequestError);
     expect(seen).toHaveLength(0);
   });
@@ -158,5 +158,31 @@ describe("ids to rate", () => {
     );
     expect((await client.search("q")).id).toBe(SEARCH_ID);
     expect((await client.fetch("https://example.com/")).id).toBe("fetch-id");
+  });
+
+  it("each search result and fetched page has an id", async () => {
+    const { client } = mockClient(
+      (url) =>
+        url.includes("/v1/search")
+          ? json({
+              id: SEARCH_ID,
+              results: [{ id: `${SEARCH_ID}.1`, title: "a" }, "skipped", { title: "c" }, { id: " ", title: "d" }],
+            })
+          : json({ results: [{ content: "a" }, { id: "own", content: "b" }] }, 200, { "X-Request-Id": "fetch-id" }),
+      { apiKey: "k" },
+    );
+    expect((await client.search("q")).results.map((r) => r.id)).toEqual([
+      `${SEARCH_ID}.1`,
+      `${SEARCH_ID}.3`,
+      `${SEARCH_ID}.4`,
+    ]);
+    const pages = (await client.fetch(["https://a.example/", "https://b.example/"])).results;
+    expect(pages.map((p) => p.id)).toEqual(["fetch-id.1", "own"]);
+  });
+
+  it("results have no id when the response has none", async () => {
+    const { client } = mockClient(() => json({ results: [{ title: "a", content: "c" }] }), { apiKey: "k" });
+    expect((await client.search("q")).results[0]?.id).toBeUndefined();
+    expect((await client.fetch("https://a.example/")).results[0]?.id).toBeUndefined();
   });
 });

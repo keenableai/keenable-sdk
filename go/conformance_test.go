@@ -511,7 +511,8 @@ func TestConformanceResponses(t *testing.T) {
 				if r.Title != w["title"] || r.URL != w["url"] || r.Snippet != w["snippet"] ||
 					!ptrEqual(r.Description, optional(w["description"])) ||
 					!ptrEqual(r.PublishedAt, optional(w["published_at"])) ||
-					!ptrEqual(r.AcquiredAt, optional(w["acquired_at"])) {
+					!ptrEqual(r.AcquiredAt, optional(w["acquired_at"])) ||
+					r.ID != deref(optional(w["id"])) {
 					t.Fatalf("result %d: got %+v, want %v", i, r, w)
 				}
 			}

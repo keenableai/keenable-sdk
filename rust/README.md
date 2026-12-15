@@ -223,16 +223,19 @@ float, when they must match a bill.
 
 Tell Keenable whether a search, fetch, session, monitor or delivery helped.
 Pass a search's or fetch's `id` (the same value as the `X-Request-Id` header)
-as the target:
+as the target. Each search result and each fetched page carries its own `id`
+too, `<response id>.<n>` with `n` its rank (or the order of its URL in the
+fetch) from 1; pass it to label that result:
 
 ```rust
 use keenable::{FeedbackOptions, FeedbackResultLabel, FeedbackTarget};
 
 let response = client.search("rust async runtimes this year").await?;
 let target = FeedbackTarget::search(response.id.clone().unwrap_or_default());
+let first = response.results[0].id.clone().unwrap_or_default();
 let feedback_id = client
     .feedback_with(&target, "negative", &FeedbackOptions {
-        results: vec![FeedbackResultLabel::negative(1)], // 1 = the first result
+        results: vec![FeedbackResultLabel::negative(first)], // the first result
         comment: Some("#1 is from 2019; I asked for this year.".into()),
         ..Default::default()
     })
@@ -247,10 +250,10 @@ returns the `fb_` id.
 |---|---|
 | `target` | A `FeedbackTarget`: `FeedbackTarget::search` or `::fetch` with that response's `id`, `::session` with your session id (send it once, at the end of the task), `::monitor` with a `mon_` id, `::delivery` with a `dlv_` id, or `FeedbackTarget::new(type, id)` for any type |
 | `rating` | `"positive"` or `"negative"` (`feedback_ratings`): did the target, as a whole, give you what you needed |
-| `results` | Up to 100 `FeedbackResultLabel { position, rating }` verdicts on single results, for search, fetch and delivery. Positions count from 1: the rank in a search, the order of the URLs sent to a fetch, the position across a delivery's pages. Empty is not sent |
+| `results` | Up to 100 `FeedbackResultLabel { id, rating }` verdicts on single results, for search, fetch and delivery. `id` is the result's `id`: `SearchResult::id`, `Page::id`, or a delivery result's id; each at most once. Empty is not sent |
 | `comment` | Up to 2,000 characters on what went wrong or right. `None` or `""` is not sent |
 
-A position left out is not judged, never negative. The same body sent again
+A result id names the result as shown (the page at that rank, with the title and snippet Keenable generated), not the URL, so the same page in two searches has two ids. A verdict judges it as shown: was the page relevant at that rank, and were the title and snippet right; say in the comment which part was wrong. A result left out is not judged, never negative. The same body sent again
 within 24 hours returns the first id, so retrying is safe. The API checks every
 value and the SDK sends them as given, including types and ratings it doesn't
 know yet. Organizations with zero data retention cannot send feedback: the API

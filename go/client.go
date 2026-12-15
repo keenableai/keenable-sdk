@@ -407,9 +407,7 @@ func (c *Client) Search(ctx context.Context, query string, opts *SearchOptions) 
 	if err != nil {
 		return nil, err
 	}
-	resp := searchResponseFromJSON(data, query)
-	resp.ID = bodyID(data, "id", id)
-	return resp, nil
+	return searchResponseFromJSON(data, query, bodyID(data, "id", id)), nil
 }
 
 // requestID prefers the body's request_id, then the X-Request-Id header.
@@ -471,7 +469,9 @@ func (c *Client) FetchWithOptions(ctx context.Context, urls []string, opts *Fetc
 		if i < len(urls) {
 			asked = urls[i]
 		}
-		resp.Results = append(resp.Results, *pageFromJSON(obj, asked))
+		page := pageFromJSON(obj, asked)
+		page.ID = resultID(obj, resp.ID, i+1)
+		resp.Results = append(resp.Results, *page)
 	}
 	return resp, nil
 }

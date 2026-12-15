@@ -255,7 +255,9 @@ fmt.Println(total.FloatString(9))
 
 Tell Keenable whether a search, fetch, session, monitor or delivery helped.
 Every `SearchResponse` and `FetchResponse` carries `ID` (the same value as the
-`X-Request-Id` header); pass it as the target:
+`X-Request-Id` header); pass it as the target. Each `SearchResult` and fetched
+`Page` carries its own `ID` too, `<response id>.<n>` with `n` its rank (or the
+order of its URL in the fetch) from 1; pass it to label that result:
 
 ```go
 resp, err := client.Search(ctx, "rust async runtimes this year", nil)
@@ -266,7 +268,7 @@ id, err := client.Feedback(ctx,
 	keenable.FeedbackTarget{Type: keenable.FeedbackTargetSearch, ID: resp.ID},
 	keenable.FeedbackNegative,
 	&keenable.FeedbackOptions{
-		Results: []keenable.FeedbackResultLabel{{Position: 1, Rating: keenable.FeedbackNegative}}, // 1 = the first result
+		Results: []keenable.FeedbackResultLabel{{ID: resp.Results[0].ID, Rating: keenable.FeedbackNegative}}, // the first result
 		Comment: "#1 is from 2019; I asked for this year.",
 	})
 ```
@@ -278,12 +280,12 @@ id, err := client.Feedback(ctx,
 |---|---|
 | `target` | `FeedbackTarget{Type, ID}`: `FeedbackTargetSearch` or `FeedbackTargetFetch` with that response's `ID`, `FeedbackTargetSession` with your `SessionID` (send it once, at the end of the task), `FeedbackTargetMonitor` with a `mon_` id, or `FeedbackTargetDelivery` with a `dlv_` id |
 | `rating` | `FeedbackPositive` or `FeedbackNegative`: did the target, as a whole, give you what you needed |
-| `opts.Results` | Up to 100 `FeedbackResultLabel{Position, Rating}` verdicts on single results, for search, fetch and delivery. Positions count from 1: the rank in a search, the order of the URLs sent to a fetch, the position across a delivery's pages |
+| `opts.Results` | Up to 100 `FeedbackResultLabel{ID, Rating}` verdicts on single results, for search, fetch and delivery. `ID` is the result's `ID`: `SearchResult.ID`, `Page.ID`, or a delivery result's id; each at most once |
 | `opts.Comment` | Up to 2,000 characters on what went wrong or right |
 
 `FeedbackTargetType` and `FeedbackRating` are string types, so a value the API
 adds later can be sent before this SDK names it.
-A position left out is not judged, never negative. The same body sent again
+A result id names the result as shown (the page at that rank, with the title and snippet Keenable generated), not the URL, so the same page in two searches has two ids. A verdict judges it as shown: was the page relevant at that rank, and were the title and snippet right; say in the comment which part was wrong. A result left out is not judged, never negative. The same body sent again
 within 24 hours returns the first id, so retrying is safe. The API checks every
 value and the SDK sends them as given; enum values it doesn't know yet are sent
 too. Organizations with zero data retention cannot send feedback: the API

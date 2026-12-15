@@ -1826,7 +1826,7 @@ class Keenable(_BaseClient):
             keenable.feedback(
                 {"type": "search", "id": response.id},
                 "negative",
-                results=[{"position": 1, "rating": "negative"}],
+                results=[{"id": response[0].id, "rating": "negative"}],
                 comment="#1 is from 2019; I asked for this year.",
             )
 
@@ -1845,11 +1845,14 @@ class Keenable(_BaseClient):
                 whole, give you what you needed. For a session, did you
                 finish the task with Keenable's help (send it once, at the
                 end).
-            results: Up to 100 ``{"position": n, "rating": ...}`` verdicts
-                on single results, for search, fetch and delivery targets.
-                Positions count from 1: the rank in a search, the order of
-                the URLs sent to a fetch, the position across a delivery's
-                pages. A position left out is not judged.
+            results: Up to 100 ``{"id": ..., "rating": ...}`` verdicts on
+                single results, for search, fetch and delivery targets, each
+                id at most once. ``id`` is a result's ``id`` from that
+                target: :attr:`SearchResult.id`, :attr:`Page.id` (a fetch),
+                or a delivery result's ``id``. A verdict judges the result as
+                shown: was the page relevant at that rank, and were the
+                title and snippet right; say in ``comment`` which part was
+                wrong. A result left out is not judged.
             comment: Up to 2,000 characters on what went wrong or right.
                 Never put keys or other secrets in it: the API refuses
                 them (``feedback_contains_secret``).

@@ -1,10 +1,10 @@
 {
-  "_comment": "POST /v1/feedback (retries off) and what feedback() returns. keyed says whether the client has an API key. The path is /v1/feedback either way: feedback has no /public variant, and the key is sent only when keyed. args are feedback()'s arguments; a missing or null results or comment is not passed (Go and Rust: unset). expect.sent is the JSON body sent: target and rating as given, results and comment as given unless null, an empty list or \"\", which are left out. Values are not checked: unknown enum values, out-of-range positions and long comments go to the API, which judges them. A refused call (expect.invalid) raises the invalid-request error and sends nothing: a target that is not an object, results that are not a list, a result that is not an object, or a value JSON cannot encode. Typed SDKs cannot express those and skip them. The returned id is the body's id when a string with more than whitespace (kept as sent), else \"\". A body that is not a JSON object is an API error. A case with catalog takes its reply (status, headers, body) from that code in the error-contract fixture, which sync.ts reads from the backend catalog; sync.ts fails when expect.error is not the class the catalog maps the code to, or when a feedback_ code in the catalog has no case. 403 feedback_zdr_unsupported is the authentication error, 404 feedback_target_not_found, 400 feedback_contains_secret and 503 feedback_unavailable the API error.",
+  "_comment": "POST /v1/feedback (retries off) and what feedback() returns. keyed says whether the client has an API key. The path is /v1/feedback either way: feedback has no /public variant, and the key is sent only when keyed. args are feedback()'s arguments; a missing or null results or comment is not passed (Go and Rust: unset). expect.sent is the JSON body sent: target and rating as given, results and comment as given unless null, an empty list or \"\", which are left out. results are [{id, rating}]: id is a result id from the target's response (a search result's or fetched page's id, <response id>.<n>, or a delivery result's id). Values are not checked: unknown enum values, foreign or out-of-range result ids and long comments go to the API, which judges them. A refused call (expect.invalid) raises the invalid-request error and sends nothing: a target that is not an object, results that are not a list, a result that is not an object, or a value JSON cannot encode. Typed SDKs cannot express those and skip them. The returned id is the body's id when a string with more than whitespace (kept as sent), else \"\". A body that is not a JSON object is an API error. A case with catalog takes its reply (status, headers, body) from that code in the error-contract fixture, which sync.ts reads from the backend catalog; sync.ts fails when expect.error is not the class the catalog maps the code to, or when a feedback_ code in the catalog has no case. 403 feedback_zdr_unsupported is the authentication error, 404 feedback_target_not_found, 400 feedback_contains_secret and 503 feedback_unavailable the API error.",
   "cases": [
     {"name": "keyed: the body on /v1/feedback and the fb_ id", "keyed": true,
-     "args": {"target": {"type": "search", "id": "0193d0aa-5b21-7c3e-9f10-aa11bb22cc33"}, "rating": "negative", "results": [{"position": 1, "rating": "negative"}, {"position": 3, "rating": "positive"}], "comment": "Asked for the last 7 days; #1 is from 2025."},
+     "args": {"target": {"type": "search", "id": "0193d0aa-5b21-7c3e-9f10-aa11bb22cc33"}, "rating": "negative", "results": [{"id": "0193d0aa-5b21-7c3e-9f10-aa11bb22cc33.1", "rating": "negative"}, {"id": "0193d0aa-5b21-7c3e-9f10-aa11bb22cc33.3", "rating": "positive"}], "comment": "Asked for the last 7 days; #1 is from 2025."},
      "status": 202, "json": {"id": "fb_0123456789abcdef0123456789abcdef"},
-     "expect": {"path": "/v1/feedback", "sent": {"target": {"type": "search", "id": "0193d0aa-5b21-7c3e-9f10-aa11bb22cc33"}, "rating": "negative", "results": [{"position": 1, "rating": "negative"}, {"position": 3, "rating": "positive"}], "comment": "Asked for the last 7 days; #1 is from 2025."}, "id": "fb_0123456789abcdef0123456789abcdef"}},
+     "expect": {"path": "/v1/feedback", "sent": {"target": {"type": "search", "id": "0193d0aa-5b21-7c3e-9f10-aa11bb22cc33"}, "rating": "negative", "results": [{"id": "0193d0aa-5b21-7c3e-9f10-aa11bb22cc33.1", "rating": "negative"}, {"id": "0193d0aa-5b21-7c3e-9f10-aa11bb22cc33.3", "rating": "positive"}], "comment": "Asked for the last 7 days; #1 is from 2025."}, "id": "fb_0123456789abcdef0123456789abcdef"}},
     {"name": "keyless: the same path, not /public, and no key", "keyed": false,
      "args": {"target": {"type": "session", "id": "run-42"}, "rating": "positive"},
      "status": 202, "json": {"id": "fb_1"},
@@ -22,13 +22,13 @@
      "status": 202, "json": {"id": "fb_4"},
      "expect": {"path": "/v1/feedback", "sent": {"target": {"type": "delivery", "id": "dlv_1"}, "rating": "positive", "comment": " "}, "id": "fb_4"}},
     {"name": "unknown enum values are sent as given", "keyed": true,
-     "args": {"target": {"type": "query", "id": "x"}, "rating": "neutral", "results": [{"position": 2, "rating": "mixed"}]},
+     "args": {"target": {"type": "query", "id": "x"}, "rating": "neutral", "results": [{"id": "x.2", "rating": "mixed"}]},
      "status": 202, "json": {"id": "fb_5"},
-     "expect": {"path": "/v1/feedback", "sent": {"target": {"type": "query", "id": "x"}, "rating": "neutral", "results": [{"position": 2, "rating": "mixed"}]}, "id": "fb_5"}},
-    {"name": "out-of-range positions and an empty id are left to the API", "keyed": true,
-     "args": {"target": {"type": "search", "id": ""}, "rating": "negative", "results": [{"position": 0, "rating": "negative"}, {"position": 500, "rating": "positive"}]},
+     "expect": {"path": "/v1/feedback", "sent": {"target": {"type": "query", "id": "x"}, "rating": "neutral", "results": [{"id": "x.2", "rating": "mixed"}]}, "id": "fb_5"}},
+    {"name": "foreign and out-of-range result ids and an empty target id are left to the API", "keyed": true,
+     "args": {"target": {"type": "search", "id": ""}, "rating": "negative", "results": [{"id": "other.1", "rating": "negative"}, {"id": ".500", "rating": "positive"}]},
      "status": 202, "json": {"id": "fb_6"},
-     "expect": {"path": "/v1/feedback", "sent": {"target": {"type": "search", "id": ""}, "rating": "negative", "results": [{"position": 0, "rating": "negative"}, {"position": 500, "rating": "positive"}]}, "id": "fb_6"}},
+     "expect": {"path": "/v1/feedback", "sent": {"target": {"type": "search", "id": ""}, "rating": "negative", "results": [{"id": "other.1", "rating": "negative"}, {"id": ".500", "rating": "positive"}]}, "id": "fb_6"}},
     {"name": "an id with spaces around it is kept as sent", "keyed": true,
      "args": {"target": {"type": "session", "id": "s"}, "rating": "positive"},
      "status": 202, "json": {"id": " fb_7 ", "extra": 1},
@@ -85,9 +85,9 @@
      "args": {"target": {"type": "search", "id": "x"}, "rating": "positive", "results": [1]},
      "expect": {"invalid": true},
      "skip": {"go": "typed: a result is a FeedbackResultLabel", "rust": "typed: a result is a FeedbackResultLabel"}},
-    {"name": "refused: a NaN position", "keyed": true,
-     "args": {"target": {"type": "search", "id": "x"}, "rating": "positive", "results": [{"position": {"$float": "NaN"}, "rating": "positive"}]},
+    {"name": "refused: a NaN result id", "keyed": true,
+     "args": {"target": {"type": "search", "id": "x"}, "rating": "positive", "results": [{"id": {"$float": "NaN"}, "rating": "positive"}]},
      "expect": {"invalid": true},
-     "skip": {"go": "typed: a position is an int", "rust": "typed: a position is an i64"}}
+     "skip": {"go": "typed: an id is a string", "rust": "typed: an id is a String"}}
   ]
 }

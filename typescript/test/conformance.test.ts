@@ -377,6 +377,7 @@ describe("success bodies", () => {
         description: x.description ?? null,
         published_at: x.publishedAt ?? null,
         acquired_at: x.acquiredAt ?? null,
+        id: x.id ?? null,
       })),
       warnings: r.warnings.map((w) => ({ code: w.code, path: w.path, message: w.message })),
       usage: r.usage

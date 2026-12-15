@@ -354,6 +354,7 @@ async fn responses() {
                                 "description": x.raw.get("description").and_then(|d| crate::models::non_blank(Some(d))),
                                 "published_at": x.published_at,
                                 "acquired_at": x.acquired_at,
+                                "id": x.id,
                             })
                         })
                         .collect();

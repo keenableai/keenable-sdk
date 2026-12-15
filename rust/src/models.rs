@@ -30,6 +30,12 @@ pub struct SearchResult {
     pub published_at: Option<String>,
     /// When Keenable indexed the page, in the same form as `published_at`.
     pub acquired_at: Option<String>,
+    /// This result's id, `<search id>.<n>` with `n` its rank from 1. It names
+    /// the result as shown (the page at that rank, with this title and
+    /// snippet), not the URL. Pass it in
+    /// [`FeedbackOptions::results`](crate::FeedbackOptions::results). `None`
+    /// when the search has no id.
+    pub id: Option<String>,
     /// The unmodified JSON object, so new API fields stay reachable.
     #[serde(skip)]
     pub raw: Map<String, Value>,
@@ -208,6 +214,11 @@ pub struct Page {
     pub usage: Option<Usage>,
     /// Set when this URL failed; the other fields are then empty.
     pub error: Option<FetchError>,
+    /// This page's id in the fetch, `<fetch id>.<n>` with `n` the order of
+    /// its URL in the call, from 1. Pass it in
+    /// [`FeedbackOptions::results`](crate::FeedbackOptions::results). `None`
+    /// when the fetch has no id.
+    pub id: Option<String>,
     /// The unmodified JSON object.
     #[serde(skip)]
     pub raw: Map<String, Value>,
@@ -496,16 +507,19 @@ pub(crate) fn search_response_from_json(
     query: &str,
     header_id: Option<String>,
 ) -> SearchResponse {
+    let id = non_blank(data.get("id")).or(header_id);
     let results = match data.get("results") {
         Some(Value::Array(items)) => items
             .iter()
-            .filter_map(|item| item.as_object())
-            .map(|obj| SearchResult {
+            .enumerate()
+            .filter_map(|(i, item)| Some((i, item.as_object()?)))
+            .map(|(i, obj)| SearchResult {
                 title: as_string(obj.get("title")),
                 url: as_string(obj.get("url")),
                 snippet: as_string(obj.get("snippet")),
                 published_at: timestamp(obj.get("published_at")),
                 acquired_at: timestamp(obj.get("acquired_at")),
+                id: result_id(obj, id.as_deref(), i + 1),
                 raw: obj.clone(),
             })
             .collect(),
@@ -527,7 +541,7 @@ pub(crate) fn search_response_from_json(
         query: non_blank(data.get("query")).unwrap_or_else(|| query.to_string()),
         mode: non_blank(data.get("mode")),
         results,
-        id: non_blank(data.get("id")).or(header_id),
+        id,
         warnings,
         usage: usage_from_json(data.get("usage")),
         raw: data,
@@ -552,7 +566,21 @@ pub(crate) fn usage_from_json(v: Option<&Value>) -> Option<Usage> {
     })
 }
 
-pub(crate) fn page_from_json(data: Map<String, Value>, fallback_url: &str) -> Page {
+/// A result's own `id`, else `<response id>.<rank>` (rank from 1).
+pub(crate) fn result_id(
+    data: &Map<String, Value>,
+    response_id: Option<&str>,
+    rank: usize,
+) -> Option<String> {
+    non_blank(data.get("id")).or_else(|| response_id.map(|id| format!("{id}.{rank}")))
+}
+
+pub(crate) fn page_from_json(
+    data: Map<String, Value>,
+    fallback_url: &str,
+    response_id: Option<&str>,
+    rank: usize,
+) -> Page {
     fn typed<T: serde::de::DeserializeOwned>(v: Option<&Value>) -> Option<T> {
         serde_json::from_value(v?.clone()).ok()
     }
@@ -577,6 +605,7 @@ pub(crate) fn page_from_json(data: Map<String, Value>, fallback_url: &str) -> Pa
             .get("error")
             .and_then(Value::as_object)
             .map(fetch_error),
+        id: result_id(&data, response_id, rank),
         raw: data,
     }
 }
@@ -611,6 +640,7 @@ mod tests {
             snippet: snippet.into(),
             published_at: None,
             acquired_at: None,
+            id: None,
             raw: Map::new(),
         }
     }
@@ -684,7 +714,12 @@ mod tests {
                 "balance": {"amount": 47.992, "amount_decimal": "47.992", "currency": "usd"}
             }
         });
-        let page = page_from_json(data.as_object().unwrap().clone(), "https://example.com");
+        let page = page_from_json(
+            data.as_object().unwrap().clone(),
+            "https://example.com",
+            None,
+            1,
+        );
         let usage = page.usage.expect("usage");
         assert_eq!(
             usage.cost,
@@ -704,9 +739,14 @@ mod tests {
         );
 
         let older = json!({"url": "https://example.com", "usage": {"sku": "fetch", "amount": 1, "credits": 1.0, "paid": false}});
-        let usage = page_from_json(older.as_object().unwrap().clone(), "https://example.com")
-            .usage
-            .expect("usage");
+        let usage = page_from_json(
+            older.as_object().unwrap().clone(),
+            "https://example.com",
+            None,
+            1,
+        )
+        .usage
+        .expect("usage");
         assert_eq!((usage.cost, usage.balance), (None, None));
     }
 
@@ -731,6 +771,33 @@ mod tests {
     }
 
     #[test]
+    fn numbers_result_ids_from_the_response_id() {
+        let data = json!({"id": "s", "results": [
+            {"id": "s.1", "title": "a"}, "skipped", {"title": "c"}, {"id": " ", "title": "d"}
+        ]});
+        let r = search_response_from_json(data.as_object().unwrap().clone(), "q", None);
+        let ids: Vec<_> = r.results.iter().map(|x| x.id.as_deref()).collect();
+        assert_eq!(ids, [Some("s.1"), Some("s.3"), Some("s.4")]);
+
+        let none = search_response_from_json(
+            json!({"results": [{"title": "a"}]})
+                .as_object()
+                .unwrap()
+                .clone(),
+            "q",
+            None,
+        );
+        assert_eq!(none.results[0].id, None);
+
+        let page = |v: Value, id: Option<&str>| {
+            page_from_json(v.as_object().unwrap().clone(), "", id, 2).id
+        };
+        assert_eq!(page(json!({}), Some("f")), Some("f.2".into()));
+        assert_eq!(page(json!({"id": "own"}), Some("f")), Some("own".into()));
+        assert_eq!(page(json!({}), None), None);
+    }
+
+    #[test]
     fn cuts_a_page_at_the_budget() {
         let page = page_from_json(
             json!({"title": "T", "content": "abcdefghij  "})
@@ -738,6 +805,8 @@ mod tests {
                 .unwrap()
                 .clone(),
             "https://e.com/",
+            None,
+            1,
         );
         let opts = ContextOptions {
             max_chars: 30,

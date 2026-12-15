@@ -22,6 +22,13 @@ export interface SearchResult {
   publishedAt?: string;
   /** ISO-8601 timestamp of when Keenable indexed the page, in the same form as `publishedAt`. */
   acquiredAt?: string;
+  /**
+   * This result's id, `<search id>.<n>` with `n` its rank from 1. It names the
+   * result as shown (the page at that rank, with this title and snippet), not
+   * the URL. Pass it in `results` to `feedback()`. Undefined when the search
+   * has no id.
+   */
+  id?: string;
   /** The unmodified JSON object, so new API fields stay reachable. */
   raw: Record<string, unknown>;
 }
@@ -351,12 +358,13 @@ export interface FeedbackTarget {
 }
 
 /**
- * A verdict on one result. `position` counts from 1: the rank in a search,
- * the order of the URLs sent to a fetch, or the position in the whole delivery
- * across its pages. A position left out is not judged.
+ * A verdict on one result, named by its `id`: a search result's or fetched
+ * page's `id` (`<response id>.<n>`) or a delivery result's `id`. It judges the
+ * result as shown: was the page relevant at that rank, and were the title and
+ * snippet right. A result left out is not judged.
  */
 export interface FeedbackResultLabel {
-  position: number;
+  id: string;
   rating: FeedbackRating | (string & {});
 }
 
@@ -364,7 +372,7 @@ export interface FeedbackResultLabel {
 export interface FeedbackOptions extends RequestOptions {
   /**
    * Up to 100 verdicts on single results, for search, fetch and delivery
-   * targets. Each position at most once. Empty is unset.
+   * targets. Each id at most once. Empty is unset.
    */
   results?: FeedbackResultLabel[] | null;
   /**

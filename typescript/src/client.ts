@@ -539,6 +539,12 @@ export class Page {
   readonly usage?: Usage;
   /** Set when this URL failed; the other fields are then empty. */
   readonly error?: FetchError;
+  /**
+   * This page's id in the fetch, `<fetch id>.<n>` with `n` the order of its
+   * URL in the call, from 1. Pass it in `results` to `feedback()`. Undefined
+   * when the fetch has no id.
+   */
+  readonly id?: string;
   readonly raw!: Record<string, unknown>;
 
   constructor(init: Omit<Page, "toContext">) {
@@ -569,7 +575,12 @@ function text(value: unknown): string {
   return typeof value === "string" ? value : "";
 }
 
-function toSearchResult(data: Record<string, unknown>): SearchResult {
+/** A result's own `id`, else `<response id>.<rank>` (rank from 1). */
+function resultId(data: Record<string, unknown>, responseId: string | undefined, rank: number): string | undefined {
+  return nonEmpty(data.id) ?? (responseId === undefined ? undefined : `${responseId}.${rank}`);
+}
+
+function toSearchResult(data: Record<string, unknown>, responseId: string | undefined, rank: number): SearchResult {
   return {
     title: text(data.title),
     url: text(data.url),
@@ -577,6 +588,7 @@ function toSearchResult(data: Record<string, unknown>): SearchResult {
     description: nonEmpty(data.description),
     publishedAt: timestamp(data.published_at),
     acquiredAt: timestamp(data.acquired_at),
+    id: resultId(data, responseId, rank),
     raw: data,
   };
 }
@@ -585,7 +597,7 @@ function toSearchWarning(data: Record<string, unknown>): SearchWarning {
   return { code: text(data.code), path: text(data.path), message: text(data.message) };
 }
 
-function toPage(data: Record<string, unknown>, url: string): Page {
+function toPage(data: Record<string, unknown>, url: string, responseId: string | undefined, rank: number): Page {
   const record = (value: unknown) => (isRecord(value) ? (value as never) : undefined);
   const list = (value: unknown) => (Array.isArray(value) ? (value.filter(isRecord) as never) : undefined);
   return new Page({
@@ -607,6 +619,7 @@ function toPage(data: Record<string, unknown>, url: string): Page {
     stale: bool(data.stale),
     usage: toUsage(data.usage),
     error: record(data.error),
+    id: resultId(data, responseId, rank),
     raw: data,
   });
 }
@@ -988,14 +1001,13 @@ export class Keenable {
 
     const { data, headerId } = await this.request("search", { method: "POST", body }, callOptions);
 
-    const rawResults = Array.isArray(data.results) ? data.results : [];
+    const rawResults: unknown[] = Array.isArray(data.results) ? data.results : [];
+    const id = nonEmpty(data.id) ?? headerId;
     return new SearchResponse({
       query: nonEmpty(data.query) ?? query,
       mode: nonEmpty(data.mode),
-      results: rawResults
-        .filter(isRecord)
-        .map(toSearchResult),
-      id: nonEmpty(data.id) ?? headerId,
+      results: rawResults.flatMap((entry, i) => (isRecord(entry) ? [toSearchResult(entry, id, i + 1)] : [])),
+      id,
       warnings: Array.isArray(data.warnings)
         ? data.warnings.filter(isRecord).map(toSearchWarning)
         : [],
@@ -1035,11 +1047,12 @@ export class Keenable {
     }
     const { data, headerId } = await this.request("fetch", { method: "POST", body }, callOptions);
     const entries: unknown[] = Array.isArray(data.results) ? data.results : [];
+    const id = nonEmpty(data.id) ?? headerId;
     return {
       results: entries.flatMap((entry, i) =>
-        isRecord(entry) ? [toPage(entry, String(targets[i] ?? ""))] : [],
+        isRecord(entry) ? [toPage(entry, String(targets[i] ?? ""), id, i + 1)] : [],
       ),
-      id: nonEmpty(data.id) ?? headerId,
+      id,
       raw: data,
     };
   }
@@ -1068,7 +1081,7 @@ export class Keenable {
    * ```ts
    * const response = await keenable.search("rust async runtimes");
    * await keenable.feedback({ type: "search", id: response.id! }, "negative", {
-   *   results: [{ position: 1, rating: "negative" }],
+   *   results: [{ id: response.results[0].id!, rating: "negative" }],
    *   comment: "#1 is from 2019; I asked for this year.",
    * });
    * ```
@@ -1093,11 +1106,11 @@ export class Keenable {
     const payload: Record<string, unknown> = { target, rating };
     if (options.results !== undefined && options.results !== null) {
       if (!Array.isArray(options.results)) {
-        throw new KeenableInvalidRequestError("results must be an array of { position, rating }");
+        throw new KeenableInvalidRequestError("results must be an array of { id, rating }");
       }
       for (const label of options.results as unknown[]) {
         if (!isRecord(label)) {
-          throw new KeenableInvalidRequestError("each result must be an object { position, rating }");
+          throw new KeenableInvalidRequestError("each result must be an object { id, rating }");
         }
       }
       if (options.results.length > 0) payload.results = options.results;

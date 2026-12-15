@@ -28,11 +28,12 @@ class FeedbackTarget(TypedDict):
 
 
 class FeedbackResultLabel(TypedDict):
-    """A verdict on one result. ``position`` counts from 1: the rank in a
-    search, the order of the URLs sent to a fetch, or the position in the whole
-    delivery across its pages. A position left out is not judged."""
+    """A verdict on one result, named by its ``id``: a search result's or
+    fetched page's ``id`` (``<response id>.<n>``) or a delivery result's ``id``.
+    It judges the result as shown: was the page relevant at that rank, and
+    were the title and snippet right. A result left out is not judged."""
 
-    position: int
+    id: str
     rating: FeedbackRating | str
 
 
@@ -54,14 +55,14 @@ def _feedback_payload(
     if results is not None:
         if isinstance(results, (str, bytes, Mapping)):
             raise KeenableInvalidRequestError(
-                "results must be a list of {position, rating} dicts, "
+                "results must be a list of {id, rating} dicts, "
                 f"got a {type(results).__name__}"
             )
         labels = []
         for label in results:
             if not isinstance(label, Mapping):
                 raise KeenableInvalidRequestError(
-                    "each result must be a {position, rating} dict, "
+                    "each result must be a {id, rating} dict, "
                     f"got a {type(label).__name__}"
                 )
             labels.append(dict(label))

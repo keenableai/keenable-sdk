@@ -46,8 +46,8 @@ def test_feedback_posts_the_body_and_returns_the_id() -> None:
     client, seen = _client(_accepted, api_key="sk-test")
     target: FeedbackTarget = {"type": "search", "id": SEARCH_ID}
     labels: list[FeedbackResultLabel] = [
-        {"position": 1, "rating": "negative"},
-        {"position": 3, "rating": "positive"},
+        {"id": f"{SEARCH_ID}.1", "rating": "negative"},
+        {"id": f"{SEARCH_ID}.3", "rating": "positive"},
     ]
     fid = client.feedback(
         target, "negative", results=labels, comment="#1 is from 2025."
@@ -62,8 +62,8 @@ def test_feedback_posts_the_body_and_returns_the_id() -> None:
         "target": {"type": "search", "id": SEARCH_ID},
         "rating": "negative",
         "results": [
-            {"position": 1, "rating": "negative"},
-            {"position": 3, "rating": "positive"},
+            {"id": f"{SEARCH_ID}.1", "rating": "negative"},
+            {"id": f"{SEARCH_ID}.3", "rating": "positive"},
         ],
         "comment": "#1 is from 2025.",
     }
@@ -91,12 +91,12 @@ def test_feedback_sends_values_it_does_not_know() -> None:
     client.feedback(
         {"type": "bookmark", "id": "bk_1"},
         "mixed",
-        results=[{"position": 2, "rating": "neutral"}],
+        results=[{"id": "bk_1.2", "rating": "neutral"}],
     )
     assert json.loads(seen[0].content) == {
         "target": {"type": "bookmark", "id": "bk_1"},
         "rating": "mixed",
-        "results": [{"position": 2, "rating": "neutral"}],
+        "results": [{"id": "bk_1.2", "rating": "neutral"}],
     }
 
 
@@ -110,10 +110,13 @@ def test_feedback_without_an_id_in_the_body_returns_empty() -> None:
     [
         ("search", None),
         ({"type": "search", "id": SEARCH_ID}, "1:-"),
-        ({"type": "search", "id": SEARCH_ID}, {"position": 1, "rating": "negative"}),
         (
             {"type": "search", "id": SEARCH_ID},
-            [{"position": float("nan"), "rating": "x"}],
+            {"id": f"{SEARCH_ID}.1", "rating": "negative"},
+        ),
+        (
+            {"type": "search", "id": SEARCH_ID},
+            [{"id": float("nan"), "rating": "x"}],
         ),
     ],
 )
@@ -177,12 +180,12 @@ async def test_async_feedback_matches_sync() -> None:
     fid = await client.feedback(
         {"type": "delivery", "id": "dlv_9"},
         "negative",
-        results=[{"position": 12, "rating": "negative"}],
+        results=[{"id": "res_12", "rating": "negative"}],
     )
     assert fid.startswith("fb_")
     assert seen[0].url.path == "/v1/feedback"
     assert json.loads(seen[0].content)["results"] == [
-        {"position": 12, "rating": "negative"}
+        {"id": "res_12", "rating": "negative"}
     ]
 
 
@@ -199,3 +202,43 @@ def test_search_and_fetch_carry_the_id_to_rate() -> None:
     client, _ = _client(handler, api_key="k")
     assert client.search("q").id == SEARCH_ID
     assert client.fetch("https://example.com/").id == "fetch-id"
+
+
+def test_each_search_result_and_fetched_page_has_an_id() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.startswith("/v1/search"):
+            return httpx.Response(
+                200,
+                json={
+                    "id": SEARCH_ID,
+                    "results": [
+                        {"id": f"{SEARCH_ID}.1", "title": "a"},
+                        "skipped",
+                        {"title": "c"},
+                        {"id": "  ", "title": "d"},
+                    ],
+                },
+            )
+        return httpx.Response(
+            200,
+            json={"results": [{"content": "a"}, {"id": "own", "content": "b"}]},
+            headers={"X-Request-Id": "fetch-id"},
+        )
+
+    client, _ = _client(handler, api_key="k")
+    assert [r.id for r in client.search("q")] == [
+        f"{SEARCH_ID}.1",
+        f"{SEARCH_ID}.3",
+        f"{SEARCH_ID}.4",
+    ]
+    pages = client.fetch(["https://a.example/", "https://b.example/"]).results
+    assert [p.id for p in pages] == ["fetch-id.1", "own"]
+
+
+def test_results_have_no_id_when_the_response_has_none() -> None:
+    client, _ = _client(
+        lambda r: httpx.Response(200, json={"results": [{"title": "a"}]}),
+        api_key="k",
+    )
+    assert client.search("q").results[0].id is None
+    assert client.fetch("https://a.example/").results[0].id is None

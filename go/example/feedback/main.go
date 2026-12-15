@@ -29,7 +29,7 @@ func main() {
 	if len(results.Results) > 0 {
 		rating = keenable.FeedbackPositive
 		opts = &keenable.FeedbackOptions{
-			Results: []keenable.FeedbackResultLabel{{Position: 1, Rating: keenable.FeedbackPositive}},
+			Results: []keenable.FeedbackResultLabel{{ID: results.Results[0].ID, Rating: keenable.FeedbackPositive}},
 		}
 	}
 	id, err := client.Feedback(ctx,

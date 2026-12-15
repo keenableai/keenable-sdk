@@ -537,20 +537,26 @@ impl Client {
                 &request,
             )
             .await?;
+        let id = non_blank(data.get("id")).or(id);
         let results = match data.get("results") {
             Some(Value::Array(items)) => items
                 .iter()
                 .enumerate()
                 .filter_map(|(i, item)| {
                     let asked = urls.get(i).map_or("", String::as_str);
-                    Some(page_from_json(item.as_object()?.clone(), asked))
+                    Some(page_from_json(
+                        item.as_object()?.clone(),
+                        asked,
+                        id.as_deref(),
+                        i + 1,
+                    ))
                 })
                 .collect(),
             _ => Vec::new(),
         };
         Ok(FetchResponse {
             results,
-            id: non_blank(data.get("id")).or(id),
+            id,
             raw: data,
         })
     }
@@ -605,10 +611,11 @@ impl Client {
     /// use keenable::{FeedbackOptions, FeedbackResultLabel, FeedbackTarget};
     ///
     /// let response = client.search("rust async runtimes").await?;
-    /// let target = FeedbackTarget::search(response.id.unwrap_or_default());
+    /// let target = FeedbackTarget::search(response.id.clone().unwrap_or_default());
+    /// let first = response.results[0].id.clone().unwrap_or_default();
     /// client
     ///     .feedback_with(&target, "negative", &FeedbackOptions {
-    ///         results: vec![FeedbackResultLabel::negative(1)],
+    ///         results: vec![FeedbackResultLabel::negative(first)],
     ///         comment: Some("#1 is from 2019; I asked for this year.".into()),
     ///         ..Default::default()
     ///     })

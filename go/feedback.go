@@ -37,19 +37,20 @@ type FeedbackTarget struct {
 	ID   string             `json:"id"`
 }
 
-// FeedbackResultLabel is a verdict on one result. Position counts from 1: the
-// rank in a search, the order of the URLs sent to a fetch, or the position in
-// the whole delivery across its pages. A position left out is not judged.
+// FeedbackResultLabel is a verdict on one result, named by its ID: a
+// [SearchResult].ID, a fetched [Page].ID ("<response id>.<n>") or a delivery
+// result's id. It judges the result as shown: was the page relevant at that
+// rank, and were the title and snippet right. A result left out is not judged.
 type FeedbackResultLabel struct {
-	Position int            `json:"position"`
-	Rating   FeedbackRating `json:"rating"`
+	ID     string         `json:"id"`
+	Rating FeedbackRating `json:"rating"`
 }
 
 // FeedbackOptions are the optional arguments to [Client.Feedback].
 type FeedbackOptions struct {
 	RequestOptions
 	// Results are up to 100 verdicts on single results, for search, fetch and
-	// delivery targets, each position at most once. Empty is unset.
+	// delivery targets, each id at most once. Empty is unset.
 	Results []FeedbackResultLabel
 	// Comment is up to 2,000 characters on what went wrong or right. Never put
 	// keys or other secrets in it: the API refuses them
@@ -73,7 +74,7 @@ type feedbackBody struct {
 //		keenable.FeedbackTarget{Type: keenable.FeedbackTargetSearch, ID: resp.ID},
 //		keenable.FeedbackNegative,
 //		&keenable.FeedbackOptions{
-//			Results: []keenable.FeedbackResultLabel{{Position: 1, Rating: keenable.FeedbackNegative}},
+//			Results: []keenable.FeedbackResultLabel{{ID: resp.Results[0].ID, Rating: keenable.FeedbackNegative}},
 //			Comment: "#1 is from 2019; I asked for this year.",
 //		})
 //

@@ -3337,7 +3337,8 @@
             "snippet": "S",
             "description": "D",
             "published_at": "2024-01-01",
-            "acquired_at": "2024-02-02"
+            "acquired_at": "2024-02-02",
+            "id": null
           }
         ]
       }
@@ -3380,7 +3381,8 @@
             "snippet": "s",
             "description": null,
             "published_at": null,
-            "acquired_at": null
+            "acquired_at": null,
+            "id": null
           }
         ]
       }
@@ -3457,7 +3459,8 @@
             "snippet": "",
             "description": null,
             "published_at": null,
-            "acquired_at": null
+            "acquired_at": null,
+            "id": null
           }
         ]
       }
@@ -3483,7 +3486,8 @@
             "snippet": "",
             "description": null,
             "published_at": null,
-            "acquired_at": null
+            "acquired_at": null,
+            "id": null
           }
         ]
       }
@@ -3509,7 +3513,8 @@
             "snippet": "",
             "description": null,
             "published_at": null,
-            "acquired_at": null
+            "acquired_at": null,
+            "id": null
           }
         ]
       }
@@ -3535,7 +3540,8 @@
             "snippet": "",
             "description": null,
             "published_at": null,
-            "acquired_at": null
+            "acquired_at": null,
+            "id": null
           }
         ]
       }
@@ -3561,7 +3567,8 @@
             "snippet": " ",
             "description": null,
             "published_at": null,
-            "acquired_at": null
+            "acquired_at": null,
+            "id": null
           }
         ]
       }
@@ -3784,7 +3791,8 @@
             "snippet": "s",
             "description": null,
             "published_at": null,
-            "acquired_at": null
+            "acquired_at": null,
+            "id": null
           }
         ]
       }
@@ -3810,7 +3818,181 @@
             "snippet": "s",
             "description": null,
             "published_at": null,
-            "acquired_at": null
+            "acquired_at": null,
+            "id": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "each result's id is the response id and its rank",
+      "endpoint": "search",
+      "arg": "q",
+      "status": 200,
+      "headers": {},
+      "body": "{\"id\":\"s\",\"results\":[{\"title\":\"a\",\"url\":\"u1\",\"snippet\":\"x\"},{\"title\":\"b\",\"url\":\"u2\",\"snippet\":\"y\"}]}",
+      "expect": {
+        "error": null,
+        "warnings": [],
+        "usage": null,
+        "query": "q",
+        "mode": null,
+        "id": "s",
+        "results": [
+          {
+            "title": "a",
+            "url": "u1",
+            "snippet": "x",
+            "description": null,
+            "published_at": null,
+            "acquired_at": null,
+            "id": "s.1"
+          },
+          {
+            "title": "b",
+            "url": "u2",
+            "snippet": "y",
+            "description": null,
+            "published_at": null,
+            "acquired_at": null,
+            "id": "s.2"
+          }
+        ]
+      }
+    },
+    {
+      "name": "result ids from the X-Request-Id header",
+      "endpoint": "search",
+      "arg": "q",
+      "status": 200,
+      "headers": {
+        "X-Request-Id": " hdr "
+      },
+      "body": "{\"results\":[{\"title\":\"a\",\"url\":\"u\",\"snippet\":\"x\"}]}",
+      "expect": {
+        "error": null,
+        "warnings": [],
+        "usage": null,
+        "query": "q",
+        "mode": null,
+        "id": "hdr",
+        "results": [
+          {
+            "title": "a",
+            "url": "u",
+            "snippet": "x",
+            "description": null,
+            "published_at": null,
+            "acquired_at": null,
+            "id": "hdr.1"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a result's own id is kept, a blank or non-string one is the rank",
+      "endpoint": "search",
+      "arg": "q",
+      "status": 200,
+      "headers": {},
+      "body": "{\"id\":\"s\",\"results\":[{\"id\":\"own\",\"title\":\"a\",\"url\":\"u\",\"snippet\":\"x\"},{\"id\":\" \",\"title\":\"b\",\"url\":\"u\",\"snippet\":\"x\"},{\"id\":3,\"title\":\"c\",\"url\":\"u\",\"snippet\":\"x\"}]}",
+      "expect": {
+        "error": null,
+        "warnings": [],
+        "usage": null,
+        "query": "q",
+        "mode": null,
+        "id": "s",
+        "results": [
+          {
+            "title": "a",
+            "url": "u",
+            "snippet": "x",
+            "description": null,
+            "published_at": null,
+            "acquired_at": null,
+            "id": "own"
+          },
+          {
+            "title": "b",
+            "url": "u",
+            "snippet": "x",
+            "description": null,
+            "published_at": null,
+            "acquired_at": null,
+            "id": "s.2"
+          },
+          {
+            "title": "c",
+            "url": "u",
+            "snippet": "x",
+            "description": null,
+            "published_at": null,
+            "acquired_at": null,
+            "id": "s.3"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a skipped entry keeps its rank",
+      "endpoint": "search",
+      "arg": "q",
+      "status": 200,
+      "headers": {},
+      "body": "{\"id\":\"s\",\"results\":[1,{\"title\":\"kept\",\"url\":\"u\",\"snippet\":\"x\"}]}",
+      "expect": {
+        "error": null,
+        "warnings": [],
+        "usage": null,
+        "query": "q",
+        "mode": null,
+        "id": "s",
+        "results": [
+          {
+            "title": "kept",
+            "url": "u",
+            "snippet": "x",
+            "description": null,
+            "published_at": null,
+            "acquired_at": null,
+            "id": "s.2"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a result's own id without a response id",
+      "endpoint": "search",
+      "arg": "q",
+      "status": 200,
+      "headers": {},
+      "body": "{\"results\":[{\"id\":\"own\",\"title\":\"a\",\"url\":\"u\",\"snippet\":\"x\"},{\"title\":\"b\",\"url\":\"u\",\"snippet\":\"x\"}]}",
+      "expect": {
+        "error": null,
+        "warnings": [],
+        "usage": null,
+        "query": "q",
+        "mode": null,
+        "id": null,
+        "results": [
+          {
+            "title": "a",
+            "url": "u",
+            "snippet": "x",
+            "description": null,
+            "published_at": null,
+            "acquired_at": null,
+            "id": "own"
+          },
+          {
+            "title": "b",
+            "url": "u",
+            "snippet": "x",
+            "description": null,
+            "published_at": null,
+            "acquired_at": null,
+            "id": null
           }
         ]
       }
@@ -3924,7 +4106,8 @@
             "snippet": "s",
             "description": null,
             "published_at": "2024-05-01T12:00:00Z",
-            "acquired_at": "2024-05-02T00:00:00Z"
+            "acquired_at": "2024-05-02T00:00:00Z",
+            "id": null
           }
         ]
       }
@@ -3950,7 +4133,8 @@
             "snippet": "s",
             "description": null,
             "published_at": "2024-05-01T12:00:00Z",
-            "acquired_at": "2024-05-02T00:00:00Z"
+            "acquired_at": "2024-05-02T00:00:00Z",
+            "id": null
           }
         ]
       }
@@ -3976,7 +4160,8 @@
             "snippet": "s",
             "description": null,
             "published_at": null,
-            "acquired_at": null
+            "acquired_at": null,
+            "id": null
           }
         ]
       }
@@ -4002,7 +4187,8 @@
             "snippet": "s",
             "description": null,
             "published_at": null,
-            "acquired_at": "1714564800"
+            "acquired_at": "1714564800",
+            "id": null
           }
         ]
       }
@@ -5057,11 +5243,11 @@
         "rating": "negative",
         "results": [
           {
-            "position": 1,
+            "id": "0193d0aa-5b21-7c3e-9f10-aa11bb22cc33.1",
             "rating": "negative"
           },
           {
-            "position": 3,
+            "id": "0193d0aa-5b21-7c3e-9f10-aa11bb22cc33.3",
             "rating": "positive"
           }
         ],
@@ -5081,11 +5267,11 @@
           "rating": "negative",
           "results": [
             {
-              "position": 1,
+              "id": "0193d0aa-5b21-7c3e-9f10-aa11bb22cc33.1",
               "rating": "negative"
             },
             {
-              "position": 3,
+              "id": "0193d0aa-5b21-7c3e-9f10-aa11bb22cc33.3",
               "rating": "positive"
             }
           ],
@@ -5228,7 +5414,7 @@
         "rating": "neutral",
         "results": [
           {
-            "position": 2,
+            "id": "x.2",
             "rating": "mixed"
           }
         ],
@@ -5248,7 +5434,7 @@
           "rating": "neutral",
           "results": [
             {
-              "position": 2,
+              "id": "x.2",
               "rating": "mixed"
             }
           ]
@@ -5259,7 +5445,7 @@
       "skip": {}
     },
     {
-      "name": "out-of-range positions and an empty id are left to the API",
+      "name": "foreign and out-of-range result ids and an empty target id are left to the API",
       "keyed": true,
       "args": {
         "target": {
@@ -5269,11 +5455,11 @@
         "rating": "negative",
         "results": [
           {
-            "position": 0,
+            "id": "other.1",
             "rating": "negative"
           },
           {
-            "position": 500,
+            "id": ".500",
             "rating": "positive"
           }
         ],
@@ -5293,11 +5479,11 @@
           "rating": "negative",
           "results": [
             {
-              "position": 0,
+              "id": "other.1",
               "rating": "negative"
             },
             {
-              "position": 500,
+              "id": ".500",
               "rating": "positive"
             }
           ]
@@ -5728,7 +5914,7 @@
       }
     },
     {
-      "name": "refused: a NaN position",
+      "name": "refused: a NaN result id",
       "keyed": true,
       "args": {
         "target": {
@@ -5738,7 +5924,7 @@
         "rating": "positive",
         "results": [
           {
-            "position": {
+            "id": {
               "$float": "NaN"
             },
             "rating": "positive"
@@ -5757,8 +5943,8 @@
         "error": null
       },
       "skip": {
-        "go": "typed: a position is an int",
-        "rust": "typed: a position is an i64"
+        "go": "typed: an id is a string",
+        "rust": "typed: an id is a String"
       }
     }
   ],

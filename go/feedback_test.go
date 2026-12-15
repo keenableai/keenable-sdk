@@ -27,8 +27,8 @@ func TestFeedbackPostsTheBodyAndReturnsTheID(t *testing.T) {
 		keenable.FeedbackNegative,
 		&keenable.FeedbackOptions{
 			Results: []keenable.FeedbackResultLabel{
-				{Position: 1, Rating: keenable.FeedbackNegative},
-				{Position: 3, Rating: keenable.FeedbackPositive},
+				{ID: feedbackSearchID + ".1", Rating: keenable.FeedbackNegative},
+				{ID: feedbackSearchID + ".3", Rating: keenable.FeedbackPositive},
 			},
 			Comment: "#1 is from 2025.",
 		})
@@ -49,8 +49,8 @@ func TestFeedbackPostsTheBodyAndReturnsTheID(t *testing.T) {
 		"target": map[string]any{"type": "search", "id": feedbackSearchID},
 		"rating": "negative",
 		"results": []any{
-			map[string]any{"position": float64(1), "rating": "negative"},
-			map[string]any{"position": float64(3), "rating": "positive"},
+			map[string]any{"id": feedbackSearchID + ".1", "rating": "negative"},
+			map[string]any{"id": feedbackSearchID + ".3", "rating": "positive"},
 		},
 		"comment": "#1 is from 2025.",
 	}
@@ -90,7 +90,7 @@ func TestFeedbackSendsValuesItDoesNotKnow(t *testing.T) {
 	_, err := c.Feedback(context.Background(),
 		keenable.FeedbackTarget{Type: "bookmark", ID: "bk_1"},
 		"mixed",
-		&keenable.FeedbackOptions{Results: []keenable.FeedbackResultLabel{{Position: 2, Rating: "neutral"}}})
+		&keenable.FeedbackOptions{Results: []keenable.FeedbackResultLabel{{ID: "bk_1.2", Rating: "neutral"}}})
 	if err != nil {
 		t.Fatalf("Feedback: %v", err)
 	}
@@ -173,5 +173,61 @@ func TestSearchAndFetchCarryTheIDToRate(t *testing.T) {
 	}
 	if f.ID != "fetch-id" {
 		t.Fatalf("fetch ID = %q", f.ID)
+	}
+}
+
+func TestEachSearchResultAndFetchedPageHasAnID(t *testing.T) {
+	key := "k"
+	h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/search" {
+			jsonHandler(http.StatusOK, map[string]any{"id": feedbackSearchID, "results": []any{
+				map[string]any{"id": feedbackSearchID + ".1", "title": "a"},
+				"skipped",
+				map[string]any{"title": "c"},
+				map[string]any{"id": " ", "title": "d"},
+			}}).ServeHTTP(w, r)
+			return
+		}
+		w.Header().Set("X-Request-Id", "fetch-id")
+		jsonHandler(http.StatusOK, map[string]any{"results": []any{
+			map[string]any{"content": "a"},
+			map[string]any{"id": "own", "content": "b"},
+		}}).ServeHTTP(w, r)
+	})
+	c, _ := start(t, h, &keenable.Options{APIKey: &key})
+	s, err := c.Search(context.Background(), "q", nil)
+	if err != nil {
+		t.Fatalf("Search: %v", err)
+	}
+	var got []string
+	for _, r := range s.Results {
+		got = append(got, r.ID)
+	}
+	if want := []string{feedbackSearchID + ".1", feedbackSearchID + ".3", feedbackSearchID + ".4"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("search result IDs = %q, want %q", got, want)
+	}
+	f, err := c.Fetch(context.Background(), []string{"https://a.example/", "https://b.example/"})
+	if err != nil {
+		t.Fatalf("Fetch: %v", err)
+	}
+	got = nil
+	for _, p := range f.Results {
+		got = append(got, p.ID)
+	}
+	if want := []string{"fetch-id.1", "own"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("page IDs = %q, want %q", got, want)
+	}
+}
+
+func TestResultsHaveNoIDWhenTheResponseHasNone(t *testing.T) {
+	key := "k"
+	c, _ := start(t, jsonHandler(http.StatusOK, map[string]any{"results": []any{map[string]any{"title": "a", "content": "c"}}}), &keenable.Options{APIKey: &key})
+	s, err := c.Search(context.Background(), "q", nil)
+	if err != nil || len(s.Results) != 1 || s.Results[0].ID != "" {
+		t.Fatalf("search = %+v, %v", s, err)
+	}
+	f, err := c.Fetch(context.Background(), []string{"https://a.example/"})
+	if err != nil || len(f.Results) != 1 || f.Results[0].ID != "" {
+		t.Fatalf("fetch = %+v, %v", f, err)
 	}
 }
