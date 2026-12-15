@@ -1,4 +1,4 @@
-// Command feedback rates a search, and its first result, with the RequestID
+// Command feedback rates a search, and its first result, with the ID
 // it returned.
 //
 //	go run ./example/feedback
@@ -33,7 +33,7 @@ func main() {
 		}
 	}
 	id, err := client.Feedback(ctx,
-		keenable.FeedbackTarget{Type: keenable.FeedbackTargetSearch, ID: results.RequestID}, rating, opts)
+		keenable.FeedbackTarget{Type: keenable.FeedbackTargetSearch, ID: results.ID}, rating, opts)
 	if err != nil {
 		log.Fatal(err)
 	}

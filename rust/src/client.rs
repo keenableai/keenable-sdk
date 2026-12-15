@@ -550,7 +550,7 @@ impl Client {
         };
         Ok(FetchResponse {
             results,
-            request_id: non_blank(data.get("request_id")).or(id),
+            id: non_blank(data.get("id")).or(id),
             raw: data,
         })
     }
@@ -605,7 +605,7 @@ impl Client {
     /// use keenable::{FeedbackOptions, FeedbackResultLabel, FeedbackTarget};
     ///
     /// let response = client.search("rust async runtimes").await?;
-    /// let target = FeedbackTarget::search(response.request_id.unwrap_or_default());
+    /// let target = FeedbackTarget::search(response.id.unwrap_or_default());
     /// client
     ///     .feedback_with(&target, "negative", &FeedbackOptions {
     ///         results: vec![FeedbackResultLabel::negative(1)],

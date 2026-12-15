@@ -236,11 +236,12 @@ const total = billing.prices.reduce((sum, p) => sum + nanos(p.unitPrice.amountDe
 ## Feedback
 
 Tell Keenable whether a search, fetch, session, monitor or delivery helped.
-Every search and fetch result carries `requestId`; pass it as the target:
+Every search and fetch result carries `id` (the same value as the
+`X-Request-Id` header); pass it as the target:
 
 ```ts
 const response = await keenable.search("rust async runtimes this year");
-const feedbackId = await keenable.feedback({ type: "search", id: response.requestId! }, "negative", {
+const feedbackId = await keenable.feedback({ type: "search", id: response.id! }, "negative", {
   results: [{ position: 1, rating: "negative" }], // 1 = the first result
   comment: "#1 is from 2019; I asked for this year.",
 });
@@ -251,7 +252,7 @@ without a key, and resolves to the `fb_` id.
 
 | Argument | What it is |
 |---|---|
-| `target` | `{ type, id }` (`FeedbackTarget`): `"search"` or `"fetch"` with that response's `requestId`, `"session"` with your `sessionId` (send it once, at the end of the task), `"monitor"` with a `mon_` id, or `"delivery"` with a `dlv_` id |
+| `target` | `{ type, id }` (`FeedbackTarget`): `"search"` or `"fetch"` with that response's `id`, `"session"` with your `sessionId` (send it once, at the end of the task), `"monitor"` with a `mon_` id, or `"delivery"` with a `dlv_` id |
 | `rating` | `"positive"` or `"negative"`: did the target, as a whole, give you what you needed (`FeedbackRating`) |
 | `options.results` | Up to 100 `{ position, rating }` verdicts on single results, for search, fetch and delivery (`FeedbackResultLabel`). Positions count from 1: the rank in a search, the order of the URLs sent to a fetch, the position across a delivery's pages |
 | `options.comment` | Up to 2,000 characters on what went wrong or right |
@@ -543,8 +544,9 @@ await keenable.fetch(["https://example.com"], { timeoutMs: 60_000, headers: { "X
 ```
 
 Every call takes `signal`, `timeoutMs`, `maxRetries` and `headers`, which
-override the client's settings for that call. Results carry `requestId` (quote
-it when reporting a problem). A search response's `warnings` lists what the
+override the client's settings for that call. Search and fetch results carry
+`id`, billing and identity results `requestId` (quote it when reporting a
+problem). A search response's `warnings` lists what the
 request should change, such as a deprecated parameter it used; it is empty
 otherwise. Redirects are never followed, so the API key
 cannot leak to another host.

@@ -455,8 +455,10 @@ class SearchResponse:
     """The search mode the API used, when it said."""
     raw: JSONObject = field(default_factory=dict, repr=False)
     """The response body as the API sent it, for fields the SDK does not model."""
-    request_id: str | None = None
-    """The API's id for this request. Quote it when reporting a problem."""
+    id: str | None = None
+    """This search's id, the same value as the ``X-Request-Id`` header. Pass it
+    as ``target.id`` to :meth:`Keenable.feedback`, and quote it when reporting
+    a problem."""
     warnings: list[SearchWarning] = field(default_factory=list)
     """What the request should change, such as a deprecated parameter it
     used. Empty when the API sent none."""
@@ -480,7 +482,7 @@ class SearchResponse:
 
     @classmethod
     def _from_json(
-        cls, data: JSONObject, query: str, request_id: str | None = None
+        cls, data: JSONObject, query: str, header_id: str | None = None
     ) -> SearchResponse:
         raw_results = data.get("results")
         results = (
@@ -494,7 +496,7 @@ class SearchResponse:
             results=results,
             mode=_str_or_none(data.get("mode")),
             raw=data,
-            request_id=_str_or_none(data.get("request_id")) or request_id,
+            id=_str_or_none(data.get("id")) or header_id,
             warnings=[
                 SearchWarning._from_json(w) for w in _dicts(data.get("warnings")) or []
             ],
@@ -744,12 +746,14 @@ class FetchResponse:
     """What :meth:`Keenable.fetch` returns: ``results[i]`` is for ``urls[i]``."""
 
     results: list[Page] = field(default_factory=list)
-    request_id: str | None = None
-    """The API's id for this request. Quote it when reporting a problem."""
+    id: str | None = None
+    """This fetch's id, the same value as the ``X-Request-Id`` header. Pass it
+    as ``target.id`` to :meth:`Keenable.feedback`, and quote it when reporting
+    a problem."""
 
     @classmethod
     def _from_json(
-        cls, data: JSONObject, urls: list[str], request_id: str | None
+        cls, data: JSONObject, urls: list[str], header_id: str | None
     ) -> FetchResponse:
         entries = data.get("results")
         return cls(
@@ -758,7 +762,7 @@ class FetchResponse:
                 for i, entry in enumerate(entries if isinstance(entries, list) else [])
                 if isinstance(entry, dict)
             ],
-            request_id=_str_or_none(data.get("request_id")) or request_id,
+            id=_str_or_none(data.get("id")) or header_id,
         )
 
 

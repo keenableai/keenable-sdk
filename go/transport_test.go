@@ -428,20 +428,22 @@ func TestACanceledContextStopsRetrying(t *testing.T) {
 
 // --- request ids -------------------------------------------------------------
 
-func TestRequestIDOnSuccess(t *testing.T) {
+func TestIDOnSuccess(t *testing.T) {
 	cases := []struct {
 		fetch bool
 		h     http.HandlerFunc
 		want  string
 	}{
 		{false, raw(200, `{"results":[]}`, "X-Request-Id", "h"), "h"},
-		{false, raw(200, `{"results":[],"request_id":"b"}`, "X-Request-Id", "h"), "b"},
+		{false, raw(200, `{"results":[],"id":"b"}`, "X-Request-Id", "h"), "b"},
+		{false, raw(200, `{"results":[],"request_id":"b"}`, "X-Request-Id", "h"), "h"},
 		{false, raw(200, `{"results":[]}`, "X-Request-Id", "  "), ""},
-		{false, raw(200, `{"results":[],"request_id":""}`, "X-Request-Id", "h"), "h"},
-		{false, raw(200, `{"results":[],"request_id":7}`, "X-Request-Id", "h"), "h"},
+		{false, raw(200, `{"results":[],"id":""}`, "X-Request-Id", "h"), "h"},
+		{false, raw(200, `{"results":[],"id":7}`, "X-Request-Id", "h"), "h"},
 		{false, raw(200, `{"results":[]}`), ""},
 		{true, raw(200, `{"url":"https://e.com"}`, "X-Request-Id", "h"), "h"},
-		{true, raw(200, `{"url":"https://e.com","request_id":"b"}`, "X-Request-Id", "h"), "b"},
+		{true, raw(200, `{"url":"https://e.com","id":"b"}`, "X-Request-Id", "h"), "b"},
+		{true, raw(200, `{"url":"https://e.com","request_id":"b"}`, "X-Request-Id", "h"), "h"},
 		{true, raw(200, `{"url":"https://e.com"}`), ""},
 	}
 	for i, tc := range cases {
@@ -452,16 +454,16 @@ func TestRequestIDOnSuccess(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			got = page.RequestID
+			got = page.ID
 		} else {
 			resp, err := c.Search(context.Background(), "q", nil)
 			if err != nil {
 				t.Fatal(err)
 			}
-			got = resp.RequestID
+			got = resp.ID
 		}
 		if got != tc.want {
-			t.Fatalf("case %d: request id %q, want %q", i, got, tc.want)
+			t.Fatalf("case %d: id %q, want %q", i, got, tc.want)
 		}
 	}
 }
@@ -496,10 +498,10 @@ func TestRequestIDOnError(t *testing.T) {
 	}
 }
 
-func TestTheRequestIDIsTheAnsweringAttempts(t *testing.T) {
+func TestTheIDIsTheAnsweringAttempts(t *testing.T) {
 	c, _, _ := scripted(t, nil, raw(503, ``, "X-Request-Id", "first"), raw(200, `{"results":[]}`, "X-Request-Id", "second"))
 	resp, err := c.Search(context.Background(), "q", nil)
-	if err != nil || resp.RequestID != "second" {
+	if err != nil || resp.ID != "second" {
 		t.Fatalf("resp=%+v err=%v", resp, err)
 	}
 	keenable.TakeWaits()
@@ -834,8 +836,8 @@ func TestConcurrentCallsRetryIndependently(t *testing.T) {
 		go func(id string) {
 			defer wg.Done()
 			resp, err := search(c, keenable.RequestOptions{Headers: map[string]string{"X-Call": id}})
-			if err == nil && resp.RequestID != id {
-				err = fmt.Errorf("call %s got request id %s", id, resp.RequestID)
+			if err == nil && resp.ID != id {
+				err = fmt.Errorf("call %s got id %s", id, resp.ID)
 			}
 			errs <- err
 		}(fmt.Sprint(i))

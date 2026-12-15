@@ -149,11 +149,11 @@ func TestFeedbackRetriesA503AndReturnsTheZDRRefusal(t *testing.T) {
 	}
 }
 
-func TestSearchAndFetchCarryTheRequestIDToRate(t *testing.T) {
+func TestSearchAndFetchCarryTheIDToRate(t *testing.T) {
 	key := "k"
 	h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/v1/search" {
-			jsonHandler(http.StatusOK, map[string]any{"query": "q", "results": []any{}, "request_id": feedbackSearchID}).ServeHTTP(w, r)
+			jsonHandler(http.StatusOK, map[string]any{"query": "q", "results": []any{}, "id": feedbackSearchID}).ServeHTTP(w, r)
 			return
 		}
 		w.Header().Set("X-Request-Id", "fetch-id")
@@ -164,14 +164,14 @@ func TestSearchAndFetchCarryTheRequestIDToRate(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Search: %v", err)
 	}
-	if s.RequestID != feedbackSearchID {
-		t.Fatalf("search RequestID = %q", s.RequestID)
+	if s.ID != feedbackSearchID {
+		t.Fatalf("search ID = %q", s.ID)
 	}
 	f, err := c.Fetch(context.Background(), []string{"https://example.com/"})
 	if err != nil {
 		t.Fatalf("Fetch: %v", err)
 	}
-	if f.RequestID != "fetch-id" {
-		t.Fatalf("fetch RequestID = %q", f.RequestID)
+	if f.ID != "fetch-id" {
+		t.Fatalf("fetch ID = %q", f.ID)
 	}
 }

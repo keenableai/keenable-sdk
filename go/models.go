@@ -141,9 +141,10 @@ type SearchResponse struct {
 	Query   string         `json:"query"`
 	Mode    *string        `json:"mode,omitempty"`
 	Results []SearchResult `json:"results"`
-	// RequestID is the API's id for this request. Quote it when reporting a
-	// problem. Empty when the API sent none.
-	RequestID string `json:"request_id,omitempty"`
+	// ID is this search's id, the same value as the X-Request-Id header.
+	// Pass it as [FeedbackTarget].ID to [Client.Feedback], and quote it when
+	// reporting a problem. Empty when the API sent none.
+	ID string `json:"id,omitempty"`
 	// Warnings name what the request should change, such as a deprecated
 	// parameter it used; the request was still served. Nil when the API
 	// sent none.
@@ -168,10 +169,11 @@ type SearchWarning struct {
 // FetchResponse is what [Client.Fetch] returns: Results[i] is for urls[i].
 type FetchResponse struct {
 	Results []Page `json:"results"`
-	// RequestID is the API's id for this request. Quote it when reporting a
-	// problem. Empty when the API sent none.
-	RequestID string         `json:"request_id,omitempty"`
-	Raw       map[string]any `json:"-"`
+	// ID is this fetch's id, the same value as the X-Request-Id header. Pass
+	// it as [FeedbackTarget].ID to [Client.Feedback], and quote it when
+	// reporting a problem. Empty when the API sent none.
+	ID  string         `json:"id,omitempty"`
+	Raw map[string]any `json:"-"`
 }
 
 // FetchError is why one URL of a [Client.Fetch] call failed, as the API sent it.

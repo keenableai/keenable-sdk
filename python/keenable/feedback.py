@@ -19,7 +19,7 @@ FeedbackRating = Literal["positive", "negative"]
 class FeedbackTarget(TypedDict):
     """The search, fetch, session, monitor or delivery being rated.
 
-    ``id`` is a search's or fetch's ``request_id``, your ``session_id``, a
+    ``id`` is a search's or fetch's response ``id``, your ``session_id``, a
     monitor's ``mon_`` id or a delivery's ``dlv_`` id.
     """
 
@@ -47,7 +47,7 @@ def _feedback_payload(
     if not isinstance(target, Mapping):
         raise KeenableInvalidRequestError(
             "feedback() needs a target such as "
-            '{"type": "search", "id": response.request_id}, '
+            '{"type": "search", "id": response.id}, '
             f"got a {type(target).__name__}"
         )
     payload: dict[str, object] = {"target": dict(target), "rating": rating}

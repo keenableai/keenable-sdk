@@ -147,16 +147,16 @@ describe("feedback", () => {
   });
 });
 
-describe("request ids to rate", () => {
-  it("search and fetch carry requestId from the body or the header", async () => {
+describe("ids to rate", () => {
+  it("search and fetch carry id from the body or the header", async () => {
     const { client } = mockClient(
       (url) =>
         url.includes("/v1/search")
-          ? json({ query: "q", results: [], request_id: SEARCH_ID })
+          ? json({ query: "q", results: [], id: SEARCH_ID })
           : json({ results: [] }, 200, { "X-Request-Id": "fetch-id" }),
       { apiKey: "k" },
     );
-    expect((await client.search("q")).requestId).toBe(SEARCH_ID);
-    expect((await client.fetch("https://example.com/")).requestId).toBe("fetch-id");
+    expect((await client.search("q")).id).toBe(SEARCH_ID);
+    expect((await client.fetch("https://example.com/")).id).toBe("fetch-id");
   });
 });

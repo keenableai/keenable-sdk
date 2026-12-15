@@ -498,8 +498,8 @@ func TestConformanceResponses(t *testing.T) {
 				t.Fatal(err)
 			}
 			if resp.Query != want["query"] || !ptrEqual(resp.Mode, optional(want["mode"])) ||
-				resp.RequestID != deref(optional(want["request_id"])) {
-				t.Fatalf("got query %q mode %v request id %q, want %v", resp.Query, resp.Mode, resp.RequestID, want)
+				resp.ID != deref(optional(want["id"])) {
+				t.Fatalf("got query %q mode %v id %q, want %v", resp.Query, resp.Mode, resp.ID, want)
 			}
 			results := want["results"].([]any)
 			if len(resp.Results) != len(results) {

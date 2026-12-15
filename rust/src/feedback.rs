@@ -8,9 +8,9 @@ use crate::client::RequestOptions;
 /// The target types the API knows today. The API may add types: any string
 /// is sent as given.
 pub mod feedback_types {
-    /// A search, rated by its response's `request_id`.
+    /// A search, rated by its response's `id`.
     pub const SEARCH: &str = "search";
-    /// A fetch, rated by its response's `request_id`.
+    /// A fetch, rated by its response's `id`.
     pub const FETCH: &str = "fetch";
     /// Your own session id: did the task succeed with Keenable's help.
     pub const SESSION: &str = "session";
@@ -31,7 +31,7 @@ pub mod feedback_ratings {
 
 /// The search, fetch, session, monitor or delivery being rated.
 ///
-/// `id` is a search's or fetch's `request_id`, your `session_id`, a
+/// `id` is a search's or fetch's response `id`, your `session_id`, a
 /// monitor's `mon_` id or a delivery's `dlv_` id.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FeedbackTarget {
@@ -51,14 +51,14 @@ impl FeedbackTarget {
         }
     }
 
-    /// A search, by its response's `request_id`.
-    pub fn search(request_id: impl Into<String>) -> Self {
-        Self::new(feedback_types::SEARCH, request_id)
+    /// A search, by its response's `id`.
+    pub fn search(id: impl Into<String>) -> Self {
+        Self::new(feedback_types::SEARCH, id)
     }
 
-    /// A fetch, by its response's `request_id`.
-    pub fn fetch(request_id: impl Into<String>) -> Self {
-        Self::new(feedback_types::FETCH, request_id)
+    /// A fetch, by its response's `id`.
+    pub fn fetch(id: impl Into<String>) -> Self {
+        Self::new(feedback_types::FETCH, id)
     }
 
     /// A session, by your own session id.

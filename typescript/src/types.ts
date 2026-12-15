@@ -342,7 +342,7 @@ export type FeedbackRating = "positive" | "negative";
 
 /**
  * The search, fetch, session, monitor or delivery being rated. `id` is a
- * search's or fetch's `requestId`, your `sessionId`, a monitor's `mon_` id or
+ * search's or fetch's response `id`, your `sessionId`, a monitor's `mon_` id or
  * a delivery's `dlv_` id.
  */
 export interface FeedbackTarget {

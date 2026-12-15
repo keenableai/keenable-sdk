@@ -222,13 +222,14 @@ float, when they must match a bill.
 ## Feedback
 
 Tell Keenable whether a search, fetch, session, monitor or delivery helped.
-Pass a search's or fetch's `request_id` as the target:
+Pass a search's or fetch's `id` (the same value as the `X-Request-Id` header)
+as the target:
 
 ```rust
 use keenable::{FeedbackOptions, FeedbackResultLabel, FeedbackTarget};
 
 let response = client.search("rust async runtimes this year").await?;
-let target = FeedbackTarget::search(response.request_id.clone().unwrap_or_default());
+let target = FeedbackTarget::search(response.id.clone().unwrap_or_default());
 let feedback_id = client
     .feedback_with(&target, "negative", &FeedbackOptions {
         results: vec![FeedbackResultLabel::negative(1)], // 1 = the first result
@@ -244,7 +245,7 @@ returns the `fb_` id.
 
 | Argument | What it is |
 |---|---|
-| `target` | A `FeedbackTarget`: `FeedbackTarget::search` or `::fetch` with that response's `request_id`, `::session` with your session id (send it once, at the end of the task), `::monitor` with a `mon_` id, `::delivery` with a `dlv_` id, or `FeedbackTarget::new(type, id)` for any type |
+| `target` | A `FeedbackTarget`: `FeedbackTarget::search` or `::fetch` with that response's `id`, `::session` with your session id (send it once, at the end of the task), `::monitor` with a `mon_` id, `::delivery` with a `dlv_` id, or `FeedbackTarget::new(type, id)` for any type |
 | `rating` | `"positive"` or `"negative"` (`feedback_ratings`): did the target, as a whole, give you what you needed |
 | `results` | Up to 100 `FeedbackResultLabel { position, rating }` verdicts on single results, for search, fetch and delivery. Positions count from 1: the rank in a search, the order of the URLs sent to a fetch, the position across a delivery's pages. Empty is not sent |
 | `comment` | Up to 2,000 characters on what went wrong or right. `None` or `""` is not sent |

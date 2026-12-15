@@ -30,7 +30,7 @@ const (
 )
 
 // FeedbackTarget is the search, fetch, session, monitor or delivery being
-// rated. ID is a search's or fetch's RequestID, your SessionID, a monitor's
+// rated. ID is a search's or fetch's response ID, your SessionID, a monitor's
 // mon_ id or a delivery's dlv_ id.
 type FeedbackTarget struct {
 	Type FeedbackTargetType `json:"type"`
@@ -70,7 +70,7 @@ type feedbackBody struct {
 //
 //	resp, _ := client.Search(ctx, "rust async runtimes", nil)
 //	id, err := client.Feedback(ctx,
-//		keenable.FeedbackTarget{Type: keenable.FeedbackTargetSearch, ID: resp.RequestID},
+//		keenable.FeedbackTarget{Type: keenable.FeedbackTargetSearch, ID: resp.ID},
 //		keenable.FeedbackNegative,
 //		&keenable.FeedbackOptions{
 //			Results: []keenable.FeedbackResultLabel{{Position: 1, Rating: keenable.FeedbackNegative}},

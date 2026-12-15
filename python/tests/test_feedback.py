@@ -1,4 +1,4 @@
-"""feedback() and the request_id agents pass to it."""
+"""feedback() and the response id agents pass to it."""
 
 from __future__ import annotations
 
@@ -186,16 +186,16 @@ async def test_async_feedback_matches_sync() -> None:
     ]
 
 
-def test_search_and_fetch_carry_the_request_id_to_rate() -> None:
+def test_search_and_fetch_carry_the_id_to_rate() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.path.startswith("/v1/search"):
             return httpx.Response(
-                200, json={"query": "q", "results": [], "request_id": SEARCH_ID}
+                200, json={"query": "q", "results": [], "id": SEARCH_ID}
             )
         return httpx.Response(
             200, json={"results": []}, headers={"X-Request-Id": "fetch-id"}
         )
 
     client, _ = _client(handler, api_key="k")
-    assert client.search("q").request_id == SEARCH_ID
-    assert client.fetch("https://example.com/").request_id == "fetch-id"
+    assert client.search("q").id == SEARCH_ID
+    assert client.fetch("https://example.com/").id == "fetch-id"

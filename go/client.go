@@ -408,13 +408,18 @@ func (c *Client) Search(ctx context.Context, query string, opts *SearchOptions) 
 		return nil, err
 	}
 	resp := searchResponseFromJSON(data, query)
-	resp.RequestID = requestID(data, id)
+	resp.ID = bodyID(data, "id", id)
 	return resp, nil
 }
 
 // requestID prefers the body's request_id, then the X-Request-Id header.
 func requestID(data map[string]any, header string) string {
-	if id := stringField(data, "request_id"); id != "" {
+	return bodyID(data, "request_id", header)
+}
+
+// bodyID prefers the body's string field, then the X-Request-Id header.
+func bodyID(data map[string]any, field, header string) string {
+	if id := stringField(data, field); id != "" {
 		return id
 	}
 	return header
@@ -455,7 +460,7 @@ func (c *Client) FetchWithOptions(ctx context.Context, urls []string, opts *Fetc
 	if err != nil {
 		return nil, err
 	}
-	resp := &FetchResponse{RequestID: requestID(data, id), Raw: data}
+	resp := &FetchResponse{ID: bodyID(data, "id", id), Raw: data}
 	entries, _ := data["results"].([]any)
 	for i, entry := range entries {
 		obj, ok := entry.(map[string]any)

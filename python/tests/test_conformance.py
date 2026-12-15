@@ -274,7 +274,7 @@ async def test_responses(kind: str, case: dict[str, Any], waits: list[float]) ->
     got = {
         "query": result.query,
         "mode": result.mode,
-        "request_id": result.request_id,
+        "id": result.id,
         "results": [
             {
                 "title": r.title,

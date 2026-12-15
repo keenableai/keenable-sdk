@@ -49,8 +49,10 @@ pub struct SearchResponse {
     pub mode: Option<String>,
     /// The ranked pages.
     pub results: Vec<SearchResult>,
-    /// The API's id for this request. Quote it when reporting a problem.
-    pub request_id: Option<String>,
+    /// This search's id, the same value as the `X-Request-Id` header. Pass it
+    /// as the target id to [`Client::feedback`](crate::Client::feedback), and
+    /// quote it when reporting a problem.
+    pub id: Option<String>,
     /// What the request should change, such as a deprecated parameter it
     /// used; the request was still served. Empty when the API sent none.
     pub warnings: Vec<SearchWarning>,
@@ -81,8 +83,10 @@ pub struct SearchWarning {
 pub struct FetchResponse {
     /// One page per URL asked for.
     pub results: Vec<Page>,
-    /// The API's id for this request. Quote it when reporting a problem.
-    pub request_id: Option<String>,
+    /// This fetch's id, the same value as the `X-Request-Id` header. Pass it
+    /// as the target id to [`Client::feedback`](crate::Client::feedback), and
+    /// quote it when reporting a problem.
+    pub id: Option<String>,
     /// The unmodified JSON body.
     #[serde(skip)]
     pub raw: Map<String, Value>,
@@ -490,7 +494,7 @@ pub(crate) fn safe_count(v: Option<&Value>) -> Option<u64> {
 pub(crate) fn search_response_from_json(
     data: Map<String, Value>,
     query: &str,
-    header_request_id: Option<String>,
+    header_id: Option<String>,
 ) -> SearchResponse {
     let results = match data.get("results") {
         Some(Value::Array(items)) => items
@@ -523,7 +527,7 @@ pub(crate) fn search_response_from_json(
         query: non_blank(data.get("query")).unwrap_or_else(|| query.to_string()),
         mode: non_blank(data.get("mode")),
         results,
-        request_id: non_blank(data.get("request_id")).or(header_request_id),
+        id: non_blank(data.get("id")).or(header_id),
         warnings,
         usage: usage_from_json(data.get("usage")),
         raw: data,
@@ -616,7 +620,7 @@ mod tests {
             query: "q".into(),
             mode: None,
             results,
-            request_id: None,
+            id: None,
             warnings: Vec::new(),
             usage: None,
             raw: Map::new(),

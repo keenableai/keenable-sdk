@@ -9,7 +9,7 @@ use crate::{Error, FetchOptions, RequestOptions, SearchOptions};
 fn search_reply() -> Reply {
     Reply::new(
         200,
-        r#"{"query":"q","mode":"pro","request_id":"r1","extra":1,"results":[{"title":"T","url":"https://e.com/","snippet":"S"}]}"#,
+        r#"{"query":"q","mode":"pro","id":"r1","extra":1,"results":[{"title":"T","url":"https://e.com/","snippet":"S"}]}"#,
     )
 }
 
@@ -28,10 +28,25 @@ async fn a_keyed_search_sends_the_key_and_the_sdk_headers() {
         seen.header("User-Agent"),
         Some(format!("keenable-rust/{}", crate::VERSION).as_str())
     );
-    assert_eq!(resp.request_id.as_deref(), Some("r1"));
+    assert_eq!(resp.id.as_deref(), Some("r1"));
     assert_eq!(resp.raw["extra"], json!(1));
     assert_eq!(resp.to_context(), "[1] T (https://e.com/)\nS");
     assert_eq!(resp.cited().len(), 1);
+}
+
+#[tokio::test]
+async fn search_and_fetch_take_the_body_id_then_the_header() {
+    let server = start(Script::Replies(vec![
+        Reply::new(200, r#"{"results":[],"request_id":"body"}"#).header("X-Request-Id", "h1"),
+        Reply::new(200, r#"{"results":[],"id":"f1"}"#).header("X-Request-Id", "h2"),
+        Reply::new(200, r#"{"results":[]}"#).header("X-Request-Id", "h3"),
+    ]))
+    .await;
+    let client = keyed(&server);
+    assert_eq!(client.search("q").await.unwrap().id.as_deref(), Some("h1"));
+    let urls = ["https://e.com/"];
+    assert_eq!(client.fetch(urls).await.unwrap().id.as_deref(), Some("f1"));
+    assert_eq!(client.fetch(urls).await.unwrap().id.as_deref(), Some("h3"));
 }
 
 #[tokio::test]

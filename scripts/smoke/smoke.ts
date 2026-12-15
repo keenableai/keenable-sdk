@@ -20,7 +20,7 @@ const keenable = new Keenable();
 
 const results = await keenable.search(QUERY);
 const first = results.results[0];
-if (!first) fail(`search ${JSON.stringify(QUERY)} returned no results (request ${results.requestId})`);
+if (!first) fail(`search ${JSON.stringify(QUERY)} returned no results`);
 if (!first.url.startsWith("http")) fail(`first search result has no URL: ${JSON.stringify(first)}`);
 console.log(`search: ${results.results.length} results, first ${first.url}`);
 

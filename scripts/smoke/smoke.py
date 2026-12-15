@@ -24,7 +24,7 @@ keenable = Keenable()
 
 results = keenable.search(QUERY)
 if not results.results:
-    fail(f"search {QUERY!r} returned no results (request {results.request_id})")
+    fail(f"search {QUERY!r} returned no results")
 first = results.results[0]
 if not first.url.startswith("http"):
     fail(f"first search result has no URL: {first!r}")

@@ -254,8 +254,8 @@ fmt.Println(total.FloatString(9))
 ## Feedback
 
 Tell Keenable whether a search, fetch, session, monitor or delivery helped.
-Every `SearchResponse` and `FetchResponse` carries `RequestID`; pass it as the
-target:
+Every `SearchResponse` and `FetchResponse` carries `ID` (the same value as the
+`X-Request-Id` header); pass it as the target:
 
 ```go
 resp, err := client.Search(ctx, "rust async runtimes this year", nil)
@@ -263,7 +263,7 @@ if err != nil {
 	log.Fatal(err)
 }
 id, err := client.Feedback(ctx,
-	keenable.FeedbackTarget{Type: keenable.FeedbackTargetSearch, ID: resp.RequestID},
+	keenable.FeedbackTarget{Type: keenable.FeedbackTargetSearch, ID: resp.ID},
 	keenable.FeedbackNegative,
 	&keenable.FeedbackOptions{
 		Results: []keenable.FeedbackResultLabel{{Position: 1, Rating: keenable.FeedbackNegative}}, // 1 = the first result
@@ -276,7 +276,7 @@ id, err := client.Feedback(ctx,
 
 | Argument | What it is |
 |---|---|
-| `target` | `FeedbackTarget{Type, ID}`: `FeedbackTargetSearch` or `FeedbackTargetFetch` with that response's `RequestID`, `FeedbackTargetSession` with your `SessionID` (send it once, at the end of the task), `FeedbackTargetMonitor` with a `mon_` id, or `FeedbackTargetDelivery` with a `dlv_` id |
+| `target` | `FeedbackTarget{Type, ID}`: `FeedbackTargetSearch` or `FeedbackTargetFetch` with that response's `ID`, `FeedbackTargetSession` with your `SessionID` (send it once, at the end of the task), `FeedbackTargetMonitor` with a `mon_` id, or `FeedbackTargetDelivery` with a `dlv_` id |
 | `rating` | `FeedbackPositive` or `FeedbackNegative`: did the target, as a whole, give you what you needed |
 | `opts.Results` | Up to 100 `FeedbackResultLabel{Position, Rating}` verdicts on single results, for search, fetch and delivery. Positions count from 1: the rank in a search, the order of the URLs sent to a fetch, the position across a delivery's pages |
 | `opts.Comment` | Up to 2,000 characters on what went wrong or right |
@@ -647,8 +647,8 @@ the client's `Timeout`, `MaxRetries` and `Headers` for one call. `Timeout` is a
 pointer: nil keeps the client's, and zero or less is an `InvalidRequestError`.
 A header whose name is not an HTTP token, or whose value has a CR, LF or NUL, is
 an `InvalidRequestError` too, before anything is sent. `X-API-Key`
-always comes from `APIKey`. `SearchResponse.RequestID` and `FetchResponse.RequestID`
-carry the API's request id; quote it when reporting a problem.
+always comes from `APIKey`. `SearchResponse.ID` and `FetchResponse.ID`
+carry the response's `id` (the `X-Request-Id`); quote it when reporting a problem.
 `SearchResponse.Warnings` lists what the request should change, such as a
 deprecated parameter it used; it is nil otherwise.
 

@@ -342,7 +342,7 @@ async fn responses() {
                 let mut got = Map::new();
                 got.insert("query".into(), r.query.clone().into());
                 got.insert("mode".into(), r.mode.clone().into());
-                got.insert("request_id".into(), r.request_id.clone().into());
+                got.insert("id".into(), r.id.clone().into());
                 let results: Vec<Value> = r
                         .results
                         .iter()

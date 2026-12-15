@@ -1824,7 +1824,7 @@ class Keenable(_BaseClient):
 
             response = keenable.search("rust async runtimes")
             keenable.feedback(
-                {"type": "search", "id": response.request_id},
+                {"type": "search", "id": response.id},
                 "negative",
                 results=[{"position": 1, "rating": "negative"}],
                 comment="#1 is from 2019; I asked for this year.",
@@ -1838,7 +1838,7 @@ class Keenable(_BaseClient):
 
         Args:
             target: ``{"type": ..., "id": ...}``. ``type`` is ``"search"``,
-                ``"fetch"`` (``id`` is that response's ``request_id``),
+                ``"fetch"`` (``id`` is that response's ``id``),
                 ``"session"`` (your ``session_id``), ``"monitor"`` (``mon_``)
                 or ``"delivery"`` (``dlv_``).
             rating: ``"positive"`` or ``"negative"``: did the target, as a

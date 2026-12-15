@@ -232,7 +232,7 @@ def test_blank_api_key_is_keyless(blank: str, monkeypatch: pytest.MonkeyPatch) -
     assert seen[0].url.path == "/v1/search/public"
 
 
-def test_request_id_from_header_and_body() -> None:
+def test_id_from_header_and_body() -> None:
     def with_id(request: httpx.Request) -> httpx.Response:
         if request.url.path.startswith("/v1/fetch"):
             return httpx.Response(
@@ -241,18 +241,18 @@ def test_request_id_from_header_and_body() -> None:
         return httpx.Response(200, json=SEARCH_BODY, headers={"X-Request-Id": "s"})
 
     client, _ = scripted([with_id])
-    assert client.search("q").request_id == "s"
-    assert client.fetch("https://e.com").request_id == "f"
+    assert client.search("q").id == "s"
+    assert client.fetch("https://e.com").id == "f"
 
     def body_id(request: httpx.Request) -> httpx.Response:
         return httpx.Response(
             200,
-            json={**SEARCH_BODY, "request_id": "body"},
+            json={**SEARCH_BODY, "id": "body"},
             headers={"X-Request-Id": "h"},
         )
 
     client, _ = scripted([body_id])
-    assert client.search("q").request_id == "body"
+    assert client.search("q").id == "body"
 
 
 def test_redirect_is_not_followed_even_by_a_following_client(
@@ -270,7 +270,7 @@ def test_redirect_is_not_followed_even_by_a_following_client(
     assert len(seen) == 1
 
 
-async def test_async_retries_and_request_id(waits: list[float]) -> None:
+async def test_async_retries_and_id(waits: list[float]) -> None:
     seen: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -284,7 +284,7 @@ async def test_async_retries_and_request_id(waits: list[float]) -> None:
         "k", client=httpx.AsyncClient(transport=transport)
     ) as client:
         response = await client.search("q", extra_headers={"X-Trace": "1"})
-    assert response.request_id == "a"
+    assert response.id == "a"
     assert len(seen) == 2 and len(waits) == 1
     assert seen[0].headers["X-Trace"] == "1"
 

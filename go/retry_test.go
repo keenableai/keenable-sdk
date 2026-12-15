@@ -215,15 +215,15 @@ func TestHeadersLayeringAndKeyProtection(t *testing.T) {
 	}
 }
 
-func TestRequestID(t *testing.T) {
+func TestResponseID(t *testing.T) {
 	c, _, _ := scripted(t, nil, reply(200, `{"query":"q","results":[]}`, "X-Request-Id", "s"))
 	resp, err := c.Search(context.Background(), "q", nil)
-	if err != nil || resp.RequestID != "s" {
+	if err != nil || resp.ID != "s" {
 		t.Fatalf("resp=%+v err=%v", resp, err)
 	}
-	c, _, _ = scripted(t, nil, reply(200, `{"url":"https://e.com","request_id":"body"}`, "X-Request-Id", "h"))
+	c, _, _ = scripted(t, nil, reply(200, `{"url":"https://e.com","id":"body"}`, "X-Request-Id", "h"))
 	page, err := c.Fetch(context.Background(), []string{"https://e.com"})
-	if err != nil || page.RequestID != "body" {
+	if err != nil || page.ID != "body" {
 		t.Fatalf("page=%+v err=%v", page, err)
 	}
 }
