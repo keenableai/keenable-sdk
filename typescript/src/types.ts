@@ -22,6 +22,12 @@ export interface SearchResult {
   publishedAt?: string;
   /** ISO-8601 timestamp of when Keenable indexed the page, in the same form as `publishedAt`. */
   acquiredAt?: string;
+  /**
+   * This result's id: the search's `id`, a dot and the result's rank from 1,
+   * such as "srh_pawn-sip-vector-sad-agua-bower-low-kou.1". Undefined when
+   * the API sent none.
+   */
+  id?: string;
   /** The unmodified JSON object, so new API fields stay reachable. */
   raw: Record<string, unknown>;
 }

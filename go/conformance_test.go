@@ -482,8 +482,8 @@ func TestConformanceResponses(t *testing.T) {
 				t.Fatal(err)
 			}
 			if resp.Query != want["query"] || !ptrEqual(resp.Mode, optional(want["mode"])) ||
-				resp.RequestID != deref(optional(want["request_id"])) {
-				t.Fatalf("got query %q mode %v request id %q, want %v", resp.Query, resp.Mode, resp.RequestID, want)
+				resp.RequestID != deref(optional(want["request_id"])) || resp.ID != deref(optional(want["id"])) {
+				t.Fatalf("got query %q mode %v request id %q id %q, want %v", resp.Query, resp.Mode, resp.RequestID, resp.ID, want)
 			}
 			results := want["results"].([]any)
 			if len(resp.Results) != len(results) {
@@ -495,7 +495,8 @@ func TestConformanceResponses(t *testing.T) {
 				if r.Title != w["title"] || r.URL != w["url"] || r.Snippet != w["snippet"] ||
 					!ptrEqual(r.Description, optional(w["description"])) ||
 					!ptrEqual(r.PublishedAt, optional(w["published_at"])) ||
-					!ptrEqual(r.AcquiredAt, optional(w["acquired_at"])) {
+					!ptrEqual(r.AcquiredAt, optional(w["acquired_at"])) ||
+					r.ID != deref(optional(w["id"])) {
 					t.Fatalf("result %d: got %+v, want %v", i, r, w)
 				}
 			}

@@ -340,6 +340,7 @@ async fn responses() {
                 got.insert("query".into(), r.query.clone().into());
                 got.insert("mode".into(), r.mode.clone().into());
                 got.insert("request_id".into(), r.request_id.clone().into());
+                got.insert("id".into(), r.id.clone().into());
                 let results: Vec<Value> = r
                         .results
                         .iter()
@@ -351,6 +352,7 @@ async fn responses() {
                                 "description": x.raw.get("description").and_then(|d| crate::models::non_blank(Some(d))),
                                 "published_at": x.published_at,
                                 "acquired_at": x.acquired_at,
+                                "id": x.id,
                             })
                         })
                         .collect();

@@ -247,6 +247,27 @@ describe("request id", () => {
     ]);
     expect((await client.search("q")).requestId).toBe("body");
   });
+
+  it("is not the fetch id, which comes from the body with each page's", async () => {
+    const id = "fch_pawn-sip-vector-sad-agua-bower-low-kou";
+    const { client } = scripted([
+      () =>
+        json(
+          {
+            id,
+            results: [
+              { url: "https://e.com/", content: "c", id: `${id}.1` },
+              { url: "https://e.com/x", error: { status: 404 }, id: `${id}.2` },
+            ],
+          },
+          200,
+          { "X-Request-Id": "r" },
+        ),
+    ]);
+    const response = await client.fetch(["https://e.com/", "https://e.com/x"]);
+    expect([response.id, response.requestId]).toEqual([id, "r"]);
+    expect(response.results.map((page) => page.id)).toEqual([`${id}.1`, `${id}.2`]);
+  });
 });
 
 describe("redirects", () => {

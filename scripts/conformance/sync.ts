@@ -168,7 +168,17 @@ function responses(): Obj[] {
       status: (item.status as number | undefined) ?? 200,
       headers: headers(item),
       body: bodyText(item, `responses ${name}`),
-      expect: typeof given.error === "string" ? given : { error: null, warnings: [], usage: null, ...given },
+      expect:
+        typeof given.error === "string"
+          ? given
+          : {
+              error: null,
+              id: null,
+              warnings: [],
+              usage: null,
+              ...given,
+              results: (given.results as Obj[]).map((result) => ({ id: null, ...result })),
+            },
     };
   });
 }

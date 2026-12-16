@@ -549,6 +549,7 @@ impl Client {
         Ok(FetchResponse {
             results,
             request_id: non_blank(data.get("request_id")).or(id),
+            id: non_blank(data.get("id")),
             raw: data,
         })
     }

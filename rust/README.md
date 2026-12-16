@@ -189,6 +189,12 @@ search; it is sent as the `X-Keenable-Session-Id` header. `client_model` names
 the model making the call, as on search; it is sent as the
 `X-Keenable-Client-Model` header.
 
+A search or fetch response has its own `id`, such as
+`srh_pawn-sip-vector-sad-agua-bower-low-kou` (`fch_` for a fetch), a different
+value from `request_id`. Each search result and page has `id`, that id, a dot
+and its position from 1 (`srh_pawn-sip-vector-sad-agua-bower-low-kou.1`); a
+failed page has one too.
+
 Internal hosts and private addresses are refused before a request is sent:
 `localhost` and names under `.localhost`, `metadata.google.internal`, and IP
 addresses in private, loopback, link-local, carrier-grade NAT, documentation,

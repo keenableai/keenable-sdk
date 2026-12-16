@@ -228,6 +228,18 @@ func TestRequestID(t *testing.T) {
 	}
 }
 
+func TestFetchIDs(t *testing.T) {
+	const id = "fch_pawn-sip-vector-sad-agua-bower-low-kou"
+	body := `{"id":"` + id + `","results":[{"url":"https://e.com/","content":"c","id":"` + id + `.1"},` +
+		`{"url":"https://e.com/x","error":{"status":404},"id":"` + id + `.2"}]}`
+	c, _, _ := scripted(t, nil, reply(200, body, "X-Request-Id", "r"))
+	resp, err := c.Fetch(context.Background(), []string{"https://e.com/", "https://e.com/x"})
+	if err != nil || resp.ID != id || resp.RequestID != "r" || len(resp.Results) != 2 ||
+		resp.Results[0].ID != id+".1" || resp.Results[1].ID != id+".2" {
+		t.Fatalf("resp=%+v err=%v", resp, err)
+	}
+}
+
 func TestPerCallTimeoutLongerThanClientDefault(t *testing.T) {
 	slowOK := func(w http.ResponseWriter, r *http.Request) {
 		time.Sleep(150 * time.Millisecond)

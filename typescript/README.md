@@ -513,7 +513,11 @@ await keenable.fetch(["https://example.com"], { timeoutMs: 60_000, headers: { "X
 
 Every call takes `signal`, `timeoutMs`, `maxRetries` and `headers`, which
 override the client's settings for that call. Results carry `requestId` (quote
-it when reporting a problem). A search response's `warnings` lists what the
+it when reporting a problem). A search or fetch response also has its own
+`id`, such as `srh_pawn-sip-vector-sad-agua-bower-low-kou` (`fch_` for a
+fetch), and each result or page has `id`, the response id, a dot and its
+position from 1 (`srh_pawn-sip-vector-sad-agua-bower-low-kou.1`); it is a
+different value from `requestId`. A search response's `warnings` lists what the
 request should change, such as a deprecated parameter it used; it is empty
 otherwise. Redirects are never followed, so the API key
 cannot leak to another host.

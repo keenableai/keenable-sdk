@@ -255,6 +255,24 @@ def test_request_id_from_header_and_body() -> None:
     assert client.search("q").request_id == "body"
 
 
+def test_fetch_ids_are_the_body_ids_and_not_the_request_id() -> None:
+    fid = "fch_pawn-sip-vector-sad-agua-bower-low-kou"
+
+    def batch(request: httpx.Request) -> httpx.Response:
+        pages = [
+            {"url": "https://e.com/", "content": "c", "id": f"{fid}.1"},
+            {"url": "https://e.com/x", "error": {"status": 404}, "id": f"{fid}.2"},
+        ]
+        return httpx.Response(
+            200, json={"id": fid, "results": pages}, headers={"X-Request-Id": "r"}
+        )
+
+    client, _ = scripted([batch])
+    response = client.fetch(["https://e.com/", "https://e.com/x"])
+    assert (response.id, response.request_id) == (fid, "r")
+    assert [page.id for page in response.results] == [f"{fid}.1", f"{fid}.2"]
+
+
 def test_redirect_is_not_followed_even_by_a_following_client(
     waits: list[float],
 ) -> None:
