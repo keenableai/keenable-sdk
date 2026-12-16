@@ -1829,7 +1829,7 @@ class Keenable(_BaseClient):
                 {"type": "search", "id": response.id},
                 "negative",
                 results=labels,
-                comment="#1 is from 2019." if first else "No results.",
+                comment="#1 is from 2019." if len(response) else "No results.",
             )
 
         The same body sent again within 24 hours returns the first id, so a

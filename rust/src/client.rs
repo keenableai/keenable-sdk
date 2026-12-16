@@ -613,7 +613,7 @@ impl Client {
     ///     .map(FeedbackResultLabel::negative)
     ///     .into_iter()
     ///     .collect();
-    /// let comment = if results.is_empty() {
+    /// let comment = if response.results.is_empty() {
     ///     "No results."
     /// } else {
     ///     "#1 is from 2019; I asked for this year."

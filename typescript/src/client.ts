@@ -1056,7 +1056,7 @@ export class Keenable {
    * const first = response.results[0]?.id;
    * await keenable.feedback({ type: "search", id: response.id! }, "negative", {
    *   results: first ? [{ id: first, rating: "negative" }] : [],
-   *   comment: first ? "#1 is from 2019; I asked for this year." : "No results.",
+   *   comment: response.results.length > 0 ? "#1 is from 2019; I asked for this year." : "No results.",
    * });
    * ```
    *
@@ -1077,25 +1077,22 @@ export class Keenable {
         'feedback() needs a target such as { type: "search", id: response.id }',
       );
     }
-    if (
-      options.results !== undefined &&
-      options.results !== null &&
-      !Array.isArray(options.results)
-    ) {
-      throw new KeenableInvalidRequestError("results must be an array of { id, rating }");
-    }
-    for (const label of (options.results ?? []) as unknown[]) {
-      if (!isRecord(label)) {
-        throw new KeenableInvalidRequestError("each result must be an object { id, rating }");
-      }
-    }
     let body: string;
     try {
       const payload: Record<string, unknown> = { target: wireFields(target, ["type", "id"]), rating };
-      const labels = ((options.results ?? []) as object[]).map((label) =>
-        wireFields(label, ["id", "rating"]),
-      );
-      if (labels.length > 0) payload.results = labels;
+      const results: unknown = options.results;
+      if (results !== undefined && results !== null) {
+        if (!Array.isArray(results)) {
+          throw new KeenableInvalidRequestError("results must be an array of { id, rating }");
+        }
+        const labels = (results as unknown[]).map((label) => {
+          if (!isRecord(label)) {
+            throw new KeenableInvalidRequestError("each result must be an object { id, rating }");
+          }
+          return wireFields(label, ["id", "rating"]);
+        });
+        if (labels.length > 0) payload.results = labels;
+      }
       if (options.comment !== undefined && options.comment !== null && options.comment !== "") {
         payload.comment = options.comment;
       }
@@ -1109,6 +1106,7 @@ export class Keenable {
         return value;
       });
     } catch (error) {
+      if (error instanceof KeenableInvalidRequestError) throw error;
       throw new KeenableInvalidRequestError(
         `could not encode the feedback request: ${(error as Error).message}. Pass JSON-encodable arguments.`,
       );

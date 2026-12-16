@@ -129,6 +129,26 @@ describe("feedback", () => {
     expect(seen).toHaveLength(0);
   });
 
+  it("reads each result once, so the label checked is the label sent", async () => {
+    const { client, seen } = mockClient(accepted, { apiKey: "k" });
+    let reads = 0;
+    const shifting: unknown[] = [];
+    Object.defineProperty(shifting, 0, {
+      enumerable: true,
+      get: () => (reads++ === 0 ? { id: "x.1", rating: "negative" } : ["not", "a", "label"]),
+    });
+    Object.defineProperty(shifting, "length", { value: 1 });
+    await client.feedback({ type: "search", id: "x" }, "negative", {
+      results: shifting as FeedbackResultLabel[],
+    });
+    expect(reads).toBe(1);
+    expect(sentBody(seen[0]?.init)).toEqual({
+      target: { type: "search", id: "x" },
+      rating: "negative",
+      results: [{ id: "x.1", rating: "negative" }],
+    });
+  });
+
   it("sends only the wire fields of a target and its results", async () => {
     const { client, seen } = mockClient(accepted, { apiKey: "k" });
     const monitor = { type: "monitor", id: "mon_1", webhook: { secret: "whsec_never_sent" } };
