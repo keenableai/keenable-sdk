@@ -30,6 +30,9 @@ import type {
   Billing,
   BillingAccount,
   BillingPrice,
+  FeedbackOptions,
+  FeedbackRating,
+  FeedbackTarget,
   Identity,
   Money,
   KeenableOptions,
@@ -71,11 +74,12 @@ const MAX_RETRY_AFTER_WAIT_SECONDS = 60;
 // (auth/user) takes only a key, so keyless it is never sent.
 // Every endpoint states here whether it has a /public variant, so url() cannot
 // build a keyless path that does not exist.
-type Endpoint = "search" | "fetch" | "billing" | "auth/user";
+type Endpoint = "search" | "fetch" | "billing" | "feedback" | "auth/user";
 const HAS_PUBLIC_VARIANT: Readonly<Record<Endpoint, boolean>> = {
   search: true,
   fetch: true,
   billing: false,
+  feedback: false,
   "auth/user": false,
 };
 
@@ -1044,6 +1048,74 @@ export class Keenable {
   }
 
   /**
+   * Tell Keenable whether a search, fetch, session, monitor or delivery
+   * helped, with `POST /v1/feedback`. Resolves to the feedback's `fbk_` id.
+   *
+   * ```ts
+   * const response = await keenable.search("rust async runtimes");
+   * const first = response.results[0]?.id;
+   * await keenable.feedback({ type: "search", id: response.id! }, "negative", {
+   *   results: first ? [{ id: first, rating: "negative" }] : [],
+   *   comment: response.results.length > 0 ? "#1 is from 2019; I asked for this year." : "No results.",
+   * });
+   * ```
+   *
+   * `rating` is the verdict on the target as a whole; for a session, whether
+   * the task was finished with Keenable's help (send it once, at the end).
+   * The same body sent again within 24 hours returns the first id, so a retry
+   * never stores it twice. The API checks every value; this SDK sends them as
+   * given. Organizations with zero data retention cannot send feedback: the
+   * API answers 403 `feedback_zdr_unsupported`.
+   */
+  async feedback(
+    target: FeedbackTarget,
+    rating: FeedbackRating | (string & {}),
+    options: FeedbackOptions = {},
+  ): Promise<string> {
+    if (!isRecord(target)) {
+      throw new KeenableInvalidRequestError(
+        'feedback() needs a target such as { type: "search", id: response.id }',
+      );
+    }
+    let body: string;
+    try {
+      const payload: Record<string, unknown> = { target: wireFields(target, ["type", "id"]), rating };
+      const results: unknown = options.results;
+      if (results !== undefined && results !== null) {
+        if (!Array.isArray(results)) {
+          throw new KeenableInvalidRequestError("results must be an array of { id, rating }");
+        }
+        const labels = (results as unknown[]).map((label) => {
+          if (!isRecord(label)) {
+            throw new KeenableInvalidRequestError("each result must be an object { id, rating }");
+          }
+          return wireFields(label, ["id", "rating"]);
+        });
+        if (labels.length > 0) payload.results = labels;
+      }
+      if (options.comment !== undefined && options.comment !== null && options.comment !== "") {
+        payload.comment = options.comment;
+      }
+      body = JSON.stringify(payload, (_key, value: unknown) => {
+        if (typeof value === "number" && !Number.isFinite(value)) {
+          throw new Error(`${value} is not a JSON number`);
+        }
+        if (value === undefined || typeof value === "function" || typeof value === "symbol") {
+          throw new Error(`a ${typeof value} is not a JSON value`);
+        }
+        return value;
+      });
+    } catch (error) {
+      if (error instanceof KeenableInvalidRequestError) throw error;
+      throw new KeenableInvalidRequestError(
+        `could not encode the feedback request: ${(error as Error).message}. Pass JSON-encodable arguments.`,
+      );
+    }
+    const { data } = await this.request("feedback", { method: "POST", body }, options);
+    return nonEmpty(data.id) ?? "";
+  }
+
+  /**
    * Who the API key belongs to, from `GET /v1/auth/user`: the organization
    * the key bills to and the user who created it.
    *
@@ -1265,6 +1337,18 @@ function nestedTooDeeply(text: string): boolean {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/**
+ * Only the named fields of a feedback target or label, so other properties
+ * the caller's object carries (a monitor's webhook secret) are never sent.
+ */
+function wireFields(source: object, keys: readonly string[]): Record<string, unknown> {
+  const fields: Record<string, unknown> = {};
+  for (const key of keys) {
+    if (key in source) fields[key] = (source as Record<string, unknown>)[key];
+  }
+  return fields;
 }
 
 /**

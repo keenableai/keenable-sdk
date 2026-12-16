@@ -26,6 +26,12 @@ from .errors import (
     RateLimitInfo,
     WebhookVerificationError,
 )
+from .feedback import (
+    FeedbackRating,
+    FeedbackResultLabel,
+    FeedbackTarget,
+    FeedbackTargetType,
+)
 from .live_monitors import (
     AsyncMonitors as AsyncLiveMonitors,
 )
@@ -157,6 +163,10 @@ __all__ = [
     "DEFAULT_WEBHOOK_TOLERANCE",
     "DeliveryList",
     "FETCH_TOOL",
+    "FeedbackRating",
+    "FeedbackResultLabel",
+    "FeedbackTarget",
+    "FeedbackTargetType",
     "FetchError",
     "FetchResponse",
     "GEMINI_TOOLS",

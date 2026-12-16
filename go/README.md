@@ -251,6 +251,51 @@ fmt.Println(total.FloatString(9))
 
 `opts` is a `*RequestOptions` and may be nil.
 
+## Feedback
+
+Tell Keenable whether a search, fetch, session, monitor or delivery helped.
+Every `SearchResponse` and `FetchResponse` carries `ID`: `srh_` for a search,
+`fch_` for a fetch, then eight lowercase words, such as
+`srh_pawn-sip-vector-sad-agua-bower-low-kou` (a different value from
+`RequestID`). Pass it as the target. Each `SearchResult` and fetched `Page`
+carries its own `ID` too, `<response id>.<n>` with `n` its rank (or the place
+of its URL in the fetch) from 1; pass it to label that result:
+
+```go
+resp, err := client.Search(ctx, "rust async runtimes this year", nil)
+if err != nil {
+	log.Fatal(err)
+}
+opts := &keenable.FeedbackOptions{Comment: "No results."}
+// Label the first result when there is one; an empty search is rated by its ID alone.
+if len(resp.Results) > 0 {
+	opts.Results = []keenable.FeedbackResultLabel{{ID: resp.Results[0].ID, Rating: keenable.FeedbackNegative}}
+	opts.Comment = "#1 is from 2019; I asked for this year."
+}
+id, err := client.Feedback(ctx,
+	keenable.FeedbackTarget{Type: keenable.FeedbackTargetSearch, ID: resp.ID},
+	keenable.FeedbackNegative, opts)
+```
+
+`Feedback` sends `POST /v1/feedback`, with or without a key, and returns the
+feedback's `fbk_` id. `opts` may be nil.
+
+| Argument | What it is |
+|---|---|
+| `target` | `FeedbackTarget{Type, ID}`: `FeedbackTargetSearch` with that search's `srh_` `ID` or `FeedbackTargetFetch` with that fetch's `fch_` `ID` (a Time Machine `tmc_` id works for either), `FeedbackTargetSession` with your `SessionID` (send it once, at the end of the task), `FeedbackTargetMonitor` with a `mon_` id, or `FeedbackTargetDelivery` with a `dlv_` id |
+| `rating` | `FeedbackPositive` or `FeedbackNegative`: did the target, as a whole, give you what you needed |
+| `opts.Results` | Up to 100 `FeedbackResultLabel{ID, Rating}` verdicts on single results, for search, fetch and delivery. `ID` is the result's `ID`: `SearchResult.ID`, `Page.ID`, or a delivery result's id; each at most once |
+| `opts.Comment` | Up to 2,000 characters on what went wrong or right |
+
+`FeedbackTargetType` and `FeedbackRating` are string types, so a value the API
+adds later can be sent before this SDK names it.
+A result id names the result as shown (the page at that rank, with the title and snippet Keenable generated), not the URL, so the same page in two searches has two ids. A verdict judges it as shown: was the page relevant at that rank, and were the title and snippet right; say in the comment which part was wrong. A result left out is not judged, never negative. The same body sent again
+within 24 hours returns the first id, so retrying is safe. The API checks every
+value and the SDK sends them as given; enum values it doesn't know yet are sent
+too. Organizations with zero data retention cannot send feedback: the API
+answers 403 `feedback_zdr_unsupported`, an `AuthError`. Never put keys or other secrets in
+`comment`: the API refuses them (`feedback_contains_secret`).
+
 ## Key identity
 
 ```go

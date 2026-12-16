@@ -46,6 +46,13 @@ from .errors import (
     KeenableTimeoutError,
     RateLimitInfo,
 )
+from .feedback import (
+    FeedbackRating,
+    FeedbackResultLabel,
+    FeedbackTarget,
+    _feedback_id,
+    _feedback_payload,
+)
 from .live_monitors import AsyncMonitors, Monitors
 from .models import Billing, FetchResponse, Identity, SearchResponse
 from .monitors import AsyncMonitors as LegacyAsyncMonitors
@@ -81,6 +88,8 @@ _SEARCH = "search"
 _FETCH = "fetch"
 # Billing is the one endpoint with a single path for both: the key is optional.
 _BILLING = "billing"
+# Feedback has one path too: keyless calls send it without a key.
+_FEEDBACK = "feedback"
 # The key's identity takes only a key: no /public variant, and keyless it is
 # never sent.
 _AUTH_USER = "auth/user"
@@ -1797,6 +1806,74 @@ class Keenable(_BaseClient):
         )
         return Billing._from_json(body, request_id)
 
+    def feedback(
+        self,
+        target: FeedbackTarget | Mapping[str, object],
+        rating: FeedbackRating | str,
+        *,
+        results: Sequence[FeedbackResultLabel | Mapping[str, object]] | None = None,
+        comment: str | None = None,
+        timeout: float | httpx.Timeout | None = None,
+        max_retries: int | None = None,
+        extra_headers: Mapping[str, str] | None = None,
+    ) -> str:
+        """Tell Keenable whether a search, fetch, session, monitor or delivery
+        helped, with ``POST /v1/feedback``. Returns the feedback's ``fbk_`` id.
+
+        Example::
+
+            response = keenable.search("rust async runtimes")
+            first = response[0].id if len(response) else None
+            labels = [{"id": first, "rating": "negative"}] if first else None
+            keenable.feedback(
+                {"type": "search", "id": response.id},
+                "negative",
+                results=labels,
+                comment="#1 is from 2019." if len(response) else "No results.",
+            )
+
+        The same body sent again within 24 hours returns the first id, so a
+        retry never stores it twice. The API checks every value; this SDK
+        sends them as given, and ``None``, an empty ``results`` and ``""``
+        are left out. Organizations with zero data retention cannot send
+        feedback: the API answers 403 ``feedback_zdr_unsupported``.
+
+        Args:
+            target: ``{"type": ..., "id": ...}``. ``type`` is ``"search"``
+                (``id`` is that response's ``srh_`` id), ``"fetch"`` (its
+                ``fch_`` id; a Time Machine ``tmc_`` id works for either),
+                ``"session"`` (your ``session_id``), ``"monitor"`` (``mon_``)
+                or ``"delivery"`` (``dlv_``).
+            rating: ``"positive"`` or ``"negative"``: did the target, as a
+                whole, give you what you needed. For a session, did you
+                finish the task with Keenable's help (send it once, at the
+                end).
+            results: Up to 100 ``{"id": ..., "rating": ...}`` verdicts on
+                single results, for search, fetch and delivery targets, each
+                id at most once. ``id`` is a result's ``id`` from that
+                target: :attr:`SearchResult.id`, :attr:`Page.id` (a fetch),
+                or a delivery result's ``id``. A verdict judges the result as
+                shown: was the page relevant at that rank, and were the
+                title and snippet right; say in ``comment`` which part was
+                wrong. A result left out is not judged.
+            comment: Up to 2,000 characters on what went wrong or right.
+                Never put keys or other secrets in it: the API refuses
+                them (``feedback_contains_secret``).
+            timeout: Deadline for each attempt of this call, as in
+                :meth:`search`.
+            max_retries: Retry budget for this call, as in :meth:`search`.
+            extra_headers: Headers for this call, over ``default_headers``.
+        """
+        payload = _feedback_payload(target, rating, results, comment)
+        body, _ = self._request(
+            _FEEDBACK,
+            json=payload,
+            timeout=timeout,
+            max_retries=max_retries,
+            extra_headers=extra_headers,
+        )
+        return _feedback_id(body)
+
     def identity(
         self,
         *,
@@ -2068,6 +2145,29 @@ class AsyncKeenable(_BaseClient):
             extra_headers=extra_headers,
         )
         return Billing._from_json(body, request_id)
+
+    async def feedback(
+        self,
+        target: FeedbackTarget | Mapping[str, object],
+        rating: FeedbackRating | str,
+        *,
+        results: Sequence[FeedbackResultLabel | Mapping[str, object]] | None = None,
+        comment: str | None = None,
+        timeout: float | httpx.Timeout | None = None,
+        max_retries: int | None = None,
+        extra_headers: Mapping[str, str] | None = None,
+    ) -> str:
+        """Rate a search, fetch, session, monitor or delivery and return the
+        ``fbk_`` id. See :meth:`Keenable.feedback`."""
+        payload = _feedback_payload(target, rating, results, comment)
+        body, _ = await self._request(
+            _FEEDBACK,
+            json=payload,
+            timeout=timeout,
+            max_retries=max_retries,
+            extra_headers=extra_headers,
+        )
+        return _feedback_id(body)
 
     async def identity(
         self,

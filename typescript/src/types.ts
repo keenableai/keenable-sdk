@@ -333,3 +333,46 @@ export interface Identity {
   requestId?: string;
   raw: Record<string, unknown>;
 }
+
+/** What `feedback()` rates. The API may add types: any string is sent. */
+export type FeedbackTargetType = "search" | "fetch" | "session" | "monitor" | "delivery";
+
+/** A verdict. The API may add values: any string is sent. */
+export type FeedbackRating = "positive" | "negative";
+
+/**
+ * The search, fetch, session, monitor or delivery being rated. `id` is a
+ * search's `srh_` id or a fetch's `fch_` id (a Time Machine `tmc_` id for
+ * either), your `sessionId`, a monitor's `mon_` id or
+ * a delivery's `dlv_` id.
+ */
+export interface FeedbackTarget {
+  type: FeedbackTargetType | (string & {});
+  id: string;
+}
+
+/**
+ * A verdict on one result, named by its `id`: a search result's or fetched
+ * page's `id` (`<target id>.<n>`) or a delivery result's `id`. It judges the
+ * result as shown: was the page relevant at that rank, and were the title and
+ * snippet right. A result left out is not judged.
+ */
+export interface FeedbackResultLabel {
+  id: string;
+  rating: FeedbackRating | (string & {});
+}
+
+/** Optional arguments to `feedback()`. */
+export interface FeedbackOptions extends RequestOptions {
+  /**
+   * Up to 100 verdicts on single results, for search, fetch and delivery
+   * targets. Each id at most once. Empty is unset.
+   */
+  results?: FeedbackResultLabel[] | null;
+  /**
+   * Up to 2,000 characters on what went wrong or right. Never put keys or
+   * other secrets in it: the API refuses them (`feedback_contains_secret`).
+   * `""` is unset.
+   */
+  comment?: string | null;
+}

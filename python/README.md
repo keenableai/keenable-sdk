@@ -203,6 +203,45 @@ from decimal import Decimal
 total = sum(Decimal(p.unit_price.amount_decimal) for p in billing.prices)
 ```
 
+## Feedback
+
+Tell Keenable whether a search, fetch, session, monitor or delivery helped.
+Every search and fetch response carries `id`: `srh_` for a search, `fch_` for
+a fetch, then eight lowercase words, such as
+`srh_pawn-sip-vector-sad-agua-bower-low-kou` (a different value from
+`request_id`). Pass it as the target. Each search result and each fetched page
+carries its own `id` too, `<response id>.<n>` with `n` its rank (or the place
+of its URL in the fetch) from 1; pass it to label that result:
+
+```python
+response = keenable.search("rust async runtimes this year")
+# Label the first result when there is one; an empty search is rated by its id alone.
+first = response[0].id if len(response) else None
+feedback_id = keenable.feedback(
+    {"type": "search", "id": response.id},
+    "negative",
+    results=[{"id": first, "rating": "negative"}] if first else None,
+    comment="#1 is from 2019." if len(response) else "No results.",
+)
+```
+
+`feedback(target, rating, results=None, comment=None)` sends `POST
+/v1/feedback`, with or without a key, and returns the feedback's `fbk_` id.
+
+| Argument | What it is |
+|---|---|
+| `target` | `{"type", "id"}`: `"search"` with that search's `srh_` id or `"fetch"` with that fetch's `fch_` id (a Time Machine `tmc_` id works for either), `"session"` with your `session_id` (send it once, at the end of the task), `"monitor"` with a `mon_` id, or `"delivery"` with a `dlv_` id (`FeedbackTarget`) |
+| `rating` | `"positive"` or `"negative"`: did the target, as a whole, give you what you needed (`FeedbackRating`) |
+| `results` | Up to 100 `{"id", "rating"}` verdicts on single results, for search, fetch and delivery (`FeedbackResultLabel`). `id` is the result's `id`: `SearchResult.id`, `Page.id`, or a delivery result's `id`; each at most once |
+| `comment` | Up to 2,000 characters on what went wrong or right |
+
+A result id names the result as shown (the page at that rank, with the title and snippet Keenable generated), not the URL, so the same page in two searches has two ids. A verdict judges it as shown: was the page relevant at that rank, and were the title and snippet right; say in the comment which part was wrong. A result left out is not judged, never negative. The same body sent again
+within 24 hours returns the first id, so retrying is safe. The API checks every
+value and the SDK sends them as given; enum values it doesn't know yet are sent
+too. Organizations with zero data retention cannot send feedback: the API
+answers 403 `feedback_zdr_unsupported`. Never put keys or other secrets in
+`comment`: the API refuses them (`feedback_contains_secret`).
+
 ## Key identity
 
 ```python
