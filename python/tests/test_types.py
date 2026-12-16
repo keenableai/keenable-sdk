@@ -43,3 +43,28 @@ def test_json_object_resolves_where_only_it_is_imported(
     )
     hints = typing.get_type_hints(module.__dict__["Holder"])
     assert typing.get_origin(hints["raw"]) is dict
+
+
+def test_search_response_keeps_its_positional_order() -> None:
+    warnings = [keenable.SearchWarning("c", "p", "m")]
+    usage: keenable.JSONObject = {"sku": "search"}
+    response = keenable.SearchResponse("q", [], None, {}, "req", warnings, usage)
+    assert (response.request_id, response.warnings, response.usage, response.id) == (
+        "req",
+        warnings,
+        usage,
+        None,
+    )
+
+
+@pytest.mark.parametrize(
+    "cls",
+    [
+        keenable.SearchResponse,
+        keenable.SearchResult,
+        keenable.FetchResponse,
+        keenable.Page,
+    ],
+)
+def test_the_id_field_comes_last_so_positional_calls_keep_working(cls: type) -> None:
+    assert dataclasses.fields(cls)[-1].name == "id"

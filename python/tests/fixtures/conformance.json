@@ -4422,6 +4422,100 @@
       }
     }
   ],
+  "fetch_ids": [
+    {
+      "name": "the fetch id and each page's id are the body's",
+      "urls": [
+        "https://e.com/a",
+        "https://e.com/b"
+      ],
+      "status": 200,
+      "headers": {
+        "X-Request-Id": "hdr"
+      },
+      "body": "{\"id\":\"fch_pawn-sip-vector-sad-agua-bower-low-kou\",\"results\":[{\"url\":\"https://e.com/a\",\"content\":\"c\",\"id\":\"fch_pawn-sip-vector-sad-agua-bower-low-kou.1\"},{\"url\":\"https://e.com/b\",\"error\":{\"status\":404},\"id\":\"fch_pawn-sip-vector-sad-agua-bower-low-kou.2\"}]}",
+      "expect": {
+        "id": "fch_pawn-sip-vector-sad-agua-bower-low-kou",
+        "request_id": "hdr",
+        "pages": [
+          "fch_pawn-sip-vector-sad-agua-bower-low-kou.1",
+          "fch_pawn-sip-vector-sad-agua-bower-low-kou.2"
+        ]
+      }
+    },
+    {
+      "name": "a page id is kept as sent, whatever its position",
+      "urls": [
+        "https://e.com/a",
+        "https://e.com/b"
+      ],
+      "status": 200,
+      "headers": {},
+      "body": "{\"id\":\"fch_pawn-sip-vector-sad-agua-bower-low-kou\",\"results\":[{\"url\":\"https://e.com/a\",\"content\":\"c\",\"id\":\"fch_pawn-sip-vector-sad-agua-bower-low-kou.7\"},{\"url\":\"https://e.com/b\",\"content\":\"d\",\"id\":\"other\"}]}",
+      "expect": {
+        "id": "fch_pawn-sip-vector-sad-agua-bower-low-kou",
+        "request_id": null,
+        "pages": [
+          "fch_pawn-sip-vector-sad-agua-bower-low-kou.7",
+          "other"
+        ]
+      }
+    },
+    {
+      "name": "a missing page id is null, not built from the fetch id",
+      "urls": [
+        "https://e.com/a",
+        "https://e.com/b"
+      ],
+      "status": 200,
+      "headers": {},
+      "body": "{\"id\":\"fch_pawn-sip-vector-sad-agua-bower-low-kou\",\"results\":[{\"url\":\"https://e.com/a\",\"content\":\"c\"},{\"url\":\"https://e.com/b\",\"error\":{\"status\":404}}]}",
+      "expect": {
+        "id": "fch_pawn-sip-vector-sad-agua-bower-low-kou",
+        "request_id": null,
+        "pages": [
+          null,
+          null
+        ]
+      }
+    },
+    {
+      "name": "the X-Request-Id header is not the fetch id",
+      "urls": [
+        "https://e.com/a"
+      ],
+      "status": 200,
+      "headers": {
+        "X-Request-Id": "hdr"
+      },
+      "body": "{\"results\":[{\"url\":\"https://e.com/a\",\"content\":\"c\"}]}",
+      "expect": {
+        "id": null,
+        "request_id": "hdr",
+        "pages": [
+          null
+        ]
+      }
+    },
+    {
+      "name": "a blank or non-string fetch or page id is null",
+      "urls": [
+        "https://e.com/a",
+        "https://e.com/b"
+      ],
+      "status": 200,
+      "headers": {},
+      "body": "{\"id\":7,\"results\":[{\"url\":\"https://e.com/a\",\"content\":\"c\",\"id\":\" \"},{\"url\":\"https://e.com/b\",\"content\":\"d\",\"id\":[\"x\"]}]}",
+      "expect": {
+        "id": null,
+        "request_id": null,
+        "pages": [
+          null,
+          null
+        ]
+      }
+    }
+  ],
   "billing": [
     {
       "name": "keyless: GET /v1/billing, not /public, list prices and no account",

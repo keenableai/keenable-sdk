@@ -463,10 +463,6 @@ class SearchResponse:
     """The response body as the API sent it, for fields the SDK does not model."""
     request_id: str | None = None
     """The API's id for this request. Quote it when reporting a problem."""
-    id: str | None = None
-    """This search's id: ``srh_`` and eight lowercase words joined by hyphens, such as
-    ``"srh_pawn-sip-vector-sad-agua-bower-low-kou"``. Not the same value as
-    :attr:`request_id`. None when the API sent none."""
     warnings: list[SearchWarning] = field(default_factory=list)
     """What the request should change, such as a deprecated parameter it
     used. Empty when the API sent none."""
@@ -478,6 +474,10 @@ class SearchResponse:
     ``Decimal(usage["cost"]["amount_decimal"])``, not the float ``amount``.
     A ``cost`` or ``balance`` that is not an object is left out. None on
     keyless calls."""
+    id: str | None = None
+    """This search's id: ``srh_`` and eight lowercase words joined by hyphens, such as
+    ``"srh_pawn-sip-vector-sad-agua-bower-low-kou"``. Not the same value as
+    :attr:`request_id`. None when the API sent none."""
 
     def __iter__(self) -> Iterator[SearchResult]:
         return iter(self.results)

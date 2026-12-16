@@ -183,6 +183,28 @@ function responses(): Obj[] {
   });
 }
 
+function fetchIds(): Obj[] {
+  return (load("fetch-ids.json").cases as Obj[]).map((item) => {
+    const name = item.name as string;
+    const urls = item.urls as Json[];
+    if (!Array.isArray(urls) || urls.some((u) => typeof u !== "string")) fail(`fetch_ids ${name}: urls must be a list of strings`);
+    const given = item.expect as Obj;
+    if (!Array.isArray(given.pages)) fail(`fetch_ids ${name}: expect needs pages`);
+    return {
+      name,
+      urls,
+      status: (item.status as number | undefined) ?? 200,
+      headers: headers(item),
+      body: bodyText(item, `fetch_ids ${name}`),
+      expect: {
+        id: (given.id as Json | undefined) ?? null,
+        request_id: (given.request_id as Json | undefined) ?? null,
+        pages: given.pages,
+      },
+    };
+  });
+}
+
 function billing(): Obj[] {
   return (load("billing.json").cases as Obj[]).map((item) => {
     const name = item.name as string;
@@ -389,6 +411,7 @@ export function buildConformance(): string {
     retry: retries(),
     errors: errors(),
     responses: responses(),
+    fetch_ids: fetchIds(),
     billing: billing(),
     identity: identity(),
     options: options(),

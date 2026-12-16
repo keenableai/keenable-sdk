@@ -366,27 +366,6 @@ async fn fetch_parses_a_page_and_a_failed_url() {
     );
 }
 
-#[tokio::test]
-async fn fetch_ids_are_the_body_ids_and_not_the_request_id() {
-    let id = "fch_pawn-sip-vector-sad-agua-bower-low-kou";
-    let body = json!({"id": id, "results": [
-        {"url": "https://e.com/", "content": "c", "id": format!("{id}.1")},
-        {"url": "https://e.com/x", "error": {"status": 404}, "id": format!("{id}.2")}
-    ]});
-    let server = start(Script::Replies(vec![
-        Reply::new(200, &body.to_string()).header("X-Request-Id", "r")
-    ]))
-    .await;
-    let resp = keyed(&server)
-        .fetch(["https://e.com/", "https://e.com/x"])
-        .await
-        .unwrap();
-    assert_eq!(resp.id.as_deref(), Some(id));
-    assert_eq!(resp.request_id.as_deref(), Some("r"));
-    let ids: Vec<_> = resp.results.iter().map(|p| p.id.clone()).collect();
-    assert_eq!(ids, [Some(format!("{id}.1")), Some(format!("{id}.2"))]);
-}
-
 #[test]
 fn the_anthropic_and_gemini_tools_are_the_tools_reshaped() {
     let tools = serde_json::to_value(crate::tools()).unwrap();

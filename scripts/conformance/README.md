@@ -143,6 +143,14 @@ field; they are a different value from the request id, never read from
 `message`, each the string sent or `""`; any other entry is skipped, and a
 missing or non-list `warnings` is empty.
 
+## Fetch ids (`fetch_ids`)
+
+A fetch's `id` (`fch_` and eight words) and each page's `id` follow the same
+rule as the search ids above: the body's, read like an optional text field,
+never from `X-Request-Id`. A page id is never built by the SDK: a page without
+one has none, even when the fetch has an id, and a page id is kept as sent
+whatever its suffix says about its position.
+
 ## Billing (`billing`)
 
 `billing()` sends `GET /v1/billing` with no body and no query. The path is the

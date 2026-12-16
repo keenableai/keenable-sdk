@@ -24,6 +24,7 @@ import type {
   Billing,
   Identity,
   KeenableOptions,
+  FetchResponse,
   Money,
   SearchOptions,
   SearchResponse,
@@ -74,6 +75,11 @@ interface Fixture {
     endpoint: "search";
     arg: string;
     expect: Record<string, Json>;
+  })[];
+  fetch_ids: (Reply & {
+    name: string;
+    urls: string[];
+    expect: { id: string | null; request_id: string | null; pages: (string | null)[] };
   })[];
   billing: (Reply & {
     name: string;
@@ -337,6 +343,20 @@ const money = (m: Money) => ({
   amount: m.amount,
   amount_decimal: m.amountDecimal,
   currency: m.currency,
+});
+
+describe("fetch ids", () => {
+  it.each(FIXTURE.fetch_ids.map((c) => [c.name, c] as const))("%s", async (_name, c) => {
+    const outcome = await call([c], { maxRetries: 0 }, (client) => client.fetch(c.urls));
+    expect(outcome.error).toBeUndefined();
+    expect(outcome.requests).toHaveLength(1);
+    const r = outcome.result as FetchResponse;
+    expect({
+      id: r.id ?? null,
+      request_id: r.requestId ?? null,
+      pages: r.results.map((page) => page.id ?? null),
+    }).toEqual(c.expect);
+  });
 });
 
 describe("success bodies", () => {
