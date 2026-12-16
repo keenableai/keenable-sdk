@@ -206,10 +206,12 @@ total = sum(Decimal(p.unit_price.amount_decimal) for p in billing.prices)
 ## Feedback
 
 Tell Keenable whether a search, fetch, session, monitor or delivery helped.
-Every search and fetch response carries `id` (the same value as the
-`X-Request-Id` header); pass it as the target. Each search result and each
-fetched page carries its own `id` too, `<response id>.<n>` with `n` its rank
-(or the order of its URL in the fetch) from 1; pass it to label that result:
+Every search and fetch response carries `id`: `srh_` for a search, `fch_` for
+a fetch, then eight lowercase words, such as
+`srh_pawn-sip-vector-sad-agua-bower-low-kou` (a different value from
+`request_id`). Pass it as the target. Each search result and each fetched page
+carries its own `id` too, `<response id>.<n>` with `n` its rank (or the place
+of its URL in the fetch) from 1; pass it to label that result:
 
 ```python
 response = keenable.search("rust async runtimes this year")
@@ -222,11 +224,11 @@ feedback_id = keenable.feedback(
 ```
 
 `feedback(target, rating, results=None, comment=None)` sends `POST
-/v1/feedback`, with or without a key, and returns the `fb_` id.
+/v1/feedback`, with or without a key, and returns the feedback's `fbk_` id.
 
 | Argument | What it is |
 |---|---|
-| `target` | `{"type", "id"}`: `"search"` or `"fetch"` with that response's `id`, `"session"` with your `session_id` (send it once, at the end of the task), `"monitor"` with a `mon_` id, or `"delivery"` with a `dlv_` id (`FeedbackTarget`) |
+| `target` | `{"type", "id"}`: `"search"` with that search's `srh_` id or `"fetch"` with that fetch's `fch_` id (a Time Machine `tmc_` id works for either), `"session"` with your `session_id` (send it once, at the end of the task), `"monitor"` with a `mon_` id, or `"delivery"` with a `dlv_` id (`FeedbackTarget`) |
 | `rating` | `"positive"` or `"negative"`: did the target, as a whole, give you what you needed (`FeedbackRating`) |
 | `results` | Up to 100 `{"id", "rating"}` verdicts on single results, for search, fetch and delivery (`FeedbackResultLabel`). `id` is the result's `id`: `SearchResult.id`, `Page.id`, or a delivery result's `id`; each at most once |
 | `comment` | Up to 2,000 characters on what went wrong or right |
@@ -552,9 +554,8 @@ keenable.fetch(["https://example.com"], timeout=60, extra_headers={"X-Trace": "a
 ```
 
 Every call takes `timeout`, `max_retries` and `extra_headers`, which override
-the client's settings for that call. Search and fetch responses carry `id`
-(quote it when reporting a problem; billing and identity results carry
-`request_id`). A search response's `warnings` lists what the request
+the client's settings for that call. Results carry `request_id` (quote it when
+reporting a problem). A search response's `warnings` lists what the request
 should change, such as a deprecated parameter it used; it is empty otherwise. Redirects are never followed, so the API key cannot leak
 to another host.
 

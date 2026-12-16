@@ -427,20 +427,18 @@ describe("timeouts", () => {
 describe("request ids", () => {
   it.each([
     ["search", ok({ "X-Request-Id": "h" }), "h"],
-    ["search", ok({ "X-Request-Id": "h" }, { id: "b" }), "b"],
-    ["search", ok({ "X-Request-Id": "h" }, { request_id: "b" }), "h"],
+    ["search", ok({ "X-Request-Id": "h" }, { request_id: "b" }), "b"],
     ["search", ok({ "X-Request-Id": "  " }), undefined],
-    ["search", ok({ "X-Request-Id": "h" }, { id: "" }), "h"],
-    ["search", ok({ "X-Request-Id": "h" }, { id: 7 }), "h"],
+    ["search", ok({ "X-Request-Id": "h" }, { request_id: "" }), "h"],
+    ["search", ok({ "X-Request-Id": "h" }, { request_id: 7 }), "h"],
     ["search", ok(), undefined],
     ["fetch", page({ "X-Request-Id": "h" }), "h"],
-    ["fetch", page({ "X-Request-Id": "h" }, { id: "b" }), "b"],
-    ["fetch", page({ "X-Request-Id": "h" }, { request_id: "b" }), "h"],
+    ["fetch", page({ "X-Request-Id": "h" }, { request_id: "b" }), "b"],
     ["fetch", page(), undefined],
   ] as const)("%s success: %#", async (method, reply, id) => {
     const outcome = await run([reply], { method, arg: method === "fetch" ? "https://e.com" : "q" });
     expect(outcome.error).toBeUndefined();
-    expect((outcome.result as { id?: string }).id).toBe(id);
+    expect((outcome.result as { requestId?: string }).requestId).toBe(id);
   });
 
   it.each([
@@ -458,7 +456,7 @@ describe("request ids", () => {
 
   it("is the answering attempt's", async () => {
     const outcome = await run([res(503, undefined, { "X-Request-Id": "first" }), ok({ "X-Request-Id": "second" })]);
-    expect((outcome.result as { id?: string }).id).toBe("second");
+    expect((outcome.result as { requestId?: string }).requestId).toBe("second");
   });
 });
 

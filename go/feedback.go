@@ -30,7 +30,8 @@ const (
 )
 
 // FeedbackTarget is the search, fetch, session, monitor or delivery being
-// rated. ID is a search's or fetch's response ID, your SessionID, a monitor's
+// rated. ID is a search's srh_ ID or a fetch's fch_ ID
+// (a Time Machine tmc_ ID for either), your SessionID, a monitor's
 // mon_ id or a delivery's dlv_ id.
 type FeedbackTarget struct {
 	Type FeedbackTargetType `json:"type"`
@@ -38,7 +39,7 @@ type FeedbackTarget struct {
 }
 
 // FeedbackResultLabel is a verdict on one result, named by its ID: a
-// [SearchResult].ID, a fetched [Page].ID ("<response id>.<n>") or a delivery
+// [SearchResult].ID, a fetched [Page].ID ("<target id>.<n>") or a delivery
 // result's id. It judges the result as shown: was the page relevant at that
 // rank, and were the title and snippet right. A result left out is not judged.
 type FeedbackResultLabel struct {
@@ -66,7 +67,7 @@ type feedbackBody struct {
 }
 
 // Feedback tells Keenable whether a search, fetch, session, monitor or
-// delivery helped, with POST /v1/feedback, and returns the feedback's fb_ id
+// delivery helped, with POST /v1/feedback, and returns the feedback's fbk_ id
 // ("" if the API sent none).
 //
 //	resp, _ := client.Search(ctx, "rust async runtimes", nil)

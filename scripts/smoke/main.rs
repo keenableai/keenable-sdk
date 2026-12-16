@@ -28,7 +28,10 @@ async fn main() {
         .await
         .unwrap_or_else(|e| fail(format!("search {QUERY:?}: {e}")));
     let Some(first) = results.results.first() else {
-        fail(format!("search {QUERY:?} returned no results"));
+        fail(format!(
+            "search {QUERY:?} returned no results (request {:?})",
+            results.request_id
+        ));
     };
     if !first.url.starts_with("http") {
         fail(format!("first search result has no URL: {first:?}"));

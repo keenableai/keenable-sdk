@@ -38,7 +38,7 @@ body:
     id: request-id
     attributes:
       label: request_id
-      description: "From the error (`request_id`, `requestId`, `RequestID`) or a search or fetch response (`id`, `ID`), if the call reached the API. It lets us find the request in our logs."
+      description: "From the error (`request_id`, `requestId`, `RequestID`) or the response, if the call reached the API. It lets us find the request in our logs."
       placeholder: "req_..."
   - type: textarea
     id: code

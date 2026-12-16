@@ -537,26 +537,20 @@ impl Client {
                 &request,
             )
             .await?;
-        let id = non_blank(data.get("id")).or(id);
         let results = match data.get("results") {
             Some(Value::Array(items)) => items
                 .iter()
                 .enumerate()
                 .filter_map(|(i, item)| {
                     let asked = urls.get(i).map_or("", String::as_str);
-                    Some(page_from_json(
-                        item.as_object()?.clone(),
-                        asked,
-                        id.as_deref(),
-                        i + 1,
-                    ))
+                    Some(page_from_json(item.as_object()?.clone(), asked))
                 })
                 .collect(),
             _ => Vec::new(),
         };
         Ok(FetchResponse {
             results,
-            id,
+            request_id: non_blank(data.get("request_id")).or(id),
             raw: data,
         })
     }
@@ -603,7 +597,7 @@ impl Client {
     }
 
     /// Tells Keenable whether a search, fetch, session, monitor or delivery
-    /// helped, with `POST /v1/feedback`, and returns the feedback's `fb_` id
+    /// helped, with `POST /v1/feedback`, and returns the feedback's `fbk_` id
     /// (`""` if the API sent none).
     ///
     /// ```no_run

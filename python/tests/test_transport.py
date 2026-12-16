@@ -515,28 +515,26 @@ def _page(headers: dict[str, str] | None = None, **body: Any) -> httpx.Response:
 
 
 @pytest.mark.parametrize(
-    ("method", "reply", "want"),
+    ("method", "reply", "request_id"),
     [
         ("search", ok({"X-Request-Id": "h"}), "h"),
-        ("search", ok({"X-Request-Id": "h"}, id="b"), "b"),
-        ("search", ok({"X-Request-Id": "h"}, request_id="b"), "h"),
+        ("search", ok({"X-Request-Id": "h"}, request_id="b"), "b"),
         ("search", ok({"X-Request-Id": "  "}), None),
-        ("search", ok({"X-Request-Id": "h"}, id=""), "h"),
-        ("search", ok({"X-Request-Id": "h"}, id=7), "h"),
+        ("search", ok({"X-Request-Id": "h"}, request_id=""), "h"),
+        ("search", ok({"X-Request-Id": "h"}, request_id=7), "h"),
         ("search", ok(), None),
         ("fetch", _page({"X-Request-Id": "h"}), "h"),
-        ("fetch", _page({"X-Request-Id": "h"}, id="b"), "b"),
-        ("fetch", _page({"X-Request-Id": "h"}, request_id="b"), "h"),
+        ("fetch", _page({"X-Request-Id": "h"}, request_id="b"), "b"),
         ("fetch", _page(), None),
     ],
 )
-async def test_id_on_success(
-    run: Runner, method: str, reply: httpx.Response, want: str | None
+async def test_request_id_on_success(
+    run: Runner, method: str, reply: httpx.Response, request_id: str | None
 ) -> None:
     arg = "https://e.com" if method == "fetch" else "q"
     outcome = await run([reply], method=method, arg=arg)
     assert outcome.error is None
-    assert outcome.result.id == want
+    assert outcome.result.request_id == request_id
 
 
 @pytest.mark.parametrize(
@@ -568,13 +566,13 @@ async def test_request_id_on_error(
         assert "request_id" not in str(outcome.error)
 
 
-async def test_the_id_is_the_answering_attempts(run: Runner) -> None:
+async def test_the_request_id_is_the_answering_attempts(run: Runner) -> None:
     replies: list[Reply] = [
         httpx.Response(503, headers={"X-Request-Id": "first"}),
         ok({"X-Request-Id": "second"}),
     ]
     outcome = await run(replies)
-    assert outcome.result.id == "second"
+    assert outcome.result.request_id == "second"
 
 
 # --- redirects: the API key never leaves the configured host -----------------

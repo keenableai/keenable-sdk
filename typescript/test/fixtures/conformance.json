@@ -3329,7 +3329,7 @@
         "usage": null,
         "query": "q",
         "mode": "pro",
-        "id": null,
+        "request_id": null,
         "results": [
           {
             "title": "T",
@@ -3337,8 +3337,7 @@
             "snippet": "S",
             "description": "D",
             "published_at": "2024-01-01",
-            "acquired_at": "2024-02-02",
-            "id": null
+            "acquired_at": "2024-02-02"
           }
         ]
       }
@@ -3356,7 +3355,7 @@
         "usage": null,
         "query": "q",
         "mode": null,
-        "id": null,
+        "request_id": null,
         "results": []
       }
     },
@@ -3373,7 +3372,7 @@
         "usage": null,
         "query": "q",
         "mode": null,
-        "id": null,
+        "request_id": null,
         "results": [
           {
             "title": "T",
@@ -3381,8 +3380,7 @@
             "snippet": "s",
             "description": null,
             "published_at": null,
-            "acquired_at": null,
-            "id": null
+            "acquired_at": null
           }
         ]
       }
@@ -3400,7 +3398,7 @@
         "usage": null,
         "query": "q",
         "mode": null,
-        "id": null,
+        "request_id": null,
         "results": []
       }
     },
@@ -3417,7 +3415,7 @@
         "usage": null,
         "query": "q",
         "mode": null,
-        "id": null,
+        "request_id": null,
         "results": []
       }
     },
@@ -3434,7 +3432,7 @@
         "usage": null,
         "query": "q",
         "mode": null,
-        "id": null,
+        "request_id": null,
         "results": []
       }
     },
@@ -3451,7 +3449,7 @@
         "usage": null,
         "query": "q",
         "mode": null,
-        "id": null,
+        "request_id": null,
         "results": [
           {
             "title": "kept",
@@ -3459,8 +3457,7 @@
             "snippet": "",
             "description": null,
             "published_at": null,
-            "acquired_at": null,
-            "id": null
+            "acquired_at": null
           }
         ]
       }
@@ -3478,7 +3475,7 @@
         "usage": null,
         "query": "q",
         "mode": null,
-        "id": null,
+        "request_id": null,
         "results": [
           {
             "title": "",
@@ -3486,8 +3483,7 @@
             "snippet": "",
             "description": null,
             "published_at": null,
-            "acquired_at": null,
-            "id": null
+            "acquired_at": null
           }
         ]
       }
@@ -3505,7 +3501,7 @@
         "usage": null,
         "query": "q",
         "mode": null,
-        "id": null,
+        "request_id": null,
         "results": [
           {
             "title": "",
@@ -3513,8 +3509,7 @@
             "snippet": "",
             "description": null,
             "published_at": null,
-            "acquired_at": null,
-            "id": null
+            "acquired_at": null
           }
         ]
       }
@@ -3532,7 +3527,7 @@
         "usage": null,
         "query": "q",
         "mode": null,
-        "id": null,
+        "request_id": null,
         "results": [
           {
             "title": "",
@@ -3540,8 +3535,7 @@
             "snippet": "",
             "description": null,
             "published_at": null,
-            "acquired_at": null,
-            "id": null
+            "acquired_at": null
           }
         ]
       }
@@ -3559,7 +3553,7 @@
         "usage": null,
         "query": "q",
         "mode": null,
-        "id": null,
+        "request_id": null,
         "results": [
           {
             "title": "  ",
@@ -3567,8 +3561,7 @@
             "snippet": " ",
             "description": null,
             "published_at": null,
-            "acquired_at": null,
-            "id": null
+            "acquired_at": null
           }
         ]
       }
@@ -3586,7 +3579,7 @@
         "usage": null,
         "query": "normalized q",
         "mode": null,
-        "id": null,
+        "request_id": null,
         "results": []
       }
     },
@@ -3603,7 +3596,7 @@
         "usage": null,
         "query": "q",
         "mode": null,
-        "id": null,
+        "request_id": null,
         "results": []
       }
     },
@@ -3620,7 +3613,7 @@
         "usage": null,
         "query": "q",
         "mode": null,
-        "id": null,
+        "request_id": null,
         "results": []
       }
     },
@@ -3637,7 +3630,7 @@
         "usage": null,
         "query": "q",
         "mode": null,
-        "id": null,
+        "request_id": null,
         "results": []
       }
     },
@@ -3654,50 +3647,12 @@
         "usage": null,
         "query": "q",
         "mode": null,
-        "id": null,
+        "request_id": null,
         "results": []
       }
     },
     {
-      "name": "the body's id over the header's",
-      "endpoint": "search",
-      "arg": "q",
-      "status": 200,
-      "headers": {
-        "X-Request-Id": "hdr"
-      },
-      "body": "{\"id\":\"body\"}",
-      "expect": {
-        "error": null,
-        "warnings": [],
-        "usage": null,
-        "query": "q",
-        "mode": null,
-        "id": "body",
-        "results": []
-      }
-    },
-    {
-      "name": "the header's X-Request-Id, trimmed",
-      "endpoint": "search",
-      "arg": "q",
-      "status": 200,
-      "headers": {
-        "X-Request-Id": "  hdr  "
-      },
-      "body": "{\"id\":\" \"}",
-      "expect": {
-        "error": null,
-        "warnings": [],
-        "usage": null,
-        "query": "q",
-        "mode": null,
-        "id": "hdr",
-        "results": []
-      }
-    },
-    {
-      "name": "a body request_id is not the id",
+      "name": "the body's request id over the header's",
       "endpoint": "search",
       "arg": "q",
       "status": 200,
@@ -3711,31 +3666,50 @@
         "usage": null,
         "query": "q",
         "mode": null,
-        "id": "hdr",
+        "request_id": "body",
         "results": []
       }
     },
     {
-      "name": "a numeric body id falls back to the header",
+      "name": "the header's request id, trimmed",
       "endpoint": "search",
       "arg": "q",
       "status": 200,
       "headers": {
-        "X-Request-Id": "hdr"
+        "X-Request-Id": "  hdr  "
       },
-      "body": "{\"id\":9}",
+      "body": "{\"request_id\":\" \"}",
       "expect": {
         "error": null,
         "warnings": [],
         "usage": null,
         "query": "q",
         "mode": null,
-        "id": "hdr",
+        "request_id": "hdr",
         "results": []
       }
     },
     {
-      "name": "a blank X-Request-Id header is none",
+      "name": "a numeric body request id falls back to the header",
+      "endpoint": "search",
+      "arg": "q",
+      "status": 200,
+      "headers": {
+        "X-Request-Id": "hdr"
+      },
+      "body": "{\"request_id\":9}",
+      "expect": {
+        "error": null,
+        "warnings": [],
+        "usage": null,
+        "query": "q",
+        "mode": null,
+        "request_id": "hdr",
+        "results": []
+      }
+    },
+    {
+      "name": "a blank header request id is none",
       "endpoint": "search",
       "arg": "q",
       "status": 200,
@@ -3749,7 +3723,7 @@
         "usage": null,
         "query": "q",
         "mode": null,
-        "id": null,
+        "request_id": null,
         "results": []
       }
     },
@@ -3766,7 +3740,7 @@
         "usage": null,
         "query": "q",
         "mode": null,
-        "id": null,
+        "request_id": null,
         "results": []
       }
     },
@@ -3783,7 +3757,7 @@
         "usage": null,
         "query": "q",
         "mode": null,
-        "id": null,
+        "request_id": null,
         "results": [
           {
             "title": "T",
@@ -3791,8 +3765,7 @@
             "snippet": "s",
             "description": null,
             "published_at": null,
-            "acquired_at": null,
-            "id": null
+            "acquired_at": null
           }
         ]
       }
@@ -3810,7 +3783,7 @@
         "usage": null,
         "query": "q",
         "mode": null,
-        "id": null,
+        "request_id": null,
         "results": [
           {
             "title": "T",
@@ -3818,181 +3791,7 @@
             "snippet": "s",
             "description": null,
             "published_at": null,
-            "acquired_at": null,
-            "id": null
-          }
-        ]
-      }
-    },
-    {
-      "name": "each result's id is the response id and its rank",
-      "endpoint": "search",
-      "arg": "q",
-      "status": 200,
-      "headers": {},
-      "body": "{\"id\":\"s\",\"results\":[{\"title\":\"a\",\"url\":\"u1\",\"snippet\":\"x\"},{\"title\":\"b\",\"url\":\"u2\",\"snippet\":\"y\"}]}",
-      "expect": {
-        "error": null,
-        "warnings": [],
-        "usage": null,
-        "query": "q",
-        "mode": null,
-        "id": "s",
-        "results": [
-          {
-            "title": "a",
-            "url": "u1",
-            "snippet": "x",
-            "description": null,
-            "published_at": null,
-            "acquired_at": null,
-            "id": "s.1"
-          },
-          {
-            "title": "b",
-            "url": "u2",
-            "snippet": "y",
-            "description": null,
-            "published_at": null,
-            "acquired_at": null,
-            "id": "s.2"
-          }
-        ]
-      }
-    },
-    {
-      "name": "result ids from the X-Request-Id header",
-      "endpoint": "search",
-      "arg": "q",
-      "status": 200,
-      "headers": {
-        "X-Request-Id": " hdr "
-      },
-      "body": "{\"results\":[{\"title\":\"a\",\"url\":\"u\",\"snippet\":\"x\"}]}",
-      "expect": {
-        "error": null,
-        "warnings": [],
-        "usage": null,
-        "query": "q",
-        "mode": null,
-        "id": "hdr",
-        "results": [
-          {
-            "title": "a",
-            "url": "u",
-            "snippet": "x",
-            "description": null,
-            "published_at": null,
-            "acquired_at": null,
-            "id": "hdr.1"
-          }
-        ]
-      }
-    },
-    {
-      "name": "a result's own id is kept, a blank or non-string one is the rank",
-      "endpoint": "search",
-      "arg": "q",
-      "status": 200,
-      "headers": {},
-      "body": "{\"id\":\"s\",\"results\":[{\"id\":\"own\",\"title\":\"a\",\"url\":\"u\",\"snippet\":\"x\"},{\"id\":\" \",\"title\":\"b\",\"url\":\"u\",\"snippet\":\"x\"},{\"id\":3,\"title\":\"c\",\"url\":\"u\",\"snippet\":\"x\"}]}",
-      "expect": {
-        "error": null,
-        "warnings": [],
-        "usage": null,
-        "query": "q",
-        "mode": null,
-        "id": "s",
-        "results": [
-          {
-            "title": "a",
-            "url": "u",
-            "snippet": "x",
-            "description": null,
-            "published_at": null,
-            "acquired_at": null,
-            "id": "own"
-          },
-          {
-            "title": "b",
-            "url": "u",
-            "snippet": "x",
-            "description": null,
-            "published_at": null,
-            "acquired_at": null,
-            "id": "s.2"
-          },
-          {
-            "title": "c",
-            "url": "u",
-            "snippet": "x",
-            "description": null,
-            "published_at": null,
-            "acquired_at": null,
-            "id": "s.3"
-          }
-        ]
-      }
-    },
-    {
-      "name": "a skipped entry keeps its rank",
-      "endpoint": "search",
-      "arg": "q",
-      "status": 200,
-      "headers": {},
-      "body": "{\"id\":\"s\",\"results\":[1,{\"title\":\"kept\",\"url\":\"u\",\"snippet\":\"x\"}]}",
-      "expect": {
-        "error": null,
-        "warnings": [],
-        "usage": null,
-        "query": "q",
-        "mode": null,
-        "id": "s",
-        "results": [
-          {
-            "title": "kept",
-            "url": "u",
-            "snippet": "x",
-            "description": null,
-            "published_at": null,
-            "acquired_at": null,
-            "id": "s.2"
-          }
-        ]
-      }
-    },
-    {
-      "name": "a result's own id without a response id",
-      "endpoint": "search",
-      "arg": "q",
-      "status": 200,
-      "headers": {},
-      "body": "{\"results\":[{\"id\":\"own\",\"title\":\"a\",\"url\":\"u\",\"snippet\":\"x\"},{\"title\":\"b\",\"url\":\"u\",\"snippet\":\"x\"}]}",
-      "expect": {
-        "error": null,
-        "warnings": [],
-        "usage": null,
-        "query": "q",
-        "mode": null,
-        "id": null,
-        "results": [
-          {
-            "title": "a",
-            "url": "u",
-            "snippet": "x",
-            "description": null,
-            "published_at": null,
-            "acquired_at": null,
-            "id": "own"
-          },
-          {
-            "title": "b",
-            "url": "u",
-            "snippet": "x",
-            "description": null,
-            "published_at": null,
-            "acquired_at": null,
-            "id": null
+            "acquired_at": null
           }
         ]
       }
@@ -4098,7 +3897,7 @@
         "usage": null,
         "query": "q",
         "mode": null,
-        "id": null,
+        "request_id": null,
         "results": [
           {
             "title": "T",
@@ -4106,8 +3905,7 @@
             "snippet": "s",
             "description": null,
             "published_at": "2024-05-01T12:00:00Z",
-            "acquired_at": "2024-05-02T00:00:00Z",
-            "id": null
+            "acquired_at": "2024-05-02T00:00:00Z"
           }
         ]
       }
@@ -4125,7 +3923,7 @@
         "usage": null,
         "query": "q",
         "mode": null,
-        "id": null,
+        "request_id": null,
         "results": [
           {
             "title": "T",
@@ -4133,8 +3931,7 @@
             "snippet": "s",
             "description": null,
             "published_at": "2024-05-01T12:00:00Z",
-            "acquired_at": "2024-05-02T00:00:00Z",
-            "id": null
+            "acquired_at": "2024-05-02T00:00:00Z"
           }
         ]
       }
@@ -4152,7 +3949,7 @@
         "usage": null,
         "query": "q",
         "mode": null,
-        "id": null,
+        "request_id": null,
         "results": [
           {
             "title": "T",
@@ -4160,8 +3957,7 @@
             "snippet": "s",
             "description": null,
             "published_at": null,
-            "acquired_at": null,
-            "id": null
+            "acquired_at": null
           }
         ]
       }
@@ -4179,7 +3975,7 @@
         "usage": null,
         "query": "q",
         "mode": null,
-        "id": null,
+        "request_id": null,
         "results": [
           {
             "title": "T",
@@ -4187,8 +3983,7 @@
             "snippet": "s",
             "description": null,
             "published_at": null,
-            "acquired_at": "1714564800",
-            "id": null
+            "acquired_at": "1714564800"
           }
         ]
       }
@@ -4212,7 +4007,7 @@
         "usage": null,
         "query": "q",
         "mode": null,
-        "id": null,
+        "request_id": null,
         "results": []
       }
     },
@@ -4240,7 +4035,7 @@
         "usage": null,
         "query": "q",
         "mode": null,
-        "id": null,
+        "request_id": null,
         "results": []
       }
     },
@@ -4257,7 +4052,7 @@
         "usage": null,
         "query": "q",
         "mode": null,
-        "id": null,
+        "request_id": null,
         "results": []
       }
     },
@@ -4274,7 +4069,7 @@
         "usage": null,
         "query": "q",
         "mode": null,
-        "id": null,
+        "request_id": null,
         "results": []
       }
     },
@@ -4307,7 +4102,7 @@
         },
         "query": "q",
         "mode": null,
-        "id": null,
+        "request_id": null,
         "results": []
       }
     },
@@ -4340,7 +4135,7 @@
         },
         "query": "q",
         "mode": null,
-        "id": null,
+        "request_id": null,
         "results": []
       }
     },
@@ -4365,7 +4160,7 @@
         },
         "query": "q",
         "mode": null,
-        "id": null,
+        "request_id": null,
         "results": []
       }
     },
@@ -4390,7 +4185,7 @@
         },
         "query": "q",
         "mode": null,
-        "id": null,
+        "request_id": null,
         "results": []
       }
     },
@@ -4423,7 +4218,7 @@
         },
         "query": "q",
         "mode": null,
-        "id": null,
+        "request_id": null,
         "results": []
       }
     },
@@ -4448,7 +4243,7 @@
         },
         "query": "q",
         "mode": null,
-        "id": null,
+        "request_id": null,
         "results": []
       }
     },
@@ -4465,7 +4260,7 @@
         "usage": null,
         "query": "q",
         "mode": null,
-        "id": null,
+        "request_id": null,
         "results": []
       }
     }
@@ -5233,21 +5028,21 @@
   ],
   "feedback": [
     {
-      "name": "keyed: the body on /v1/feedback and the fb_ id",
+      "name": "keyed: the body on /v1/feedback and the fbk_ id",
       "keyed": true,
       "args": {
         "target": {
           "type": "search",
-          "id": "0193d0aa-5b21-7c3e-9f10-aa11bb22cc33"
+          "id": "srh_pawn-sip-vector-sad-agua-bower-low-kou"
         },
         "rating": "negative",
         "results": [
           {
-            "id": "0193d0aa-5b21-7c3e-9f10-aa11bb22cc33.1",
+            "id": "srh_pawn-sip-vector-sad-agua-bower-low-kou.1",
             "rating": "negative"
           },
           {
-            "id": "0193d0aa-5b21-7c3e-9f10-aa11bb22cc33.3",
+            "id": "srh_pawn-sip-vector-sad-agua-bower-low-kou.3",
             "rating": "positive"
           }
         ],
@@ -5255,29 +5050,29 @@
       },
       "status": 202,
       "headers": {},
-      "body": "{\"id\":\"fb_0123456789abcdef0123456789abcdef\"}",
+      "body": "{\"id\":\"fbk_lake-mint-oval-rose-tide-pulp-fern-dusk\"}",
       "expect": {
         "invalid": false,
         "path": "/v1/feedback",
         "sent": {
           "target": {
             "type": "search",
-            "id": "0193d0aa-5b21-7c3e-9f10-aa11bb22cc33"
+            "id": "srh_pawn-sip-vector-sad-agua-bower-low-kou"
           },
           "rating": "negative",
           "results": [
             {
-              "id": "0193d0aa-5b21-7c3e-9f10-aa11bb22cc33.1",
+              "id": "srh_pawn-sip-vector-sad-agua-bower-low-kou.1",
               "rating": "negative"
             },
             {
-              "id": "0193d0aa-5b21-7c3e-9f10-aa11bb22cc33.3",
+              "id": "srh_pawn-sip-vector-sad-agua-bower-low-kou.3",
               "rating": "positive"
             }
           ],
           "comment": "Asked for the last 7 days; #1 is from 2025."
         },
-        "id": "fb_0123456789abcdef0123456789abcdef",
+        "id": "fbk_lake-mint-oval-rose-tide-pulp-fern-dusk",
         "error": null
       },
       "skip": {}
@@ -5296,7 +5091,7 @@
       },
       "status": 202,
       "headers": {},
-      "body": "{\"id\":\"fb_1\"}",
+      "body": "{\"id\":\"fbk_1\"}",
       "expect": {
         "invalid": false,
         "path": "/v1/feedback",
@@ -5307,7 +5102,7 @@
           },
           "rating": "positive"
         },
-        "id": "fb_1",
+        "id": "fbk_1",
         "error": null
       },
       "skip": {}
@@ -5318,7 +5113,7 @@
       "args": {
         "target": {
           "type": "fetch",
-          "id": "f-1"
+          "id": "fch_cove-dial-gust-hymn-iris-jade-kelp-loom"
         },
         "rating": "positive",
         "results": null,
@@ -5326,18 +5121,18 @@
       },
       "status": 202,
       "headers": {},
-      "body": "{\"id\":\"fb_2\"}",
+      "body": "{\"id\":\"fbk_2\"}",
       "expect": {
         "invalid": false,
         "path": "/v1/feedback",
         "sent": {
           "target": {
             "type": "fetch",
-            "id": "f-1"
+            "id": "fch_cove-dial-gust-hymn-iris-jade-kelp-loom"
           },
           "rating": "positive"
         },
-        "id": "fb_2",
+        "id": "fbk_2",
         "error": null
       },
       "skip": {}
@@ -5356,7 +5151,7 @@
       },
       "status": 202,
       "headers": {},
-      "body": "{\"id\":\"fb_3\"}",
+      "body": "{\"id\":\"fbk_3\"}",
       "expect": {
         "invalid": false,
         "path": "/v1/feedback",
@@ -5367,7 +5162,7 @@
           },
           "rating": "negative"
         },
-        "id": "fb_3",
+        "id": "fbk_3",
         "error": null
       },
       "skip": {}
@@ -5386,7 +5181,7 @@
       },
       "status": 202,
       "headers": {},
-      "body": "{\"id\":\"fb_4\"}",
+      "body": "{\"id\":\"fbk_4\"}",
       "expect": {
         "invalid": false,
         "path": "/v1/feedback",
@@ -5398,7 +5193,7 @@
           "rating": "positive",
           "comment": " "
         },
-        "id": "fb_4",
+        "id": "fbk_4",
         "error": null
       },
       "skip": {}
@@ -5422,7 +5217,7 @@
       },
       "status": 202,
       "headers": {},
-      "body": "{\"id\":\"fb_5\"}",
+      "body": "{\"id\":\"fbk_5\"}",
       "expect": {
         "invalid": false,
         "path": "/v1/feedback",
@@ -5439,7 +5234,7 @@
             }
           ]
         },
-        "id": "fb_5",
+        "id": "fbk_5",
         "error": null
       },
       "skip": {}
@@ -5467,7 +5262,7 @@
       },
       "status": 202,
       "headers": {},
-      "body": "{\"id\":\"fb_6\"}",
+      "body": "{\"id\":\"fbk_6\"}",
       "expect": {
         "invalid": false,
         "path": "/v1/feedback",
@@ -5488,7 +5283,48 @@
             }
           ]
         },
-        "id": "fb_6",
+        "id": "fbk_6",
+        "error": null
+      },
+      "skip": {}
+    },
+    {
+      "name": "a Time Machine id on a search target is sent as given",
+      "keyed": true,
+      "args": {
+        "target": {
+          "type": "search",
+          "id": "tmc_bark-cliff-dune-elm-fig-gale-hill-ink"
+        },
+        "rating": "positive",
+        "results": [
+          {
+            "id": "tmc_bark-cliff-dune-elm-fig-gale-hill-ink.4",
+            "rating": "positive"
+          }
+        ],
+        "comment": null
+      },
+      "status": 202,
+      "headers": {},
+      "body": "{\"id\":\"fbk_8\"}",
+      "expect": {
+        "invalid": false,
+        "path": "/v1/feedback",
+        "sent": {
+          "target": {
+            "type": "search",
+            "id": "tmc_bark-cliff-dune-elm-fig-gale-hill-ink"
+          },
+          "rating": "positive",
+          "results": [
+            {
+              "id": "tmc_bark-cliff-dune-elm-fig-gale-hill-ink.4",
+              "rating": "positive"
+            }
+          ]
+        },
+        "id": "fbk_8",
         "error": null
       },
       "skip": {}
@@ -5507,7 +5343,7 @@
       },
       "status": 202,
       "headers": {},
-      "body": "{\"id\":\" fb_7 \",\"extra\":1}",
+      "body": "{\"id\":\" fbk_7 \",\"extra\":1}",
       "expect": {
         "invalid": false,
         "path": "/v1/feedback",
@@ -5518,7 +5354,7 @@
           },
           "rating": "positive"
         },
-        "id": " fb_7 ",
+        "id": " fbk_7 ",
         "error": null
       },
       "skip": {}

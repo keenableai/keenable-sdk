@@ -22,13 +22,6 @@ export interface SearchResult {
   publishedAt?: string;
   /** ISO-8601 timestamp of when Keenable indexed the page, in the same form as `publishedAt`. */
   acquiredAt?: string;
-  /**
-   * This result's id, `<search id>.<n>` with `n` its rank from 1. It names the
-   * result as shown (the page at that rank, with this title and snippet), not
-   * the URL. Pass it in `results` to `feedback()`. Undefined when the search
-   * has no id.
-   */
-  id?: string;
   /** The unmodified JSON object, so new API fields stay reachable. */
   raw: Record<string, unknown>;
 }
@@ -349,7 +342,8 @@ export type FeedbackRating = "positive" | "negative";
 
 /**
  * The search, fetch, session, monitor or delivery being rated. `id` is a
- * search's or fetch's response `id`, your `sessionId`, a monitor's `mon_` id or
+ * search's `srh_` id or a fetch's `fch_` id (a Time Machine `tmc_` id for
+ * either), your `sessionId`, a monitor's `mon_` id or
  * a delivery's `dlv_` id.
  */
 export interface FeedbackTarget {
@@ -359,7 +353,7 @@ export interface FeedbackTarget {
 
 /**
  * A verdict on one result, named by its `id`: a search result's or fetched
- * page's `id` (`<response id>.<n>`) or a delivery result's `id`. It judges the
+ * page's `id` (`<target id>.<n>`) or a delivery result's `id`. It judges the
  * result as shown: was the page relevant at that rank, and were the title and
  * snippet right. A result left out is not judged.
  */

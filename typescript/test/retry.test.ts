@@ -231,21 +231,21 @@ describe("a blank API key", () => {
   });
 });
 
-describe("id", () => {
+describe("request id", () => {
   it("is read from X-Request-Id on search and fetch", async () => {
     const { client } = scripted([
       () => json(SEARCH_BODY, 200, { "X-Request-Id": "req-1" }),
       () => json({ url: "https://e.com", content: "c" }, 200, { "X-Request-Id": "req-2" }),
     ]);
-    expect((await client.search("q")).id).toBe("req-1");
-    expect((await client.fetch("https://e.com")).id).toBe("req-2");
+    expect((await client.search("q")).requestId).toBe("req-1");
+    expect((await client.fetch("https://e.com")).requestId).toBe("req-2");
   });
 
-  it("prefers the body's id", async () => {
+  it("prefers the body's request_id", async () => {
     const { client } = scripted([
-      () => json({ ...SEARCH_BODY, id: "body" }, 200, { "X-Request-Id": "header" }),
+      () => json({ ...SEARCH_BODY, request_id: "body" }, 200, { "X-Request-Id": "header" }),
     ]);
-    expect((await client.search("q")).id).toBe("body");
+    expect((await client.search("q")).requestId).toBe("body");
   });
 });
 

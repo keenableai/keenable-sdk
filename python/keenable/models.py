@@ -29,14 +29,6 @@ def _str_or_none(value: object) -> str | None:
     return None
 
 
-def _result_id(data: JSONObject, response_id: str | None, rank: int) -> str | None:
-    """A result's own ``id``, else ``<response id>.<rank>`` (rank from 1)."""
-    own = _str_or_none(data.get("id"))
-    if own is not None:
-        return own
-    return f"{response_id}.{rank}" if response_id else None
-
-
 # The last Unix second with a four-digit year, 9999-12-31T23:59:59Z. A larger
 # number is not a date the API sends (a millisecond value lands past it).
 _MAX_UNIX_SECONDS = 253_402_300_799
@@ -405,16 +397,8 @@ class SearchResult:
     """The unmodified JSON object, so new API fields are reachable before this
     SDK models them."""
 
-    id: str | None = None
-    """This result's id, ``<search id>.<n>`` with ``n`` its rank from 1. It
-    names the result as shown (the page at that rank, with this title and
-    snippet), not the URL. Pass it in ``results`` to :meth:`Keenable.feedback`.
-    None when the search has no id."""
-
     @classmethod
-    def _from_json(
-        cls, data: JSONObject, response_id: str | None = None, rank: int = 1
-    ) -> SearchResult:
+    def _from_json(cls, data: JSONObject) -> SearchResult:
         return cls(
             title=_str_or_empty(data.get("title")),
             url=_str_or_empty(data.get("url")),
@@ -423,7 +407,6 @@ class SearchResult:
             published_at=_timestamp_or_none(data.get("published_at")),
             acquired_at=_timestamp_or_none(data.get("acquired_at")),
             raw=data,
-            id=_result_id(data, response_id, rank),
         )
 
 
@@ -472,10 +455,8 @@ class SearchResponse:
     """The search mode the API used, when it said."""
     raw: JSONObject = field(default_factory=dict, repr=False)
     """The response body as the API sent it, for fields the SDK does not model."""
-    id: str | None = None
-    """This search's id, the same value as the ``X-Request-Id`` header. Pass it
-    as ``target.id`` to :meth:`Keenable.feedback`, and quote it when reporting
-    a problem."""
+    request_id: str | None = None
+    """The API's id for this request. Quote it when reporting a problem."""
     warnings: list[SearchWarning] = field(default_factory=list)
     """What the request should change, such as a deprecated parameter it
     used. Empty when the API sent none."""
@@ -499,16 +480,11 @@ class SearchResponse:
 
     @classmethod
     def _from_json(
-        cls, data: JSONObject, query: str, header_id: str | None = None
+        cls, data: JSONObject, query: str, request_id: str | None = None
     ) -> SearchResponse:
-        response_id = _str_or_none(data.get("id")) or header_id
         raw_results = data.get("results")
         results = (
-            [
-                SearchResult._from_json(r, response_id, rank)
-                for rank, r in enumerate(raw_results, start=1)
-                if isinstance(r, dict)
-            ]
+            [SearchResult._from_json(r) for r in raw_results if isinstance(r, dict)]
             if isinstance(raw_results, list)
             else []
         )
@@ -518,7 +494,7 @@ class SearchResponse:
             results=results,
             mode=_str_or_none(data.get("mode")),
             raw=data,
-            id=response_id,
+            request_id=_str_or_none(data.get("request_id")) or request_id,
             warnings=[
                 SearchWarning._from_json(w) for w in _dicts(data.get("warnings")) or []
             ],
@@ -718,19 +694,8 @@ class Page:
     error: FetchError | None = None
     """Set when this URL failed; the other fields are then empty."""
 
-    id: str | None = None
-    """This page's id in the fetch, ``<fetch id>.<n>`` with ``n`` the order of
-    its URL in the call, from 1. Pass it in ``results`` to
-    :meth:`Keenable.feedback`. None when the fetch has no id."""
-
     @classmethod
-    def _from_json(
-        cls,
-        data: JSONObject,
-        url: str,
-        response_id: str | None = None,
-        rank: int = 1,
-    ) -> Page:
+    def _from_json(cls, data: JSONObject, url: str) -> Page:
         error = data.get("error")
         return cls(
             url=_str_or_none(data.get("url")) or url,
@@ -751,7 +716,6 @@ class Page:
             stale=_bool_or_none(data.get("stale")),
             usage=_usage(data.get("usage")),
             error=FetchError._from_json(error) if isinstance(error, dict) else None,
-            id=_result_id(data, response_id, rank),
         )
 
     def to_context(self, max_chars: int = DEFAULT_CONTEXT_MAX_CHARS) -> str:
@@ -780,26 +744,21 @@ class FetchResponse:
     """What :meth:`Keenable.fetch` returns: ``results[i]`` is for ``urls[i]``."""
 
     results: list[Page] = field(default_factory=list)
-    id: str | None = None
-    """This fetch's id, the same value as the ``X-Request-Id`` header. Pass it
-    as ``target.id`` to :meth:`Keenable.feedback`, and quote it when reporting
-    a problem."""
+    request_id: str | None = None
+    """The API's id for this request. Quote it when reporting a problem."""
 
     @classmethod
     def _from_json(
-        cls, data: JSONObject, urls: list[str], header_id: str | None
+        cls, data: JSONObject, urls: list[str], request_id: str | None
     ) -> FetchResponse:
         entries = data.get("results")
-        response_id = _str_or_none(data.get("id")) or header_id
         return cls(
             results=[
-                Page._from_json(
-                    entry, urls[i] if i < len(urls) else "", response_id, i + 1
-                )
+                Page._from_json(entry, urls[i] if i < len(urls) else "")
                 for i, entry in enumerate(entries if isinstance(entries, list) else [])
                 if isinstance(entry, dict)
             ],
-            id=response_id,
+            request_id=_str_or_none(data.get("request_id")) or request_id,
         )
 
 

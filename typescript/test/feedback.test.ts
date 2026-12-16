@@ -3,8 +3,8 @@ import { afterEach, describe, expect, expectTypeOf, it, vi } from "vitest";
 import { Keenable, KeenableAuthError, KeenableInvalidRequestError } from "../src/index.js";
 import type { FeedbackResultLabel, FeedbackTarget, KeenableOptions } from "../src/index.js";
 
-const SEARCH_ID = "0193d0aa-5b21-7c3e-9f10-aa11bb22cc33";
-const FB_ID = "fb_0123456789abcdef0123456789abcdef";
+const SEARCH_ID = "srh_pawn-sip-vector-sad-agua-bower-low-kou";
+const FB_ID = "fbk_lake-mint-oval-rose-tide-pulp-fern-dusk";
 
 function mockClient(handler: (url: string) => Response, options: KeenableOptions = {}) {
   const seen: Array<{ url: string; init: RequestInit }> = [];
@@ -144,45 +144,5 @@ describe("feedback", () => {
     expectTypeOf<"search">().toMatchTypeOf<FeedbackTarget["type"]>();
     expectTypeOf<"bookmark">().toMatchTypeOf<FeedbackTarget["type"]>();
     expectTypeOf<Keenable["feedback"]>().returns.resolves.toEqualTypeOf<string>();
-  });
-});
-
-describe("ids to rate", () => {
-  it("search and fetch carry id from the body or the header", async () => {
-    const { client } = mockClient(
-      (url) =>
-        url.includes("/v1/search")
-          ? json({ query: "q", results: [], id: SEARCH_ID })
-          : json({ results: [] }, 200, { "X-Request-Id": "fetch-id" }),
-      { apiKey: "k" },
-    );
-    expect((await client.search("q")).id).toBe(SEARCH_ID);
-    expect((await client.fetch("https://example.com/")).id).toBe("fetch-id");
-  });
-
-  it("each search result and fetched page has an id", async () => {
-    const { client } = mockClient(
-      (url) =>
-        url.includes("/v1/search")
-          ? json({
-              id: SEARCH_ID,
-              results: [{ id: `${SEARCH_ID}.1`, title: "a" }, "skipped", { title: "c" }, { id: " ", title: "d" }],
-            })
-          : json({ results: [{ content: "a" }, { id: "own", content: "b" }] }, 200, { "X-Request-Id": "fetch-id" }),
-      { apiKey: "k" },
-    );
-    expect((await client.search("q")).results.map((r) => r.id)).toEqual([
-      `${SEARCH_ID}.1`,
-      `${SEARCH_ID}.3`,
-      `${SEARCH_ID}.4`,
-    ]);
-    const pages = (await client.fetch(["https://a.example/", "https://b.example/"])).results;
-    expect(pages.map((p) => p.id)).toEqual(["fetch-id.1", "own"]);
-  });
-
-  it("results have no id when the response has none", async () => {
-    const { client } = mockClient(() => json({ results: [{ title: "a", content: "c" }] }), { apiKey: "k" });
-    expect((await client.search("q")).results[0]?.id).toBeUndefined();
-    expect((await client.fetch("https://a.example/")).results[0]?.id).toBeUndefined();
   });
 });

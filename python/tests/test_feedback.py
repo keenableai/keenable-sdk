@@ -1,4 +1,4 @@
-"""feedback() and the response id agents pass to it."""
+"""feedback()."""
 
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ from keenable import (
 )
 
 Handler = Callable[[httpx.Request], httpx.Response]
-SEARCH_ID = "0193d0aa-5b21-7c3e-9f10-aa11bb22cc33"
+SEARCH_ID = "srh_pawn-sip-vector-sad-agua-bower-low-kou"
 
 
 def _client(
@@ -39,7 +39,9 @@ def _client(
 
 
 def _accepted(_: httpx.Request) -> httpx.Response:
-    return httpx.Response(202, json={"id": "fb_0123456789abcdef0123456789abcdef"})
+    return httpx.Response(
+        202, json={"id": "fbk_lake-mint-oval-rose-tide-pulp-fern-dusk"}
+    )
 
 
 def test_feedback_posts_the_body_and_returns_the_id() -> None:
@@ -52,7 +54,7 @@ def test_feedback_posts_the_body_and_returns_the_id() -> None:
     fid = client.feedback(
         target, "negative", results=labels, comment="#1 is from 2025."
     )
-    assert fid == "fb_0123456789abcdef0123456789abcdef"
+    assert fid == "fbk_lake-mint-oval-rose-tide-pulp-fern-dusk"
     assert len(seen) == 1
     request = seen[0]
     assert (request.method, request.url.path) == ("POST", "/v1/feedback")
@@ -182,63 +184,8 @@ async def test_async_feedback_matches_sync() -> None:
         "negative",
         results=[{"id": "res_12", "rating": "negative"}],
     )
-    assert fid.startswith("fb_")
+    assert fid.startswith("fbk_")
     assert seen[0].url.path == "/v1/feedback"
     assert json.loads(seen[0].content)["results"] == [
         {"id": "res_12", "rating": "negative"}
     ]
-
-
-def test_search_and_fetch_carry_the_id_to_rate() -> None:
-    def handler(request: httpx.Request) -> httpx.Response:
-        if request.url.path.startswith("/v1/search"):
-            return httpx.Response(
-                200, json={"query": "q", "results": [], "id": SEARCH_ID}
-            )
-        return httpx.Response(
-            200, json={"results": []}, headers={"X-Request-Id": "fetch-id"}
-        )
-
-    client, _ = _client(handler, api_key="k")
-    assert client.search("q").id == SEARCH_ID
-    assert client.fetch("https://example.com/").id == "fetch-id"
-
-
-def test_each_search_result_and_fetched_page_has_an_id() -> None:
-    def handler(request: httpx.Request) -> httpx.Response:
-        if request.url.path.startswith("/v1/search"):
-            return httpx.Response(
-                200,
-                json={
-                    "id": SEARCH_ID,
-                    "results": [
-                        {"id": f"{SEARCH_ID}.1", "title": "a"},
-                        "skipped",
-                        {"title": "c"},
-                        {"id": "  ", "title": "d"},
-                    ],
-                },
-            )
-        return httpx.Response(
-            200,
-            json={"results": [{"content": "a"}, {"id": "own", "content": "b"}]},
-            headers={"X-Request-Id": "fetch-id"},
-        )
-
-    client, _ = _client(handler, api_key="k")
-    assert [r.id for r in client.search("q")] == [
-        f"{SEARCH_ID}.1",
-        f"{SEARCH_ID}.3",
-        f"{SEARCH_ID}.4",
-    ]
-    pages = client.fetch(["https://a.example/", "https://b.example/"]).results
-    assert [p.id for p in pages] == ["fetch-id.1", "own"]
-
-
-def test_results_have_no_id_when_the_response_has_none() -> None:
-    client, _ = _client(
-        lambda r: httpx.Response(200, json={"results": [{"title": "a"}]}),
-        api_key="k",
-    )
-    assert client.search("q").results[0].id is None
-    assert client.fetch("https://a.example/").results[0].id is None

@@ -19,8 +19,9 @@ FeedbackRating = Literal["positive", "negative"]
 class FeedbackTarget(TypedDict):
     """The search, fetch, session, monitor or delivery being rated.
 
-    ``id`` is a search's or fetch's response ``id``, your ``session_id``, a
-    monitor's ``mon_`` id or a delivery's ``dlv_`` id.
+    ``id`` is a search's ``srh_`` id or a fetch's ``fch_`` id (a Time Machine
+    ``tmc_`` id for either), your ``session_id``, a monitor's ``mon_`` id or a
+    delivery's ``dlv_`` id.
     """
 
     type: FeedbackTargetType | str
@@ -29,7 +30,7 @@ class FeedbackTarget(TypedDict):
 
 class FeedbackResultLabel(TypedDict):
     """A verdict on one result, named by its ``id``: a search result's or
-    fetched page's ``id`` (``<response id>.<n>``) or a delivery result's ``id``.
+    fetched page's ``id`` (``<target id>.<n>``) or a delivery result's ``id``.
     It judges the result as shown: was the page relevant at that rank, and
     were the title and snippet right. A result left out is not judged."""
 
@@ -82,6 +83,6 @@ def _feedback_payload(
 
 
 def _feedback_id(data: JSONObject) -> str:
-    """The ``fb_`` id from a 2xx body, or ``""`` when it sent none."""
+    """The ``fbk_`` id from a 2xx body, or ``""`` when it sent none."""
     value = data.get("id")
     return value if isinstance(value, str) and value.strip() else ""

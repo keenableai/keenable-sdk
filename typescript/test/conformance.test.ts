@@ -369,7 +369,7 @@ describe("success bodies", () => {
     expect({
       query: r.query,
       mode: r.mode ?? null,
-      id: r.id ?? null,
+      request_id: r.requestId ?? null,
       results: r.results.map((x) => ({
         title: x.title,
         url: x.url,
@@ -377,7 +377,6 @@ describe("success bodies", () => {
         description: x.description ?? null,
         published_at: x.publishedAt ?? null,
         acquired_at: x.acquiredAt ?? null,
-        id: x.id ?? null,
       })),
       warnings: r.warnings.map((w) => ({ code: w.code, path: w.path, message: w.message })),
       usage: r.usage

@@ -42,7 +42,7 @@ func main() {
 		fail("search %q: %v", query, err)
 	}
 	if len(results.Results) == 0 {
-		fail("search %q returned no results", query)
+		fail("search %q returned no results (request %s)", query, results.RequestID)
 	}
 	first := results.Results[0]
 	if !strings.HasPrefix(first.URL, "http") {

@@ -129,11 +129,6 @@ type SearchResult struct {
 	// AcquiredAt is when Keenable indexed the page, in the same form as
 	// PublishedAt.
 	AcquiredAt *string `json:"acquired_at,omitempty"`
-	// ID is this result's id, "<search id>.<n>" with n its rank from 1. It
-	// names the result as shown (the page at that rank, with this title and
-	// snippet), not the URL. Pass it in [FeedbackOptions].Results. Empty when
-	// the search has no id.
-	ID string `json:"id,omitempty"`
 	// Raw is the unmodified JSON object, so new API fields stay reachable.
 	Raw map[string]any `json:"-"`
 }
@@ -146,10 +141,9 @@ type SearchResponse struct {
 	Query   string         `json:"query"`
 	Mode    *string        `json:"mode,omitempty"`
 	Results []SearchResult `json:"results"`
-	// ID is this search's id, the same value as the X-Request-Id header.
-	// Pass it as [FeedbackTarget].ID to [Client.Feedback], and quote it when
-	// reporting a problem. Empty when the API sent none.
-	ID string `json:"id,omitempty"`
+	// RequestID is the API's id for this request. Quote it when reporting a
+	// problem. Empty when the API sent none.
+	RequestID string `json:"request_id,omitempty"`
 	// Warnings name what the request should change, such as a deprecated
 	// parameter it used; the request was still served. Nil when the API
 	// sent none.
@@ -174,11 +168,10 @@ type SearchWarning struct {
 // FetchResponse is what [Client.Fetch] returns: Results[i] is for urls[i].
 type FetchResponse struct {
 	Results []Page `json:"results"`
-	// ID is this fetch's id, the same value as the X-Request-Id header. Pass
-	// it as [FeedbackTarget].ID to [Client.Feedback], and quote it when
-	// reporting a problem. Empty when the API sent none.
-	ID  string         `json:"id,omitempty"`
-	Raw map[string]any `json:"-"`
+	// RequestID is the API's id for this request. Quote it when reporting a
+	// problem. Empty when the API sent none.
+	RequestID string         `json:"request_id,omitempty"`
+	Raw       map[string]any `json:"-"`
 }
 
 // FetchError is why one URL of a [Client.Fetch] call failed, as the API sent it.
@@ -257,10 +250,6 @@ type Page struct {
 	Usage       *Usage         `json:"usage,omitempty"`
 	// Error is set when this URL failed; the other fields are then empty.
 	Error *FetchError `json:"error,omitempty"`
-	// ID is this page's id in the fetch, "<fetch id>.<n>" with n the order of
-	// its URL in the call, from 1. Pass it in [FeedbackOptions].Results.
-	// Empty when the fetch has no id.
-	ID string `json:"id,omitempty"`
 }
 
 // Cited returns the results ToContext would render, in citation order.
@@ -442,21 +431,19 @@ func cutRunes(s string, n int) string {
 	return string(runes[:n])
 }
 
-func searchResponseFromJSON(data map[string]any, query, id string) *SearchResponse {
+func searchResponseFromJSON(data map[string]any, query string) *SearchResponse {
 	q := query
 	if s := nonEmptyString(data["query"]); s != nil {
 		q = *s
 	}
 	results := make([]SearchResult, 0)
 	if raw, ok := data["results"].([]any); ok {
-		for i, item := range raw {
+		for _, item := range raw {
 			obj, ok := item.(map[string]any)
 			if !ok {
 				continue
 			}
-			result := searchResultFromJSON(obj)
-			result.ID = resultID(obj, id, i+1)
-			results = append(results, result)
+			results = append(results, searchResultFromJSON(obj))
 		}
 	}
 	var warnings []SearchWarning
@@ -477,7 +464,6 @@ func searchResponseFromJSON(data map[string]any, query, id string) *SearchRespon
 		Query:    q,
 		Mode:     nonEmptyString(data["mode"]),
 		Results:  results,
-		ID:       id,
 		Warnings: warnings,
 		Usage:    usageFromJSON(data["usage"]),
 		Raw:      data,
@@ -502,17 +488,6 @@ func usageFromJSON(v any) *Usage {
 	u.Cost = optionalMoney(obj["cost"])
 	u.Balance = optionalMoney(obj["balance"])
 	return u
-}
-
-// resultID is a result's own id, else "<response id>.<rank>" (rank from 1).
-func resultID(data map[string]any, responseID string, rank int) string {
-	if id := stringField(data, "id"); id != "" {
-		return id
-	}
-	if responseID == "" {
-		return ""
-	}
-	return responseID + "." + strconv.Itoa(rank)
 }
 
 func searchResultFromJSON(data map[string]any) SearchResult {

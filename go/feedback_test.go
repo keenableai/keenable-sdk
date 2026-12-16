@@ -11,8 +11,8 @@ import (
 )
 
 const (
-	feedbackSearchID = "0193d0aa-5b21-7c3e-9f10-aa11bb22cc33"
-	feedbackID       = "fb_0123456789abcdef0123456789abcdef"
+	feedbackSearchID = "srh_pawn-sip-vector-sad-agua-bower-low-kou"
+	feedbackID       = "fbk_lake-mint-oval-rose-tide-pulp-fern-dusk"
 )
 
 func feedbackAccepted() http.Handler {
@@ -146,88 +146,5 @@ func TestFeedbackRetriesA503AndReturnsTheZDRRefusal(t *testing.T) {
 	var auth *keenable.AuthError
 	if !errors.As(err, &auth) || auth.APICode != "feedback_zdr_unsupported" {
 		t.Fatalf("err = %v, want an AuthError with code feedback_zdr_unsupported", err)
-	}
-}
-
-func TestSearchAndFetchCarryTheIDToRate(t *testing.T) {
-	key := "k"
-	h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/v1/search" {
-			jsonHandler(http.StatusOK, map[string]any{"query": "q", "results": []any{}, "id": feedbackSearchID}).ServeHTTP(w, r)
-			return
-		}
-		w.Header().Set("X-Request-Id", "fetch-id")
-		jsonHandler(http.StatusOK, map[string]any{"results": []any{}}).ServeHTTP(w, r)
-	})
-	c, _ := start(t, h, &keenable.Options{APIKey: &key})
-	s, err := c.Search(context.Background(), "q", nil)
-	if err != nil {
-		t.Fatalf("Search: %v", err)
-	}
-	if s.ID != feedbackSearchID {
-		t.Fatalf("search ID = %q", s.ID)
-	}
-	f, err := c.Fetch(context.Background(), []string{"https://example.com/"})
-	if err != nil {
-		t.Fatalf("Fetch: %v", err)
-	}
-	if f.ID != "fetch-id" {
-		t.Fatalf("fetch ID = %q", f.ID)
-	}
-}
-
-func TestEachSearchResultAndFetchedPageHasAnID(t *testing.T) {
-	key := "k"
-	h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/v1/search" {
-			jsonHandler(http.StatusOK, map[string]any{"id": feedbackSearchID, "results": []any{
-				map[string]any{"id": feedbackSearchID + ".1", "title": "a"},
-				"skipped",
-				map[string]any{"title": "c"},
-				map[string]any{"id": " ", "title": "d"},
-			}}).ServeHTTP(w, r)
-			return
-		}
-		w.Header().Set("X-Request-Id", "fetch-id")
-		jsonHandler(http.StatusOK, map[string]any{"results": []any{
-			map[string]any{"content": "a"},
-			map[string]any{"id": "own", "content": "b"},
-		}}).ServeHTTP(w, r)
-	})
-	c, _ := start(t, h, &keenable.Options{APIKey: &key})
-	s, err := c.Search(context.Background(), "q", nil)
-	if err != nil {
-		t.Fatalf("Search: %v", err)
-	}
-	var got []string
-	for _, r := range s.Results {
-		got = append(got, r.ID)
-	}
-	if want := []string{feedbackSearchID + ".1", feedbackSearchID + ".3", feedbackSearchID + ".4"}; !reflect.DeepEqual(got, want) {
-		t.Fatalf("search result IDs = %q, want %q", got, want)
-	}
-	f, err := c.Fetch(context.Background(), []string{"https://a.example/", "https://b.example/"})
-	if err != nil {
-		t.Fatalf("Fetch: %v", err)
-	}
-	got = nil
-	for _, p := range f.Results {
-		got = append(got, p.ID)
-	}
-	if want := []string{"fetch-id.1", "own"}; !reflect.DeepEqual(got, want) {
-		t.Fatalf("page IDs = %q, want %q", got, want)
-	}
-}
-
-func TestResultsHaveNoIDWhenTheResponseHasNone(t *testing.T) {
-	key := "k"
-	c, _ := start(t, jsonHandler(http.StatusOK, map[string]any{"results": []any{map[string]any{"title": "a", "content": "c"}}}), &keenable.Options{APIKey: &key})
-	s, err := c.Search(context.Background(), "q", nil)
-	if err != nil || len(s.Results) != 1 || s.Results[0].ID != "" {
-		t.Fatalf("search = %+v, %v", s, err)
-	}
-	f, err := c.Fetch(context.Background(), []string{"https://a.example/"})
-	if err != nil || len(f.Results) != 1 || f.Results[0].ID != "" {
-		t.Fatalf("fetch = %+v, %v", f, err)
 	}
 }

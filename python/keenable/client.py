@@ -1818,7 +1818,7 @@ class Keenable(_BaseClient):
         extra_headers: Mapping[str, str] | None = None,
     ) -> str:
         """Tell Keenable whether a search, fetch, session, monitor or delivery
-        helped, with ``POST /v1/feedback``. Returns the feedback's ``fb_`` id.
+        helped, with ``POST /v1/feedback``. Returns the feedback's ``fbk_`` id.
 
         Example::
 
@@ -1837,8 +1837,9 @@ class Keenable(_BaseClient):
         feedback: the API answers 403 ``feedback_zdr_unsupported``.
 
         Args:
-            target: ``{"type": ..., "id": ...}``. ``type`` is ``"search"``,
-                ``"fetch"`` (``id`` is that response's ``id``),
+            target: ``{"type": ..., "id": ...}``. ``type`` is ``"search"``
+                (``id`` is that response's ``srh_`` id), ``"fetch"`` (its
+                ``fch_`` id; a Time Machine ``tmc_`` id works for either),
                 ``"session"`` (your ``session_id``), ``"monitor"`` (``mon_``)
                 or ``"delivery"`` (``dlv_``).
             rating: ``"positive"`` or ``"negative"``: did the target, as a
@@ -2155,7 +2156,7 @@ class AsyncKeenable(_BaseClient):
         extra_headers: Mapping[str, str] | None = None,
     ) -> str:
         """Rate a search, fetch, session, monitor or delivery and return the
-        ``fb_`` id. See :meth:`Keenable.feedback`."""
+        ``fbk_`` id. See :meth:`Keenable.feedback`."""
         payload = _feedback_payload(target, rating, results, comment)
         body, _ = await self._request(
             _FEEDBACK,

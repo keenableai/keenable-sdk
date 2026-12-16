@@ -8,9 +8,9 @@ use crate::client::RequestOptions;
 /// The target types the API knows today. The API may add types: any string
 /// is sent as given.
 pub mod feedback_types {
-    /// A search, rated by its response's `id`.
+    /// A search, rated by its response's `srh_` id (or a Time Machine `tmc_` id).
     pub const SEARCH: &str = "search";
-    /// A fetch, rated by its response's `id`.
+    /// A fetch, rated by its response's `fch_` id (or a Time Machine `tmc_` id).
     pub const FETCH: &str = "fetch";
     /// Your own session id: did the task succeed with Keenable's help.
     pub const SESSION: &str = "session";
@@ -31,7 +31,8 @@ pub mod feedback_ratings {
 
 /// The search, fetch, session, monitor or delivery being rated.
 ///
-/// `id` is a search's or fetch's response `id`, your `session_id`, a
+/// `id` is a search's `srh_` id or a fetch's `fch_` id (a Time Machine `tmc_`
+/// id for either), your `session_id`, a
 /// monitor's `mon_` id or a delivery's `dlv_` id.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FeedbackTarget {
@@ -51,12 +52,12 @@ impl FeedbackTarget {
         }
     }
 
-    /// A search, by its response's `id`.
+    /// A search, by its response's `srh_` id (or a Time Machine `tmc_` id).
     pub fn search(id: impl Into<String>) -> Self {
         Self::new(feedback_types::SEARCH, id)
     }
 
-    /// A fetch, by its response's `id`.
+    /// A fetch, by its response's `fch_` id (or a Time Machine `tmc_` id).
     pub fn fetch(id: impl Into<String>) -> Self {
         Self::new(feedback_types::FETCH, id)
     }
@@ -80,7 +81,7 @@ impl FeedbackTarget {
 /// A verdict on one result, named by its id.
 ///
 /// `id` is a [`SearchResult::id`](crate::SearchResult::id), a fetched
-/// [`Page::id`](crate::Page::id) (`<response id>.<n>`) or a delivery result's
+/// [`Page::id`](crate::Page::id) (`<target id>.<n>`) or a delivery result's
 /// id. It judges the result as shown: was the page relevant at that rank, and
 /// were the title and snippet right. A result left out is not judged.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

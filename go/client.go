@@ -407,17 +407,14 @@ func (c *Client) Search(ctx context.Context, query string, opts *SearchOptions) 
 	if err != nil {
 		return nil, err
 	}
-	return searchResponseFromJSON(data, query, bodyID(data, "id", id)), nil
+	resp := searchResponseFromJSON(data, query)
+	resp.RequestID = requestID(data, id)
+	return resp, nil
 }
 
 // requestID prefers the body's request_id, then the X-Request-Id header.
 func requestID(data map[string]any, header string) string {
-	return bodyID(data, "request_id", header)
-}
-
-// bodyID prefers the body's string field, then the X-Request-Id header.
-func bodyID(data map[string]any, field, header string) string {
-	if id := stringField(data, field); id != "" {
+	if id := stringField(data, "request_id"); id != "" {
 		return id
 	}
 	return header
@@ -458,7 +455,7 @@ func (c *Client) FetchWithOptions(ctx context.Context, urls []string, opts *Fetc
 	if err != nil {
 		return nil, err
 	}
-	resp := &FetchResponse{ID: bodyID(data, "id", id), Raw: data}
+	resp := &FetchResponse{RequestID: requestID(data, id), Raw: data}
 	entries, _ := data["results"].([]any)
 	for i, entry := range entries {
 		obj, ok := entry.(map[string]any)
@@ -469,9 +466,7 @@ func (c *Client) FetchWithOptions(ctx context.Context, urls []string, opts *Fetc
 		if i < len(urls) {
 			asked = urls[i]
 		}
-		page := pageFromJSON(obj, asked)
-		page.ID = resultID(obj, resp.ID, i+1)
-		resp.Results = append(resp.Results, *page)
+		resp.Results = append(resp.Results, *pageFromJSON(obj, asked))
 	}
 	return resp, nil
 }

@@ -75,14 +75,6 @@ const MAX_RETRY_AFTER_WAIT_SECONDS = 60;
 // Every endpoint states here whether it has a /public variant, so url() cannot
 // build a keyless path that does not exist.
 type Endpoint = "search" | "fetch" | "billing" | "feedback" | "auth/user";
-
-/** A decoded reply: `requestId` prefers the body's `request_id`, `headerId` is only the header's. */
-type ApiReply = {
-  data: Record<string, unknown>;
-  requestId?: string;
-  headerId?: string;
-  status: number;
-};
 const HAS_PUBLIC_VARIANT: Readonly<Record<Endpoint, boolean>> = {
   search: true,
   fetch: true,
@@ -365,11 +357,8 @@ export class SearchResponse {
   readonly mode?: string;
   /** The ranked results, best first. Iterating the response yields these. */
   readonly results: SearchResult[];
-  /**
-   * This search's id, the same value as the `X-Request-Id` header. Pass it as
-   * `target.id` to `feedback()`, and quote it when reporting a problem.
-   */
-  readonly id?: string;
+  /** The API's id for this request. Quote it when reporting a problem. */
+  readonly requestId?: string;
   /** What the request should change, such as a deprecated parameter it used. Empty when the API sent none. */
   readonly warnings: SearchWarning[];
   /** What the search cost and, with a key, the balance left after it. Undefined on keyless calls. */
@@ -381,7 +370,7 @@ export class SearchResponse {
     query: string;
     mode?: string;
     results: SearchResult[];
-    id?: string;
+    requestId?: string;
     warnings?: SearchWarning[];
     usage?: Usage;
     raw: Record<string, unknown>;
@@ -389,7 +378,7 @@ export class SearchResponse {
     this.query = init.query;
     this.mode = init.mode;
     this.results = init.results;
-    this.id = init.id;
+    this.requestId = init.requestId;
     this.warnings = init.warnings ?? [];
     this.usage = init.usage;
     this.raw = init.raw;
@@ -488,11 +477,8 @@ export interface FetchError {
 /** What `fetch()` returns: `results[i]` is for `urls[i]`. */
 export interface FetchResponse {
   results: Page[];
-  /**
-   * This fetch's id, the same value as the `X-Request-Id` header. Pass it as
-   * `target.id` to `feedback()`, and quote it when reporting a problem.
-   */
-  id?: string;
+  /** The API's id for this request. Quote it when reporting a problem. */
+  requestId?: string;
   raw: Record<string, unknown>;
 }
 
@@ -539,12 +525,6 @@ export class Page {
   readonly usage?: Usage;
   /** Set when this URL failed; the other fields are then empty. */
   readonly error?: FetchError;
-  /**
-   * This page's id in the fetch, `<fetch id>.<n>` with `n` the order of its
-   * URL in the call, from 1. Pass it in `results` to `feedback()`. Undefined
-   * when the fetch has no id.
-   */
-  readonly id?: string;
   readonly raw!: Record<string, unknown>;
 
   constructor(init: Omit<Page, "toContext">) {
@@ -575,12 +555,7 @@ function text(value: unknown): string {
   return typeof value === "string" ? value : "";
 }
 
-/** A result's own `id`, else `<response id>.<rank>` (rank from 1). */
-function resultId(data: Record<string, unknown>, responseId: string | undefined, rank: number): string | undefined {
-  return nonEmpty(data.id) ?? (responseId === undefined ? undefined : `${responseId}.${rank}`);
-}
-
-function toSearchResult(data: Record<string, unknown>, responseId: string | undefined, rank: number): SearchResult {
+function toSearchResult(data: Record<string, unknown>): SearchResult {
   return {
     title: text(data.title),
     url: text(data.url),
@@ -588,7 +563,6 @@ function toSearchResult(data: Record<string, unknown>, responseId: string | unde
     description: nonEmpty(data.description),
     publishedAt: timestamp(data.published_at),
     acquiredAt: timestamp(data.acquired_at),
-    id: resultId(data, responseId, rank),
     raw: data,
   };
 }
@@ -597,7 +571,7 @@ function toSearchWarning(data: Record<string, unknown>): SearchWarning {
   return { code: text(data.code), path: text(data.path), message: text(data.message) };
 }
 
-function toPage(data: Record<string, unknown>, url: string, responseId: string | undefined, rank: number): Page {
+function toPage(data: Record<string, unknown>, url: string): Page {
   const record = (value: unknown) => (isRecord(value) ? (value as never) : undefined);
   const list = (value: unknown) => (Array.isArray(value) ? (value.filter(isRecord) as never) : undefined);
   return new Page({
@@ -619,7 +593,6 @@ function toPage(data: Record<string, unknown>, url: string, responseId: string |
     stale: bool(data.stale),
     usage: toUsage(data.usage),
     error: record(data.error),
-    id: resultId(data, responseId, rank),
     raw: data,
   });
 }
@@ -895,7 +868,7 @@ export class Keenable {
   private async monitorsRequest(
     call: MonitorCall,
     options: RequestOptions,
-  ): Promise<ApiReply> {
+  ): Promise<{ data: Record<string, unknown>; requestId?: string; status: number }> {
     if (this.keyless) throw missingKey("Monitors need");
     const target = new URL(`${this.baseUrl}/${call.version ?? "v1"}/${call.path}`);
     for (const [key, value] of Object.entries(call.query ?? {})) {
@@ -999,15 +972,16 @@ export class Keenable {
       );
     }
 
-    const { data, headerId } = await this.request("search", { method: "POST", body }, callOptions);
+    const { data, requestId } = await this.request("search", { method: "POST", body }, callOptions);
 
-    const rawResults: unknown[] = Array.isArray(data.results) ? data.results : [];
-    const id = nonEmpty(data.id) ?? headerId;
+    const rawResults = Array.isArray(data.results) ? data.results : [];
     return new SearchResponse({
       query: nonEmpty(data.query) ?? query,
       mode: nonEmpty(data.mode),
-      results: rawResults.flatMap((entry, i) => (isRecord(entry) ? [toSearchResult(entry, id, i + 1)] : [])),
-      id,
+      results: rawResults
+        .filter(isRecord)
+        .map(toSearchResult),
+      requestId,
       warnings: Array.isArray(data.warnings)
         ? data.warnings.filter(isRecord).map(toSearchWarning)
         : [],
@@ -1045,14 +1019,13 @@ export class Keenable {
         `could not encode the fetch request: ${err instanceof Error ? err.message : String(err)}. Pass JSON-encodable options.`,
       );
     }
-    const { data, headerId } = await this.request("fetch", { method: "POST", body }, callOptions);
+    const { data, requestId } = await this.request("fetch", { method: "POST", body }, callOptions);
     const entries: unknown[] = Array.isArray(data.results) ? data.results : [];
-    const id = nonEmpty(data.id) ?? headerId;
     return {
       results: entries.flatMap((entry, i) =>
-        isRecord(entry) ? [toPage(entry, String(targets[i] ?? ""), id, i + 1)] : [],
+        isRecord(entry) ? [toPage(entry, String(targets[i] ?? ""))] : [],
       ),
-      id,
+      requestId,
       raw: data,
     };
   }
@@ -1076,7 +1049,7 @@ export class Keenable {
 
   /**
    * Tell Keenable whether a search, fetch, session, monitor or delivery
-   * helped, with `POST /v1/feedback`. Resolves to the feedback's `fb_` id.
+   * helped, with `POST /v1/feedback`. Resolves to the feedback's `fbk_` id.
    *
    * ```ts
    * const response = await keenable.search("rust async runtimes");
@@ -1172,7 +1145,7 @@ export class Keenable {
     url: string = this.url(endpoint),
     extraHeaders: Record<string, string> = {},
     safe = true,
-  ): Promise<ApiReply> {
+  ): Promise<{ data: Record<string, unknown>; requestId?: string; status: number }> {
     const timeoutMs =
       options.timeoutMs === undefined
         ? this.timeoutMs
@@ -1206,7 +1179,7 @@ export class Keenable {
     init: RequestInit,
     timeoutMs: number,
     callerSignal: AbortSignal | undefined,
-  ): Promise<ApiReply> {
+  ): Promise<{ data: Record<string, unknown>; requestId?: string; status: number }> {
     // An already-aborted call sends nothing, whatever the fetch implementation
     // does with the signal; Go's canceled ctx sends nothing either.
     if (callerSignal?.aborted) throw callerSignal.reason;
@@ -1282,12 +1255,7 @@ export class Keenable {
         { requestId },
       );
     }
-    return {
-      data,
-      requestId: nonEmpty(data.request_id) ?? requestId,
-      headerId: requestId,
-      status: response.status,
-    };
+    return { data, requestId: nonEmpty(data.request_id) ?? requestId, status: response.status };
   }
 }
 
