@@ -120,6 +120,9 @@ def test_feedback_without_an_id_in_the_body_returns_empty() -> None:
             {"type": "search", "id": SEARCH_ID},
             [{"id": float("nan"), "rating": "x"}],
         ),
+        ({"type": "search", "id": SEARCH_ID}, 1),
+        ({"type": "search", "id": SEARCH_ID}, {f"{SEARCH_ID}.1"}),
+        ({"type": "search", "id": SEARCH_ID}, iter([])),
     ],
 )
 def test_feedback_refuses_bad_arguments_before_sending(
@@ -129,6 +132,49 @@ def test_feedback_refuses_bad_arguments_before_sending(
     with pytest.raises(KeenableInvalidRequestError):
         client.feedback(target, "negative", results=results)
     assert seen == []
+
+
+def test_feedback_takes_a_tuple_of_results() -> None:
+    client, seen = _client(_accepted, api_key="k")
+    label: FeedbackResultLabel = {"id": f"{SEARCH_ID}.1", "rating": "negative"}
+    client.feedback({"type": "search", "id": SEARCH_ID}, "negative", results=(label,))
+    client.feedback({"type": "search", "id": SEARCH_ID}, "negative", results=())
+    assert json.loads(seen[0].content)["results"] == [dict(label)]
+    assert "results" not in json.loads(seen[1].content)
+
+
+def test_feedback_sends_only_the_wire_fields() -> None:
+    client, seen = _client(_accepted, api_key="k")
+    monitor = {"type": "monitor", "id": "mon_1", "webhook": {"secret": "never-sent"}}
+    label = {"id": "mon_1.1", "rating": "negative", "title": "T"}
+    client.feedback(monitor, "negative", results=[label])
+    assert json.loads(seen[0].content) == {
+        "target": {"type": "monitor", "id": "mon_1"},
+        "rating": "negative",
+        "results": [{"id": "mon_1.1", "rating": "negative"}],
+    }
+
+
+async def test_a_comment_utf8_cannot_encode_is_refused_before_sending() -> None:
+    client, seen = _client(_accepted, api_key="k")
+    with pytest.raises(KeenableInvalidRequestError):
+        client.feedback({"type": "session", "id": "s"}, "negative", comment="\ud800")
+    async_seen: list[httpx.Request] = []
+
+    def record(request: httpx.Request) -> httpx.Response:
+        async_seen.append(request)
+        return _accepted(request)
+
+    async_client = AsyncKeenable(
+        "k",
+        client=httpx.AsyncClient(transport=httpx.MockTransport(record)),
+        max_retries=0,
+    )
+    with pytest.raises(KeenableInvalidRequestError):
+        await async_client.feedback(
+            {"type": "session", "id": "s"}, "negative", comment="\ud800"
+        )
+    assert seen == [] and async_seen == []
 
 
 def test_feedback_retries_a_503_and_raises_the_zdr_refusal(

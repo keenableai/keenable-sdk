@@ -178,12 +178,16 @@ bodies (not a JSON object is an API error), with these fields:
 `/public` variant, and the key is sent only when the client has one. The body
 is `target` and `rating` as given, plus `results` and `comment` as given
 unless they are null, an empty list or `""`, which are left out (Go cannot
-tell an empty value from an unset one, so the others match it). The SDKs check
+tell an empty value from an unset one, so the others match it). Only a
+target's `type` and `id` and a result's `id` and `rating` are sent: other keys
+the caller's object holds (a monitor's webhook secret, when a monitor object is
+passed as the target) never leave the SDK. The SDKs check
 no values: unknown enum values, out-of-range positions and long comments go to
 the API. They refuse, with the invalid-request error and nothing sent, only
 what cannot be the body's shape: a target that is not an object, results that
-are not a list, a result that is not an object, or a value JSON cannot encode
-(`NaN`). Go and Rust types cannot express those and skip them. The returned
+are not a list (Python also takes a tuple), a result that is not an object,
+or a value JSON cannot encode (`NaN`; in TypeScript also a function, symbol or
+`undefined`; in Python also a lone surrogate, which UTF-8 cannot encode). Go and Rust types cannot express those and skip them. The returned
 id is the body's `id` when a string with more than whitespace, kept as sent,
 else `""`; a body that is not a JSON object is an API error. Errors map as in
 Errors above: 403 `feedback_zdr_unsupported` is the authentication error, and

@@ -5721,6 +5721,81 @@
       }
     },
     {
+      "name": "only a target's type and id and a result's id and rating are sent",
+      "keyed": true,
+      "args": {
+        "target": {
+          "type": "monitor",
+          "id": "mon_1",
+          "query": "q",
+          "webhook": {
+            "url": "https://e.com/hook",
+            "secret": "never-sent"
+          }
+        },
+        "rating": "negative",
+        "results": [
+          {
+            "id": "mon_1.1",
+            "rating": "negative",
+            "title": "T",
+            "note": "never-sent"
+          }
+        ],
+        "comment": null
+      },
+      "status": 202,
+      "headers": {},
+      "body": "{\"id\":\"fbk_9\"}",
+      "expect": {
+        "invalid": false,
+        "path": "/v1/feedback",
+        "sent": {
+          "target": {
+            "type": "monitor",
+            "id": "mon_1"
+          },
+          "rating": "negative",
+          "results": [
+            {
+              "id": "mon_1.1",
+              "rating": "negative"
+            }
+          ]
+        },
+        "id": "fbk_9",
+        "error": null
+      },
+      "skip": {}
+    },
+    {
+      "name": "refused: results that are a number",
+      "keyed": true,
+      "args": {
+        "target": {
+          "type": "search",
+          "id": "x"
+        },
+        "rating": "positive",
+        "results": 1,
+        "comment": null
+      },
+      "status": null,
+      "headers": {},
+      "body": null,
+      "expect": {
+        "invalid": true,
+        "path": null,
+        "sent": null,
+        "id": null,
+        "error": null
+      },
+      "skip": {
+        "go": "typed: results is a slice",
+        "rust": "typed: results is a Vec"
+      }
+    },
+    {
       "name": "refused: a result that is not an object",
       "keyed": true,
       "args": {

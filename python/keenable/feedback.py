@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json as jsonlib
-from collections.abc import Iterable, Mapping
+from collections.abc import Mapping, Sequence
 from typing import Literal, TypedDict
 
 from ._json import JSONObject
@@ -38,23 +38,33 @@ class FeedbackResultLabel(TypedDict):
     rating: FeedbackRating | str
 
 
+def _wire(entry: Mapping[str, object], keys: tuple[str, str]) -> dict[str, object]:
+    """Only the wire fields of a target or label, so other keys the caller's
+    mapping holds (a monitor's webhook secret) are never sent."""
+    return {key: entry[key] for key in keys if key in entry}
+
+
 def _feedback_payload(
     target: FeedbackTarget | Mapping[str, object],
     rating: FeedbackRating | str,
-    results: Iterable[FeedbackResultLabel | Mapping[str, object]] | None,
+    results: Sequence[FeedbackResultLabel | Mapping[str, object]] | None,
     comment: str | None,
 ) -> JSONObject:
     """The request body. Values are sent as given for the API to judge; ``None``,
-    an empty ``results`` and an empty ``comment`` are left out."""
+    an empty ``results`` and an empty ``comment`` are left out. A target sends
+    only ``type`` and ``id``, a label only ``id`` and ``rating``."""
     if not isinstance(target, Mapping):
         raise KeenableInvalidRequestError(
             "feedback() needs a target such as "
             '{"type": "search", "id": response.id}, '
             f"got a {type(target).__name__}"
         )
-    payload: dict[str, object] = {"target": dict(target), "rating": rating}
+    payload: dict[str, object] = {
+        "target": _wire(target, ("type", "id")),
+        "rating": rating,
+    }
     if results is not None:
-        if isinstance(results, (str, bytes, Mapping)):
+        if not isinstance(results, (list, tuple)):
             raise KeenableInvalidRequestError(
                 "results must be a list of {id, rating} dicts, "
                 f"got a {type(results).__name__}"
@@ -66,14 +76,17 @@ def _feedback_payload(
                     "each result must be a {id, rating} dict, "
                     f"got a {type(label).__name__}"
                 )
-            labels.append(dict(label))
+            labels.append(_wire(label, ("id", "rating")))
         if labels:
             payload["results"] = labels
     if comment is not None and comment != "":
         payload["comment"] = comment
     try:
-        # Round-trips to plain JSON, so the body is exactly what is sent.
-        decoded: JSONObject = jsonlib.loads(jsonlib.dumps(payload, allow_nan=False))
+        # Encoded as httpx encodes it (UTF-8, no ASCII escapes), so what
+        # httpx cannot send, such as a lone surrogate, fails here.
+        text = jsonlib.dumps(payload, allow_nan=False, ensure_ascii=False)
+        text.encode("utf-8")
+        decoded: JSONObject = jsonlib.loads(text)
     except (TypeError, ValueError) as exc:
         raise KeenableInvalidRequestError(
             f"could not encode the feedback request: {exc}. "

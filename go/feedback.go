@@ -71,13 +71,13 @@ type feedbackBody struct {
 // ("" if the API sent none).
 //
 //	resp, _ := client.Search(ctx, "rust async runtimes", nil)
+//	opts := &keenable.FeedbackOptions{Comment: "#1 is from 2019; I asked for this year."}
+//	if len(resp.Results) > 0 {
+//		opts.Results = []keenable.FeedbackResultLabel{{ID: resp.Results[0].ID, Rating: keenable.FeedbackNegative}}
+//	}
 //	id, err := client.Feedback(ctx,
 //		keenable.FeedbackTarget{Type: keenable.FeedbackTargetSearch, ID: resp.ID},
-//		keenable.FeedbackNegative,
-//		&keenable.FeedbackOptions{
-//			Results: []keenable.FeedbackResultLabel{{ID: resp.Results[0].ID, Rating: keenable.FeedbackNegative}},
-//			Comment: "#1 is from 2019; I asked for this year.",
-//		})
+//		keenable.FeedbackNegative, opts)
 //
 // rating is the verdict on the target as a whole; for a session, whether the
 // task was finished with Keenable's help (send it once, at the end). The same

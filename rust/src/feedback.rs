@@ -1,7 +1,6 @@
 //! Types for [`Client::feedback`](crate::Client::feedback), `POST /v1/feedback`.
 
 use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value};
 
 use crate::client::RequestOptions;
 
@@ -127,35 +126,42 @@ pub struct FeedbackOptions {
 }
 
 /// The request body: target and rating as given, results and comment only
-/// when set.
-pub(crate) fn feedback_body(
-    target: &FeedbackTarget,
-    rating: &str,
-    opts: &FeedbackOptions,
-) -> Map<String, Value> {
-    let mut body = Map::new();
-    body.insert(
-        "target".into(),
-        serde_json::json!({ "type": target.target_type, "id": target.id }),
-    );
-    body.insert("rating".into(), Value::String(rating.to_string()));
-    if !opts.results.is_empty() {
-        let labels = opts
-            .results
-            .iter()
-            .map(|l| serde_json::json!({ "id": l.id, "rating": l.rating }))
-            .collect();
-        body.insert("results".into(), Value::Array(labels));
+/// when set. Field names come from the public types' own `Serialize`.
+#[derive(Debug, Serialize)]
+pub(crate) struct FeedbackBody<'a> {
+    target: &'a FeedbackTarget,
+    rating: &'a str,
+    #[serde(skip_serializing_if = "no_labels")]
+    results: &'a [FeedbackResultLabel],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    comment: Option<&'a str>,
+}
+
+fn no_labels(labels: &&[FeedbackResultLabel]) -> bool {
+    labels.is_empty()
+}
+
+pub(crate) fn feedback_body<'a>(
+    target: &'a FeedbackTarget,
+    rating: &'a str,
+    opts: &'a FeedbackOptions,
+) -> FeedbackBody<'a> {
+    FeedbackBody {
+        target,
+        rating,
+        results: &opts.results,
+        comment: opts.comment.as_deref().filter(|c| !c.is_empty()),
     }
-    if let Some(comment) = opts.comment.as_deref().filter(|c| !c.is_empty()) {
-        body.insert("comment".into(), Value::String(comment.to_string()));
-    }
-    body
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::Value;
+
+    fn body_json(target: &FeedbackTarget, rating: &str, opts: &FeedbackOptions) -> Value {
+        serde_json::to_value(feedback_body(target, rating, opts)).unwrap()
+    }
 
     #[test]
     fn unset_fields_are_left_out() {
@@ -167,9 +173,8 @@ mod tests {
                 ..Default::default()
             },
         ] {
-            let body = feedback_body(&target, feedback_ratings::POSITIVE, &opts);
             assert_eq!(
-                Value::Object(body),
+                body_json(&target, feedback_ratings::POSITIVE, &opts),
                 serde_json::json!({"target": {"type": "session", "id": "run-42"}, "rating": "positive"})
             );
         }
@@ -185,9 +190,8 @@ mod tests {
             comment: Some("#1 is from 2025.".into()),
             ..Default::default()
         };
-        let body = feedback_body(&FeedbackTarget::search("rid"), "negative", &opts);
         assert_eq!(
-            Value::Object(body),
+            body_json(&FeedbackTarget::search("rid"), "negative", &opts),
             serde_json::json!({
                 "target": {"type": "search", "id": "rid"},
                 "rating": "negative",

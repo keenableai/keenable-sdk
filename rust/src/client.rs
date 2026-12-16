@@ -606,10 +606,16 @@ impl Client {
     ///
     /// let response = client.search("rust async runtimes").await?;
     /// let target = FeedbackTarget::search(response.id.clone().unwrap_or_default());
-    /// let first = response.results[0].id.clone().unwrap_or_default();
+    /// let results = response
+    ///     .results
+    ///     .first()
+    ///     .and_then(|r| r.id.clone())
+    ///     .map(FeedbackResultLabel::negative)
+    ///     .into_iter()
+    ///     .collect();
     /// client
     ///     .feedback_with(&target, "negative", &FeedbackOptions {
-    ///         results: vec![FeedbackResultLabel::negative(first)],
+    ///         results,
     ///         comment: Some("#1 is from 2019; I asked for this year.".into()),
     ///         ..Default::default()
     ///     })

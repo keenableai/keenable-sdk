@@ -105,7 +105,29 @@ describe("feedback", () => {
     await expect(
       client.feedback(target, "negative", { results: [{ id: Number.NaN as unknown as string, rating: "negative" }] }),
     ).rejects.toBeInstanceOf(KeenableInvalidRequestError);
+    const notJson: unknown[] = [() => "late", Symbol("s")];
+    for (const comment of notJson) {
+      await expect(
+        client.feedback(target, "negative", { comment: comment as string }),
+      ).rejects.toBeInstanceOf(KeenableInvalidRequestError);
+    }
+    await expect(
+      client.feedback({ type: "search", id: undefined as unknown as string }, "negative"),
+    ).rejects.toBeInstanceOf(KeenableInvalidRequestError);
     expect(seen).toHaveLength(0);
+  });
+
+  it("sends only the wire fields of a target and its results", async () => {
+    const { client, seen } = mockClient(accepted, { apiKey: "k" });
+    const monitor = { type: "monitor", id: "mon_1", webhook: { secret: "whsec_never_sent" } };
+    const label = { id: "mon_1.1", rating: "negative", title: "T" };
+    await client.feedback(monitor, "negative", { results: [label] });
+    expect(sentBody(seen[0]?.init)).toEqual({
+      target: { type: "monitor", id: "mon_1" },
+      rating: "negative",
+      results: [{ id: "mon_1.1", rating: "negative" }],
+    });
+    expect(String(seen[0]?.init.body)).not.toContain("whsec_never_sent");
   });
 
   it("retries a retryable 503 and raises the ZDR refusal", async () => {

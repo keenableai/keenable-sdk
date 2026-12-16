@@ -1811,7 +1811,7 @@ class Keenable(_BaseClient):
         target: FeedbackTarget | Mapping[str, object],
         rating: FeedbackRating | str,
         *,
-        results: Iterable[FeedbackResultLabel | Mapping[str, object]] | None = None,
+        results: Sequence[FeedbackResultLabel | Mapping[str, object]] | None = None,
         comment: str | None = None,
         timeout: float | httpx.Timeout | None = None,
         max_retries: int | None = None,
@@ -1823,10 +1823,11 @@ class Keenable(_BaseClient):
         Example::
 
             response = keenable.search("rust async runtimes")
+            first = response[0].id if len(response) else None
             keenable.feedback(
                 {"type": "search", "id": response.id},
                 "negative",
-                results=[{"id": response[0].id, "rating": "negative"}],
+                results=[{"id": first, "rating": "negative"}] if first else None,
                 comment="#1 is from 2019; I asked for this year.",
             )
 
@@ -2149,7 +2150,7 @@ class AsyncKeenable(_BaseClient):
         target: FeedbackTarget | Mapping[str, object],
         rating: FeedbackRating | str,
         *,
-        results: Iterable[FeedbackResultLabel | Mapping[str, object]] | None = None,
+        results: Sequence[FeedbackResultLabel | Mapping[str, object]] | None = None,
         comment: str | None = None,
         timeout: float | httpx.Timeout | None = None,
         max_retries: int | None = None,

@@ -1053,8 +1053,9 @@ export class Keenable {
    *
    * ```ts
    * const response = await keenable.search("rust async runtimes");
+   * const first = response.results[0]?.id;
    * await keenable.feedback({ type: "search", id: response.id! }, "negative", {
-   *   results: [{ id: response.results[0].id!, rating: "negative" }],
+   *   results: first ? [{ id: first, rating: "negative" }] : [],
    *   comment: "#1 is from 2019; I asked for this year.",
    * });
    * ```
@@ -1076,17 +1077,18 @@ export class Keenable {
         'feedback() needs a target such as { type: "search", id: response.id }',
       );
     }
-    const payload: Record<string, unknown> = { target, rating };
+    const payload: Record<string, unknown> = { target: wireFields(target, ["type", "id"]), rating };
     if (options.results !== undefined && options.results !== null) {
       if (!Array.isArray(options.results)) {
         throw new KeenableInvalidRequestError("results must be an array of { id, rating }");
       }
-      for (const label of options.results as unknown[]) {
+      const labels = (options.results as unknown[]).map((label) => {
         if (!isRecord(label)) {
           throw new KeenableInvalidRequestError("each result must be an object { id, rating }");
         }
-      }
-      if (options.results.length > 0) payload.results = options.results;
+        return wireFields(label, ["id", "rating"]);
+      });
+      if (labels.length > 0) payload.results = labels;
     }
     if (options.comment !== undefined && options.comment !== null && options.comment !== "") {
       payload.comment = options.comment;
@@ -1096,6 +1098,9 @@ export class Keenable {
       body = JSON.stringify(payload, (_key, value: unknown) => {
         if (typeof value === "number" && !Number.isFinite(value)) {
           throw new Error(`${value} is not a JSON number`);
+        }
+        if (value === undefined || typeof value === "function" || typeof value === "symbol") {
+          throw new Error(`a ${typeof value} is not a JSON value`);
         }
         return value;
       });
@@ -1330,6 +1335,18 @@ function nestedTooDeeply(text: string): boolean {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/**
+ * Only the named fields of a feedback target or label, so other properties
+ * the caller's object carries (a monitor's webhook secret) are never sent.
+ */
+function wireFields(source: object, keys: readonly string[]): Record<string, unknown> {
+  const fields: Record<string, unknown> = {};
+  for (const key of keys) {
+    if (key in source) fields[key] = (source as Record<string, unknown>)[key];
+  }
+  return fields;
 }
 
 /**

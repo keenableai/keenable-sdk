@@ -266,13 +266,14 @@ resp, err := client.Search(ctx, "rust async runtimes this year", nil)
 if err != nil {
 	log.Fatal(err)
 }
+opts := &keenable.FeedbackOptions{Comment: "#1 is from 2019; I asked for this year."}
+// Label the first result when there is one; an empty search is rated by its ID alone.
+if len(resp.Results) > 0 {
+	opts.Results = []keenable.FeedbackResultLabel{{ID: resp.Results[0].ID, Rating: keenable.FeedbackNegative}}
+}
 id, err := client.Feedback(ctx,
 	keenable.FeedbackTarget{Type: keenable.FeedbackTargetSearch, ID: resp.ID},
-	keenable.FeedbackNegative,
-	&keenable.FeedbackOptions{
-		Results: []keenable.FeedbackResultLabel{{ID: resp.Results[0].ID, Rating: keenable.FeedbackNegative}}, // the first result
-		Comment: "#1 is from 2019; I asked for this year.",
-	})
+	keenable.FeedbackNegative, opts)
 ```
 
 `Feedback` sends `POST /v1/feedback`, with or without a key, and returns the

@@ -215,10 +215,12 @@ of its URL in the fetch) from 1; pass it to label that result:
 
 ```python
 response = keenable.search("rust async runtimes this year")
+# Label the first result when there is one; an empty search is rated by its id alone.
+first = response[0].id if len(response) else None
 feedback_id = keenable.feedback(
     {"type": "search", "id": response.id},
     "negative",
-    results=[{"id": response[0].id, "rating": "negative"}],  # the first result
+    results=[{"id": first, "rating": "negative"}] if first else None,
     comment="#1 is from 2019; I asked for this year.",
 )
 ```
