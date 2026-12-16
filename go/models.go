@@ -129,6 +129,10 @@ type SearchResult struct {
 	// AcquiredAt is when Keenable indexed the page, in the same form as
 	// PublishedAt.
 	AcquiredAt *string `json:"acquired_at,omitempty"`
+	// ID is this result's id: the search's ID, a dot and the result's rank
+	// from 1, such as "srh_pawn-sip-vector-sad-agua-bower-low-kou.1". Empty
+	// when the API sent none.
+	ID string `json:"id,omitempty"`
 	// Raw is the unmodified JSON object, so new API fields stay reachable.
 	Raw map[string]any `json:"-"`
 }
@@ -144,6 +148,10 @@ type SearchResponse struct {
 	// RequestID is the API's id for this request. Quote it when reporting a
 	// problem. Empty when the API sent none.
 	RequestID string `json:"request_id,omitempty"`
+	// ID is this search's id: "srh_" and eight lowercase words joined by
+	// hyphens, such as "srh_pawn-sip-vector-sad-agua-bower-low-kou". Not the
+	// same value as RequestID. Empty when the API sent none.
+	ID string `json:"id,omitempty"`
 	// Warnings name what the request should change, such as a deprecated
 	// parameter it used; the request was still served. Nil when the API
 	// sent none.
@@ -170,8 +178,12 @@ type FetchResponse struct {
 	Results []Page `json:"results"`
 	// RequestID is the API's id for this request. Quote it when reporting a
 	// problem. Empty when the API sent none.
-	RequestID string         `json:"request_id,omitempty"`
-	Raw       map[string]any `json:"-"`
+	RequestID string `json:"request_id,omitempty"`
+	// ID is this fetch's id: "fch_" and eight lowercase words joined by
+	// hyphens, such as "fch_pawn-sip-vector-sad-agua-bower-low-kou". Not the
+	// same value as RequestID. Empty when the API sent none.
+	ID  string         `json:"id,omitempty"`
+	Raw map[string]any `json:"-"`
 }
 
 // FetchError is why one URL of a [Client.Fetch] call failed, as the API sent it.
@@ -250,6 +262,11 @@ type Page struct {
 	Usage       *Usage         `json:"usage,omitempty"`
 	// Error is set when this URL failed; the other fields are then empty.
 	Error *FetchError `json:"error,omitempty"`
+	// ID is this page's id: the fetch's ID, a dot and the place of its URL
+	// in the call from 1, such as
+	// "fch_pawn-sip-vector-sad-agua-bower-low-kou.2". A failed page has one
+	// too. Empty when the API sent none.
+	ID string `json:"id,omitempty"`
 }
 
 // Cited returns the results ToContext would render, in citation order.
@@ -464,6 +481,7 @@ func searchResponseFromJSON(data map[string]any, query string) *SearchResponse {
 		Query:    q,
 		Mode:     nonEmptyString(data["mode"]),
 		Results:  results,
+		ID:       stringField(data, "id"),
 		Warnings: warnings,
 		Usage:    usageFromJSON(data["usage"]),
 		Raw:      data,
@@ -498,6 +516,7 @@ func searchResultFromJSON(data map[string]any) SearchResult {
 		Description: nonEmptyString(data["description"]),
 		PublishedAt: timestamp(data["published_at"]),
 		AcquiredAt:  timestamp(data["acquired_at"]),
+		ID:          stringField(data, "id"),
 		Raw:         data,
 	}
 }
@@ -521,6 +540,7 @@ func pageFromJSON(data map[string]any, fallbackURL string) *Page {
 		Image:       nonEmptyString(data["image"]),
 		Favicon:     nonEmptyString(data["favicon"]),
 		Stale:       optionalBool(data["stale"]),
+		ID:          stringField(data, "id"),
 	}
 	page.Structured, _ = data["structured"].(map[string]any)
 	decodeField(data["links"], &page.Links)

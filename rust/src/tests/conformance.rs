@@ -343,6 +343,7 @@ async fn responses() {
                 got.insert("query".into(), r.query.clone().into());
                 got.insert("mode".into(), r.mode.clone().into());
                 got.insert("request_id".into(), r.request_id.clone().into());
+                got.insert("id".into(), r.id.clone().into());
                 let results: Vec<Value> = r
                         .results
                         .iter()
@@ -354,6 +355,7 @@ async fn responses() {
                                 "description": x.raw.get("description").and_then(|d| crate::models::non_blank(Some(d))),
                                 "published_at": x.published_at,
                                 "acquired_at": x.acquired_at,
+                                "id": x.id,
                             })
                         })
                         .collect();
@@ -375,6 +377,39 @@ async fn responses() {
         }
     }
     report("responses", failures);
+}
+
+#[tokio::test]
+async fn fetch_ids() {
+    let fixture = fixture();
+    let mut failures = Vec::new();
+    for case in cases(&fixture, "fetch_ids") {
+        let server = start(Script::Replies(vec![reply_for(case)])).await;
+        let client = keyed(&server);
+        let want = &case["expect"];
+        let urls: Vec<&str> = case["urls"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|u| u.as_str().unwrap())
+            .collect();
+        let problem = match client.fetch(urls).await {
+            Ok(r) => {
+                let pages: Vec<Value> = r.results.iter().map(|p| p.id.clone().into()).collect();
+                let got = serde_json::json!({
+                    "id": r.id,
+                    "request_id": r.request_id,
+                    "pages": pages,
+                });
+                (got != *want || server.count() != 1).then(|| format!("got {got}"))
+            }
+            Err(e) => Some(format!("{e:?}")),
+        };
+        if let Some(p) = problem {
+            failures.push(format!("{}: {p}, want {want}", name(case)));
+        }
+    }
+    report("fetch_ids", failures);
 }
 
 #[tokio::test]

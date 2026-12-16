@@ -94,6 +94,18 @@ type conformance struct {
 		Body     string            `json:"body"`
 		Expect   map[string]any    `json:"expect"`
 	} `json:"responses"`
+	FetchIDs []struct {
+		Name    string            `json:"name"`
+		URLs    []string          `json:"urls"`
+		Status  int               `json:"status"`
+		Headers map[string]string `json:"headers"`
+		Body    string            `json:"body"`
+		Expect  struct {
+			ID        *string   `json:"id"`
+			RequestID *string   `json:"request_id"`
+			Pages     []*string `json:"pages"`
+		} `json:"expect"`
+	} `json:"fetch_ids"`
 	Billing []struct {
 		Name    string            `json:"name"`
 		Keyed   bool              `json:"keyed"`
@@ -498,8 +510,8 @@ func TestConformanceResponses(t *testing.T) {
 				t.Fatal(err)
 			}
 			if resp.Query != want["query"] || !ptrEqual(resp.Mode, optional(want["mode"])) ||
-				resp.RequestID != deref(optional(want["request_id"])) {
-				t.Fatalf("got query %q mode %v request id %q, want %v", resp.Query, resp.Mode, resp.RequestID, want)
+				resp.RequestID != deref(optional(want["request_id"])) || resp.ID != deref(optional(want["id"])) {
+				t.Fatalf("got query %q mode %v request id %q id %q, want %v", resp.Query, resp.Mode, resp.RequestID, resp.ID, want)
 			}
 			results := want["results"].([]any)
 			if len(resp.Results) != len(results) {
@@ -511,7 +523,8 @@ func TestConformanceResponses(t *testing.T) {
 				if r.Title != w["title"] || r.URL != w["url"] || r.Snippet != w["snippet"] ||
 					!ptrEqual(r.Description, optional(w["description"])) ||
 					!ptrEqual(r.PublishedAt, optional(w["published_at"])) ||
-					!ptrEqual(r.AcquiredAt, optional(w["acquired_at"])) {
+					!ptrEqual(r.AcquiredAt, optional(w["acquired_at"])) ||
+					r.ID != deref(optional(w["id"])) {
 					t.Fatalf("result %d: got %+v, want %v", i, r, w)
 				}
 			}
@@ -528,6 +541,27 @@ func TestConformanceResponses(t *testing.T) {
 			}
 			if gotUsage, wantUsage := usageJSON(resp.Usage), want["usage"]; !reflect.DeepEqual(gotUsage, wantUsage) {
 				t.Fatalf("usage: got %#v, want %#v", gotUsage, wantUsage)
+			}
+		})
+	}
+}
+
+func TestConformanceFetchIDs(t *testing.T) {
+	for _, tc := range loadConformance(t).FetchIDs {
+		t.Run(tc.Name, func(t *testing.T) {
+			c, n := counted(t, nil, raw(tc.Status, tc.Body, headerList(tc.Headers)...))
+			resp, err := c.Fetch(context.Background(), tc.URLs)
+			if err != nil || n.Load() != 1 {
+				t.Fatalf("err=%v requests=%d", err, n.Load())
+			}
+			want := tc.Expect
+			if resp.ID != deref(want.ID) || resp.RequestID != deref(want.RequestID) || len(resp.Results) != len(want.Pages) {
+				t.Fatalf("got id %q request id %q %d pages, want %+v", resp.ID, resp.RequestID, len(resp.Results), want)
+			}
+			for i, page := range resp.Results {
+				if page.ID != deref(want.Pages[i]) {
+					t.Fatalf("page %d: got id %q, want %v", i, page.ID, want.Pages[i])
+				}
 			}
 		})
 	}

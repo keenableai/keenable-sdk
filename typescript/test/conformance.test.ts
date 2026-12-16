@@ -26,6 +26,7 @@ import type {
   FeedbackTarget,
   Identity,
   KeenableOptions,
+  FetchResponse,
   Money,
   SearchOptions,
   SearchResponse,
@@ -76,6 +77,11 @@ interface Fixture {
     endpoint: "search";
     arg: string;
     expect: Record<string, Json>;
+  })[];
+  fetch_ids: (Reply & {
+    name: string;
+    urls: string[];
+    expect: { id: string | null; request_id: string | null; pages: (string | null)[] };
   })[];
   billing: (Reply & {
     name: string;
@@ -351,6 +357,20 @@ const money = (m: Money) => ({
   currency: m.currency,
 });
 
+describe("fetch ids", () => {
+  it.each(FIXTURE.fetch_ids.map((c) => [c.name, c] as const))("%s", async (_name, c) => {
+    const outcome = await call([c], { maxRetries: 0 }, (client) => client.fetch(c.urls));
+    expect(outcome.error).toBeUndefined();
+    expect(outcome.requests).toHaveLength(1);
+    const r = outcome.result as FetchResponse;
+    expect({
+      id: r.id ?? null,
+      request_id: r.requestId ?? null,
+      pages: r.results.map((page) => page.id ?? null),
+    }).toEqual(c.expect);
+  });
+});
+
 describe("success bodies", () => {
   it.each(FIXTURE.responses.map((c) => [c.name, c] as const))("%s", async (_name, c) => {
     const outcome = await call([c, c], { maxRetries: 0 }, (client) =>
@@ -370,6 +390,7 @@ describe("success bodies", () => {
       query: r.query,
       mode: r.mode ?? null,
       request_id: r.requestId ?? null,
+      id: r.id ?? null,
       results: r.results.map((x) => ({
         title: x.title,
         url: x.url,
@@ -377,6 +398,7 @@ describe("success bodies", () => {
         description: x.description ?? null,
         published_at: x.publishedAt ?? null,
         acquired_at: x.acquiredAt ?? null,
+        id: x.id ?? null,
       })),
       warnings: r.warnings.map((w) => ({ code: w.code, path: w.path, message: w.message })),
       usage: r.usage

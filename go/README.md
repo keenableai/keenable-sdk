@@ -655,6 +655,10 @@ A header whose name is not an HTTP token, or whose value has a CR, LF or NUL, is
 an `InvalidRequestError` too, before anything is sent. `X-API-Key`
 always comes from `APIKey`. `SearchResponse.RequestID` and `FetchResponse.RequestID`
 carry the API's request id; quote it when reporting a problem.
+`SearchResponse.ID` and `FetchResponse.ID` are the response's own id, such as
+`srh_pawn-sip-vector-sad-agua-bower-low-kou` (`fch_` for a fetch), a different
+value from `RequestID`; each `SearchResult.ID` and `Page.ID` is that id, a dot
+and its position from 1 (`srh_pawn-sip-vector-sad-agua-bower-low-kou.1`).
 `SearchResponse.Warnings` lists what the request should change, such as a
 deprecated parameter it used; it is nil otherwise.
 

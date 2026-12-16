@@ -135,10 +135,21 @@ dropped. A number below 1, past `253402300799` (the end of the year 9999, so a
 millisecond value too) or not finite is null, as is a boolean or any other
 type. A search echoes the query the API sent back when it is such a string,
 else the query asked. The request id is the body's, else the trimmed
-`X-Request-Id` header.
+`X-Request-Id` header. The search `id` (`srh_` and eight words) and each
+result's `id` (`<search id>.<n>`) are the body's, read like an optional text
+field; they are a different value from the request id, never read from
+`X-Request-Id` and never built by the SDK.
 `warnings` is the body's list, each object entry kept as `code`, `path` and
 `message`, each the string sent or `""`; any other entry is skipped, and a
 missing or non-list `warnings` is empty.
+
+## Fetch ids (`fetch_ids`)
+
+A fetch's `id` (`fch_` and eight words) and each page's `id` follow the same
+rule as the search ids above: the body's, read like an optional text field,
+never from `X-Request-Id`. A page id is never built by the SDK: a page without
+one has none, even when the fetch has an id, and a page id is kept as sent
+whatever its suffix says about its position.
 
 ## Billing (`billing`)
 

@@ -359,6 +359,12 @@ export class SearchResponse {
   readonly results: SearchResult[];
   /** The API's id for this request. Quote it when reporting a problem. */
   readonly requestId?: string;
+  /**
+   * This search's id: "srh_" and eight lowercase words joined by hyphens,
+   * such as "srh_pawn-sip-vector-sad-agua-bower-low-kou". Not the same value
+   * as `requestId`. Undefined when the API sent none.
+   */
+  readonly id?: string;
   /** What the request should change, such as a deprecated parameter it used. Empty when the API sent none. */
   readonly warnings: SearchWarning[];
   /** What the search cost and, with a key, the balance left after it. Undefined on keyless calls. */
@@ -371,6 +377,7 @@ export class SearchResponse {
     mode?: string;
     results: SearchResult[];
     requestId?: string;
+    id?: string;
     warnings?: SearchWarning[];
     usage?: Usage;
     raw: Record<string, unknown>;
@@ -379,6 +386,7 @@ export class SearchResponse {
     this.mode = init.mode;
     this.results = init.results;
     this.requestId = init.requestId;
+    this.id = init.id;
     this.warnings = init.warnings ?? [];
     this.usage = init.usage;
     this.raw = init.raw;
@@ -479,6 +487,12 @@ export interface FetchResponse {
   results: Page[];
   /** The API's id for this request. Quote it when reporting a problem. */
   requestId?: string;
+  /**
+   * This fetch's id: "fch_" and eight lowercase words joined by hyphens, such
+   * as "fch_pawn-sip-vector-sad-agua-bower-low-kou". Not the same value as
+   * `requestId`. Undefined when the API sent none.
+   */
+  id?: string;
   raw: Record<string, unknown>;
 }
 
@@ -525,6 +539,12 @@ export class Page {
   readonly usage?: Usage;
   /** Set when this URL failed; the other fields are then empty. */
   readonly error?: FetchError;
+  /**
+   * This page's id: the fetch's `id`, a dot and the place of its URL in the
+   * call from 1, such as "fch_pawn-sip-vector-sad-agua-bower-low-kou.2". A
+   * failed page has one too. Undefined when the API sent none.
+   */
+  readonly id?: string;
   readonly raw!: Record<string, unknown>;
 
   constructor(init: Omit<Page, "toContext">) {
@@ -563,6 +583,7 @@ function toSearchResult(data: Record<string, unknown>): SearchResult {
     description: nonEmpty(data.description),
     publishedAt: timestamp(data.published_at),
     acquiredAt: timestamp(data.acquired_at),
+    id: nonEmpty(data.id),
     raw: data,
   };
 }
@@ -593,6 +614,7 @@ function toPage(data: Record<string, unknown>, url: string): Page {
     stale: bool(data.stale),
     usage: toUsage(data.usage),
     error: record(data.error),
+    id: nonEmpty(data.id),
     raw: data,
   });
 }
@@ -982,6 +1004,7 @@ export class Keenable {
         .filter(isRecord)
         .map(toSearchResult),
       requestId,
+      id: nonEmpty(data.id),
       warnings: Array.isArray(data.warnings)
         ? data.warnings.filter(isRecord).map(toSearchWarning)
         : [],
@@ -1026,6 +1049,7 @@ export class Keenable {
         isRecord(entry) ? [toPage(entry, String(targets[i] ?? ""))] : [],
       ),
       requestId,
+      id: nonEmpty(data.id),
       raw: data,
     };
   }

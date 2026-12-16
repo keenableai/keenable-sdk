@@ -455,7 +455,7 @@ func (c *Client) FetchWithOptions(ctx context.Context, urls []string, opts *Fetc
 	if err != nil {
 		return nil, err
 	}
-	resp := &FetchResponse{RequestID: requestID(data, id), Raw: data}
+	resp := &FetchResponse{RequestID: requestID(data, id), ID: stringField(data, "id"), Raw: data}
 	entries, _ := data["results"].([]any)
 	for i, entry := range entries {
 		obj, ok := entry.(map[string]any)

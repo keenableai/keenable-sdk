@@ -275,6 +275,7 @@ async def test_responses(kind: str, case: dict[str, Any], waits: list[float]) ->
         "query": result.query,
         "mode": result.mode,
         "request_id": result.request_id,
+        "id": result.id,
         "results": [
             {
                 "title": r.title,
@@ -283,6 +284,7 @@ async def test_responses(kind: str, case: dict[str, Any], waits: list[float]) ->
                 "description": r.description,
                 "published_at": r.published_at,
                 "acquired_at": r.acquired_at,
+                "id": r.id,
             }
             for r in result.results
         ],
@@ -293,6 +295,28 @@ async def test_responses(kind: str, case: dict[str, Any], waits: list[float]) ->
         "usage": _usage(result.usage),
     }
     assert got == {key: want[key] for key in got}
+
+
+@pytest.mark.parametrize("kind", CLIENTS)
+@pytest.mark.parametrize("case", cases("fetch_ids"))
+async def test_fetch_ids(kind: str, case: dict[str, Any], waits: list[float]) -> None:
+    outcome = await run(
+        kind,
+        [reply(case)],
+        waits,
+        method="fetch",
+        arg=case["urls"],
+        options={"max_retries": 0},
+    )
+    assert outcome.error is None
+    assert len(outcome.requests) == 1
+    result = outcome.result
+    got = {
+        "id": result.id,
+        "request_id": result.request_id,
+        "pages": [page.id for page in result.results],
+    }
+    assert got == case["expect"]
 
 
 def _usage(usage: dict[str, Any] | None) -> dict[str, Any] | None:
@@ -604,6 +628,7 @@ def test_the_fixture_has_every_section() -> None:
         "retry",
         "errors",
         "responses",
+        "fetch_ids",
         "billing",
         "identity",
         "feedback",

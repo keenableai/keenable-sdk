@@ -168,7 +168,39 @@ function responses(): Obj[] {
       status: (item.status as number | undefined) ?? 200,
       headers: headers(item),
       body: bodyText(item, `responses ${name}`),
-      expect: typeof given.error === "string" ? given : { error: null, warnings: [], usage: null, ...given },
+      expect:
+        typeof given.error === "string"
+          ? given
+          : {
+              error: null,
+              id: null,
+              warnings: [],
+              usage: null,
+              ...given,
+              results: (given.results as Obj[]).map((result) => ({ id: null, ...result })),
+            },
+    };
+  });
+}
+
+function fetchIds(): Obj[] {
+  return (load("fetch-ids.json").cases as Obj[]).map((item) => {
+    const name = item.name as string;
+    const urls = item.urls as Json[];
+    if (!Array.isArray(urls) || urls.some((u) => typeof u !== "string")) fail(`fetch_ids ${name}: urls must be a list of strings`);
+    const given = item.expect as Obj;
+    if (!Array.isArray(given.pages)) fail(`fetch_ids ${name}: expect needs pages`);
+    return {
+      name,
+      urls,
+      status: (item.status as number | undefined) ?? 200,
+      headers: headers(item),
+      body: bodyText(item, `fetch_ids ${name}`),
+      expect: {
+        id: (given.id as Json | undefined) ?? null,
+        request_id: (given.request_id as Json | undefined) ?? null,
+        pages: given.pages,
+      },
     };
   });
 }
@@ -451,6 +483,7 @@ export function buildConformance(): string {
     retry: retries(),
     errors: errors(),
     responses: responses(),
+    fetch_ids: fetchIds(),
     billing: billing(),
     identity: identity(),
     feedback: feedback(),
