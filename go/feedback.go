@@ -71,9 +71,10 @@ type feedbackBody struct {
 // ("" if the API sent none).
 //
 //	resp, _ := client.Search(ctx, "rust async runtimes", nil)
-//	opts := &keenable.FeedbackOptions{Comment: "#1 is from 2019; I asked for this year."}
+//	opts := &keenable.FeedbackOptions{Comment: "No results."}
 //	if len(resp.Results) > 0 {
 //		opts.Results = []keenable.FeedbackResultLabel{{ID: resp.Results[0].ID, Rating: keenable.FeedbackNegative}}
+//		opts.Comment = "#1 is from 2019; I asked for this year."
 //	}
 //	id, err := client.Feedback(ctx,
 //		keenable.FeedbackTarget{Type: keenable.FeedbackTargetSearch, ID: resp.ID},

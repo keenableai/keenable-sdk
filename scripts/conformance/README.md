@@ -185,7 +185,7 @@ passed as the target) never leave the SDK. The SDKs check
 no values: unknown enum values, out-of-range positions and long comments go to
 the API. They refuse, with the invalid-request error and nothing sent, only
 what cannot be the body's shape: a target that is not an object, results that
-are not a list (Python also takes a tuple), a result that is not an object,
+are not a list (Python takes any sequence but a string), a result that is not an object,
 or a value JSON cannot encode (`NaN`; in TypeScript also a function, symbol or
 `undefined`; in Python also a lone surrogate, which UTF-8 cannot encode). Go and Rust types cannot express those and skip them. The returned
 id is the body's `id` when a string with more than whitespace, kept as sent,

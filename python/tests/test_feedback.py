@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from collections import UserList
 from collections.abc import Callable
 
 import httpx
@@ -134,9 +135,13 @@ def test_feedback_refuses_bad_arguments_before_sending(
     assert seen == []
 
 
-def test_feedback_takes_a_tuple_of_results() -> None:
+def test_feedback_takes_any_sequence_of_results() -> None:
     client, seen = _client(_accepted, api_key="k")
     label: FeedbackResultLabel = {"id": f"{SEARCH_ID}.1", "rating": "negative"}
+    client.feedback(
+        {"type": "search", "id": SEARCH_ID}, "negative", results=UserList([label])
+    )
+    assert json.loads(seen.pop().content)["results"] == [dict(label)]
     client.feedback({"type": "search", "id": SEARCH_ID}, "negative", results=(label,))
     client.feedback({"type": "search", "id": SEARCH_ID}, "negative", results=())
     assert json.loads(seen[0].content)["results"] == [dict(label)]

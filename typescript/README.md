@@ -249,7 +249,7 @@ const response = await keenable.search("rust async runtimes this year");
 const first = response.results[0]?.id;
 const feedbackId = await keenable.feedback({ type: "search", id: response.id! }, "negative", {
   results: first ? [{ id: first, rating: "negative" }] : [],
-  comment: "#1 is from 2019; I asked for this year.",
+  comment: first ? "#1 is from 2019; I asked for this year." : "No results.",
 });
 ```
 

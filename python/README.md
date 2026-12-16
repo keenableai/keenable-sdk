@@ -221,7 +221,7 @@ feedback_id = keenable.feedback(
     {"type": "search", "id": response.id},
     "negative",
     results=[{"id": first, "rating": "negative"}] if first else None,
-    comment="#1 is from 2019; I asked for this year.",
+    comment="#1 is from 2019; I asked for this year." if first else "No results.",
 )
 ```
 

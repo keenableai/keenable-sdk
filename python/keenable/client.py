@@ -1824,11 +1824,12 @@ class Keenable(_BaseClient):
 
             response = keenable.search("rust async runtimes")
             first = response[0].id if len(response) else None
+            labels = [{"id": first, "rating": "negative"}] if first else None
             keenable.feedback(
                 {"type": "search", "id": response.id},
                 "negative",
-                results=[{"id": first, "rating": "negative"}] if first else None,
-                comment="#1 is from 2019; I asked for this year.",
+                results=labels,
+                comment="#1 is from 2019." if first else "No results.",
             )
 
         The same body sent again within 24 hours returns the first id, so a

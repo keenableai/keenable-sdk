@@ -64,7 +64,9 @@ def _feedback_payload(
         "rating": rating,
     }
     if results is not None:
-        if not isinstance(results, (list, tuple)):
+        if not isinstance(results, Sequence) or isinstance(
+            results, (str, bytes, bytearray)
+        ):
             raise KeenableInvalidRequestError(
                 "results must be a list of {id, rating} dicts, "
                 f"got a {type(results).__name__}"

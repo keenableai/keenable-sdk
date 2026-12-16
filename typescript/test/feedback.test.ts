@@ -114,6 +114,18 @@ describe("feedback", () => {
     await expect(
       client.feedback({ type: "search", id: undefined as unknown as string }, "negative"),
     ).rejects.toBeInstanceOf(KeenableInvalidRequestError);
+    const throwing = {
+      type: "search",
+      get id(): string {
+        throw new Error("no id yet");
+      },
+    };
+    await expect(client.feedback(throwing, "negative")).rejects.toBeInstanceOf(
+      KeenableInvalidRequestError,
+    );
+    await expect(
+      client.feedback(target, "negative", { results: [throwing as unknown as FeedbackResultLabel] }),
+    ).rejects.toBeInstanceOf(KeenableInvalidRequestError);
     expect(seen).toHaveLength(0);
   });
 

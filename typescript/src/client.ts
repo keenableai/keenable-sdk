@@ -1056,7 +1056,7 @@ export class Keenable {
    * const first = response.results[0]?.id;
    * await keenable.feedback({ type: "search", id: response.id! }, "negative", {
    *   results: first ? [{ id: first, rating: "negative" }] : [],
-   *   comment: "#1 is from 2019; I asked for this year.",
+   *   comment: first ? "#1 is from 2019; I asked for this year." : "No results.",
    * });
    * ```
    *
@@ -1077,24 +1077,28 @@ export class Keenable {
         'feedback() needs a target such as { type: "search", id: response.id }',
       );
     }
-    const payload: Record<string, unknown> = { target: wireFields(target, ["type", "id"]), rating };
-    if (options.results !== undefined && options.results !== null) {
-      if (!Array.isArray(options.results)) {
-        throw new KeenableInvalidRequestError("results must be an array of { id, rating }");
-      }
-      const labels = (options.results as unknown[]).map((label) => {
-        if (!isRecord(label)) {
-          throw new KeenableInvalidRequestError("each result must be an object { id, rating }");
-        }
-        return wireFields(label, ["id", "rating"]);
-      });
-      if (labels.length > 0) payload.results = labels;
+    if (
+      options.results !== undefined &&
+      options.results !== null &&
+      !Array.isArray(options.results)
+    ) {
+      throw new KeenableInvalidRequestError("results must be an array of { id, rating }");
     }
-    if (options.comment !== undefined && options.comment !== null && options.comment !== "") {
-      payload.comment = options.comment;
+    for (const label of (options.results ?? []) as unknown[]) {
+      if (!isRecord(label)) {
+        throw new KeenableInvalidRequestError("each result must be an object { id, rating }");
+      }
     }
     let body: string;
     try {
+      const payload: Record<string, unknown> = { target: wireFields(target, ["type", "id"]), rating };
+      const labels = ((options.results ?? []) as object[]).map((label) =>
+        wireFields(label, ["id", "rating"]),
+      );
+      if (labels.length > 0) payload.results = labels;
+      if (options.comment !== undefined && options.comment !== null && options.comment !== "") {
+        payload.comment = options.comment;
+      }
       body = JSON.stringify(payload, (_key, value: unknown) => {
         if (typeof value === "number" && !Number.isFinite(value)) {
           throw new Error(`${value} is not a JSON number`);

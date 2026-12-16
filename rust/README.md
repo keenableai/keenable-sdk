@@ -235,17 +235,22 @@ use keenable::{FeedbackOptions, FeedbackResultLabel, FeedbackTarget};
 let response = client.search("rust async runtimes this year").await?;
 let target = FeedbackTarget::search(response.id.clone().unwrap_or_default());
 // Label the first result when there is one; an empty search is rated by its id alone.
-let results = response
+let results: Vec<FeedbackResultLabel> = response
     .results
     .first()
     .and_then(|r| r.id.clone())
     .map(FeedbackResultLabel::negative)
     .into_iter()
     .collect();
+let comment = if results.is_empty() {
+    "No results."
+} else {
+    "#1 is from 2019; I asked for this year."
+};
 let feedback_id = client
     .feedback_with(&target, "negative", &FeedbackOptions {
         results,
-        comment: Some("#1 is from 2019; I asked for this year.".into()),
+        comment: Some(comment.into()),
         ..Default::default()
     })
     .await?;
