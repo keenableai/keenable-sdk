@@ -12,7 +12,10 @@ use super::server::{deadline_server, start, Reply, Script, Server};
 use super::*;
 use crate::retry::retry_after_at;
 use crate::test_hooks::{start_recording, take_waits};
-use crate::{Client, Error, FetchOptions, Options, RequestOptions, SearchOptions};
+use crate::{
+    Client, Error, FeedbackOptions, FeedbackResultLabel, FeedbackTarget, FetchOptions, Options,
+    RequestOptions, SearchOptions,
+};
 
 fn fixture() -> Value {
     load_fixture("conformance.json")
@@ -461,6 +464,80 @@ async fn billing() {
         }
     }
     report("billing", failures);
+}
+
+#[tokio::test]
+async fn feedback() {
+    let fixture = fixture();
+    let mut failures = Vec::new();
+    for case in cases(&fixture, "feedback") {
+        if skipped(case).is_some() {
+            continue;
+        }
+        let want = &case["expect"];
+        if want["invalid"].as_bool() == Some(true) {
+            failures.push(format!(
+                "{}: Rust refuses nothing before sending feedback; skip it",
+                name(case)
+            ));
+            continue;
+        }
+        let args = &case["args"];
+        let target: FeedbackTarget = serde_json::from_value(args["target"].clone()).unwrap();
+        let results: Vec<FeedbackResultLabel> = if args["results"].is_null() {
+            Vec::new()
+        } else {
+            serde_json::from_value(args["results"].clone()).unwrap()
+        };
+        let opts = FeedbackOptions {
+            results,
+            comment: args["comment"].as_str().map(str::to_string),
+            ..Default::default()
+        };
+        let server = start(Script::Replies(vec![reply_for(case)])).await;
+        let keyed_case = case["keyed"].as_bool().unwrap();
+        let client = Client::with_options(Options {
+            api_key: Some(if keyed_case { "k" } else { "" }.into()),
+            base_url: Some(server.base_url.clone()),
+            max_retries: Some(0),
+            ..Default::default()
+        })
+        .unwrap();
+        let result = client
+            .feedback_with(&target, args["rating"].as_str().unwrap(), &opts)
+            .await;
+        let seen = server.requests();
+        let sent_ok = seen.len() == 1
+            && seen[0].method == "POST"
+            && Some(seen[0].path.as_str()) == want["path"].as_str()
+            && seen[0].query.is_empty()
+            && serde_json::from_slice::<Value>(&seen[0].body).ok().as_ref() == Some(&want["sent"])
+            && seen[0].header("X-API-Key") == keyed_case.then_some("k");
+        let problem = if !sent_ok {
+            Some(format!(
+                "sent {:?}",
+                seen.iter()
+                    .map(|r| (
+                        r.method.clone(),
+                        r.path.clone(),
+                        String::from_utf8_lossy(&r.body).to_string()
+                    ))
+                    .collect::<Vec<_>>()
+            ))
+        } else {
+            match (result, want["error"].as_str()) {
+                (Err(e), Some(kind)) => (!kind_matches(&e, kind)).then(|| format!("{e:?}")),
+                (Ok(id), None) => {
+                    (Some(id.as_str()) != want["id"].as_str()).then(|| format!("got id {id:?}"))
+                }
+                (got, _) => Some(format!("{got:?}")),
+            }
+        };
+        if let Some(p) = problem {
+            failures.push(format!("{}: {p}, want {want}", name(case)));
+        }
+    }
+    report("feedback", failures);
 }
 
 #[tokio::test]

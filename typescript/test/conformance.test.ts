@@ -22,6 +22,8 @@ import {
 } from "../src/index.js";
 import type {
   Billing,
+  FeedbackResultLabel,
+  FeedbackTarget,
   Identity,
   KeenableOptions,
   FetchResponse,
@@ -92,6 +94,16 @@ interface Fixture {
     keyed: boolean;
     expect: { path: string | null; error: string | null; request_id: string | null; identity: Json };
   })[];
+  feedback: {
+    name: string;
+    keyed: boolean;
+    args: { target: Json; rating: Json; results: Json; comment: Json };
+    status: number | null;
+    headers: Record<string, string>;
+    body: string | null;
+    expect: { invalid: boolean; path: string | null; sent: Json; id: string | null; error: string | null };
+    skip: Record<string, string>;
+  }[];
   options: {
     name: string;
     option: "max_retries" | "timeout" | "headers" | "query" | "url" | "disable_cards";
@@ -442,6 +454,54 @@ describe("billing", () => {
         as_of: b.account.asOf,
       },
     }).toEqual(c.expect.billing);
+  });
+});
+
+describe("feedback", () => {
+  /** A fixture value at every depth, with {"$float": "NaN"} read as NaN. */
+  const deep = (v: Json): unknown => {
+    if (Array.isArray(v)) return v.map(deep);
+    if (v !== null && typeof v === "object") {
+      if (typeof v.$float === "string") return Number(v.$float);
+      return Object.fromEntries(Object.entries(v).map(([k, item]) => [k, deep(item)]));
+    }
+    return v;
+  };
+  const run = FIXTURE.feedback.filter((c) => !("typescript" in c.skip));
+  it.each(run.map((c) => [c.name, c] as const))("%s", async (_name, c) => {
+    const replies: Reply[] =
+      c.body === null ? [] : [{ status: c.status ?? 200, headers: c.headers, body: c.body }];
+    const outcome = await call(replies, { apiKey: c.keyed ? "k" : "", maxRetries: 0 }, (client) =>
+      client.feedback(
+        deep(c.args.target) as FeedbackTarget,
+        deep(c.args.rating) as string,
+        {
+          results: deep(c.args.results) as FeedbackResultLabel[] | null,
+          comment: deep(c.args.comment) as string | null,
+        },
+      ),
+    );
+    if (c.expect.invalid) {
+      expect(outcome.error).toBeInstanceOf(KeenableInvalidRequestError);
+      expect(outcome.requests).toHaveLength(0);
+      return;
+    }
+    expect(outcome.requests).toHaveLength(1);
+    const { url, init } = outcome.requests[0]!;
+    const sent = new URL(url);
+    expect(init.method).toBe("POST");
+    expect(sent.pathname).toBe(c.expect.path);
+    expect(sent.search).toBe("");
+    expect(JSON.parse(String(init.body))).toEqual(c.expect.sent);
+    expect(new Headers(init.headers).get("X-API-Key")).toBe(c.keyed ? "k" : null);
+    if (c.expect.error !== null) {
+      const kind = KINDS[c.expect.error];
+      if (!kind) throw new Error(`unknown kind ${c.expect.error}`);
+      expect(outcome.error).toBeInstanceOf(kind);
+      return;
+    }
+    expect(outcome.error).toBeUndefined();
+    expect(outcome.result).toBe(c.expect.id);
   });
 });
 

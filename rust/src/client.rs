@@ -9,6 +9,7 @@ use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
 use serde_json::{Map, Value};
 
 use crate::error::{ApiError, ConnectionError, Error, RateLimitError, RateLimitInfo, Result};
+use crate::feedback::{feedback_body, FeedbackOptions, FeedbackTarget};
 use crate::guard::{reject_private_fetch_target, resolve_base_url};
 use crate::models::{
     billing_from_json, identity_from_json, non_blank, page_from_json, safe_count,
@@ -42,7 +43,8 @@ pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
 pub const DEFAULT_MAX_RETRIES: u32 = 2;
 
 /// The endpoints with a `/public` keyless variant. `endpoint_url` adds the
-/// suffix to no other: billing has one path with and without a key.
+/// suffix to no other: billing and feedback have one path with and without a
+/// key.
 const PUBLIC_VARIANT: [&str; 2] = ["search", "fetch"];
 
 const DEFAULT_CLIENT_SOURCE: &str = "Keenable SDK";
@@ -593,6 +595,73 @@ impl Client {
             .send_url(reqwest::Method::GET, url, None, &HashMap::new(), opts, true)
             .await?;
         Ok(identity_from_json(data, id))
+    }
+
+    /// Tells Keenable whether a search, fetch, session, monitor or delivery
+    /// helped, with `POST /v1/feedback`, and returns the feedback's `fbk_` id
+    /// (`""` if the API sent none).
+    ///
+    /// ```no_run
+    /// # async fn run(client: keenable::Client) -> keenable::Result<()> {
+    /// use keenable::{FeedbackOptions, FeedbackResultLabel, FeedbackTarget};
+    ///
+    /// let response = client.search("rust async runtimes").await?;
+    /// let target = FeedbackTarget::search(response.id.clone().unwrap_or_default());
+    /// let results: Vec<FeedbackResultLabel> = response
+    ///     .results
+    ///     .first()
+    ///     .and_then(|r| r.id.clone())
+    ///     .map(FeedbackResultLabel::negative)
+    ///     .into_iter()
+    ///     .collect();
+    /// let comment = if response.results.is_empty() {
+    ///     "No results."
+    /// } else {
+    ///     "#1 is from 2019; I asked for this year."
+    /// };
+    /// client
+    ///     .feedback_with(&target, "negative", &FeedbackOptions {
+    ///         results,
+    ///         comment: Some(comment.into()),
+    ///         ..Default::default()
+    ///     })
+    ///     .await?;
+    /// # Ok(())
+    /// # }
+    /// ```
+    ///
+    /// `rating` is the verdict on the target as a whole; for a session,
+    /// whether the task was finished with Keenable's help (send it once, at
+    /// the end). The same body sent again within 24 hours returns the first
+    /// id, so a retry never stores it twice. The API checks every value; this
+    /// SDK sends them as given. Organizations with zero data retention cannot
+    /// send feedback: the API answers 403 `feedback_zdr_unsupported`, an
+    /// [`Error::Auth`]. The path is the same with and without a key.
+    pub async fn feedback(&self, target: &FeedbackTarget, rating: &str) -> Result<String> {
+        self.feedback_with(target, rating, &FeedbackOptions::default())
+            .await
+    }
+
+    /// [`Client::feedback`] with results, a comment and per-call settings.
+    pub async fn feedback_with(
+        &self,
+        target: &FeedbackTarget,
+        rating: &str,
+        opts: &FeedbackOptions,
+    ) -> Result<String> {
+        let body = serde_json::to_vec(&feedback_body(target, rating, opts))
+            .map_err(|e| Error::invalid(format!("could not encode the feedback request: {e}")))?;
+        // The same path with and without a key: feedback has no /public variant.
+        let (data, _) = self
+            .send(
+                reqwest::Method::POST,
+                "feedback",
+                Some(body),
+                Vec::new(),
+                &opts.request,
+            )
+            .await?;
+        Ok(non_blank(data.get("id")).unwrap_or_default())
     }
 
     /// The endpoint URL: its `/public` variant when keyless and it has one.

@@ -365,6 +365,52 @@ async def test_billing(kind: str, case: dict[str, Any], waits: list[float]) -> N
     assert result.request_id == want["request_id"]
 
 
+def deep_value(raw: Any) -> Any:
+    """``value`` applied at every depth."""
+    if isinstance(raw, list):
+        return [deep_value(item) for item in raw]
+    if isinstance(raw, dict) and set(raw) != {"$float"}:
+        return {key: deep_value(item) for key, item in raw.items()}
+    return value(raw)
+
+
+@pytest.mark.parametrize("kind", CLIENTS)
+@pytest.mark.parametrize("case", cases("feedback"))
+async def test_feedback(kind: str, case: dict[str, Any], waits: list[float]) -> None:
+    args = deep_value(case["args"])
+    want = case["expect"]
+    outcome = await run(
+        kind,
+        [] if want["invalid"] else [reply(case)],
+        waits,
+        method="feedback",
+        arg=args["target"],
+        options={"api_key": "k" if case["keyed"] else "", "max_retries": 0},
+        call={
+            "rating": args["rating"],
+            "results": args["results"],
+            "comment": args["comment"],
+        },
+    )
+
+    if want["invalid"]:
+        assert type(outcome.error) is KeenableInvalidRequestError
+        assert outcome.requests == []
+        return
+    assert len(outcome.requests) == 1
+    request = outcome.requests[0]
+    assert request.method == "POST"
+    assert request.url.path == want["path"]
+    assert request.url.query == b""
+    assert json.loads(request.content) == want["sent"]
+    assert request.headers.get("X-API-Key") == ("k" if case["keyed"] else None)
+    if want["error"] is not None:
+        assert type(outcome.error) is KINDS[want["error"]]
+        return
+    assert outcome.error is None
+    assert outcome.result == want["id"]
+
+
 @pytest.mark.parametrize("kind", CLIENTS)
 @pytest.mark.parametrize("case", cases("identity"))
 async def test_identity(kind: str, case: dict[str, Any], waits: list[float]) -> None:
@@ -585,6 +631,7 @@ def test_the_fixture_has_every_section() -> None:
         "fetch_ids",
         "billing",
         "identity",
+        "feedback",
         "options",
         "search_body",
         "session_id",
