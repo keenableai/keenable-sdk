@@ -36,6 +36,18 @@
     "since": "2026-11"
   },
   {
+    "code": "attachment_too_large",
+    "type": "invalid_request_error",
+    "status": 413,
+    "title": "Attachment too large",
+    "summary": "A file attached to a form upload is larger than the per-file limit; \"details.max_bytes\" gives the limit.",
+    "fix": "Shrink or remove the file so it fits under \"details.max_bytes\", then submit again.",
+    "retryable": false,
+    "docs_anchor": "attachment-too-large",
+    "docs_url": "https://docs.keenable.ai/errors#attachment-too-large",
+    "since": "2026-11"
+  },
+  {
     "code": "auth_internal_error",
     "type": "api_error",
     "status": 500,
@@ -153,6 +165,18 @@
     "retryable": false,
     "docs_anchor": "company-email-required",
     "docs_url": "https://docs.keenable.ai/errors#company-email-required",
+    "since": "2026-11"
+  },
+  {
+    "code": "contact_delivery_failed",
+    "type": "api_error",
+    "status": 502,
+    "title": "Contact message not delivered",
+    "summary": "The mail provider did not accept the contact form message, so it was not sent.",
+    "fix": "Submit the form again in a minute, or email the support inbox named in the fix.",
+    "retryable": true,
+    "docs_anchor": "contact-delivery-failed",
+    "docs_url": "https://docs.keenable.ai/errors#contact-delivery-failed",
     "since": "2026-11"
   },
   {
@@ -292,8 +316,8 @@
     "type": "invalid_request_error",
     "status": 400,
     "title": "Feedback contains a secret",
-    "summary": "The comment or target.id looks like it contains an API key, an access token or another credential.",
-    "fix": "Remove the key or token from comment and target.id (describe the problem without it), then retry. Nothing was stored.",
+    "summary": "The comment, target.id or a result id in results looks like it contains an API key, an access token or another credential.",
+    "fix": "Remove the key or token from the field that param names (describe the problem without it), then retry. Nothing was stored.",
     "retryable": false,
     "docs_anchor": "feedback-contains-secret",
     "docs_url": "https://docs.keenable.ai/errors#feedback-contains-secret",
@@ -304,8 +328,8 @@
     "type": "invalid_request_error",
     "status": 404,
     "title": "Feedback target not found",
-    "summary": "The monitor or delivery named in target.id does not exist or does not belong to the caller.",
-    "fix": "Check target.id: send the id of a monitor (mon_...) or delivery (dlv_...) your own organization owns, with the same API key, and retry. Retrying the same id returns the same 404.",
+    "summary": "Keenable has no record of the target named in target.id: a session with no call in the last 30 days, a search or fetch older than 7 days or never returned, a call made before feedback was on for the organization, or a monitor or delivery that does not exist or does not belong to the caller.",
+    "fix": "Check target.id: send the id exactly as Keenable returned it (srh_..., fch_..., tmc_..., a session id, mon_... or dlv_...), with the same API key as the rated call, within 7 days of a search or fetch and 30 days of a session's latest call. Retrying the same id returns the same 404.",
     "retryable": false,
     "docs_anchor": "feedback-target-not-found",
     "docs_url": "https://docs.keenable.ai/errors#feedback-target-not-found",
@@ -316,7 +340,7 @@
     "type": "api_error",
     "status": 503,
     "title": "Feedback temporarily unavailable",
-    "summary": "The feedback could not be stored just now, or the monitor or delivery it names could not be checked.",
+    "summary": "The feedback could not be stored just now, or the target or its data policy could not be checked.",
     "fix": "Nothing was stored. Wait for Retry-After and send the same request again; a repeat of a stored request returns the first id, so retrying is safe.",
     "retryable": true,
     "docs_anchor": "feedback-unavailable",
@@ -328,8 +352,8 @@
     "type": "permission_error",
     "status": 403,
     "title": "Feedback not stored under zero data retention",
-    "summary": "Feedback was refused because it would be stored: the organization runs under zero data retention, the request asked for it in the X-Keenable-Data-Policy header, or the rated session ran under it.",
-    "fix": "Feedback is stored, so it is not taken under zero data retention. Nothing was stored. Retrying the same request returns the same 403; send feedback only on calls and sessions that ran under standard retention.",
+    "summary": "Feedback was refused because it would be stored: the organization runs under zero data retention, the request asked for it in the X-Keenable-Data-Policy header, or the rated session, search or fetch ran under it.",
+    "fix": "Feedback is stored, so it is not taken under zero data retention. Nothing was stored. Retrying the same request returns the same 403; send feedback only on sessions, searches and fetches that ran under standard retention.",
     "retryable": false,
     "docs_anchor": "feedback-zdr-unsupported",
     "docs_url": "https://docs.keenable.ai/errors#feedback-zdr-unsupported",
@@ -525,6 +549,30 @@
     "retryable": false,
     "docs_anchor": "invalid-session-token",
     "docs_url": "https://docs.keenable.ai/errors#invalid-session-token",
+    "since": "2026-11"
+  },
+  {
+    "code": "invalid_upload",
+    "type": "invalid_request_error",
+    "status": 400,
+    "title": "Invalid upload",
+    "summary": "The multipart form could not be read, or a file was sent in a field that does not take files.",
+    "fix": "Send the form fields as text and attach files under \"files\" only, then submit again.",
+    "retryable": false,
+    "docs_anchor": "invalid-upload",
+    "docs_url": "https://docs.keenable.ai/errors#invalid-upload",
+    "since": "2026-11"
+  },
+  {
+    "code": "keyless_monthly_budget_exhausted",
+    "type": "rate_limit_error",
+    "status": 429,
+    "title": "Rate limit exceeded",
+    "summary": "Keyless requests from this IP address (IPv6: its /64) used the keyless budget for the last 30 days at list price, shared by /v1/search/public, /v1/fetch/public and MCP.",
+    "fix": "Wait until the time in the message (Retry-After); a retry sooner returns 429 again. To continue now, create a free API key at https://app.keenable.ai/console/api-keys and call /v1/search or /v1/fetch with it in the X-API-Key header. No account yet? Sign up at https://app.keenable.ai/signup: the free API key includes 100,000 requests a month.",
+    "retryable": true,
+    "docs_anchor": "keyless-monthly-budget-exhausted",
+    "docs_url": "https://docs.keenable.ai/errors#keyless-monthly-budget-exhausted",
     "since": "2026-11"
   },
   {
@@ -1312,9 +1360,9 @@
     "type": "target_error",
     "status": 502,
     "title": "Bad gateway",
-    "summary": "The fetcher could not reach the page.",
-    "fix": "The fetcher could not reach the page: a connection, DNS or TLS failure, or a server error on the site. This is often transient: wait a few seconds and retry up to 3 times, then try another URL.",
-    "retryable": true,
+    "summary": "Keenable could not get the page from this site with any of its fetchers.",
+    "fix": "Every fetcher Keenable tried failed to reach the site or got a server error from it: a connection, DNS or TLS failure, or a 5xx from the site. Sending the same URL again right away usually fails the same way. Fetch another source for the same content, or try this URL again later.",
+    "retryable": false,
     "docs_anchor": "target-unreachable",
     "docs_url": "https://docs.keenable.ai/errors#target-unreachable",
     "since": "2026-11"
@@ -1353,6 +1401,18 @@
     "retryable": true,
     "docs_anchor": "time-machine-versions-unavailable",
     "docs_url": "https://docs.keenable.ai/errors#time-machine-versions-unavailable",
+    "since": "2026-11"
+  },
+  {
+    "code": "too_many_attachments",
+    "type": "invalid_request_error",
+    "status": 400,
+    "title": "Too many attachments",
+    "summary": "A form upload carried more files than allowed; \"details.max_files\" gives the limit.",
+    "fix": "Remove files until there are no more than \"details.max_files\", then submit again.",
+    "retryable": false,
+    "docs_anchor": "too-many-attachments",
+    "docs_url": "https://docs.keenable.ai/errors#too-many-attachments",
     "since": "2026-11"
   },
   {
