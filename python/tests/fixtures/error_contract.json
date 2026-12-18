@@ -3972,8 +3972,8 @@
         "error": "Bad gateway",
         "type": "target_error",
         "code": "target_unreachable",
-        "message": "The site did not answer the fetcher, even after Keenable retried.",
-        "fix": "The site did not answer: a connection, DNS or TLS failure, or a server error on the site. Keenable already retried it, so sending the same URL again right away usually fails the same way. Fetch another source for the same content, or try this URL again later.",
+        "message": "Keenable could not get the page from this site with any of its fetchers.",
+        "fix": "Every fetcher Keenable tried failed to reach the site or got a server error from it: a connection, DNS or TLS failure, or a 5xx from the site. Sending the same URL again right away usually fails the same way. Fetch another source for the same content, or try this URL again later.",
         "docs_url": "https://docs.keenable.ai/errors#target-unreachable",
         "request_id": "req-target_unreachable",
         "retryable": false
@@ -3987,9 +3987,9 @@
         "retry_after_seconds": null,
         "request_id": "req-target_unreachable",
         "param": null,
-        "fix": "The site did not answer: a connection, DNS or TLS failure, or a server error on the site. Keenable already retried it, so sending the same URL again right away usually fails the same way. Fetch another source for the same content, or try this URL again later.",
+        "fix": "Every fetcher Keenable tried failed to reach the site or got a server error from it: a connection, DNS or TLS failure, or a 5xx from the site. Sending the same URL again right away usually fails the same way. Fetch another source for the same content, or try this URL again later.",
         "limit": null,
-        "message_contains": "The site did not answer the fetcher, even after Keenable retried.",
+        "message_contains": "Keenable could not get the page from this site with any of its fetchers.",
         "absent": [
           "https://docs.keenable.ai/errors#target-unreachable"
         ]
