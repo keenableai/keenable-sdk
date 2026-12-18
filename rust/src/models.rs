@@ -30,6 +30,10 @@ pub struct SearchResult {
     pub published_at: Option<String>,
     /// When Keenable indexed the page, in the same form as `published_at`.
     pub acquired_at: Option<String>,
+    /// This result's id: the search's id, a dot and the result's rank from
+    /// 1, such as `srh_pawn-sip-vector-sad-agua-bower-low-kou.1`. `None` when
+    /// the API sent none.
+    pub id: Option<String>,
     /// The unmodified JSON object, so new API fields stay reachable.
     #[serde(skip)]
     pub raw: Map<String, Value>,
@@ -51,6 +55,10 @@ pub struct SearchResponse {
     pub results: Vec<SearchResult>,
     /// The API's id for this request. Quote it when reporting a problem.
     pub request_id: Option<String>,
+    /// This search's id: `srh_` and eight lowercase words joined by hyphens,
+    /// such as `srh_pawn-sip-vector-sad-agua-bower-low-kou`. Not the same
+    /// value as `request_id`. `None` when the API sent none.
+    pub id: Option<String>,
     /// What the request should change, such as a deprecated parameter it
     /// used; the request was still served. Empty when the API sent none.
     pub warnings: Vec<SearchWarning>,
@@ -83,6 +91,10 @@ pub struct FetchResponse {
     pub results: Vec<Page>,
     /// The API's id for this request. Quote it when reporting a problem.
     pub request_id: Option<String>,
+    /// This fetch's id: `fch_` and eight lowercase words joined by hyphens,
+    /// such as `fch_pawn-sip-vector-sad-agua-bower-low-kou`. Not the same
+    /// value as `request_id`. `None` when the API sent none.
+    pub id: Option<String>,
     /// The unmodified JSON body.
     #[serde(skip)]
     pub raw: Map<String, Value>,
@@ -204,6 +216,10 @@ pub struct Page {
     pub usage: Option<Usage>,
     /// Set when this URL failed; the other fields are then empty.
     pub error: Option<FetchError>,
+    /// This page's id: the fetch's id, a dot and the place of its URL in the
+    /// call from 1, such as `fch_pawn-sip-vector-sad-agua-bower-low-kou.2`. A
+    /// failed page has one too. `None` when the API sent none.
+    pub id: Option<String>,
     /// The unmodified JSON object.
     #[serde(skip)]
     pub raw: Map<String, Value>,
@@ -502,6 +518,7 @@ pub(crate) fn search_response_from_json(
                 snippet: as_string(obj.get("snippet")),
                 published_at: timestamp(obj.get("published_at")),
                 acquired_at: timestamp(obj.get("acquired_at")),
+                id: non_blank(obj.get("id")),
                 raw: obj.clone(),
             })
             .collect(),
@@ -524,6 +541,7 @@ pub(crate) fn search_response_from_json(
         mode: non_blank(data.get("mode")),
         results,
         request_id: non_blank(data.get("request_id")).or(header_request_id),
+        id: non_blank(data.get("id")),
         warnings,
         usage: usage_from_json(data.get("usage")),
         raw: data,
@@ -573,6 +591,7 @@ pub(crate) fn page_from_json(data: Map<String, Value>, fallback_url: &str) -> Pa
             .get("error")
             .and_then(Value::as_object)
             .map(fetch_error),
+        id: non_blank(data.get("id")),
         raw: data,
     }
 }
@@ -607,6 +626,7 @@ mod tests {
             snippet: snippet.into(),
             published_at: None,
             acquired_at: None,
+            id: None,
             raw: Map::new(),
         }
     }
@@ -617,6 +637,7 @@ mod tests {
             mode: None,
             results,
             request_id: None,
+            id: None,
             warnings: Vec::new(),
             usage: None,
             raw: Map::new(),

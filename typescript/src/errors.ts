@@ -131,7 +131,13 @@ function docsUrlFor(sent: unknown, code: unknown): string | undefined {
  * `(code: <code>)` and `(request_id: <requestId>)` when the API sent them.
  */
 export class KeenableAPIError extends KeenableError implements KeenableAPIErrorDetails {
+  /** The HTTP status code of the response. */
   readonly statusCode: number;
+  /**
+   * The error detail, not the raw body: the first non-blank `message`, `error`
+   * or `detail` string of a JSON object body, else the trimmed text of a
+   * non-JSON body. `undefined` when neither has any.
+   */
   readonly body?: string;
   readonly code?: string;
   readonly type?: KeenableErrorType | (string & {});

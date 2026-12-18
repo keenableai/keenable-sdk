@@ -317,6 +317,10 @@ func TestALocalErrorNamesTheArgumentAtFault(t *testing.T) {
 	if !errors.As(err, &bad) || bad.Param != "session_id" {
 		t.Fatalf("%#v", err)
 	}
+	_, err = c.Search(context.Background(), "q", &keenable.SearchOptions{ClientModel: "caf\u00e9"})
+	if !errors.As(err, &bad) || bad.Param != "client_model" {
+		t.Fatalf("%#v", err)
+	}
 }
 
 func contractCaseNamed(t *testing.T, name string) contractCase {

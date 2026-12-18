@@ -397,6 +397,11 @@ class SearchResult:
     """The unmodified JSON object, so new API fields are reachable before this
     SDK models them."""
 
+    id: str | None = None
+    """This result's id: the search's :attr:`SearchResponse.id`, a dot and the
+    result's rank from 1, such as ``"srh_pawn-sip-vector-sad-agua-bower-low-kou.1"``.
+    None when the API sent none."""
+
     @classmethod
     def _from_json(cls, data: JSONObject) -> SearchResult:
         return cls(
@@ -407,6 +412,7 @@ class SearchResult:
             published_at=_timestamp_or_none(data.get("published_at")),
             acquired_at=_timestamp_or_none(data.get("acquired_at")),
             raw=data,
+            id=_str_or_none(data.get("id")),
         )
 
 
@@ -448,9 +454,13 @@ class SearchResponse:
     """The result set for one :meth:`Keenable.search` call."""
 
     query: str
+    """The query as the API ran it."""
     results: list[SearchResult]
+    """The ranked results, best first. Iterating the response yields these."""
     mode: str | None = None
+    """The search mode the API used, when it said."""
     raw: JSONObject = field(default_factory=dict, repr=False)
+    """The response body as the API sent it, for fields the SDK does not model."""
     request_id: str | None = None
     """The API's id for this request. Quote it when reporting a problem."""
     warnings: list[SearchWarning] = field(default_factory=list)
@@ -464,6 +474,10 @@ class SearchResponse:
     ``Decimal(usage["cost"]["amount_decimal"])``, not the float ``amount``.
     A ``cost`` or ``balance`` that is not an object is left out. None on
     keyless calls."""
+    id: str | None = None
+    """This search's id: ``srh_`` and eight lowercase words joined by hyphens, such as
+    ``"srh_pawn-sip-vector-sad-agua-bower-low-kou"``. Not the same value as
+    :attr:`request_id`. None when the API sent none."""
 
     def __iter__(self) -> Iterator[SearchResult]:
         return iter(self.results)
@@ -491,6 +505,7 @@ class SearchResponse:
             mode=_str_or_none(data.get("mode")),
             raw=data,
             request_id=_str_or_none(data.get("request_id")) or request_id,
+            id=_str_or_none(data.get("id")),
             warnings=[
                 SearchWarning._from_json(w) for w in _dicts(data.get("warnings")) or []
             ],
@@ -689,6 +704,11 @@ class Page:
     """What this page cost, read like :attr:`SearchResponse.usage`."""
     error: FetchError | None = None
     """Set when this URL failed; the other fields are then empty."""
+    id: str | None = None
+    """This page's id: the fetch's :attr:`FetchResponse.id`, a dot and the
+    place of its URL in the call from 1, such as
+    ``"fch_pawn-sip-vector-sad-agua-bower-low-kou.2"``. A failed page has one
+    too. None when the API sent none."""
 
     @classmethod
     def _from_json(cls, data: JSONObject, url: str) -> Page:
@@ -712,6 +732,7 @@ class Page:
             stale=_bool_or_none(data.get("stale")),
             usage=_usage(data.get("usage")),
             error=FetchError._from_json(error) if isinstance(error, dict) else None,
+            id=_str_or_none(data.get("id")),
         )
 
     def to_context(self, max_chars: int = DEFAULT_CONTEXT_MAX_CHARS) -> str:
@@ -742,6 +763,10 @@ class FetchResponse:
     results: list[Page] = field(default_factory=list)
     request_id: str | None = None
     """The API's id for this request. Quote it when reporting a problem."""
+    id: str | None = None
+    """This fetch's id: ``fch_`` and eight lowercase words joined by hyphens, such as
+    ``"fch_pawn-sip-vector-sad-agua-bower-low-kou"``. Not the same value as
+    :attr:`request_id`. None when the API sent none."""
 
     @classmethod
     def _from_json(
@@ -755,6 +780,7 @@ class FetchResponse:
                 if isinstance(entry, dict)
             ],
             request_id=_str_or_none(data.get("request_id")) or request_id,
+            id=_str_or_none(data.get("id")),
         )
 
 

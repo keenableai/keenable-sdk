@@ -192,7 +192,39 @@ function responses(): Obj[] {
       status: (item.status as number | undefined) ?? 200,
       headers: headers(item),
       body: bodyText(item, `responses ${name}`),
-      expect: typeof given.error === "string" ? given : { error: null, warnings: [], usage: null, ...given },
+      expect:
+        typeof given.error === "string"
+          ? given
+          : {
+              error: null,
+              id: null,
+              warnings: [],
+              usage: null,
+              ...given,
+              results: (given.results as Obj[]).map((result) => ({ id: null, ...result })),
+            },
+    };
+  });
+}
+
+function fetchIds(): Obj[] {
+  return (load("fetch-ids.json").cases as Obj[]).map((item) => {
+    const name = item.name as string;
+    const urls = item.urls as Json[];
+    if (!Array.isArray(urls) || urls.some((u) => typeof u !== "string")) fail(`fetch_ids ${name}: urls must be a list of strings`);
+    const given = item.expect as Obj;
+    if (!Array.isArray(given.pages)) fail(`fetch_ids ${name}: expect needs pages`);
+    return {
+      name,
+      urls,
+      status: (item.status as number | undefined) ?? 200,
+      headers: headers(item),
+      body: bodyText(item, `fetch_ids ${name}`),
+      expect: {
+        id: (given.id as Json | undefined) ?? null,
+        request_id: (given.request_id as Json | undefined) ?? null,
+        pages: given.pages,
+      },
     };
   });
 }
@@ -248,6 +280,78 @@ function identity(): Obj[] {
   });
 }
 
+/** Catalog cases of the error-contract fixture, by code. */
+function contractReplies(): Map<string, Obj> {
+  const path = fileURLToPath(new URL("go/testdata/error_contract.json", ROOT));
+  const cases = (JSON.parse(readFileSync(path, "utf8")) as { cases: Obj[] }).cases;
+  return new Map(cases.filter((c) => c.name === (c.body as Obj).code).map((c) => [c.name as string, c]));
+}
+
+function feedback(): Obj[] {
+  const contract = contractReplies();
+  const cases = (load("feedback.json").cases as Obj[]).map((item) => {
+    if ("catalog" in item) {
+      const code = item.catalog as string;
+      const reply = contract.get(code);
+      if (!reply) fail(`feedback ${item.name}: ${code} is not in the error catalog`);
+      if ("json" in item || "body" in item || "status" in item || "headers" in item) fail(`feedback ${item.name}: a catalog case takes its reply from the catalog`);
+      const kind = (reply.expect as Obj).kind;
+      if ((item.expect as Obj).error !== kind) fail(`feedback ${item.name}: the catalog maps ${code} to ${kind}`);
+      const { status, headers, body } = reply;
+      if (status === undefined || headers === undefined || body === undefined) fail(`feedback ${item.name}: ${code} has no reply`);
+      const rest: Obj = { ...item, status, headers, json: body };
+      delete rest.catalog;
+      return rest;
+    }
+    return item;
+  });
+  for (const code of contract.keys()) {
+    if (code.startsWith("feedback_") && !cases.some((c) => (c.json as Obj | undefined)?.code === code)) {
+      fail(`feedback: no case for catalog code ${code}`);
+    }
+  }
+  return cases.map((item) => {
+    const name = item.name as string;
+    if (typeof item.keyed !== "boolean") fail(`feedback ${name}: keyed must be true or false`);
+    const args = item.args as Obj;
+    if (!args || !("target" in args) || !("rating" in args)) fail(`feedback ${name}: args need a target and a rating`);
+    for (const key of Object.keys(args)) {
+      if (!["target", "rating", "results", "comment"].includes(key)) fail(`feedback ${name}: unknown arg ${key}`);
+    }
+    const given = item.expect as Obj;
+    const invalid = given.invalid === true;
+    if (invalid) {
+      if ("json" in item || "body" in item || "status" in item || "headers" in item) fail(`feedback ${name}: a refused case has no reply`);
+      if (Object.keys(given).length !== 1) fail(`feedback ${name}: a refused case expects only invalid`);
+    } else {
+      if (given.path !== "/v1/feedback") fail(`feedback ${name}: a sent case posts to /v1/feedback`);
+      if (typeof given.sent !== "object" || given.sent === null) fail(`feedback ${name}: expect needs the body sent`);
+      if (("error" in given) === ("id" in given)) fail(`feedback ${name}: give exactly one of "error" and "id"`);
+    }
+    return {
+      name,
+      keyed: item.keyed,
+      args: {
+        target: args.target as Json,
+        rating: args.rating as Json,
+        results: (args.results as Json | undefined) ?? null,
+        comment: (args.comment as Json | undefined) ?? null,
+      },
+      status: invalid ? null : ((item.status as number | undefined) ?? 200),
+      headers: headers(item),
+      body: invalid ? null : bodyText(item, `feedback ${name}`),
+      expect: {
+        invalid,
+        path: (given.path as Json | undefined) ?? null,
+        sent: (given.sent as Json | undefined) ?? null,
+        id: (given.id as Json | undefined) ?? null,
+        error: (given.error as Json | undefined) ?? null,
+      },
+      skip: (item.skip as Obj | undefined) ?? {},
+    };
+  });
+}
+
 const OPTIONS = new Set(["max_retries", "timeout", "headers", "query", "url", "disable_cards"]);
 
 function options(): Obj[] {
@@ -278,14 +382,15 @@ function searchBodies(): Obj[] {
   }));
 }
 
-function sessionIds(): Obj[] {
-  return (load("session-id.json").cases as Obj[]).map((item) => {
+function headerOptions(file: string, section: string): Obj[] {
+  return (load(file).cases as Obj[]).map((item) => {
     const name = item.name as string;
-    if (item.endpoint !== "search" && item.endpoint !== "fetch") fail(`session_id ${name}: endpoint must be search or fetch`);
-    if (typeof item.keyed !== "boolean") fail(`session_id ${name}: keyed must be true or false`);
+    if (item.endpoint !== "search" && item.endpoint !== "fetch") fail(`${section} ${name}: endpoint must be search or fetch`);
+    if (typeof item.keyed !== "boolean") fail(`${section} ${name}: keyed must be true or false`);
     const invalid = item.invalid === true;
-    if (invalid === ("header" in item)) fail(`session_id ${name}: give exactly one of "header" and "invalid"`);
-    if (invalid === ("path" in item)) fail(`session_id ${name}: a valid case names its path, an invalid one none`);
+    if (invalid === ("header" in item)) fail(`${section} ${name}: give exactly one of "header" and "invalid"`);
+    if (invalid === ("path" in item)) fail(`${section} ${name}: a valid case names its path, an invalid one none`);
+    if (("session_id" in item) !== ("session_header" in item)) fail(`${section} ${name}: give both or neither of "session_id" and "session_header"`);
     return {
       name,
       endpoint: item.endpoint as string,
@@ -296,6 +401,9 @@ function sessionIds(): Obj[] {
       invalid,
       header: (item.header as Json | undefined) ?? null,
       path: (item.path as Json | undefined) ?? null,
+      session_id: (item.session_id as Json | undefined) ?? null,
+      session_header: (item.session_header as Json | undefined) ?? null,
+      sent_headers: (item.sent_headers as Obj | undefined) ?? {},
       skip: (item.skip as Obj | undefined) ?? {},
     };
   });
@@ -401,11 +509,14 @@ export function buildConformance(): string {
     retry: retries(),
     errors: errors(),
     responses: responses(),
+    fetch_ids: fetchIds(),
     billing: billing(),
     identity: identity(),
+    feedback: feedback(),
     options: options(),
     search_body: searchBodies(),
-    session_id: sessionIds(),
+    session_id: headerOptions("session-id.json", "session_id"),
+    client_model: headerOptions("client-model.json", "client_model"),
     tool_call: toolCalls(),
     deadline: deadline(),
     webhook: webhooks(),

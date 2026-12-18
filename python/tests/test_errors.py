@@ -316,7 +316,12 @@ def test_the_search_tool_and_session_id_name_the_argument_at_fault() -> None:
         client.search("q", session_id="caf\u00e9")
     assert excinfo.value.param == "session_id"
 
+    with pytest.raises(KeenableInvalidRequestError) as excinfo:
+        client.search("q", client_model="caf\u00e9")
+    assert excinfo.value.param == "client_model"
 
+
+@pytest.mark.filterwarnings("ignore:client.monitors_v1:DeprecationWarning")
 def test_a_local_error_without_one_argument_at_fault_has_no_param() -> None:
     with pytest.raises(KeenableInvalidRequestError) as excinfo:
         Keenable("k").monitors_v1.bulk("pause")

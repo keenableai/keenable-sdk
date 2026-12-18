@@ -3726,6 +3726,7 @@
       "body": "{\"query\":\"q\",\"mode\":\"pro\",\"results\":[{\"title\":\"T\",\"url\":\"https://e.com/\",\"snippet\":\"S\",\"description\":\"D\",\"published_at\":\"2024-01-01\",\"acquired_at\":\"2024-02-02\"}]}",
       "expect": {
         "error": null,
+        "id": null,
         "warnings": [],
         "usage": null,
         "query": "q",
@@ -3733,6 +3734,7 @@
         "request_id": null,
         "results": [
           {
+            "id": null,
             "title": "T",
             "url": "https://e.com/",
             "snippet": "S",
@@ -3752,6 +3754,7 @@
       "body": "{}",
       "expect": {
         "error": null,
+        "id": null,
         "warnings": [],
         "usage": null,
         "query": "q",
@@ -3769,6 +3772,7 @@
       "body": "{\"results\":[{\"title\":\"T\",\"url\":\"u\",\"snippet\":\"s\",\"score\":0.9}],\"took_ms\":12,\"debug\":{\"x\":1}}",
       "expect": {
         "error": null,
+        "id": null,
         "warnings": [],
         "usage": null,
         "query": "q",
@@ -3776,6 +3780,7 @@
         "request_id": null,
         "results": [
           {
+            "id": null,
             "title": "T",
             "url": "u",
             "snippet": "s",
@@ -3795,6 +3800,7 @@
       "body": "{\"results\":null}",
       "expect": {
         "error": null,
+        "id": null,
         "warnings": [],
         "usage": null,
         "query": "q",
@@ -3812,6 +3818,7 @@
       "body": "{\"results\":{\"title\":\"T\"}}",
       "expect": {
         "error": null,
+        "id": null,
         "warnings": [],
         "usage": null,
         "query": "q",
@@ -3829,6 +3836,7 @@
       "body": "{\"results\":\"none\"}",
       "expect": {
         "error": null,
+        "id": null,
         "warnings": [],
         "usage": null,
         "query": "q",
@@ -3846,6 +3854,7 @@
       "body": "{\"results\":[1,\"x\",null,[],true,{\"title\":\"kept\"}]}",
       "expect": {
         "error": null,
+        "id": null,
         "warnings": [],
         "usage": null,
         "query": "q",
@@ -3853,6 +3862,7 @@
         "request_id": null,
         "results": [
           {
+            "id": null,
             "title": "kept",
             "url": "",
             "snippet": "",
@@ -3872,6 +3882,7 @@
       "body": "{\"results\":[{\"title\":42,\"url\":{\"href\":\"u\"},\"snippet\":true,\"description\":5,\"published_at\":[\"2024\"],\"acquired_at\":false}]}",
       "expect": {
         "error": null,
+        "id": null,
         "warnings": [],
         "usage": null,
         "query": "q",
@@ -3879,6 +3890,7 @@
         "request_id": null,
         "results": [
           {
+            "id": null,
             "title": "",
             "url": "",
             "snippet": "",
@@ -3898,6 +3910,7 @@
       "body": "{\"results\":[{\"title\":null,\"url\":null,\"snippet\":null,\"description\":null}]}",
       "expect": {
         "error": null,
+        "id": null,
         "warnings": [],
         "usage": null,
         "query": "q",
@@ -3905,6 +3918,7 @@
         "request_id": null,
         "results": [
           {
+            "id": null,
             "title": "",
             "url": "",
             "snippet": "",
@@ -3924,6 +3938,7 @@
       "body": "{\"results\":[{\"title\":0,\"url\":false,\"snippet\":0}]}",
       "expect": {
         "error": null,
+        "id": null,
         "warnings": [],
         "usage": null,
         "query": "q",
@@ -3931,6 +3946,7 @@
         "request_id": null,
         "results": [
           {
+            "id": null,
             "title": "",
             "url": "",
             "snippet": "",
@@ -3950,6 +3966,7 @@
       "body": "{\"results\":[{\"title\":\"  \",\"url\":\"\",\"snippet\":\" \",\"description\":\"  \",\"published_at\":\"\",\"acquired_at\":\" \"}]}",
       "expect": {
         "error": null,
+        "id": null,
         "warnings": [],
         "usage": null,
         "query": "q",
@@ -3957,6 +3974,7 @@
         "request_id": null,
         "results": [
           {
+            "id": null,
             "title": "  ",
             "url": "",
             "snippet": " ",
@@ -3976,6 +3994,7 @@
       "body": "{\"query\":\"normalized q\"}",
       "expect": {
         "error": null,
+        "id": null,
         "warnings": [],
         "usage": null,
         "query": "normalized q",
@@ -3993,6 +4012,7 @@
       "body": "{\"query\":\"  \"}",
       "expect": {
         "error": null,
+        "id": null,
         "warnings": [],
         "usage": null,
         "query": "q",
@@ -4010,6 +4030,7 @@
       "body": "{\"query\":5}",
       "expect": {
         "error": null,
+        "id": null,
         "warnings": [],
         "usage": null,
         "query": "q",
@@ -4027,6 +4048,7 @@
       "body": "{\"mode\":5}",
       "expect": {
         "error": null,
+        "id": null,
         "warnings": [],
         "usage": null,
         "query": "q",
@@ -4044,6 +4066,7 @@
       "body": "{\"mode\":\"\"}",
       "expect": {
         "error": null,
+        "id": null,
         "warnings": [],
         "usage": null,
         "query": "q",
@@ -4063,6 +4086,7 @@
       "body": "{\"request_id\":\"body\"}",
       "expect": {
         "error": null,
+        "id": null,
         "warnings": [],
         "usage": null,
         "query": "q",
@@ -4082,6 +4106,7 @@
       "body": "{\"request_id\":\" \"}",
       "expect": {
         "error": null,
+        "id": null,
         "warnings": [],
         "usage": null,
         "query": "q",
@@ -4101,6 +4126,7 @@
       "body": "{\"request_id\":9}",
       "expect": {
         "error": null,
+        "id": null,
         "warnings": [],
         "usage": null,
         "query": "q",
@@ -4120,12 +4146,119 @@
       "body": "{}",
       "expect": {
         "error": null,
+        "id": null,
         "warnings": [],
         "usage": null,
         "query": "q",
         "mode": null,
         "request_id": null,
         "results": []
+      }
+    },
+    {
+      "name": "the search id and each result's id are the body's",
+      "endpoint": "search",
+      "arg": "q",
+      "status": 200,
+      "headers": {
+        "X-Request-Id": "hdr"
+      },
+      "body": "{\"id\":\"srh_pawn-sip-vector-sad-agua-bower-low-kou\",\"results\":[{\"title\":\"a\",\"url\":\"u1\",\"snippet\":\"x\",\"id\":\"srh_pawn-sip-vector-sad-agua-bower-low-kou.1\"},{\"title\":\"b\",\"url\":\"u2\",\"snippet\":\"y\",\"id\":\"srh_pawn-sip-vector-sad-agua-bower-low-kou.3\"}]}",
+      "expect": {
+        "error": null,
+        "id": "srh_pawn-sip-vector-sad-agua-bower-low-kou",
+        "warnings": [],
+        "usage": null,
+        "query": "q",
+        "mode": null,
+        "request_id": "hdr",
+        "results": [
+          {
+            "id": "srh_pawn-sip-vector-sad-agua-bower-low-kou.1",
+            "title": "a",
+            "url": "u1",
+            "snippet": "x",
+            "description": null,
+            "published_at": null,
+            "acquired_at": null
+          },
+          {
+            "id": "srh_pawn-sip-vector-sad-agua-bower-low-kou.3",
+            "title": "b",
+            "url": "u2",
+            "snippet": "y",
+            "description": null,
+            "published_at": null,
+            "acquired_at": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "the X-Request-Id header is not the id",
+      "endpoint": "search",
+      "arg": "q",
+      "status": 200,
+      "headers": {
+        "X-Request-Id": "hdr"
+      },
+      "body": "{\"results\":[{\"title\":\"a\",\"url\":\"u\",\"snippet\":\"x\"}]}",
+      "expect": {
+        "error": null,
+        "id": null,
+        "warnings": [],
+        "usage": null,
+        "query": "q",
+        "mode": null,
+        "request_id": "hdr",
+        "results": [
+          {
+            "id": null,
+            "title": "a",
+            "url": "u",
+            "snippet": "x",
+            "description": null,
+            "published_at": null,
+            "acquired_at": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "a blank or non-string id is null",
+      "endpoint": "search",
+      "arg": "q",
+      "status": 200,
+      "headers": {},
+      "body": "{\"id\":\" \",\"results\":[{\"title\":\"a\",\"url\":\"u\",\"snippet\":\"x\",\"id\":5},{\"title\":\"b\",\"url\":\"u\",\"snippet\":\"x\",\"id\":\"\"}]}",
+      "expect": {
+        "error": null,
+        "id": null,
+        "warnings": [],
+        "usage": null,
+        "query": "q",
+        "mode": null,
+        "request_id": null,
+        "results": [
+          {
+            "id": null,
+            "title": "a",
+            "url": "u",
+            "snippet": "x",
+            "description": null,
+            "published_at": null,
+            "acquired_at": null
+          },
+          {
+            "id": null,
+            "title": "b",
+            "url": "u",
+            "snippet": "x",
+            "description": null,
+            "published_at": null,
+            "acquired_at": null
+          }
+        ]
       }
     },
     {
@@ -4137,6 +4270,7 @@
       "body": "{\"results\":[]}",
       "expect": {
         "error": null,
+        "id": null,
         "warnings": [],
         "usage": null,
         "query": "q",
@@ -4154,6 +4288,7 @@
       "body": "﻿{\"results\":[{\"title\":\"T\",\"url\":\"u\",\"snippet\":\"s\"}]}",
       "expect": {
         "error": null,
+        "id": null,
         "warnings": [],
         "usage": null,
         "query": "q",
@@ -4161,6 +4296,7 @@
         "request_id": null,
         "results": [
           {
+            "id": null,
             "title": "T",
             "url": "u",
             "snippet": "s",
@@ -4180,6 +4316,7 @@
       "body": "{\"results\":[{\"title\":\"T\",\"url\":\"u\",\"snippet\":\"s\",\"score\":1e400}],\"took\":1e400}",
       "expect": {
         "error": null,
+        "id": null,
         "warnings": [],
         "usage": null,
         "query": "q",
@@ -4187,6 +4324,7 @@
         "request_id": null,
         "results": [
           {
+            "id": null,
             "title": "T",
             "url": "u",
             "snippet": "s",
@@ -4294,6 +4432,7 @@
       "body": "{\"results\":[{\"title\":\"T\",\"url\":\"u\",\"snippet\":\"s\",\"published_at\":\"2024-05-01T12:00:00Z\",\"acquired_at\":\"2024-05-02T00:00:00Z\"}]}",
       "expect": {
         "error": null,
+        "id": null,
         "warnings": [],
         "usage": null,
         "query": "q",
@@ -4301,6 +4440,7 @@
         "request_id": null,
         "results": [
           {
+            "id": null,
             "title": "T",
             "url": "u",
             "snippet": "s",
@@ -4320,6 +4460,7 @@
       "body": "{\"results\":[{\"title\":\"T\",\"url\":\"u\",\"snippet\":\"s\",\"published_at\":1714564800,\"acquired_at\":1714608000.5}]}",
       "expect": {
         "error": null,
+        "id": null,
         "warnings": [],
         "usage": null,
         "query": "q",
@@ -4327,6 +4468,7 @@
         "request_id": null,
         "results": [
           {
+            "id": null,
             "title": "T",
             "url": "u",
             "snippet": "s",
@@ -4346,6 +4488,7 @@
       "body": "{\"results\":[{\"title\":\"T\",\"url\":\"u\",\"snippet\":\"s\",\"published_at\":-1,\"acquired_at\":100000000000000000000}]}",
       "expect": {
         "error": null,
+        "id": null,
         "warnings": [],
         "usage": null,
         "query": "q",
@@ -4353,6 +4496,7 @@
         "request_id": null,
         "results": [
           {
+            "id": null,
             "title": "T",
             "url": "u",
             "snippet": "s",
@@ -4372,6 +4516,7 @@
       "body": "{\"results\":[{\"title\":\"T\",\"url\":\"u\",\"snippet\":\"s\",\"published_at\":0,\"acquired_at\":\"1714564800\"}]}",
       "expect": {
         "error": null,
+        "id": null,
         "warnings": [],
         "usage": null,
         "query": "q",
@@ -4379,6 +4524,7 @@
         "request_id": null,
         "results": [
           {
+            "id": null,
             "title": "T",
             "url": "u",
             "snippet": "s",
@@ -4398,6 +4544,7 @@
       "body": "{\"query\":\"q\",\"results\":[],\"warnings\":[{\"code\":\"deprecated_parameter\",\"path\":\"/safety_mode\",\"message\":\"safety_mode is deprecated and stops working on 2027-03-01. Use moderation.\"}]}",
       "expect": {
         "error": null,
+        "id": null,
         "warnings": [
           {
             "code": "deprecated_parameter",
@@ -4421,6 +4568,7 @@
       "body": "{\"results\":[],\"warnings\":[1,\"x\",null,[],{\"code\":5,\"path\":null},{\"code\":\"c\",\"path\":\"/p\",\"message\":\"m\",\"extra\":true}]}",
       "expect": {
         "error": null,
+        "id": null,
         "warnings": [
           {
             "code": "",
@@ -4449,6 +4597,7 @@
       "body": "{\"results\":[],\"warnings\":{\"code\":\"c\"}}",
       "expect": {
         "error": null,
+        "id": null,
         "warnings": [],
         "usage": null,
         "query": "q",
@@ -4466,6 +4615,7 @@
       "body": "{\"results\":[],\"warnings\":null}",
       "expect": {
         "error": null,
+        "id": null,
         "warnings": [],
         "usage": null,
         "query": "q",
@@ -4483,6 +4633,7 @@
       "body": "{\"query\":\"q\",\"results\":[],\"usage\":{\"sku\":\"search.pro\",\"amount\":1,\"credits\":1,\"paid\":true,\"credits_remaining\":11998,\"cost\":{\"amount\":0.004,\"amount_decimal\":\"0.004\",\"currency\":\"usd\"},\"balance\":{\"amount\":47.992,\"amount_decimal\":\"47.992\",\"currency\":\"usd\"}}}",
       "expect": {
         "error": null,
+        "id": null,
         "warnings": [],
         "usage": {
           "sku": "search.pro",
@@ -4516,6 +4667,7 @@
       "body": "{\"query\":\"q\",\"results\":[],\"usage\":{\"sku\":\"search.pro\",\"amount\":1,\"credits\":1,\"paid\":true,\"cost\":{\"amount\":0.004,\"currency\":\"usd\"},\"balance\":{\"amount\":-4e-10,\"currency\":\"usd\"}}}",
       "expect": {
         "error": null,
+        "id": null,
         "warnings": [],
         "usage": {
           "sku": "search.pro",
@@ -4549,6 +4701,7 @@
       "body": "{\"query\":\"q\",\"results\":[],\"usage\":{\"sku\":\"search.realtime\",\"amount\":1,\"credits\":1,\"paid\":false}}",
       "expect": {
         "error": null,
+        "id": null,
         "warnings": [],
         "usage": {
           "sku": "search.realtime",
@@ -4574,6 +4727,7 @@
       "body": "{\"query\":\"q\",\"results\":[],\"usage\":{\"sku\":\"search.pro\",\"amount\":1,\"credits\":1,\"paid\":true,\"credits_remaining\":5,\"cost\":\"0.004\",\"balance\":[0.004]}}",
       "expect": {
         "error": null,
+        "id": null,
         "warnings": [],
         "usage": {
           "sku": "search.pro",
@@ -4599,6 +4753,7 @@
       "body": "{\"query\":\"q\",\"results\":[],\"usage\":{\"sku\":\"search.pro\",\"amount\":1,\"credits\":1,\"paid\":true,\"cost\":{\"amount\":\"0.004\",\"currency\":\"usd\"},\"balance\":{\"amount\":47.992}}}",
       "expect": {
         "error": null,
+        "id": null,
         "warnings": [],
         "usage": {
           "sku": "search.pro",
@@ -4632,6 +4787,7 @@
       "body": "{\"query\": \"q\", \"results\": [], \"usage\": {\"sku\": \"search.pro\", \"amount\": 1.0, \"credits\": 1, \"paid\": true}}",
       "expect": {
         "error": null,
+        "id": null,
         "warnings": [],
         "usage": {
           "sku": "search.pro",
@@ -4657,12 +4813,107 @@
       "body": "{\"query\":\"q\",\"results\":[],\"usage\":\"1 credit\"}",
       "expect": {
         "error": null,
+        "id": null,
         "warnings": [],
         "usage": null,
         "query": "q",
         "mode": null,
         "request_id": null,
         "results": []
+      }
+    }
+  ],
+  "fetch_ids": [
+    {
+      "name": "the fetch id and each page's id are the body's",
+      "urls": [
+        "https://e.com/a",
+        "https://e.com/b"
+      ],
+      "status": 200,
+      "headers": {
+        "X-Request-Id": "hdr"
+      },
+      "body": "{\"id\":\"fch_pawn-sip-vector-sad-agua-bower-low-kou\",\"results\":[{\"url\":\"https://e.com/a\",\"content\":\"c\",\"id\":\"fch_pawn-sip-vector-sad-agua-bower-low-kou.1\"},{\"url\":\"https://e.com/b\",\"error\":{\"status\":404},\"id\":\"fch_pawn-sip-vector-sad-agua-bower-low-kou.2\"}]}",
+      "expect": {
+        "id": "fch_pawn-sip-vector-sad-agua-bower-low-kou",
+        "request_id": "hdr",
+        "pages": [
+          "fch_pawn-sip-vector-sad-agua-bower-low-kou.1",
+          "fch_pawn-sip-vector-sad-agua-bower-low-kou.2"
+        ]
+      }
+    },
+    {
+      "name": "a page id is kept as sent, whatever its position",
+      "urls": [
+        "https://e.com/a",
+        "https://e.com/b"
+      ],
+      "status": 200,
+      "headers": {},
+      "body": "{\"id\":\"fch_pawn-sip-vector-sad-agua-bower-low-kou\",\"results\":[{\"url\":\"https://e.com/a\",\"content\":\"c\",\"id\":\"fch_pawn-sip-vector-sad-agua-bower-low-kou.7\"},{\"url\":\"https://e.com/b\",\"content\":\"d\",\"id\":\"other\"}]}",
+      "expect": {
+        "id": "fch_pawn-sip-vector-sad-agua-bower-low-kou",
+        "request_id": null,
+        "pages": [
+          "fch_pawn-sip-vector-sad-agua-bower-low-kou.7",
+          "other"
+        ]
+      }
+    },
+    {
+      "name": "a missing page id is null, not built from the fetch id",
+      "urls": [
+        "https://e.com/a",
+        "https://e.com/b"
+      ],
+      "status": 200,
+      "headers": {},
+      "body": "{\"id\":\"fch_pawn-sip-vector-sad-agua-bower-low-kou\",\"results\":[{\"url\":\"https://e.com/a\",\"content\":\"c\"},{\"url\":\"https://e.com/b\",\"error\":{\"status\":404}}]}",
+      "expect": {
+        "id": "fch_pawn-sip-vector-sad-agua-bower-low-kou",
+        "request_id": null,
+        "pages": [
+          null,
+          null
+        ]
+      }
+    },
+    {
+      "name": "the X-Request-Id header is not the fetch id",
+      "urls": [
+        "https://e.com/a"
+      ],
+      "status": 200,
+      "headers": {
+        "X-Request-Id": "hdr"
+      },
+      "body": "{\"results\":[{\"url\":\"https://e.com/a\",\"content\":\"c\"}]}",
+      "expect": {
+        "id": null,
+        "request_id": "hdr",
+        "pages": [
+          null
+        ]
+      }
+    },
+    {
+      "name": "a blank or non-string fetch or page id is null",
+      "urls": [
+        "https://e.com/a",
+        "https://e.com/b"
+      ],
+      "status": 200,
+      "headers": {},
+      "body": "{\"id\":7,\"results\":[{\"url\":\"https://e.com/a\",\"content\":\"c\",\"id\":\" \"},{\"url\":\"https://e.com/b\",\"content\":\"d\",\"id\":[\"x\"]}]}",
+      "expect": {
+        "id": null,
+        "request_id": null,
+        "pages": [
+          null,
+          null
+        ]
       }
     }
   ],
@@ -5424,6 +5675,839 @@
         "error": "api",
         "request_id": null,
         "identity": null
+      }
+    }
+  ],
+  "feedback": [
+    {
+      "name": "keyed: the body on /v1/feedback and the fbk_ id",
+      "keyed": true,
+      "args": {
+        "target": {
+          "type": "search",
+          "id": "srh_pawn-sip-vector-sad-agua-bower-low-kou"
+        },
+        "rating": "negative",
+        "results": [
+          {
+            "id": "srh_pawn-sip-vector-sad-agua-bower-low-kou.1",
+            "rating": "negative"
+          },
+          {
+            "id": "srh_pawn-sip-vector-sad-agua-bower-low-kou.3",
+            "rating": "positive"
+          }
+        ],
+        "comment": "Asked for the last 7 days; #1 is from 2025."
+      },
+      "status": 202,
+      "headers": {},
+      "body": "{\"id\":\"fbk_lake-mint-oval-rose-tide-pulp-fern-dusk\"}",
+      "expect": {
+        "invalid": false,
+        "path": "/v1/feedback",
+        "sent": {
+          "target": {
+            "type": "search",
+            "id": "srh_pawn-sip-vector-sad-agua-bower-low-kou"
+          },
+          "rating": "negative",
+          "results": [
+            {
+              "id": "srh_pawn-sip-vector-sad-agua-bower-low-kou.1",
+              "rating": "negative"
+            },
+            {
+              "id": "srh_pawn-sip-vector-sad-agua-bower-low-kou.3",
+              "rating": "positive"
+            }
+          ],
+          "comment": "Asked for the last 7 days; #1 is from 2025."
+        },
+        "id": "fbk_lake-mint-oval-rose-tide-pulp-fern-dusk",
+        "error": null
+      },
+      "skip": {}
+    },
+    {
+      "name": "keyless: the same path, not /public, and no key",
+      "keyed": false,
+      "args": {
+        "target": {
+          "type": "session",
+          "id": "run-42"
+        },
+        "rating": "positive",
+        "results": null,
+        "comment": null
+      },
+      "status": 202,
+      "headers": {},
+      "body": "{\"id\":\"fbk_1\"}",
+      "expect": {
+        "invalid": false,
+        "path": "/v1/feedback",
+        "sent": {
+          "target": {
+            "type": "session",
+            "id": "run-42"
+          },
+          "rating": "positive"
+        },
+        "id": "fbk_1",
+        "error": null
+      },
+      "skip": {}
+    },
+    {
+      "name": "null results and comment are left out",
+      "keyed": true,
+      "args": {
+        "target": {
+          "type": "fetch",
+          "id": "fch_cove-dial-gust-hymn-iris-jade-kelp-loom"
+        },
+        "rating": "positive",
+        "results": null,
+        "comment": null
+      },
+      "status": 202,
+      "headers": {},
+      "body": "{\"id\":\"fbk_2\"}",
+      "expect": {
+        "invalid": false,
+        "path": "/v1/feedback",
+        "sent": {
+          "target": {
+            "type": "fetch",
+            "id": "fch_cove-dial-gust-hymn-iris-jade-kelp-loom"
+          },
+          "rating": "positive"
+        },
+        "id": "fbk_2",
+        "error": null
+      },
+      "skip": {}
+    },
+    {
+      "name": "an empty results list and an empty comment are left out",
+      "keyed": true,
+      "args": {
+        "target": {
+          "type": "monitor",
+          "id": "mon_1"
+        },
+        "rating": "negative",
+        "results": [],
+        "comment": ""
+      },
+      "status": 202,
+      "headers": {},
+      "body": "{\"id\":\"fbk_3\"}",
+      "expect": {
+        "invalid": false,
+        "path": "/v1/feedback",
+        "sent": {
+          "target": {
+            "type": "monitor",
+            "id": "mon_1"
+          },
+          "rating": "negative"
+        },
+        "id": "fbk_3",
+        "error": null
+      },
+      "skip": {}
+    },
+    {
+      "name": "a whitespace comment is sent as given",
+      "keyed": true,
+      "args": {
+        "target": {
+          "type": "delivery",
+          "id": "dlv_1"
+        },
+        "rating": "positive",
+        "results": null,
+        "comment": " "
+      },
+      "status": 202,
+      "headers": {},
+      "body": "{\"id\":\"fbk_4\"}",
+      "expect": {
+        "invalid": false,
+        "path": "/v1/feedback",
+        "sent": {
+          "target": {
+            "type": "delivery",
+            "id": "dlv_1"
+          },
+          "rating": "positive",
+          "comment": " "
+        },
+        "id": "fbk_4",
+        "error": null
+      },
+      "skip": {}
+    },
+    {
+      "name": "unknown enum values are sent as given",
+      "keyed": true,
+      "args": {
+        "target": {
+          "type": "query",
+          "id": "x"
+        },
+        "rating": "neutral",
+        "results": [
+          {
+            "id": "x.2",
+            "rating": "mixed"
+          }
+        ],
+        "comment": null
+      },
+      "status": 202,
+      "headers": {},
+      "body": "{\"id\":\"fbk_5\"}",
+      "expect": {
+        "invalid": false,
+        "path": "/v1/feedback",
+        "sent": {
+          "target": {
+            "type": "query",
+            "id": "x"
+          },
+          "rating": "neutral",
+          "results": [
+            {
+              "id": "x.2",
+              "rating": "mixed"
+            }
+          ]
+        },
+        "id": "fbk_5",
+        "error": null
+      },
+      "skip": {}
+    },
+    {
+      "name": "foreign and out-of-range result ids and an empty target id are left to the API",
+      "keyed": true,
+      "args": {
+        "target": {
+          "type": "search",
+          "id": ""
+        },
+        "rating": "negative",
+        "results": [
+          {
+            "id": "other.1",
+            "rating": "negative"
+          },
+          {
+            "id": ".500",
+            "rating": "positive"
+          }
+        ],
+        "comment": null
+      },
+      "status": 202,
+      "headers": {},
+      "body": "{\"id\":\"fbk_6\"}",
+      "expect": {
+        "invalid": false,
+        "path": "/v1/feedback",
+        "sent": {
+          "target": {
+            "type": "search",
+            "id": ""
+          },
+          "rating": "negative",
+          "results": [
+            {
+              "id": "other.1",
+              "rating": "negative"
+            },
+            {
+              "id": ".500",
+              "rating": "positive"
+            }
+          ]
+        },
+        "id": "fbk_6",
+        "error": null
+      },
+      "skip": {}
+    },
+    {
+      "name": "a Time Machine id on a search target is sent as given",
+      "keyed": true,
+      "args": {
+        "target": {
+          "type": "search",
+          "id": "tmc_bark-cliff-dune-elm-fig-gale-hill-ink"
+        },
+        "rating": "positive",
+        "results": [
+          {
+            "id": "tmc_bark-cliff-dune-elm-fig-gale-hill-ink.4",
+            "rating": "positive"
+          }
+        ],
+        "comment": null
+      },
+      "status": 202,
+      "headers": {},
+      "body": "{\"id\":\"fbk_8\"}",
+      "expect": {
+        "invalid": false,
+        "path": "/v1/feedback",
+        "sent": {
+          "target": {
+            "type": "search",
+            "id": "tmc_bark-cliff-dune-elm-fig-gale-hill-ink"
+          },
+          "rating": "positive",
+          "results": [
+            {
+              "id": "tmc_bark-cliff-dune-elm-fig-gale-hill-ink.4",
+              "rating": "positive"
+            }
+          ]
+        },
+        "id": "fbk_8",
+        "error": null
+      },
+      "skip": {}
+    },
+    {
+      "name": "an id with spaces around it is kept as sent",
+      "keyed": true,
+      "args": {
+        "target": {
+          "type": "session",
+          "id": "s"
+        },
+        "rating": "positive",
+        "results": null,
+        "comment": null
+      },
+      "status": 202,
+      "headers": {},
+      "body": "{\"id\":\" fbk_7 \",\"extra\":1}",
+      "expect": {
+        "invalid": false,
+        "path": "/v1/feedback",
+        "sent": {
+          "target": {
+            "type": "session",
+            "id": "s"
+          },
+          "rating": "positive"
+        },
+        "id": " fbk_7 ",
+        "error": null
+      },
+      "skip": {}
+    },
+    {
+      "name": "a numeric id is \"\"",
+      "keyed": true,
+      "args": {
+        "target": {
+          "type": "session",
+          "id": "s"
+        },
+        "rating": "positive",
+        "results": null,
+        "comment": null
+      },
+      "status": 202,
+      "headers": {},
+      "body": "{\"id\":123}",
+      "expect": {
+        "invalid": false,
+        "path": "/v1/feedback",
+        "sent": {
+          "target": {
+            "type": "session",
+            "id": "s"
+          },
+          "rating": "positive"
+        },
+        "id": "",
+        "error": null
+      },
+      "skip": {}
+    },
+    {
+      "name": "a blank id is \"\"",
+      "keyed": true,
+      "args": {
+        "target": {
+          "type": "session",
+          "id": "s"
+        },
+        "rating": "positive",
+        "results": null,
+        "comment": null
+      },
+      "status": 202,
+      "headers": {},
+      "body": "{\"id\":\"   \"}",
+      "expect": {
+        "invalid": false,
+        "path": "/v1/feedback",
+        "sent": {
+          "target": {
+            "type": "session",
+            "id": "s"
+          },
+          "rating": "positive"
+        },
+        "id": "",
+        "error": null
+      },
+      "skip": {}
+    },
+    {
+      "name": "a null id is \"\"",
+      "keyed": true,
+      "args": {
+        "target": {
+          "type": "session",
+          "id": "s"
+        },
+        "rating": "positive",
+        "results": null,
+        "comment": null
+      },
+      "status": 202,
+      "headers": {},
+      "body": "{\"id\":null}",
+      "expect": {
+        "invalid": false,
+        "path": "/v1/feedback",
+        "sent": {
+          "target": {
+            "type": "session",
+            "id": "s"
+          },
+          "rating": "positive"
+        },
+        "id": "",
+        "error": null
+      },
+      "skip": {}
+    },
+    {
+      "name": "an empty object is \"\"",
+      "keyed": false,
+      "args": {
+        "target": {
+          "type": "session",
+          "id": "s"
+        },
+        "rating": "positive",
+        "results": null,
+        "comment": null
+      },
+      "status": 200,
+      "headers": {},
+      "body": "{}",
+      "expect": {
+        "invalid": false,
+        "path": "/v1/feedback",
+        "sent": {
+          "target": {
+            "type": "session",
+            "id": "s"
+          },
+          "rating": "positive"
+        },
+        "id": "",
+        "error": null
+      },
+      "skip": {}
+    },
+    {
+      "name": "a JSON array body is an API error",
+      "keyed": true,
+      "args": {
+        "target": {
+          "type": "session",
+          "id": "s"
+        },
+        "rating": "positive",
+        "results": null,
+        "comment": null
+      },
+      "status": 202,
+      "headers": {},
+      "body": "[]",
+      "expect": {
+        "invalid": false,
+        "path": "/v1/feedback",
+        "sent": {
+          "target": {
+            "type": "session",
+            "id": "s"
+          },
+          "rating": "positive"
+        },
+        "id": null,
+        "error": "api"
+      },
+      "skip": {}
+    },
+    {
+      "name": "403 feedback_zdr_unsupported is the authentication error",
+      "keyed": true,
+      "args": {
+        "target": {
+          "type": "session",
+          "id": "s"
+        },
+        "rating": "positive",
+        "results": null,
+        "comment": null
+      },
+      "status": 403,
+      "headers": {
+        "X-Request-Id": "req-feedback_zdr_unsupported"
+      },
+      "body": "{\"error\":\"Feedback not stored under zero data retention\",\"type\":\"permission_error\",\"code\":\"feedback_zdr_unsupported\",\"message\":\"Feedback was refused because it would be stored: the organization runs under zero data retention, the request asked for it in the X-Keenable-Data-Policy header, or the rated session, search or fetch ran under it.\",\"fix\":\"Feedback is stored, so it is not taken under zero data retention. Nothing was stored. Retrying the same request returns the same 403; send feedback only on sessions, searches and fetches that ran under standard retention.\",\"docs_url\":\"https://docs.keenable.ai/errors#feedback-zdr-unsupported\",\"request_id\":\"req-feedback_zdr_unsupported\",\"retryable\":false}",
+      "expect": {
+        "invalid": false,
+        "path": "/v1/feedback",
+        "sent": {
+          "target": {
+            "type": "session",
+            "id": "s"
+          },
+          "rating": "positive"
+        },
+        "id": null,
+        "error": "auth"
+      },
+      "skip": {}
+    },
+    {
+      "name": "404 feedback_target_not_found is the API error",
+      "keyed": true,
+      "args": {
+        "target": {
+          "type": "monitor",
+          "id": "mon_x"
+        },
+        "rating": "positive",
+        "results": null,
+        "comment": null
+      },
+      "status": 404,
+      "headers": {
+        "X-Request-Id": "req-feedback_target_not_found"
+      },
+      "body": "{\"error\":\"Feedback target not found\",\"type\":\"invalid_request_error\",\"code\":\"feedback_target_not_found\",\"message\":\"Keenable has no record of the target named in target.id: a session with no call in the last 30 days, a search or fetch older than 7 days or never returned, a call made before feedback was on for the organization, or a monitor or delivery that does not exist or does not belong to the caller.\",\"fix\":\"Check target.id: send the id exactly as Keenable returned it (srh_..., fch_..., tmc_..., a session id, mon_... or dlv_...), with the same API key as the rated call, within 7 days of a search or fetch and 30 days of a session's latest call. Retrying the same id returns the same 404.\",\"docs_url\":\"https://docs.keenable.ai/errors#feedback-target-not-found\",\"request_id\":\"req-feedback_target_not_found\",\"retryable\":false}",
+      "expect": {
+        "invalid": false,
+        "path": "/v1/feedback",
+        "sent": {
+          "target": {
+            "type": "monitor",
+            "id": "mon_x"
+          },
+          "rating": "positive"
+        },
+        "id": null,
+        "error": "api"
+      },
+      "skip": {}
+    },
+    {
+      "name": "400 feedback_contains_secret is the API error",
+      "keyed": true,
+      "args": {
+        "target": {
+          "type": "session",
+          "id": "s"
+        },
+        "rating": "negative",
+        "results": null,
+        "comment": "my key is kee_live_0123456789abcdef"
+      },
+      "status": 400,
+      "headers": {
+        "X-Request-Id": "req-feedback_contains_secret"
+      },
+      "body": "{\"error\":\"Feedback contains a secret\",\"type\":\"invalid_request_error\",\"code\":\"feedback_contains_secret\",\"message\":\"The comment, target.id or a result id in results looks like it contains an API key, an access token or another credential.\",\"fix\":\"Remove the key or token from the field that param names (describe the problem without it), then retry. Nothing was stored.\",\"docs_url\":\"https://docs.keenable.ai/errors#feedback-contains-secret\",\"request_id\":\"req-feedback_contains_secret\",\"retryable\":false}",
+      "expect": {
+        "invalid": false,
+        "path": "/v1/feedback",
+        "sent": {
+          "target": {
+            "type": "session",
+            "id": "s"
+          },
+          "rating": "negative",
+          "comment": "my key is kee_live_0123456789abcdef"
+        },
+        "id": null,
+        "error": "api"
+      },
+      "skip": {}
+    },
+    {
+      "name": "503 feedback_unavailable is the API error",
+      "keyed": true,
+      "args": {
+        "target": {
+          "type": "session",
+          "id": "s"
+        },
+        "rating": "positive",
+        "results": null,
+        "comment": null
+      },
+      "status": 503,
+      "headers": {
+        "X-Request-Id": "req-feedback_unavailable",
+        "Retry-After": "1"
+      },
+      "body": "{\"error\":\"Feedback temporarily unavailable\",\"type\":\"api_error\",\"code\":\"feedback_unavailable\",\"message\":\"The feedback could not be stored just now, or the target or its data policy could not be checked.\",\"fix\":\"Nothing was stored. Wait for Retry-After and send the same request again; a repeat of a stored request returns the first id, so retrying is safe.\",\"docs_url\":\"https://docs.keenable.ai/errors#feedback-unavailable\",\"request_id\":\"req-feedback_unavailable\",\"retryable\":true,\"retry_after_seconds\":1}",
+      "expect": {
+        "invalid": false,
+        "path": "/v1/feedback",
+        "sent": {
+          "target": {
+            "type": "session",
+            "id": "s"
+          },
+          "rating": "positive"
+        },
+        "id": null,
+        "error": "api"
+      },
+      "skip": {}
+    },
+    {
+      "name": "429 is the rate-limit error",
+      "keyed": false,
+      "args": {
+        "target": {
+          "type": "session",
+          "id": "s"
+        },
+        "rating": "positive",
+        "results": null,
+        "comment": null
+      },
+      "status": 429,
+      "headers": {},
+      "body": "{\"code\":\"rate_limited\"}",
+      "expect": {
+        "invalid": false,
+        "path": "/v1/feedback",
+        "sent": {
+          "target": {
+            "type": "session",
+            "id": "s"
+          },
+          "rating": "positive"
+        },
+        "id": null,
+        "error": "rate_limit"
+      },
+      "skip": {}
+    },
+    {
+      "name": "refused: a target that is not an object",
+      "keyed": true,
+      "args": {
+        "target": "search",
+        "rating": "positive",
+        "results": null,
+        "comment": null
+      },
+      "status": null,
+      "headers": {},
+      "body": null,
+      "expect": {
+        "invalid": true,
+        "path": null,
+        "sent": null,
+        "id": null,
+        "error": null
+      },
+      "skip": {
+        "go": "typed: target is a FeedbackTarget",
+        "rust": "typed: target is a FeedbackTarget"
+      }
+    },
+    {
+      "name": "refused: results that are not a list",
+      "keyed": true,
+      "args": {
+        "target": {
+          "type": "search",
+          "id": "x"
+        },
+        "rating": "positive",
+        "results": "1:+",
+        "comment": null
+      },
+      "status": null,
+      "headers": {},
+      "body": null,
+      "expect": {
+        "invalid": true,
+        "path": null,
+        "sent": null,
+        "id": null,
+        "error": null
+      },
+      "skip": {
+        "go": "typed: results is a slice",
+        "rust": "typed: results is a Vec"
+      }
+    },
+    {
+      "name": "only a target's type and id and a result's id and rating are sent",
+      "keyed": true,
+      "args": {
+        "target": {
+          "type": "monitor",
+          "id": "mon_1",
+          "query": "q",
+          "webhook": {
+            "url": "https://e.com/hook",
+            "secret": "never-sent"
+          }
+        },
+        "rating": "negative",
+        "results": [
+          {
+            "id": "mon_1.1",
+            "rating": "negative",
+            "title": "T",
+            "note": "never-sent"
+          }
+        ],
+        "comment": null
+      },
+      "status": 202,
+      "headers": {},
+      "body": "{\"id\":\"fbk_9\"}",
+      "expect": {
+        "invalid": false,
+        "path": "/v1/feedback",
+        "sent": {
+          "target": {
+            "type": "monitor",
+            "id": "mon_1"
+          },
+          "rating": "negative",
+          "results": [
+            {
+              "id": "mon_1.1",
+              "rating": "negative"
+            }
+          ]
+        },
+        "id": "fbk_9",
+        "error": null
+      },
+      "skip": {}
+    },
+    {
+      "name": "refused: results that are a number",
+      "keyed": true,
+      "args": {
+        "target": {
+          "type": "search",
+          "id": "x"
+        },
+        "rating": "positive",
+        "results": 1,
+        "comment": null
+      },
+      "status": null,
+      "headers": {},
+      "body": null,
+      "expect": {
+        "invalid": true,
+        "path": null,
+        "sent": null,
+        "id": null,
+        "error": null
+      },
+      "skip": {
+        "go": "typed: results is a slice",
+        "rust": "typed: results is a Vec"
+      }
+    },
+    {
+      "name": "refused: a result that is not an object",
+      "keyed": true,
+      "args": {
+        "target": {
+          "type": "search",
+          "id": "x"
+        },
+        "rating": "positive",
+        "results": [
+          1
+        ],
+        "comment": null
+      },
+      "status": null,
+      "headers": {},
+      "body": null,
+      "expect": {
+        "invalid": true,
+        "path": null,
+        "sent": null,
+        "id": null,
+        "error": null
+      },
+      "skip": {
+        "go": "typed: a result is a FeedbackResultLabel",
+        "rust": "typed: a result is a FeedbackResultLabel"
+      }
+    },
+    {
+      "name": "refused: a NaN result id",
+      "keyed": true,
+      "args": {
+        "target": {
+          "type": "search",
+          "id": "x"
+        },
+        "rating": "positive",
+        "results": [
+          {
+            "id": {
+              "$float": "NaN"
+            },
+            "rating": "positive"
+          }
+        ],
+        "comment": null
+      },
+      "status": null,
+      "headers": {},
+      "body": null,
+      "expect": {
+        "invalid": true,
+        "path": null,
+        "sent": null,
+        "id": null,
+        "error": null
+      },
+      "skip": {
+        "go": "typed: an id is a string",
+        "rust": "typed: an id is a String"
       }
     }
   ],
@@ -6418,6 +7502,9 @@
       "invalid": false,
       "header": "agent-run-42",
       "path": "/v1/search",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6430,6 +7517,9 @@
       "invalid": false,
       "header": "agent-run-42",
       "path": "/v1/search/public",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6442,6 +7532,9 @@
       "invalid": false,
       "header": "agent-run-42",
       "path": "/v1/fetch",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6454,6 +7547,9 @@
       "invalid": false,
       "header": "agent-run-42",
       "path": "/v1/fetch/public",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6466,6 +7562,9 @@
       "invalid": false,
       "header": null,
       "path": "/v1/search",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6478,6 +7577,9 @@
       "invalid": false,
       "header": null,
       "path": "/v1/fetch",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6490,6 +7592,9 @@
       "invalid": false,
       "header": null,
       "path": "/v1/search",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6502,6 +7607,9 @@
       "invalid": false,
       "header": null,
       "path": "/v1/fetch",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6514,6 +7622,9 @@
       "invalid": false,
       "header": null,
       "path": "/v1/search",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6526,6 +7637,9 @@
       "invalid": false,
       "header": "run 7",
       "path": "/v1/search",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6538,6 +7652,9 @@
       "invalid": false,
       "header": "user:42/run#7?a=b&c=\"d\"",
       "path": "/v1/fetch",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6550,6 +7667,9 @@
       "invalid": false,
       "header": "abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyz",
       "path": "/v1/search",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6564,6 +7684,9 @@
       "invalid": false,
       "header": "from-option",
       "path": "/v1/search",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6578,6 +7701,9 @@
       "invalid": false,
       "header": "from-header",
       "path": "/v1/fetch",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6592,6 +7718,9 @@
       "invalid": false,
       "header": "from-option",
       "path": "/v1/search",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6606,6 +7735,9 @@
       "invalid": false,
       "header": "from-option",
       "path": "/v1/fetch/public",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6620,6 +7752,9 @@
       "invalid": false,
       "header": "from-default",
       "path": "/v1/search/public",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6634,6 +7769,9 @@
       "invalid": false,
       "header": "from-default",
       "path": "/v1/fetch",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6648,6 +7786,9 @@
       "invalid": true,
       "header": null,
       "path": null,
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6662,6 +7803,9 @@
       "invalid": true,
       "header": null,
       "path": null,
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6674,6 +7818,9 @@
       "invalid": true,
       "header": null,
       "path": null,
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6686,6 +7833,9 @@
       "invalid": true,
       "header": null,
       "path": null,
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6698,6 +7848,9 @@
       "invalid": true,
       "header": null,
       "path": null,
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6710,6 +7863,9 @@
       "invalid": true,
       "header": null,
       "path": null,
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6722,6 +7878,9 @@
       "invalid": true,
       "header": null,
       "path": null,
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6734,6 +7893,9 @@
       "invalid": true,
       "header": null,
       "path": null,
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6746,6 +7908,9 @@
       "invalid": true,
       "header": null,
       "path": null,
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6758,6 +7923,9 @@
       "invalid": true,
       "header": null,
       "path": null,
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6770,6 +7938,9 @@
       "invalid": true,
       "header": null,
       "path": null,
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6782,6 +7953,454 @@
       "invalid": true,
       "header": null,
       "path": null,
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
+      "skip": {
+        "go": "a string",
+        "rust": "an Option<String>"
+      }
+    }
+  ],
+  "client_model": [
+    {
+      "name": "search sends it as the header",
+      "endpoint": "search",
+      "keyed": true,
+      "value": "claude-opus-5-5",
+      "headers": {},
+      "default_headers": {},
+      "invalid": false,
+      "header": "claude-opus-5-5",
+      "path": "/v1/search",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
+      "skip": {}
+    },
+    {
+      "name": "a keyless search sends it too",
+      "endpoint": "search",
+      "keyed": false,
+      "value": "gpt-5.5",
+      "headers": {},
+      "default_headers": {},
+      "invalid": false,
+      "header": "gpt-5.5",
+      "path": "/v1/search/public",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
+      "skip": {}
+    },
+    {
+      "name": "fetch sends it as the header",
+      "endpoint": "fetch",
+      "keyed": true,
+      "value": "gemini-2.5-pro",
+      "headers": {},
+      "default_headers": {},
+      "invalid": false,
+      "header": "gemini-2.5-pro",
+      "path": "/v1/fetch",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
+      "skip": {}
+    },
+    {
+      "name": "a keyless fetch sends it too",
+      "endpoint": "fetch",
+      "keyed": false,
+      "value": "anthropic/claude-sonnet-4.5",
+      "headers": {},
+      "default_headers": {},
+      "invalid": false,
+      "header": "anthropic/claude-sonnet-4.5",
+      "path": "/v1/fetch/public",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
+      "skip": {}
+    },
+    {
+      "name": "search: unset sends no header",
+      "endpoint": "search",
+      "keyed": true,
+      "value": null,
+      "headers": {},
+      "default_headers": {},
+      "invalid": false,
+      "header": null,
+      "path": "/v1/search",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
+      "skip": {}
+    },
+    {
+      "name": "fetch: unset sends no header",
+      "endpoint": "fetch",
+      "keyed": true,
+      "value": null,
+      "headers": {},
+      "default_headers": {},
+      "invalid": false,
+      "header": null,
+      "path": "/v1/fetch",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
+      "skip": {}
+    },
+    {
+      "name": "search: empty is unset",
+      "endpoint": "search",
+      "keyed": true,
+      "value": "",
+      "headers": {},
+      "default_headers": {},
+      "invalid": false,
+      "header": null,
+      "path": "/v1/search",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
+      "skip": {}
+    },
+    {
+      "name": "fetch: empty is unset",
+      "endpoint": "fetch",
+      "keyed": true,
+      "value": "",
+      "headers": {},
+      "default_headers": {},
+      "invalid": false,
+      "header": null,
+      "path": "/v1/fetch",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
+      "skip": {}
+    },
+    {
+      "name": "all spaces is unset",
+      "endpoint": "search",
+      "keyed": true,
+      "value": "   ",
+      "headers": {},
+      "default_headers": {},
+      "invalid": false,
+      "header": null,
+      "path": "/v1/search",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
+      "skip": {}
+    },
+    {
+      "name": "surrounding spaces are dropped",
+      "endpoint": "search",
+      "keyed": true,
+      "value": "  claude-opus-5-5  ",
+      "headers": {},
+      "default_headers": {},
+      "invalid": false,
+      "header": "claude-opus-5-5",
+      "path": "/v1/search",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
+      "skip": {}
+    },
+    {
+      "name": "a placeholder is left to the API",
+      "endpoint": "search",
+      "keyed": true,
+      "value": "unknown",
+      "headers": {},
+      "default_headers": {},
+      "invalid": false,
+      "header": "unknown",
+      "path": "/v1/search",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
+      "skip": {}
+    },
+    {
+      "name": "characters the API ignores are left to it",
+      "endpoint": "fetch",
+      "keyed": true,
+      "value": "my model (v2)",
+      "headers": {},
+      "default_headers": {},
+      "invalid": false,
+      "header": "my model (v2)",
+      "path": "/v1/fetch",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
+      "skip": {}
+    },
+    {
+      "name": "an id over 100 characters is sent unchanged",
+      "endpoint": "search",
+      "keyed": true,
+      "value": "mxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "headers": {},
+      "default_headers": {},
+      "invalid": false,
+      "header": "mxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "path": "/v1/search",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
+      "skip": {}
+    },
+    {
+      "name": "with session_id: search sends both headers and keeps the others",
+      "endpoint": "search",
+      "keyed": true,
+      "value": "claude-opus-5-5",
+      "headers": {
+        "X-Trace": "t1"
+      },
+      "default_headers": {},
+      "invalid": false,
+      "header": "claude-opus-5-5",
+      "path": "/v1/search",
+      "session_id": "run-42",
+      "session_header": "run-42",
+      "sent_headers": {
+        "X-Trace": "t1"
+      },
+      "skip": {}
+    },
+    {
+      "name": "with session_id: a keyless fetch sends both headers and keeps the others",
+      "endpoint": "fetch",
+      "keyed": false,
+      "value": "gpt-5.5",
+      "headers": {
+        "X-Trace": "t2"
+      },
+      "default_headers": {
+        "X-Default": "d",
+        "x-trace": "from-default"
+      },
+      "invalid": false,
+      "header": "gpt-5.5",
+      "path": "/v1/fetch/public",
+      "session_id": "run-43",
+      "session_header": "run-43",
+      "sent_headers": {
+        "X-Trace": "t2",
+        "X-Default": "d"
+      },
+      "skip": {}
+    },
+    {
+      "name": "with session_id: a blank session id sends no session header",
+      "endpoint": "search",
+      "keyed": true,
+      "value": "claude-opus-5-5",
+      "headers": {},
+      "default_headers": {},
+      "invalid": false,
+      "header": "claude-opus-5-5",
+      "path": "/v1/search",
+      "session_id": " ",
+      "session_header": null,
+      "sent_headers": {},
+      "skip": {}
+    },
+    {
+      "name": "it replaces an extra header of the same name",
+      "endpoint": "search",
+      "keyed": true,
+      "value": "from-option",
+      "headers": {
+        "x-keenable-client-model": "from-header"
+      },
+      "default_headers": {},
+      "invalid": false,
+      "header": "from-option",
+      "path": "/v1/search",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
+      "skip": {}
+    },
+    {
+      "name": "an extra header is sent when it is unset",
+      "endpoint": "fetch",
+      "keyed": true,
+      "value": null,
+      "headers": {
+        "X-Keenable-Client-Model": "from-header"
+      },
+      "default_headers": {},
+      "invalid": false,
+      "header": "from-header",
+      "path": "/v1/fetch",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
+      "skip": {}
+    },
+    {
+      "name": "it replaces a default header in any letter case",
+      "endpoint": "fetch",
+      "keyed": false,
+      "value": "from-option",
+      "headers": {},
+      "default_headers": {
+        "x-KEENABLE-client-MODEL": "from-default"
+      },
+      "invalid": false,
+      "header": "from-option",
+      "path": "/v1/fetch/public",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
+      "skip": {}
+    },
+    {
+      "name": "a default header is sent when it is unset",
+      "endpoint": "search",
+      "keyed": false,
+      "value": null,
+      "headers": {},
+      "default_headers": {
+        "X-Keenable-Client-Model": "from-default"
+      },
+      "invalid": false,
+      "header": "from-default",
+      "path": "/v1/search/public",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
+      "skip": {}
+    },
+    {
+      "name": "search: CRLF is refused",
+      "endpoint": "search",
+      "keyed": true,
+      "value": "gpt-5.5\r\nX-Evil: 1",
+      "headers": {},
+      "default_headers": {},
+      "invalid": true,
+      "header": null,
+      "path": null,
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
+      "skip": {}
+    },
+    {
+      "name": "fetch: CRLF is refused",
+      "endpoint": "fetch",
+      "keyed": true,
+      "value": "gpt-5.5\r\nX-Evil: 1",
+      "headers": {},
+      "default_headers": {},
+      "invalid": true,
+      "header": null,
+      "path": null,
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
+      "skip": {}
+    },
+    {
+      "name": "LF is refused",
+      "endpoint": "search",
+      "keyed": false,
+      "value": "a\nb",
+      "headers": {},
+      "default_headers": {},
+      "invalid": true,
+      "header": null,
+      "path": null,
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
+      "skip": {}
+    },
+    {
+      "name": "NUL is refused",
+      "endpoint": "search",
+      "keyed": true,
+      "value": "a\u0000b",
+      "headers": {},
+      "default_headers": {},
+      "invalid": true,
+      "header": null,
+      "path": null,
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
+      "skip": {}
+    },
+    {
+      "name": "a tab is refused",
+      "endpoint": "fetch",
+      "keyed": true,
+      "value": "a\tb",
+      "headers": {},
+      "default_headers": {},
+      "invalid": true,
+      "header": null,
+      "path": null,
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
+      "skip": {}
+    },
+    {
+      "name": "DEL is refused",
+      "endpoint": "search",
+      "keyed": true,
+      "value": "ab",
+      "headers": {},
+      "default_headers": {},
+      "invalid": true,
+      "header": null,
+      "path": null,
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
+      "skip": {}
+    },
+    {
+      "name": "a non-ASCII letter is refused",
+      "endpoint": "fetch",
+      "keyed": false,
+      "value": "modèle",
+      "headers": {},
+      "default_headers": {},
+      "invalid": true,
+      "header": null,
+      "path": null,
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
+      "skip": {}
+    },
+    {
+      "name": "a number is refused",
+      "endpoint": "search",
+      "keyed": true,
+      "value": 5,
+      "headers": {},
+      "default_headers": {},
+      "invalid": true,
+      "header": null,
+      "path": null,
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
       "skip": {
         "go": "a string",
         "rust": "an Option<String>"

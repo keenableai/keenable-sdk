@@ -287,13 +287,16 @@ describe("retry hints", () => {
     expect((error as KeenableInvalidRequestError).param).toBe("query");
   });
 
-  it("names the argument at fault for the search tool and sessionId", async () => {
+  it("names the argument at fault for the search tool, sessionId and clientModel", async () => {
     const client = new Keenable({ apiKey: "k", fetch: globalThis.fetch });
     const tool = await runToolCall(client, "keenable_search", { query: " " }).catch((e: unknown) => e);
     expect((tool as KeenableInvalidRequestError).param).toBe("query");
 
     const session = await client.search("q", { sessionId: "caf\u00e9" }).catch((e: unknown) => e);
     expect((session as KeenableInvalidRequestError).param).toBe("session_id");
+
+    const model = await client.search("q", { clientModel: "caf\u00e9" }).catch((e: unknown) => e);
+    expect((model as KeenableInvalidRequestError).param).toBe("client_model");
   });
 
   it("leaves param unset when no single argument is at fault", async () => {
