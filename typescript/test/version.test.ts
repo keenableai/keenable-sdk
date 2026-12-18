@@ -21,7 +21,9 @@ describe("VERSION", () => {
   it("in the built package equals the version in package.json", async () => {
     await build({
       config: join(root, "tsup.config.ts"),
-      entry: [join(root, "src/index.ts")],
+      // tsup reads entries as glob patterns, which take "/" only: a Windows
+      // path's backslashes would match nothing.
+      entry: [join(root, "src/index.ts").replaceAll("\\", "/")],
       format: ["esm"],
       outDir: out,
       sourcemap: false,
