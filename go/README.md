@@ -83,6 +83,7 @@ results, err := client.Search(context.Background(), "post-training quantization 
 | `DisableCards` | `true` returns ordinary web pages in place of Keenable's cards (results Keenable writes for prices, exchange rates or company facts, whose URLs expire after one day). False, the default, is not sent. Works in `"pro"` and `"realtime"` modes; with `Mode` unset, the organization's default mode must be `"pro"` or `"realtime"`, so set `Mode` explicitly to be sure. In the next release after `v0.1.1` |
 | `Moderation` | Filter unsafe results: `"moderate"` or `"strict"`. Empty, the default, is no moderation and is not sent. Works in `"pro"` and `"realtime"` modes, and not when the query is a URL (the API answers 400). With `Mode` unset, the organization's default mode must be `"pro"` or `"realtime"`; set `Mode` explicitly to be sure. |
 | `SessionID` | Your own ID for grouping related requests, such as one agent run's searches and fetches. Sent as the `X-Keenable-Session-Id` header, never in the body. Printable ASCII; surrounding spaces are dropped, and empty means unset. The API keeps the first 128 characters. To send it on every call, put the header in `Options.Headers` |
+| `ClientModel` | The exact, versioned ID of the model making the call, such as `claude-opus-5-5`, `gpt-5.5`, `gemini-2.5-pro` or `anthropic/claude-sonnet-4.5`. Sent as the `X-Keenable-Client-Model` header, never in the body, for Keenable's analytics only: it does not change the results or the price. Printable ASCII; surrounding spaces are dropped, and empty means unset. Leave it out if you don't know the exact ID: the API ignores placeholders and bare family names such as `unknown` or `claude` |
 
 Always pass `Objective`. Keep the query short but keep its essential search terms: retrieval
 reads only the query, and `Objective` only helps rank what it finds:
@@ -205,6 +206,7 @@ fields are sent only when set (the API checks their values):
 | `Images` | The most images per page to return, in `page.Images` |
 | `MaxAgeHours` | Use a stored copy only if younger than this many hours; `0` reads every page live; `-1` reads only the stored copy, never the live page (no stored copy: a 404 error entry) |
 | `SessionID` | Your own ID for grouping related requests, such as one agent run's searches and fetches. Sent as the `X-Keenable-Session-Id` header, never in the body. Printable ASCII; surrounding spaces are dropped, and empty means unset. The API keeps the first 128 characters. To send it on every call, put the header in `Options.Headers` |
+| `ClientModel` | The exact, versioned ID of the model making the call, such as `claude-opus-5-5`, `gpt-5.5`, `gemini-2.5-pro` or `anthropic/claude-sonnet-4.5`. Sent as the `X-Keenable-Client-Model` header, never in the body, for Keenable's analytics only: it does not change the results or the price. Printable ASCII; surrounding spaces are dropped, and empty means unset. Leave it out if you don't know the exact ID: the API ignores placeholders and bare family names such as `unknown` or `claude` |
 
 Internal hosts and private addresses are refused before a request is sent:
 `localhost` and names under `.localhost`, `metadata.google.internal`, and IP
@@ -248,6 +250,51 @@ fmt.Println(total.FloatString(9))
 ```
 
 `opts` is a `*RequestOptions` and may be nil.
+
+## Feedback
+
+Tell Keenable whether a search, fetch, session, monitor or delivery helped.
+Every `SearchResponse` and `FetchResponse` carries `ID`: `srh_` for a search,
+`fch_` for a fetch, then eight lowercase words, such as
+`srh_pawn-sip-vector-sad-agua-bower-low-kou` (a different value from
+`RequestID`). Pass it as the target. Each `SearchResult` and fetched `Page`
+carries its own `ID` too, `<response id>.<n>` with `n` its rank (or the place
+of its URL in the fetch) from 1; pass it to label that result:
+
+```go
+resp, err := client.Search(ctx, "rust async runtimes this year", nil)
+if err != nil {
+	log.Fatal(err)
+}
+opts := &keenable.FeedbackOptions{Comment: "No results."}
+// Label the first result when there is one; an empty search is rated by its ID alone.
+if len(resp.Results) > 0 {
+	opts.Results = []keenable.FeedbackResultLabel{{ID: resp.Results[0].ID, Rating: keenable.FeedbackNegative}}
+	opts.Comment = "#1 is from 2019; I asked for this year."
+}
+id, err := client.Feedback(ctx,
+	keenable.FeedbackTarget{Type: keenable.FeedbackTargetSearch, ID: resp.ID},
+	keenable.FeedbackNegative, opts)
+```
+
+`Feedback` sends `POST /v1/feedback`, with or without a key, and returns the
+feedback's `fbk_` id. `opts` may be nil.
+
+| Argument | What it is |
+|---|---|
+| `target` | `FeedbackTarget{Type, ID}`: `FeedbackTargetSearch` with that search's `srh_` `ID` or `FeedbackTargetFetch` with that fetch's `fch_` `ID` (a Time Machine `tmc_` id works for either), `FeedbackTargetSession` with your `SessionID` (send it once, at the end of the task), `FeedbackTargetMonitor` with a `mon_` id, or `FeedbackTargetDelivery` with a `dlv_` id |
+| `rating` | `FeedbackPositive` or `FeedbackNegative`: did the target, as a whole, give you what you needed |
+| `opts.Results` | Up to 100 `FeedbackResultLabel{ID, Rating}` verdicts on single results, for search, fetch and delivery. `ID` is the result's `ID`: `SearchResult.ID`, `Page.ID`, or a delivery result's id; each at most once |
+| `opts.Comment` | Up to 2,000 characters on what went wrong or right |
+
+`FeedbackTargetType` and `FeedbackRating` are string types, so a value the API
+adds later can be sent before this SDK names it.
+A result id names the result as shown (the page at that rank, with the title and snippet Keenable generated), not the URL, so the same page in two searches has two ids. A verdict judges it as shown: was the page relevant at that rank, and were the title and snippet right; say in the comment which part was wrong. A result left out is not judged, never negative. The same body sent again
+within 24 hours returns the first id, so retrying is safe. The API checks every
+value and the SDK sends them as given; enum values it doesn't know yet are sent
+too. Organizations with zero data retention cannot send feedback: the API
+answers 403 `feedback_zdr_unsupported`, an `AuthError`. Never put keys or other secrets in
+`comment`: the API refuses them (`feedback_contains_secret`).
 
 ## Key identity
 
@@ -295,6 +342,18 @@ whichever the model picked and returns text ready for the tool message. Both
 tools render the same numbered, citable block, so the model can cite a fetched
 page the way it cites a search result. Arguments may be a JSON string,
 `[]byte`, `json.RawMessage`, or `map[string]any`.
+
+`AnthropicTools` is the same two tools in the Anthropic Messages shape (`name`,
+`description`, `input_schema`) and `GeminiTools` in the Gemini Interactions
+shape (`type: "function"`, `name`, `description`, `parameters`). Both marshal
+to the JSON those APIs take. Pass an Anthropic `tool_use` block's `Input`
+(`json.RawMessage`) or a Gemini Interactions `FunctionCallStep`'s `Arguments`
+(`map[string]any`) to `RunToolCall` as it comes; `generateContent`'s
+`FunctionCall.Args` works the same way. For Gemini's `generateContent`, make a function
+declaration of `Name`, `Description` and `Parameters`, the last as
+`ParametersJsonSchema` (it is JSON Schema, not Gemini's `Schema`). Each of
+`Tools`, `AnthropicTools` and `GeminiTools` has its own copy of the schemas, so
+changing one in place leaves the others as they are.
 
 The model may set `site`, `exclude_domains`, `published_after`, `objective`,
 `disable_cards` and `moderation` on search. The other filters stay on
@@ -601,6 +660,10 @@ A header whose name is not an HTTP token, or whose value has a CR, LF or NUL, is
 an `InvalidRequestError` too, before anything is sent. `X-API-Key`
 always comes from `APIKey`. `SearchResponse.RequestID` and `FetchResponse.RequestID`
 carry the API's request id; quote it when reporting a problem.
+`SearchResponse.ID` and `FetchResponse.ID` are the response's own id, such as
+`srh_pawn-sip-vector-sad-agua-bower-low-kou` (`fch_` for a fetch), a different
+value from `RequestID`; each `SearchResult.ID` and `Page.ID` is that id, a dot
+and its position from 1 (`srh_pawn-sip-vector-sad-agua-bower-low-kou.1`).
 `SearchResponse.Warnings` lists what the request should change, such as a
 deprecated parameter it used; it is nil otherwise.
 

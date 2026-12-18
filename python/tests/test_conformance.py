@@ -276,6 +276,7 @@ async def test_responses(kind: str, case: dict[str, Any], waits: list[float]) ->
         "query": result.query,
         "mode": result.mode,
         "request_id": result.request_id,
+        "id": result.id,
         "results": [
             {
                 "title": r.title,
@@ -284,6 +285,7 @@ async def test_responses(kind: str, case: dict[str, Any], waits: list[float]) ->
                 "description": r.description,
                 "published_at": r.published_at,
                 "acquired_at": r.acquired_at,
+                "id": r.id,
             }
             for r in result.results
         ],
@@ -294,6 +296,28 @@ async def test_responses(kind: str, case: dict[str, Any], waits: list[float]) ->
         "usage": _usage(result.usage),
     }
     assert got == {key: want[key] for key in got}
+
+
+@pytest.mark.parametrize("kind", CLIENTS)
+@pytest.mark.parametrize("case", cases("fetch_ids"))
+async def test_fetch_ids(kind: str, case: dict[str, Any], waits: list[float]) -> None:
+    outcome = await run(
+        kind,
+        [reply(case)],
+        waits,
+        method="fetch",
+        arg=case["urls"],
+        options={"max_retries": 0},
+    )
+    assert outcome.error is None
+    assert len(outcome.requests) == 1
+    result = outcome.result
+    got = {
+        "id": result.id,
+        "request_id": result.request_id,
+        "pages": [page.id for page in result.results],
+    }
+    assert got == case["expect"]
 
 
 def _usage(usage: dict[str, Any] | None) -> dict[str, Any] | None:
@@ -340,6 +364,52 @@ async def test_billing(kind: str, case: dict[str, Any], waits: list[float]) -> N
     del got["raw"], got["request_id"]
     assert got == want["billing"]
     assert result.request_id == want["request_id"]
+
+
+def deep_value(raw: Any) -> Any:
+    """``value`` applied at every depth."""
+    if isinstance(raw, list):
+        return [deep_value(item) for item in raw]
+    if isinstance(raw, dict) and set(raw) != {"$float"}:
+        return {key: deep_value(item) for key, item in raw.items()}
+    return value(raw)
+
+
+@pytest.mark.parametrize("kind", CLIENTS)
+@pytest.mark.parametrize("case", cases("feedback"))
+async def test_feedback(kind: str, case: dict[str, Any], waits: list[float]) -> None:
+    args = deep_value(case["args"])
+    want = case["expect"]
+    outcome = await run(
+        kind,
+        [] if want["invalid"] else [reply(case)],
+        waits,
+        method="feedback",
+        arg=args["target"],
+        options={"api_key": "k" if case["keyed"] else "", "max_retries": 0},
+        call={
+            "rating": args["rating"],
+            "results": args["results"],
+            "comment": args["comment"],
+        },
+    )
+
+    if want["invalid"]:
+        assert type(outcome.error) is KeenableInvalidRequestError
+        assert outcome.requests == []
+        return
+    assert len(outcome.requests) == 1
+    request = outcome.requests[0]
+    assert request.method == "POST"
+    assert request.url.path == want["path"]
+    assert request.url.query == b""
+    assert json.loads(request.content) == want["sent"]
+    assert request.headers.get("X-API-Key") == ("k" if case["keyed"] else None)
+    if want["error"] is not None:
+        assert type(outcome.error) is KINDS[want["error"]]
+        return
+    assert outcome.error is None
+    assert outcome.result == want["id"]
 
 
 @pytest.mark.parametrize("kind", CLIENTS)
@@ -428,13 +498,30 @@ async def test_search_body(kind: str, case: dict[str, Any], waits: list[float]) 
     assert json.loads(outcome.requests[0].content) == case["sent"]
 
 
+HEADER_OPTIONS = {
+    "session_id": "X-Keenable-Session-Id",
+    "client_model": "X-Keenable-Client-Model",
+}
+
+
 @pytest.mark.parametrize("kind", CLIENTS)
-@pytest.mark.parametrize("case", cases("session_id"))
-async def test_session_id(kind: str, case: dict[str, Any], waits: list[float]) -> None:
+@pytest.mark.parametrize(
+    ("option", "case"),
+    [
+        pytest.param(option, param.values[0], id=f"{option}: {param.id}")
+        for option in HEADER_OPTIONS
+        for param in cases(option)
+    ],
+)
+async def test_header_option(
+    kind: str, option: str, case: dict[str, Any], waits: list[float]
+) -> None:
     fetch = case["endpoint"] == "fetch"
     call: dict[str, Any] = {}
     if case["value"] is not None:
-        call["session_id"] = case["value"]
+        call[option] = case["value"]
+    if case.get("session_id") is not None:
+        call["session_id"] = case["session_id"]
     if case["headers"]:
         call["extra_headers"] = case["headers"]
     outcome = await run(
@@ -457,10 +544,34 @@ async def test_session_id(kind: str, case: dict[str, Any], waits: list[float]) -
     assert len(outcome.requests) == 1
     request = outcome.requests[0]
     assert request.url.path == case["path"]
-    assert request.headers.get_list("X-Keenable-Session-Id") == (
+    assert request.headers.get_list(HEADER_OPTIONS[option]) == (
         [] if case["header"] is None else [case["header"]]
     )
-    assert "session_id" not in json.loads(request.content)
+    if case.get("session_id") is not None:
+        assert request.headers.get_list(HEADER_OPTIONS["session_id"]) == (
+            [] if case["session_header"] is None else [case["session_header"]]
+        )
+    for name, value in case.get("sent_headers", {}).items():
+        assert request.headers.get_list(name) == [value]
+    assert option not in json.loads(request.content)
+
+
+class _ReprRaises:
+    def __repr__(self) -> str:
+        raise RuntimeError("repr must not be called")
+
+
+@pytest.mark.parametrize("kind", CLIENTS)
+@pytest.mark.parametrize("option", list(HEADER_OPTIONS))
+@pytest.mark.parametrize(
+    "value", [_ReprRaises(), 10**5000], ids=["repr raises", "huge int"]
+)
+async def test_a_header_option_whose_repr_fails_is_still_an_invalid_request(
+    kind: str, option: str, value: Any, waits: list[float]
+) -> None:
+    outcome = await run(kind, [SEARCH_OK], waits, call={option: value})
+    assert isinstance(outcome.error, KeenableInvalidRequestError)
+    assert outcome.requests == []
 
 
 @pytest.mark.parametrize("kind", CLIENTS)
@@ -518,11 +629,14 @@ def test_the_fixture_has_every_section() -> None:
         "retry",
         "errors",
         "responses",
+        "fetch_ids",
         "billing",
         "identity",
+        "feedback",
         "options",
         "search_body",
         "session_id",
+        "client_model",
         "tool_call",
         "deadline",
         "webhook",

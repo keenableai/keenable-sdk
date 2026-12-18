@@ -149,10 +149,21 @@ dropped. A number below 1, past `253402300799` (the end of the year 9999, so a
 millisecond value too) or not finite is null, as is a boolean or any other
 type. A search echoes the query the API sent back when it is such a string,
 else the query asked. The request id is the body's, else the trimmed
-`X-Request-Id` header.
+`X-Request-Id` header. The search `id` (`srh_` and eight words) and each
+result's `id` (`<search id>.<n>`) are the body's, read like an optional text
+field; they are a different value from the request id, never read from
+`X-Request-Id` and never built by the SDK.
 `warnings` is the body's list, each object entry kept as `code`, `path` and
 `message`, each the string sent or `""`; any other entry is skipped, and a
 missing or non-list `warnings` is empty.
+
+## Fetch ids (`fetch_ids`)
+
+A fetch's `id` (`fch_` and eight words) and each page's `id` follow the same
+rule as the search ids above: the body's, read like an optional text field,
+never from `X-Request-Id`. A page id is never built by the SDK: a page without
+one has none, even when the fetch has an id, and a page id is kept as sent
+whatever its suffix says about its position.
 
 ## Billing (`billing`)
 
@@ -185,6 +196,32 @@ bodies (not a JSON object is an API error), with these fields:
   ignored.
 - `prices` keeps its object entries and is empty when not a list.
 - The request id follows the success-body rule above.
+
+## Feedback (`feedback`)
+
+`feedback()` sends `POST /v1/feedback`, keyed or keyless: feedback has no
+`/public` variant, and the key is sent only when the client has one. The body
+is `target` and `rating` as given, plus `results` and `comment` as given
+unless they are null, an empty list or `""`, which are left out (Go cannot
+tell an empty value from an unset one, so the others match it). Only a
+target's `type` and `id` and a result's `id` and `rating` are sent: other keys
+the caller's object holds (a monitor's webhook secret, when a monitor object is
+passed as the target) never leave the SDK. The SDKs check
+no values: unknown enum values, out-of-range positions and long comments go to
+the API. They refuse, with the invalid-request error and nothing sent, only
+what cannot be the body's shape: a target that is not an object, results that
+are not a list (Python takes any sequence but a string), a result that is not an object,
+or a value JSON cannot encode (`NaN`; in TypeScript also a function, symbol or
+`undefined`; in Python also a lone surrogate, which UTF-8 cannot encode). Go and Rust types cannot express those and skip them. The returned
+id is the body's `id` when a string with more than whitespace, kept as sent,
+else `""`; a body that is not a JSON object is an API error. Errors map as in
+Errors above: 403 `feedback_zdr_unsupported` is the authentication error, and
+404 `feedback_target_not_found`, 400 `feedback_contains_secret` and 503
+`feedback_unavailable` are the API error. A case with `catalog` takes its
+reply (status, headers and body) from that code's case in the error-contract
+fixture, so these replies are the backend catalog's. `sync.ts` fails when a
+case's `error` is not the class the catalog maps the code to, or when a
+`feedback_` code in the catalog has no case.
 
 ## Key identity (`identity`)
 
@@ -261,6 +298,23 @@ query parameter where those exist).
   Unicode folding (a Kelvin sign for K) is not replaced, and as an invalid
   header name it makes the call the invalid-request error. When it is unset, such a header is
   sent as given, which is how to send one session ID on every call.
+
+## client_model (`client_model`)
+
+`client_model` on `search()` and `fetch()` (`clientModel`, `ClientModel`) is
+the exact, versioned ID of the model making the call, such as
+`claude-opus-5-5` or `gpt-5.5`, for Keenable's analytics. It is sent as the
+`X-Keenable-Client-Model` header and never in the body, and is checked exactly
+like `session_id`: printable ASCII or the invalid-request error, surrounding
+spaces dropped, empty or all-space unset, and it replaces a header of the same
+name (ASCII case folding) from the default or the call's headers. The SDKs
+check nothing more: the API's length limit, character set and handling of
+placeholders (`unknown`) and bare family names (`claude`) are the API's, which
+ignores such values and still answers the request, so they are sent as given,
+one over 100 characters too. With `session_id` set as well, both headers are
+sent, and the headers a case lists in `sent_headers` arrive once, unchanged. A
+blank session id is unset, as above: it adds no session header of its own and
+leaves a default or per-call session header in place.
 
 ## The whole-attempt deadline (`deadline`)
 

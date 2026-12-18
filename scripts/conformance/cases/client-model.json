@@ -1,0 +1,33 @@
+{
+  "_comment": "How search(\"q\", client_model=...) and fetch(\"https://example.com/\", client_model=...) send client_model, the exact, versioned ID of the model making the call. It is checked and sent exactly like session_id (see session-id.json): always in the X-Keenable-Client-Model header and never in the body, since POST /v1/fetch rejects unknown body fields while an unknown header is ignored. The value must be printable ASCII (U+0020 to U+007E): anything else is the invalid-request error and sends nothing. Surrounding spaces are dropped and an empty or all-space value is unset, so no header is sent. The SDKs check nothing more: the API owns its length limit, its character set and its handling of placeholders such as \"unknown\" or bare family names such as \"claude\", which it ignores while still answering the request, so those values are sent as given here, a value over 100 characters too. It replaces a header of the same name from the call's or the client's default headers, in any ASCII letter case, and when it is unset such a header is sent as given. `header` is the X-Keenable-Client-Model value the API receives, or null when none is sent. A case with `session_id` also sets that option, and `session_header` is the X-Keenable-Session-Id value the API receives. With `session_id` set, the session header is checked too: `session_header` null means none is sent. `sent_headers`, when given, lists other headers the API must receive exactly once with that value; the runners check only those. The other fields are as in session-id.json.",
+  "cases": [
+    {"name": "search sends it as the header", "endpoint": "search", "keyed": true, "value": "claude-opus-5-5", "header": "claude-opus-5-5", "path": "/v1/search"},
+    {"name": "a keyless search sends it too", "endpoint": "search", "keyed": false, "value": "gpt-5.5", "header": "gpt-5.5", "path": "/v1/search/public"},
+    {"name": "fetch sends it as the header", "endpoint": "fetch", "keyed": true, "value": "gemini-2.5-pro", "header": "gemini-2.5-pro", "path": "/v1/fetch"},
+    {"name": "a keyless fetch sends it too", "endpoint": "fetch", "keyed": false, "value": "anthropic/claude-sonnet-4.5", "header": "anthropic/claude-sonnet-4.5", "path": "/v1/fetch/public"},
+    {"name": "search: unset sends no header", "endpoint": "search", "keyed": true, "value": null, "header": null, "path": "/v1/search"},
+    {"name": "fetch: unset sends no header", "endpoint": "fetch", "keyed": true, "value": null, "header": null, "path": "/v1/fetch"},
+    {"name": "search: empty is unset", "endpoint": "search", "keyed": true, "value": "", "header": null, "path": "/v1/search"},
+    {"name": "fetch: empty is unset", "endpoint": "fetch", "keyed": true, "value": "", "header": null, "path": "/v1/fetch"},
+    {"name": "all spaces is unset", "endpoint": "search", "keyed": true, "value": "   ", "header": null, "path": "/v1/search"},
+    {"name": "surrounding spaces are dropped", "endpoint": "search", "keyed": true, "value": "  claude-opus-5-5  ", "header": "claude-opus-5-5", "path": "/v1/search"},
+    {"name": "a placeholder is left to the API", "endpoint": "search", "keyed": true, "value": "unknown", "header": "unknown", "path": "/v1/search"},
+    {"name": "characters the API ignores are left to it", "endpoint": "fetch", "keyed": true, "value": "my model (v2)", "header": "my model (v2)", "path": "/v1/fetch"},
+    {"name": "an id over 100 characters is sent unchanged", "endpoint": "search", "keyed": true, "value": "mxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", "header": "mxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", "path": "/v1/search"},
+    {"name": "with session_id: search sends both headers and keeps the others", "endpoint": "search", "keyed": true, "value": "claude-opus-5-5", "session_id": "run-42", "session_header": "run-42", "headers": {"X-Trace": "t1"}, "sent_headers": {"X-Trace": "t1"}, "header": "claude-opus-5-5", "path": "/v1/search"},
+    {"name": "with session_id: a keyless fetch sends both headers and keeps the others", "endpoint": "fetch", "keyed": false, "value": "gpt-5.5", "session_id": "run-43", "session_header": "run-43", "headers": {"X-Trace": "t2"}, "default_headers": {"X-Default": "d", "x-trace": "from-default"}, "sent_headers": {"X-Trace": "t2", "X-Default": "d"}, "header": "gpt-5.5", "path": "/v1/fetch/public"},
+    {"name": "with session_id: a blank session id sends no session header", "endpoint": "search", "keyed": true, "value": "claude-opus-5-5", "session_id": " ", "session_header": null, "header": "claude-opus-5-5", "path": "/v1/search"},
+    {"name": "it replaces an extra header of the same name", "endpoint": "search", "keyed": true, "value": "from-option", "headers": {"x-keenable-client-model": "from-header"}, "header": "from-option", "path": "/v1/search"},
+    {"name": "an extra header is sent when it is unset", "endpoint": "fetch", "keyed": true, "value": null, "headers": {"X-Keenable-Client-Model": "from-header"}, "header": "from-header", "path": "/v1/fetch"},
+    {"name": "it replaces a default header in any letter case", "endpoint": "fetch", "keyed": false, "value": "from-option", "default_headers": {"x-KEENABLE-client-MODEL": "from-default"}, "header": "from-option", "path": "/v1/fetch/public"},
+    {"name": "a default header is sent when it is unset", "endpoint": "search", "keyed": false, "value": null, "default_headers": {"X-Keenable-Client-Model": "from-default"}, "header": "from-default", "path": "/v1/search/public"},
+    {"name": "search: CRLF is refused", "endpoint": "search", "keyed": true, "value": "gpt-5.5\r\nX-Evil: 1", "invalid": true},
+    {"name": "fetch: CRLF is refused", "endpoint": "fetch", "keyed": true, "value": "gpt-5.5\r\nX-Evil: 1", "invalid": true},
+    {"name": "LF is refused", "endpoint": "search", "keyed": false, "value": "a\nb", "invalid": true},
+    {"name": "NUL is refused", "endpoint": "search", "keyed": true, "value": "a\u0000b", "invalid": true},
+    {"name": "a tab is refused", "endpoint": "fetch", "keyed": true, "value": "a\tb", "invalid": true},
+    {"name": "DEL is refused", "endpoint": "search", "keyed": true, "value": "a\u007fb", "invalid": true},
+    {"name": "a non-ASCII letter is refused", "endpoint": "fetch", "keyed": false, "value": "modèle", "invalid": true},
+    {"name": "a number is refused", "endpoint": "search", "keyed": true, "value": 5, "invalid": true, "skip": {"go": "a string", "rust": "an Option<String>"}}
+  ]
+}

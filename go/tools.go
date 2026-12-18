@@ -23,53 +23,107 @@ type ToolFunction struct {
 	Parameters  map[string]any `json:"parameters"`
 }
 
+// Tools is keenable_search and keenable_fetch, in that order.
+var Tools = newTools()
+
 // SearchTool is the keenable_search function definition.
-var SearchTool = newSearchTool()
+var SearchTool = Tools[0]
 
 // FetchTool is the keenable_fetch function definition. It requires urls.
-var FetchTool = ToolDefinition{
-	Type: "function",
-	Function: ToolFunction{
-		Name: "keenable_fetch",
-		Description: "Fetch up to 20 web pages and return each one's main content as markdown. " +
-			"Use after keenable_search when a search snippet is not enough. Add a prompt " +
-			"to get back only the part you need from long pages.",
-		Parameters: map[string]any{
-			"type": "object",
-			"properties": map[string]any{
-				"urls": map[string]any{
-					"type":        "array",
-					"items":       map[string]any{"type": "string"},
-					"minItems":    1,
-					"maxItems":    20,
-					"description": "The URLs of the pages to read, 1 to 20.",
-				},
-				"max_chars": map[string]any{
-					"type":        "integer",
-					"minimum":     1,
-					"description": "The most characters of content to return for each page.",
-				},
-				"prompt": map[string]any{
-					"type": "string",
-					"description": "An instruction applied to every page; each page's content is then only " +
-						"the answer to it. Use it to get one detail from long pages.",
-				},
-				"max_age_hours": map[string]any{
-					"type":    "number",
-					"minimum": -1,
-					"maximum": 720,
-					"description": "How old Keenable's stored copy may be, in hours; an older copy is read " +
-						"again from the source. 0 reads every page live. -1 reads only the stored " +
-						"copy, never the live page; other negative values are refused.",
-				},
-			},
-			"required": []string{"urls"},
-		},
-	},
+var FetchTool = Tools[1]
+
+// newTools builds both tools afresh, so each format owns its schemas.
+func newTools() []ToolDefinition {
+	return []ToolDefinition{newSearchTool(), newFetchTool()}
 }
 
-// Tools is keenable_search and keenable_fetch, in that order.
-var Tools = []ToolDefinition{SearchTool, FetchTool}
+func newFetchTool() ToolDefinition {
+	return ToolDefinition{
+		Type: "function",
+		Function: ToolFunction{
+			Name: "keenable_fetch",
+			Description: "Fetch up to 20 web pages and return each one's main content as markdown. " +
+				"Use after keenable_search when a search snippet is not enough. Add a prompt " +
+				"to get back only the part you need from long pages.",
+			Parameters: map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"urls": map[string]any{
+						"type":        "array",
+						"items":       map[string]any{"type": "string"},
+						"minItems":    1,
+						"maxItems":    20,
+						"description": "The URLs of the pages to read, 1 to 20.",
+					},
+					"max_chars": map[string]any{
+						"type":        "integer",
+						"minimum":     1,
+						"description": "The most characters of content to return for each page.",
+					},
+					"prompt": map[string]any{
+						"type": "string",
+						"description": "An instruction applied to every page; each page's content is then only " +
+							"the answer to it. Use it to get one detail from long pages.",
+					},
+					"max_age_hours": map[string]any{
+						"type":    "number",
+						"minimum": -1,
+						"maximum": 720,
+						"description": "How old Keenable's stored copy may be, in hours; an older copy is read " +
+							"again from the source. 0 reads every page live. -1 reads only the stored " +
+							"copy, never the live page; other negative values are refused.",
+					},
+				},
+				"required": []string{"urls"},
+			},
+		},
+	}
+}
+
+// AnthropicToolDefinition is a tool in the Anthropic Messages API shape: the
+// schema goes under input_schema.
+type AnthropicToolDefinition struct {
+	Name        string         `json:"name"`
+	Description string         `json:"description"`
+	InputSchema map[string]any `json:"input_schema"`
+}
+
+// GeminiToolDefinition is a function tool in the Gemini Interactions API
+// shape: flat, with Type "function". For generateContent, make a function
+// declaration of Name, Description and Parameters, the last as
+// ParametersJsonSchema.
+type GeminiToolDefinition struct {
+	Type        string         `json:"type"`
+	Name        string         `json:"name"`
+	Description string         `json:"description"`
+	Parameters  map[string]any `json:"parameters"`
+}
+
+// AnthropicTools is [Tools] in the Anthropic Messages API shape. Pass each
+// tool_use block's name and input to [RunToolCall]. Its schemas are copies, so
+// changing one leaves [Tools] and [GeminiTools] as they are.
+var AnthropicTools = anthropicTools(newTools())
+
+// GeminiTools is [Tools] in the Gemini Interactions API shape. Pass each
+// function_call step's name and arguments to [RunToolCall]. Its schemas are
+// copies, so changing one leaves [Tools] and [AnthropicTools] as they are.
+var GeminiTools = geminiTools(newTools())
+
+func anthropicTools(tools []ToolDefinition) []AnthropicToolDefinition {
+	out := make([]AnthropicToolDefinition, len(tools))
+	for i, t := range tools {
+		out[i] = AnthropicToolDefinition{Name: t.Function.Name, Description: t.Function.Description, InputSchema: t.Function.Parameters}
+	}
+	return out
+}
+
+func geminiTools(tools []ToolDefinition) []GeminiToolDefinition {
+	out := make([]GeminiToolDefinition, len(tools))
+	for i, t := range tools {
+		out[i] = GeminiToolDefinition{Type: "function", Name: t.Function.Name, Description: t.Function.Description, Parameters: t.Function.Parameters}
+	}
+	return out
+}
 
 func newSearchTool() ToolDefinition {
 	props := map[string]any{
@@ -99,7 +153,9 @@ func newSearchTool() ToolDefinition {
 
 // RunToolCall executes one tool call and returns text for a role=tool message.
 //
-// arguments may be a JSON string, []byte, json.RawMessage, or map[string]any.
+// arguments may be a JSON string, []byte, json.RawMessage, or map[string]any:
+// an OpenAI-compatible function.arguments string, an Anthropic tool_use
+// block's input, or a Gemini function call's arguments, as they come.
 // Anything else, including invalid JSON, is an [InvalidRequestError].
 // Both tools render the same numbered block, so a model can cite a fetched
 // page the way it cites a search result. A URL that failed while others were

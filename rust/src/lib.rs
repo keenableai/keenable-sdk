@@ -22,6 +22,7 @@
 mod client;
 mod context_clean;
 mod error;
+mod feedback;
 mod guard;
 mod json;
 mod models;
@@ -43,6 +44,9 @@ pub use error::{
     codes, types, ApiError, ConnectionError, Error, InvalidRequestError, RateLimitError,
     RateLimitInfo, Result, WebhookVerificationError,
 };
+pub use feedback::{
+    feedback_ratings, feedback_types, FeedbackOptions, FeedbackResultLabel, FeedbackTarget,
+};
 pub use models::{
     AnswerError, Billing, BillingAccount, BillingBalance, BillingPrice, ContextOptions, FetchError,
     FetchResponse, Identity, Money, Page, PageImage, PageLink, SearchResponse, SearchResult,
@@ -58,7 +62,8 @@ pub use monitors::{
     MonitorWebhook, MonitorWebhookParams, Monitors, ResultList, RunList, VersionList,
 };
 pub use tools::{
-    fetch_tool, run_tool_call, search_tool, tools, ToolArguments, ToolDefinition, ToolFunction,
+    anthropic_tools, fetch_tool, gemini_tools, run_tool_call, search_tool, tools,
+    AnthropicToolDefinition, GeminiToolDefinition, ToolArguments, ToolDefinition, ToolFunction,
     FETCH_TOOL_NAME, SEARCH_TOOL_NAME,
 };
 pub use webhooks::{

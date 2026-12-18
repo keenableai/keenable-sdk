@@ -12,7 +12,10 @@ use super::server::{deadline_server, start, Reply, Script, Server};
 use super::*;
 use crate::retry::retry_after_at;
 use crate::test_hooks::{start_recording, take_waits};
-use crate::{Client, Error, FetchOptions, Options, RequestOptions, SearchOptions};
+use crate::{
+    Client, Error, FeedbackOptions, FeedbackResultLabel, FeedbackTarget, FetchOptions, Options,
+    RequestOptions, SearchOptions,
+};
 
 fn fixture() -> Value {
     load_fixture("conformance.json")
@@ -345,6 +348,7 @@ async fn responses() {
                 got.insert("query".into(), r.query.clone().into());
                 got.insert("mode".into(), r.mode.clone().into());
                 got.insert("request_id".into(), r.request_id.clone().into());
+                got.insert("id".into(), r.id.clone().into());
                 let results: Vec<Value> = r
                         .results
                         .iter()
@@ -356,6 +360,7 @@ async fn responses() {
                                 "description": x.raw.get("description").and_then(|d| crate::models::non_blank(Some(d))),
                                 "published_at": x.published_at,
                                 "acquired_at": x.acquired_at,
+                                "id": x.id,
                             })
                         })
                         .collect();
@@ -377,6 +382,39 @@ async fn responses() {
         }
     }
     report("responses", failures);
+}
+
+#[tokio::test]
+async fn fetch_ids() {
+    let fixture = fixture();
+    let mut failures = Vec::new();
+    for case in cases(&fixture, "fetch_ids") {
+        let server = start(Script::Replies(vec![reply_for(case)])).await;
+        let client = keyed(&server);
+        let want = &case["expect"];
+        let urls: Vec<&str> = case["urls"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|u| u.as_str().unwrap())
+            .collect();
+        let problem = match client.fetch(urls).await {
+            Ok(r) => {
+                let pages: Vec<Value> = r.results.iter().map(|p| p.id.clone().into()).collect();
+                let got = serde_json::json!({
+                    "id": r.id,
+                    "request_id": r.request_id,
+                    "pages": pages,
+                });
+                (got != *want || server.count() != 1).then(|| format!("got {got}"))
+            }
+            Err(e) => Some(format!("{e:?}")),
+        };
+        if let Some(p) = problem {
+            failures.push(format!("{}: {p}, want {want}", name(case)));
+        }
+    }
+    report("fetch_ids", failures);
 }
 
 #[tokio::test]
@@ -431,6 +469,80 @@ async fn billing() {
         }
     }
     report("billing", failures);
+}
+
+#[tokio::test]
+async fn feedback() {
+    let fixture = fixture();
+    let mut failures = Vec::new();
+    for case in cases(&fixture, "feedback") {
+        if skipped(case).is_some() {
+            continue;
+        }
+        let want = &case["expect"];
+        if want["invalid"].as_bool() == Some(true) {
+            failures.push(format!(
+                "{}: Rust refuses nothing before sending feedback; skip it",
+                name(case)
+            ));
+            continue;
+        }
+        let args = &case["args"];
+        let target: FeedbackTarget = serde_json::from_value(args["target"].clone()).unwrap();
+        let results: Vec<FeedbackResultLabel> = if args["results"].is_null() {
+            Vec::new()
+        } else {
+            serde_json::from_value(args["results"].clone()).unwrap()
+        };
+        let opts = FeedbackOptions {
+            results,
+            comment: args["comment"].as_str().map(str::to_string),
+            ..Default::default()
+        };
+        let server = start(Script::Replies(vec![reply_for(case)])).await;
+        let keyed_case = case["keyed"].as_bool().unwrap();
+        let client = Client::with_options(Options {
+            api_key: Some(if keyed_case { "k" } else { "" }.into()),
+            base_url: Some(server.base_url.clone()),
+            max_retries: Some(0),
+            ..Default::default()
+        })
+        .unwrap();
+        let result = client
+            .feedback_with(&target, args["rating"].as_str().unwrap(), &opts)
+            .await;
+        let seen = server.requests();
+        let sent_ok = seen.len() == 1
+            && seen[0].method == "POST"
+            && Some(seen[0].path.as_str()) == want["path"].as_str()
+            && seen[0].query.is_empty()
+            && serde_json::from_slice::<Value>(&seen[0].body).ok().as_ref() == Some(&want["sent"])
+            && seen[0].header("X-API-Key") == keyed_case.then_some("k");
+        let problem = if !sent_ok {
+            Some(format!(
+                "sent {:?}",
+                seen.iter()
+                    .map(|r| (
+                        r.method.clone(),
+                        r.path.clone(),
+                        String::from_utf8_lossy(&r.body).to_string()
+                    ))
+                    .collect::<Vec<_>>()
+            ))
+        } else {
+            match (result, want["error"].as_str()) {
+                (Err(e), Some(kind)) => (!kind_matches(&e, kind)).then(|| format!("{e:?}")),
+                (Ok(id), None) => {
+                    (Some(id.as_str()) != want["id"].as_str()).then(|| format!("got id {id:?}"))
+                }
+                (got, _) => Some(format!("{got:?}")),
+            }
+        };
+        if let Some(p) = problem {
+            failures.push(format!("{}: {p}, want {want}", name(case)));
+        }
+    }
+    report("feedback", failures);
 }
 
 #[tokio::test]
@@ -640,9 +752,20 @@ async fn search_body() {
 
 #[tokio::test]
 async fn session_id() {
+    header_option("session_id", "x-keenable-session-id").await;
+}
+
+#[tokio::test]
+async fn client_model() {
+    header_option("client_model", "x-keenable-client-model").await;
+}
+
+/// Runs the cases of an option sent as a header: `section` is its fixture
+/// section and its name in the body, which it must never be in.
+async fn header_option(section: &str, header: &str) {
     let fixture = fixture();
     let mut failures = Vec::new();
-    for case in cases(&fixture, "session_id") {
+    for case in cases(&fixture, section) {
         if skipped(case).is_some() {
             continue;
         }
@@ -659,10 +782,16 @@ async fn session_id() {
             headers: serde_json::from_value(case["headers"].clone()).unwrap(),
             ..Default::default()
         };
-        let session_id = opt_string(&case["value"]);
+        let value = opt_string(&case["value"]);
+        let (session_id, client_model) = if section == "session_id" {
+            (value, None)
+        } else {
+            (opt_string(&case["session_id"]), value)
+        };
         let got = if case["endpoint"] == "fetch" {
             let opts = FetchOptions {
                 session_id,
+                client_model,
                 request,
                 ..Default::default()
             };
@@ -673,6 +802,7 @@ async fn session_id() {
         } else {
             let opts = SearchOptions {
                 session_id,
+                client_model,
                 request,
                 ..Default::default()
             };
@@ -682,22 +812,41 @@ async fn session_id() {
         let ok = if case["invalid"].as_bool().unwrap() {
             is_invalid(&got) && seen.is_empty()
         } else {
-            let sent: Vec<&str> = seen
-                .first()
-                .map(|r| {
-                    r.headers
-                        .iter()
-                        .filter(|(k, _)| k.eq_ignore_ascii_case("x-keenable-session-id"))
-                        .map(|(_, v)| v.as_str())
-                        .collect()
-                })
-                .unwrap_or_default();
-            let want: Vec<&str> = case["header"].as_str().into_iter().collect();
+            let values = |name: &str| -> Vec<String> {
+                seen.first()
+                    .map(|r| {
+                        r.headers
+                            .iter()
+                            .filter(|(k, _)| k.eq_ignore_ascii_case(name))
+                            .map(|(_, v)| v.clone())
+                            .collect()
+                    })
+                    .unwrap_or_default()
+            };
+            let want: Vec<String> = case["header"]
+                .as_str()
+                .map(String::from)
+                .into_iter()
+                .collect();
+            let session_ok = case["session_id"].is_null()
+                || values("x-keenable-session-id")
+                    == case["session_header"]
+                        .as_str()
+                        .map(String::from)
+                        .into_iter()
+                        .collect::<Vec<_>>();
+            let extras_ok = case["sent_headers"]
+                .as_object()
+                .unwrap()
+                .iter()
+                .all(|(name, value)| values(name) == [value.as_str().unwrap().to_string()]);
             got.is_ok()
                 && seen.len() == 1
                 && seen[0].path == case["path"].as_str().unwrap()
-                && sent == want
-                && only_body(&server).get("session_id").is_none()
+                && values(header) == want
+                && session_ok
+                && extras_ok
+                && only_body(&server).get(section).is_none()
         };
         if !ok {
             failures.push(format!(
@@ -710,7 +859,7 @@ async fn session_id() {
             ));
         }
     }
-    report("session_id", failures);
+    report(section, failures);
 }
 
 fn only_body(server: &Server) -> Value {

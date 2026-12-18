@@ -2,10 +2,20 @@
 
 from __future__ import annotations
 
+import builtins
 import sys
 from collections.abc import AsyncIterator, Callable, Iterator, Mapping, Sequence
-from dataclasses import asdict, dataclass, field, fields, is_dataclass
-from typing import TYPE_CHECKING, Literal, TypedDict, TypeVar, Union, cast
+from dataclasses import Field, asdict, dataclass, field, fields, is_dataclass
+from typing import (
+    TYPE_CHECKING,
+    ClassVar,
+    Literal,
+    Protocol,
+    TypedDict,
+    TypeVar,
+    Union,
+    cast,
+)
 from uuid import uuid4
 
 if sys.version_info >= (3, 11):
@@ -28,11 +38,15 @@ from .monitors import (
 )
 
 if TYPE_CHECKING:
-    from _typeshed import DataclassInstance
-
     from .client import AsyncKeenable, Keenable
 
-_M = TypeVar("_M", bound="DataclassInstance")
+
+# _typeshed.DataclassInstance, which pdoc cannot import at runtime.
+class _Dataclass(Protocol):
+    __dataclass_fields__: ClassVar[dict[str, Field[object]]]
+
+
+_M = TypeVar("_M", bound=_Dataclass)
 
 LIVE: Literal["live"] = "live"
 """The ``schedule`` that delivers each result as soon as it is found."""
@@ -420,7 +434,7 @@ class Monitors:
         timeout: Timeout = None,
         max_retries: int | None = None,
         extra_headers: Mapping[str, str] | None = None,
-    ) -> list[Monitor]:
+    ) -> builtins.list[Monitor]:
         call = _Call(
             "POST",
             _path(),
@@ -688,7 +702,7 @@ class AsyncMonitors:
         timeout: Timeout = None,
         max_retries: int | None = None,
         extra_headers: Mapping[str, str] | None = None,
-    ) -> list[Monitor]:
+    ) -> builtins.list[Monitor]:
         call = _Call(
             "POST",
             _path(),

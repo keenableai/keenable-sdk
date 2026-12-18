@@ -46,6 +46,13 @@ from .errors import (
     KeenableTimeoutError,
     RateLimitInfo,
 )
+from .feedback import (
+    FeedbackRating,
+    FeedbackResultLabel,
+    FeedbackTarget,
+    _feedback_id,
+    _feedback_payload,
+)
 from .live_monitors import AsyncMonitors, Monitors
 from .models import Billing, FetchResponse, Identity, SearchResponse
 from .monitors import AsyncMonitors as LegacyAsyncMonitors
@@ -81,6 +88,8 @@ _SEARCH = "search"
 _FETCH = "fetch"
 # Billing is the one endpoint with a single path for both: the key is optional.
 _BILLING = "billing"
+# Feedback has one path too: keyless calls send it without a key.
+_FEEDBACK = "feedback"
 # The key's identity takes only a key: no /public variant, and keyless it is
 # never sent.
 _AUTH_USER = "auth/user"
@@ -394,26 +403,37 @@ def _fetch_payload(
 
 
 _SESSION_HEADER = "X-Keenable-Session-Id"
+_CLIENT_MODEL_HEADER = "X-Keenable-Client-Model"
 
 
-def _session_headers(
-    extra_headers: Mapping[str, str] | None, session_id: str | None
+def _option_header(
+    extra_headers: Mapping[str, str] | None,
+    option: str,
+    header: str,
+    given: str | None,
 ) -> Mapping[str, str] | None:
-    """The call's headers with ``session_id`` as ``X-Keenable-Session-Id``.
+    """The call's headers with the option ``given`` sent as ``header``.
 
     The value must be printable ASCII (U+0020 to U+007E), the one range every
     HTTP client sends the same way; surrounding spaces are dropped, as the API
     drops them, and an empty value is unset. It replaces a header of the same
     name from ``default_headers`` or ``extra_headers``.
     """
-    if session_id is None:
+    if given is None:
         return extra_headers
-    if not isinstance(session_id, str) or any(not " " <= c <= "~" for c in session_id):
-        raise KeenableInvalidRequestError(
-            "session_id must be a string of printable ASCII characters "
-            f"(U+0020 to U+007E), got {session_id!r}"
+    if not isinstance(given, str) or any(not " " <= c <= "~" for c in given):
+        # Name the kind, never repr() the value: repr can raise (a huge int)
+        # or run caller code, and the error must be the SDK's own.
+        kind = (
+            "a string with other characters"
+            if isinstance(given, str)
+            else f"a {type(given).__name__}"
         )
-    value = session_id.strip(" ")
+        raise KeenableInvalidRequestError(
+            f"{option} must be a string of printable ASCII characters "
+            f"(U+0020 to U+007E), got {kind}"
+        )
+    value = given.strip(" ")
     if not value:
         return extra_headers
     headers = {
@@ -423,13 +443,22 @@ def _session_headers(
         # also match a Kelvin sign for K, and drop a name the transport check
         # must refuse.
         if not (
-            isinstance(name, str)
-            and name.isascii()
-            and name.lower() == _SESSION_HEADER.lower()
+            isinstance(name, str) and name.isascii() and name.lower() == header.lower()
         )
     }
-    headers[_SESSION_HEADER] = value
+    headers[header] = value
     return headers
+
+
+def _session_headers(
+    extra_headers: Mapping[str, str] | None,
+    session_id: str | None,
+    client_model: str | None = None,
+) -> Mapping[str, str] | None:
+    """The call's headers with ``session_id`` as ``X-Keenable-Session-Id``
+    and ``client_model`` as ``X-Keenable-Client-Model``."""
+    headers = _option_header(extra_headers, "session_id", _SESSION_HEADER, session_id)
+    return _option_header(headers, "client_model", _CLIENT_MODEL_HEADER, client_model)
 
 
 def _as_list(value: object) -> object:
@@ -1609,6 +1638,7 @@ class Keenable(_BaseClient):
         disable_cards: bool | None = None,
         moderation: Literal["moderate", "strict"] | None = None,
         session_id: str | None = None,
+        client_model: str | None = None,
         timeout: float | httpx.Timeout | None = None,
         max_retries: int | None = None,
         extra_headers: Mapping[str, str] | None = None,
@@ -1668,6 +1698,14 @@ class Keenable(_BaseClient):
                 ``X-Keenable-Session-Id`` header. Printable ASCII; the API
                 keeps the first 128 characters. To send it on every call, put
                 the header in ``default_headers``.
+            client_model: The exact, versioned ID of the model making the
+                call, such as ``"claude-opus-5-5"``, ``"gpt-5.5"``,
+                ``"gemini-2.5-pro"`` or ``"anthropic/claude-sonnet-4.5"``.
+                Sent as the ``X-Keenable-Client-Model`` header, for Keenable's
+                analytics only: it does not change the results or the price.
+                Printable ASCII; leave it out if you don't know the exact ID
+                (the API ignores placeholders and bare family names such as
+                ``"unknown"`` or ``"claude"``, and still answers).
             timeout: Deadline in seconds (or an ``httpx.Timeout``) for each
                 attempt of this call. ``None`` keeps the client's timeout.
             max_retries: Retry budget for this call; ``0`` turns retries off.
@@ -1693,7 +1731,7 @@ class Keenable(_BaseClient):
             disable_cards=disable_cards,
             moderation=moderation,
         )
-        headers = _session_headers(extra_headers, session_id)
+        headers = _session_headers(extra_headers, session_id, client_model)
         body, request_id = self._request(
             _SEARCH,
             json=payload,
@@ -1714,6 +1752,7 @@ class Keenable(_BaseClient):
         images: int | None = None,
         max_age_hours: float | None = None,
         session_id: str | None = None,
+        client_model: str | None = None,
         timeout: float | httpx.Timeout | None = None,
         max_retries: int | None = None,
         extra_headers: Mapping[str, str] | None = None,
@@ -1742,6 +1781,8 @@ class Keenable(_BaseClient):
                 age, or reads live when there is none.
             session_id: Your own ID for grouping related requests, as in
                 :meth:`search`.
+            client_model: The exact ID of the model making the call, as in
+                :meth:`search`.
             timeout: Deadline for each attempt of this call, as in
                 :meth:`search`.
             max_retries: Retry budget for this call, as in :meth:`search`.
@@ -1750,7 +1791,7 @@ class Keenable(_BaseClient):
         payload = _fetch_payload(
             urls, max_chars, prompt, schema, links, images, max_age_hours
         )
-        headers = _session_headers(extra_headers, session_id)
+        headers = _session_headers(extra_headers, session_id, client_model)
         body, request_id = self._request(
             _FETCH,
             json=payload,
@@ -1785,6 +1826,74 @@ class Keenable(_BaseClient):
             extra_headers=extra_headers,
         )
         return Billing._from_json(body, request_id)
+
+    def feedback(
+        self,
+        target: FeedbackTarget | Mapping[str, object],
+        rating: FeedbackRating | str,
+        *,
+        results: Sequence[FeedbackResultLabel | Mapping[str, object]] | None = None,
+        comment: str | None = None,
+        timeout: float | httpx.Timeout | None = None,
+        max_retries: int | None = None,
+        extra_headers: Mapping[str, str] | None = None,
+    ) -> str:
+        """Tell Keenable whether a search, fetch, session, monitor or delivery
+        helped, with ``POST /v1/feedback``. Returns the feedback's ``fbk_`` id.
+
+        Example::
+
+            response = keenable.search("rust async runtimes")
+            first = response[0].id if len(response) else None
+            labels = [{"id": first, "rating": "negative"}] if first else None
+            keenable.feedback(
+                {"type": "search", "id": response.id},
+                "negative",
+                results=labels,
+                comment="#1 is from 2019." if len(response) else "No results.",
+            )
+
+        The same body sent again within 24 hours returns the first id, so a
+        retry never stores it twice. The API checks every value; this SDK
+        sends them as given, and ``None``, an empty ``results`` and ``""``
+        are left out. Organizations with zero data retention cannot send
+        feedback: the API answers 403 ``feedback_zdr_unsupported``.
+
+        Args:
+            target: ``{"type": ..., "id": ...}``. ``type`` is ``"search"``
+                (``id`` is that response's ``srh_`` id), ``"fetch"`` (its
+                ``fch_`` id; a Time Machine ``tmc_`` id works for either),
+                ``"session"`` (your ``session_id``), ``"monitor"`` (``mon_``)
+                or ``"delivery"`` (``dlv_``).
+            rating: ``"positive"`` or ``"negative"``: did the target, as a
+                whole, give you what you needed. For a session, did you
+                finish the task with Keenable's help (send it once, at the
+                end).
+            results: Up to 100 ``{"id": ..., "rating": ...}`` verdicts on
+                single results, for search, fetch and delivery targets, each
+                id at most once. ``id`` is a result's ``id`` from that
+                target: :attr:`SearchResult.id`, :attr:`Page.id` (a fetch),
+                or a delivery result's ``id``. A verdict judges the result as
+                shown: was the page relevant at that rank, and were the
+                title and snippet right; say in ``comment`` which part was
+                wrong. A result left out is not judged.
+            comment: Up to 2,000 characters on what went wrong or right.
+                Never put keys or other secrets in it: the API refuses
+                them (``feedback_contains_secret``).
+            timeout: Deadline for each attempt of this call, as in
+                :meth:`search`.
+            max_retries: Retry budget for this call, as in :meth:`search`.
+            extra_headers: Headers for this call, over ``default_headers``.
+        """
+        payload = _feedback_payload(target, rating, results, comment)
+        body, _ = self._request(
+            _FEEDBACK,
+            json=payload,
+            timeout=timeout,
+            max_retries=max_retries,
+            extra_headers=extra_headers,
+        )
+        return _feedback_id(body)
 
     def identity(
         self,
@@ -1980,6 +2089,7 @@ class AsyncKeenable(_BaseClient):
         disable_cards: bool | None = None,
         moderation: Literal["moderate", "strict"] | None = None,
         session_id: str | None = None,
+        client_model: str | None = None,
         timeout: float | httpx.Timeout | None = None,
         max_retries: int | None = None,
         extra_headers: Mapping[str, str] | None = None,
@@ -2001,7 +2111,7 @@ class AsyncKeenable(_BaseClient):
             disable_cards=disable_cards,
             moderation=moderation,
         )
-        headers = _session_headers(extra_headers, session_id)
+        headers = _session_headers(extra_headers, session_id, client_model)
         body, request_id = await self._request(
             _SEARCH,
             json=payload,
@@ -2022,6 +2132,7 @@ class AsyncKeenable(_BaseClient):
         images: int | None = None,
         max_age_hours: float | None = None,
         session_id: str | None = None,
+        client_model: str | None = None,
         timeout: float | httpx.Timeout | None = None,
         max_retries: int | None = None,
         extra_headers: Mapping[str, str] | None = None,
@@ -2030,7 +2141,7 @@ class AsyncKeenable(_BaseClient):
         payload = _fetch_payload(
             urls, max_chars, prompt, schema, links, images, max_age_hours
         )
-        headers = _session_headers(extra_headers, session_id)
+        headers = _session_headers(extra_headers, session_id, client_model)
         body, request_id = await self._request(
             _FETCH,
             json=payload,
@@ -2055,6 +2166,29 @@ class AsyncKeenable(_BaseClient):
             extra_headers=extra_headers,
         )
         return Billing._from_json(body, request_id)
+
+    async def feedback(
+        self,
+        target: FeedbackTarget | Mapping[str, object],
+        rating: FeedbackRating | str,
+        *,
+        results: Sequence[FeedbackResultLabel | Mapping[str, object]] | None = None,
+        comment: str | None = None,
+        timeout: float | httpx.Timeout | None = None,
+        max_retries: int | None = None,
+        extra_headers: Mapping[str, str] | None = None,
+    ) -> str:
+        """Rate a search, fetch, session, monitor or delivery and return the
+        ``fbk_`` id. See :meth:`Keenable.feedback`."""
+        payload = _feedback_payload(target, rating, results, comment)
+        body, _ = await self._request(
+            _FEEDBACK,
+            json=payload,
+            timeout=timeout,
+            max_retries=max_retries,
+            extra_headers=extra_headers,
+        )
+        return _feedback_id(body)
 
     async def identity(
         self,

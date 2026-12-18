@@ -106,6 +106,40 @@
       }
     },
     {
+      "name": "attachment_too_large",
+      "source": "keenable-backend-ts docs/error-catalog.json#attachment_too_large",
+      "status": 413,
+      "headers": {
+        "X-Request-Id": "req-attachment_too_large"
+      },
+      "body": {
+        "error": "Attachment too large",
+        "type": "invalid_request_error",
+        "code": "attachment_too_large",
+        "message": "A file attached to a form upload is larger than the per-file limit; \"details.max_bytes\" gives the limit.",
+        "fix": "Shrink or remove the file so it fits under \"details.max_bytes\", then submit again.",
+        "docs_url": "https://docs.keenable.ai/errors#attachment-too-large",
+        "request_id": "req-attachment_too_large",
+        "retryable": false
+      },
+      "expect": {
+        "kind": "api",
+        "code": "attachment_too_large",
+        "type": "invalid_request_error",
+        "derived_type": "invalid_request_error",
+        "retryable": false,
+        "retry_after_seconds": null,
+        "request_id": "req-attachment_too_large",
+        "param": null,
+        "fix": "Shrink or remove the file so it fits under \"details.max_bytes\", then submit again.",
+        "limit": null,
+        "message_contains": "A file attached to a form upload is larger than the per-file limit; \"details.max_bytes\" gives the limit.",
+        "absent": [
+          "https://docs.keenable.ai/errors#attachment-too-large"
+        ]
+      }
+    },
+    {
       "name": "auth_internal_error",
       "source": "keenable-backend-ts docs/error-catalog.json#auth_internal_error",
       "status": 500,
@@ -452,6 +486,42 @@
         "message_contains": "Only an account signed up with a company email address can verify its domain.",
         "absent": [
           "https://docs.keenable.ai/errors#company-email-required"
+        ]
+      }
+    },
+    {
+      "name": "contact_delivery_failed",
+      "source": "keenable-backend-ts docs/error-catalog.json#contact_delivery_failed",
+      "status": 502,
+      "headers": {
+        "X-Request-Id": "req-contact_delivery_failed",
+        "Retry-After": "1"
+      },
+      "body": {
+        "error": "Contact message not delivered",
+        "type": "api_error",
+        "code": "contact_delivery_failed",
+        "message": "The mail provider did not accept the contact form message, so it was not sent.",
+        "fix": "Submit the form again in a minute, or email the support inbox named in the fix.",
+        "docs_url": "https://docs.keenable.ai/errors#contact-delivery-failed",
+        "request_id": "req-contact_delivery_failed",
+        "retryable": true,
+        "retry_after_seconds": 1
+      },
+      "expect": {
+        "kind": "api",
+        "code": "contact_delivery_failed",
+        "type": "api_error",
+        "derived_type": "api_error",
+        "retryable": true,
+        "retry_after_seconds": 1,
+        "request_id": "req-contact_delivery_failed",
+        "param": null,
+        "fix": "Submit the form again in a minute, or email the support inbox named in the fix.",
+        "limit": null,
+        "message_contains": "The mail provider did not accept the contact form message, so it was not sent.",
+        "absent": [
+          "https://docs.keenable.ai/errors#contact-delivery-failed"
         ]
       }
     },
@@ -833,6 +903,144 @@
         "message_contains": "This endpoint was removed after its sunset date; the message and the Link header name the one that replaces it.",
         "absent": [
           "https://docs.keenable.ai/errors#endpoint-moved"
+        ]
+      }
+    },
+    {
+      "name": "feedback_contains_secret",
+      "source": "keenable-backend-ts docs/error-catalog.json#feedback_contains_secret",
+      "status": 400,
+      "headers": {
+        "X-Request-Id": "req-feedback_contains_secret"
+      },
+      "body": {
+        "error": "Feedback contains a secret",
+        "type": "invalid_request_error",
+        "code": "feedback_contains_secret",
+        "message": "The comment, target.id or a result id in results looks like it contains an API key, an access token or another credential.",
+        "fix": "Remove the key or token from the field that param names (describe the problem without it), then retry. Nothing was stored.",
+        "docs_url": "https://docs.keenable.ai/errors#feedback-contains-secret",
+        "request_id": "req-feedback_contains_secret",
+        "retryable": false
+      },
+      "expect": {
+        "kind": "api",
+        "code": "feedback_contains_secret",
+        "type": "invalid_request_error",
+        "derived_type": "invalid_request_error",
+        "retryable": false,
+        "retry_after_seconds": null,
+        "request_id": "req-feedback_contains_secret",
+        "param": null,
+        "fix": "Remove the key or token from the field that param names (describe the problem without it), then retry. Nothing was stored.",
+        "limit": null,
+        "message_contains": "The comment, target.id or a result id in results looks like it contains an API key, an access token or another credential.",
+        "absent": [
+          "https://docs.keenable.ai/errors#feedback-contains-secret"
+        ]
+      }
+    },
+    {
+      "name": "feedback_target_not_found",
+      "source": "keenable-backend-ts docs/error-catalog.json#feedback_target_not_found",
+      "status": 404,
+      "headers": {
+        "X-Request-Id": "req-feedback_target_not_found"
+      },
+      "body": {
+        "error": "Feedback target not found",
+        "type": "invalid_request_error",
+        "code": "feedback_target_not_found",
+        "message": "Keenable has no record of the target named in target.id: a session with no call in the last 30 days, a search or fetch older than 7 days or never returned, a call made before feedback was on for the organization, or a monitor or delivery that does not exist or does not belong to the caller.",
+        "fix": "Check target.id: send the id exactly as Keenable returned it (srh_..., fch_..., tmc_..., a session id, mon_... or dlv_...), with the same API key as the rated call, within 7 days of a search or fetch and 30 days of a session's latest call. Retrying the same id returns the same 404.",
+        "docs_url": "https://docs.keenable.ai/errors#feedback-target-not-found",
+        "request_id": "req-feedback_target_not_found",
+        "retryable": false
+      },
+      "expect": {
+        "kind": "api",
+        "code": "feedback_target_not_found",
+        "type": "invalid_request_error",
+        "derived_type": "invalid_request_error",
+        "retryable": false,
+        "retry_after_seconds": null,
+        "request_id": "req-feedback_target_not_found",
+        "param": null,
+        "fix": "Check target.id: send the id exactly as Keenable returned it (srh_..., fch_..., tmc_..., a session id, mon_... or dlv_...), with the same API key as the rated call, within 7 days of a search or fetch and 30 days of a session's latest call. Retrying the same id returns the same 404.",
+        "limit": null,
+        "message_contains": "Keenable has no record of the target named in target.id: a session with no call in the last 30 days, a search or fetch older than 7 days or never returned, a call made before feedback was on for the organization, or a monitor or delivery that does not exist or does not belong to the caller.",
+        "absent": [
+          "https://docs.keenable.ai/errors#feedback-target-not-found"
+        ]
+      }
+    },
+    {
+      "name": "feedback_unavailable",
+      "source": "keenable-backend-ts docs/error-catalog.json#feedback_unavailable",
+      "status": 503,
+      "headers": {
+        "X-Request-Id": "req-feedback_unavailable",
+        "Retry-After": "1"
+      },
+      "body": {
+        "error": "Feedback temporarily unavailable",
+        "type": "api_error",
+        "code": "feedback_unavailable",
+        "message": "The feedback could not be stored just now, or the target or its data policy could not be checked.",
+        "fix": "Nothing was stored. Wait for Retry-After and send the same request again; a repeat of a stored request returns the first id, so retrying is safe.",
+        "docs_url": "https://docs.keenable.ai/errors#feedback-unavailable",
+        "request_id": "req-feedback_unavailable",
+        "retryable": true,
+        "retry_after_seconds": 1
+      },
+      "expect": {
+        "kind": "api",
+        "code": "feedback_unavailable",
+        "type": "api_error",
+        "derived_type": "api_error",
+        "retryable": true,
+        "retry_after_seconds": 1,
+        "request_id": "req-feedback_unavailable",
+        "param": null,
+        "fix": "Nothing was stored. Wait for Retry-After and send the same request again; a repeat of a stored request returns the first id, so retrying is safe.",
+        "limit": null,
+        "message_contains": "The feedback could not be stored just now, or the target or its data policy could not be checked.",
+        "absent": [
+          "https://docs.keenable.ai/errors#feedback-unavailable"
+        ]
+      }
+    },
+    {
+      "name": "feedback_zdr_unsupported",
+      "source": "keenable-backend-ts docs/error-catalog.json#feedback_zdr_unsupported",
+      "status": 403,
+      "headers": {
+        "X-Request-Id": "req-feedback_zdr_unsupported"
+      },
+      "body": {
+        "error": "Feedback not stored under zero data retention",
+        "type": "permission_error",
+        "code": "feedback_zdr_unsupported",
+        "message": "Feedback was refused because it would be stored: the organization runs under zero data retention, the request asked for it in the X-Keenable-Data-Policy header, or the rated session, search or fetch ran under it.",
+        "fix": "Feedback is stored, so it is not taken under zero data retention. Nothing was stored. Retrying the same request returns the same 403; send feedback only on sessions, searches and fetches that ran under standard retention.",
+        "docs_url": "https://docs.keenable.ai/errors#feedback-zdr-unsupported",
+        "request_id": "req-feedback_zdr_unsupported",
+        "retryable": false
+      },
+      "expect": {
+        "kind": "auth",
+        "code": "feedback_zdr_unsupported",
+        "type": "permission_error",
+        "derived_type": "permission_error",
+        "retryable": false,
+        "retry_after_seconds": null,
+        "request_id": "req-feedback_zdr_unsupported",
+        "param": null,
+        "fix": "Feedback is stored, so it is not taken under zero data retention. Nothing was stored. Retrying the same request returns the same 403; send feedback only on sessions, searches and fetches that ran under standard retention.",
+        "limit": null,
+        "message_contains": "Feedback was refused because it would be stored: the organization runs under zero data retention, the request asked for it in the X-Keenable-Data-Policy header, or the rated session, search or fetch ran under it.",
+        "absent": [
+          "https://docs.keenable.ai/errors#feedback-zdr-unsupported"
         ]
       }
     },
@@ -1392,6 +1600,76 @@
         "message_contains": "The session token on a console endpoint is malformed, unknown or expired.",
         "absent": [
           "https://docs.keenable.ai/errors#invalid-session-token"
+        ]
+      }
+    },
+    {
+      "name": "invalid_upload",
+      "source": "keenable-backend-ts docs/error-catalog.json#invalid_upload",
+      "status": 400,
+      "headers": {
+        "X-Request-Id": "req-invalid_upload"
+      },
+      "body": {
+        "error": "Invalid upload",
+        "type": "invalid_request_error",
+        "code": "invalid_upload",
+        "message": "The multipart form could not be read, or a file was sent in a field that does not take files.",
+        "fix": "Send the form fields as text and attach files under \"files\" only, then submit again.",
+        "docs_url": "https://docs.keenable.ai/errors#invalid-upload",
+        "request_id": "req-invalid_upload",
+        "retryable": false
+      },
+      "expect": {
+        "kind": "api",
+        "code": "invalid_upload",
+        "type": "invalid_request_error",
+        "derived_type": "invalid_request_error",
+        "retryable": false,
+        "retry_after_seconds": null,
+        "request_id": "req-invalid_upload",
+        "param": null,
+        "fix": "Send the form fields as text and attach files under \"files\" only, then submit again.",
+        "limit": null,
+        "message_contains": "The multipart form could not be read, or a file was sent in a field that does not take files.",
+        "absent": [
+          "https://docs.keenable.ai/errors#invalid-upload"
+        ]
+      }
+    },
+    {
+      "name": "keyless_monthly_budget_exhausted",
+      "source": "keenable-backend-ts docs/error-catalog.json#keyless_monthly_budget_exhausted",
+      "status": 429,
+      "headers": {
+        "X-Request-Id": "req-keyless_monthly_budget_exhausted",
+        "Retry-After": "1"
+      },
+      "body": {
+        "error": "Rate limit exceeded",
+        "type": "rate_limit_error",
+        "code": "keyless_monthly_budget_exhausted",
+        "message": "Keyless requests from this IP address (IPv6: its /64) used the keyless budget for the last 30 days at list price, shared by /v1/search/public, /v1/fetch/public and MCP.",
+        "fix": "Wait until the time in the message (Retry-After); a retry sooner returns 429 again. To continue now, create a free API key at https://app.keenable.ai/console/api-keys and call /v1/search or /v1/fetch with it in the X-API-Key header. No account yet? Sign up at https://app.keenable.ai/signup: the free API key includes 100,000 requests a month.",
+        "docs_url": "https://docs.keenable.ai/errors#keyless-monthly-budget-exhausted",
+        "request_id": "req-keyless_monthly_budget_exhausted",
+        "retryable": true,
+        "retry_after_seconds": 1
+      },
+      "expect": {
+        "kind": "rate_limit",
+        "code": "keyless_monthly_budget_exhausted",
+        "type": "rate_limit_error",
+        "derived_type": "rate_limit_error",
+        "retryable": true,
+        "retry_after_seconds": 1,
+        "request_id": "req-keyless_monthly_budget_exhausted",
+        "param": null,
+        "fix": "Wait until the time in the message (Retry-After); a retry sooner returns 429 again. To continue now, create a free API key at https://app.keenable.ai/console/api-keys and call /v1/search or /v1/fetch with it in the X-API-Key header. No account yet? Sign up at https://app.keenable.ai/signup: the free API key includes 100,000 requests a month.",
+        "limit": null,
+        "message_contains": "Keyless requests from this IP address (IPv6: its /64) used the keyless budget for the last 30 days at list price, shared by /v1/search/public, /v1/fetch/public and MCP.",
+        "absent": [
+          "https://docs.keenable.ai/errors#keyless-monthly-budget-exhausted"
         ]
       }
     },
@@ -2021,11 +2299,11 @@
         "X-Request-Id": "req-not_stored"
       },
       "body": {
-        "error": "No stored copy",
+        "error": "No indexed copy",
         "type": "invalid_request_error",
         "code": "not_stored",
-        "message": "Keenable has no stored copy of this page, and max_age_hours -1 never reads the live page.",
-        "fix": "Keenable has no stored copy of this URL, and max_age_hours -1 never reads the live page, so the URL may still exist. Retrying the same request returns the same 404 until the page is indexed. To read the page live, send max_age_hours 0. Also check the URL: http:// and https:// are looked up as different URLs.",
+        "message": "Keenable has no indexed copy of this page, and this read never reads the live page.",
+        "fix": "Keenable has no indexed copy of this URL and did not read it live, so the URL may still exist. Retrying the same request returns the same 404 until the page is indexed: use another URL or search result. Also check the URL: http:// and https:// are looked up as different URLs.",
         "docs_url": "https://docs.keenable.ai/errors#not-stored",
         "request_id": "req-not_stored",
         "retryable": false
@@ -2039,9 +2317,9 @@
         "retry_after_seconds": null,
         "request_id": "req-not_stored",
         "param": null,
-        "fix": "Keenable has no stored copy of this URL, and max_age_hours -1 never reads the live page, so the URL may still exist. Retrying the same request returns the same 404 until the page is indexed. To read the page live, send max_age_hours 0. Also check the URL: http:// and https:// are looked up as different URLs.",
+        "fix": "Keenable has no indexed copy of this URL and did not read it live, so the URL may still exist. Retrying the same request returns the same 404 until the page is indexed: use another URL or search result. Also check the URL: http:// and https:// are looked up as different URLs.",
         "limit": null,
-        "message_contains": "Keenable has no stored copy of this page, and max_age_hours -1 never reads the live page.",
+        "message_contains": "Keenable has no indexed copy of this page, and this read never reads the live page.",
         "absent": [
           "https://docs.keenable.ai/errors#not-stored"
         ]
@@ -2122,30 +2400,28 @@
       "source": "keenable-backend-ts docs/error-catalog.json#payment_facilitator_error",
       "status": 502,
       "headers": {
-        "X-Request-Id": "req-payment_facilitator_error",
-        "Retry-After": "1"
+        "X-Request-Id": "req-payment_facilitator_error"
       },
       "body": {
         "error": "Bad gateway",
         "type": "api_error",
         "code": "payment_facilitator_error",
         "message": "The x402 payment facilitator failed while settling.",
-        "fix": "The x402 facilitator failed while settling, so nothing was returned. Wait a few seconds and retry with a new payment.",
+        "fix": "The x402 facilitator failed while settling, so the result was withheld, and the payment may still have been transferred. Do not resend this request. Sign a new payment only after you have checked on the network named in the offer that the original payment did not settle and can no longer settle.",
         "docs_url": "https://docs.keenable.ai/errors#payment-facilitator-error",
         "request_id": "req-payment_facilitator_error",
-        "retryable": true,
-        "retry_after_seconds": 1
+        "retryable": false
       },
       "expect": {
         "kind": "api",
         "code": "payment_facilitator_error",
         "type": "api_error",
         "derived_type": "api_error",
-        "retryable": true,
-        "retry_after_seconds": 1,
+        "retryable": false,
+        "retry_after_seconds": null,
         "request_id": "req-payment_facilitator_error",
         "param": null,
-        "fix": "The x402 facilitator failed while settling, so nothing was returned. Wait a few seconds and retry with a new payment.",
+        "fix": "The x402 facilitator failed while settling, so the result was withheld, and the payment may still have been transferred. Do not resend this request. Sign a new payment only after you have checked on the network named in the offer that the original payment did not settle and can no longer settle.",
         "limit": null,
         "message_contains": "The x402 payment facilitator failed while settling.",
         "absent": [
@@ -2233,7 +2509,7 @@
         "type": "billing_error",
         "code": "payment_settlement_failed",
         "message": "The payment was verified but could not be settled, so the result was withheld.",
-        "fix": "Nothing was charged. Sign a new payment for the offer and retry; reusing the same PAYMENT-SIGNATURE fails again.",
+        "fix": "With any details.reason other than settlement_pending, check for a transaction in the PAYMENT-RESPONSE header and on the network named in the offer before you sign a new payment: a facilitator rejection charges nothing, but other settlement failures may follow a transfer that went through. Sign a new payment for the offer only once you have established that the original payment did not settle and can no longer settle; reusing the same PAYMENT-SIGNATURE fails again. With settlement_pending the transfer was broadcast and may still confirm: check the transaction in the PAYMENT-RESPONSE header on the network named in the offer, and do not sign a new payment while it can still confirm.",
         "docs_url": "https://docs.keenable.ai/errors#payment-settlement-failed",
         "request_id": "req-payment_settlement_failed",
         "retryable": false
@@ -2247,7 +2523,7 @@
         "retry_after_seconds": null,
         "request_id": "req-payment_settlement_failed",
         "param": null,
-        "fix": "Nothing was charged. Sign a new payment for the offer and retry; reusing the same PAYMENT-SIGNATURE fails again.",
+        "fix": "With any details.reason other than settlement_pending, check for a transaction in the PAYMENT-RESPONSE header and on the network named in the offer before you sign a new payment: a facilitator rejection charges nothing, but other settlement failures may follow a transfer that went through. Sign a new payment for the offer only once you have established that the original payment did not settle and can no longer settle; reusing the same PAYMENT-SIGNATURE fails again. With settlement_pending the transfer was broadcast and may still confirm: check the transaction in the PAYMENT-RESPONSE header on the network named in the offer, and do not sign a new payment while it can still confirm.",
         "limit": null,
         "message_contains": "(402)",
         "absent": [
@@ -2613,7 +2889,7 @@
         "error": "Rate limit exceeded",
         "type": "rate_limit_error",
         "code": "public_rate_limit_hourly",
-        "message": "The hourly limit for keyless requests from this IP address was reached.",
+        "message": "The hourly limit for keyless requests from this IP address was reached: one hourly budget per IP address is shared by keyless searches and fetches on /v1/search/public, /v1/fetch/public and MCP.",
         "fix": "Wait for Retry-After (up to an hour) before retrying; a retry sooner returns 429 again. To continue now instead, create a free API key at https://app.keenable.ai/console/api-keys and call /v1/search or /v1/fetch with it in the X-API-Key header: keyed requests have no hourly cap. No account yet? Sign up at https://app.keenable.ai/signup: the free API key includes 100,000 requests a month.",
         "docs_url": "https://docs.keenable.ai/errors#public-rate-limit-hourly",
         "request_id": "req-public_rate_limit_hourly",
@@ -2642,7 +2918,7 @@
           "max": 1000,
           "resets_at": "2026-11-06T12:30:00.000Z"
         },
-        "message_contains": "The hourly limit for keyless requests from this IP address was reached.",
+        "message_contains": "The hourly limit for keyless requests from this IP address was reached: one hourly budget per IP address is shared by keyless searches and fetches on /v1/search/public, /v1/fetch/public and MCP.",
         "absent": [
           "https://docs.keenable.ai/errors#public-rate-limit-hourly"
         ]
@@ -2660,7 +2936,7 @@
         "error": "Rate limit exceeded",
         "type": "rate_limit_error",
         "code": "public_rate_limit_per_second",
-        "message": "The per-second limit for keyless requests from this IP address was exceeded.",
+        "message": "The per-second limit for keyless requests from this IP address was exceeded: one limit shared by /v1/search/public, /v1/fetch/public and keyless MCP requests.",
         "fix": "Wait for Retry-After and retry, or send an API key (create one at https://app.keenable.ai/console/api-keys) to /v1/search or /v1/fetch for your organization's own limit. No account yet? Sign up at https://app.keenable.ai/signup: the free API key includes 100,000 requests a month.",
         "docs_url": "https://docs.keenable.ai/errors#public-rate-limit-per-second",
         "request_id": "req-public_rate_limit_per_second",
@@ -2689,7 +2965,7 @@
           "max": 10,
           "resets_at": "2026-11-06T12:00:02.000Z"
         },
-        "message_contains": "The per-second limit for keyless requests from this IP address was exceeded.",
+        "message_contains": "The per-second limit for keyless requests from this IP address was exceeded: one limit shared by /v1/search/public, /v1/fetch/public and keyless MCP requests.",
         "absent": [
           "https://docs.keenable.ai/errors#public-rate-limit-per-second"
         ]
@@ -2741,8 +3017,8 @@
         "error": "Rate limit exceeded",
         "type": "rate_limit_error",
         "code": "rate_limit_per_second",
-        "message": "The organization's requests-per-second limit, shared by all its keys, was exceeded.",
-        "fix": "Wait for Retry-After, then retry, and keep under your organization's per-second limit. For a higher limit, upgrade at https://app.keenable.ai/console/billing?tab=limits.",
+        "message": "A per-second limit was exceeded: the organization's total limit on /v1/search, /v1/fetch, Time Machine and MCP requests, or its own limit for one kind of them (the message names it, such as fetch requests or Time Machine search requests), each shared by all its keys and its members' signed-in sessions; or a fixed limit (another endpoint, or MCP requests from a signed-in user with no organization).",
+        "fix": "Wait for Retry-After, then retry, and keep under the limit the message names. To raise your organization's total limit, upgrade at https://app.keenable.ai/console/billing?tab=limits; once it is 25 requests per second or more, or was set for your organization, contact the team at https://keenable.ai/contact instead. Upgrading does not raise the Time Machine search or fetch limit: contact the team for more. Other endpoints have a fixed per-second limit that upgrading does not raise, shared by the organization's keys and its members' signed-in sessions, or per user for a signed-in session on an endpoint that does not use an organization: space out those calls. MCP requests from a signed-in user with no organization have a fixed limit too: create or join an organization to use its limit.",
         "docs_url": "https://docs.keenable.ai/errors#rate-limit-per-second",
         "request_id": "req-rate_limit_per_second",
         "retryable": true,
@@ -2764,14 +3040,14 @@
         "retry_after_seconds": 1,
         "request_id": "req-rate_limit_per_second",
         "param": null,
-        "fix": "Wait for Retry-After, then retry, and keep under your organization's per-second limit. For a higher limit, upgrade at https://app.keenable.ai/console/billing?tab=limits.",
+        "fix": "Wait for Retry-After, then retry, and keep under the limit the message names. To raise your organization's total limit, upgrade at https://app.keenable.ai/console/billing?tab=limits; once it is 25 requests per second or more, or was set for your organization, contact the team at https://keenable.ai/contact instead. Upgrading does not raise the Time Machine search or fetch limit: contact the team for more. Other endpoints have a fixed per-second limit that upgrading does not raise, shared by the organization's keys and its members' signed-in sessions, or per user for a signed-in session on an endpoint that does not use an organization: space out those calls. MCP requests from a signed-in user with no organization have a fixed limit too: create or join an organization to use its limit.",
         "limit": {
           "scope": "organization",
           "window": "second",
           "max": 10,
           "resets_at": "2026-11-06T12:00:01.000Z"
         },
-        "message_contains": "The organization's requests-per-second limit, shared by all its keys, was exceeded.",
+        "message_contains": "A per-second limit was exceeded: the organization's total limit on /v1/search, /v1/fetch, Time Machine and MCP requests, or its own limit for one kind of them (the message names it, such as fetch requests or Time Machine search requests), each shared by all its keys and its members' signed-in sessions; or a fixed limit (another endpoint, or MCP requests from a signed-in user with no organization).",
         "absent": [
           "https://docs.keenable.ai/errors#rate-limit-per-second"
         ]
@@ -2960,8 +3236,8 @@
         "error": "Monitor run in progress",
         "type": "invalid_request_error",
         "code": "run_in_progress",
-        "message": "The monitor is already running, so the request was not applied: a triggered run was not started, or a new page.url was not saved.",
-        "fix": "The monitor is already running. Wait for its current run to finish (GET /v1/monitors/{id}/runs shows it), then send the same request again: trigger it again, or resend the update with the new page.url. Retrying while it runs returns the same 409.",
+        "message": "The monitor is already running, so the request was not applied.",
+        "fix": "The monitor is running now. Wait for its run to end, then send the request again. Retrying while it runs returns the same 409.",
         "docs_url": "https://docs.keenable.ai/errors#run-in-progress",
         "request_id": "req-run_in_progress",
         "retryable": false
@@ -2975,9 +3251,9 @@
         "retry_after_seconds": null,
         "request_id": "req-run_in_progress",
         "param": null,
-        "fix": "The monitor is already running. Wait for its current run to finish (GET /v1/monitors/{id}/runs shows it), then send the same request again: trigger it again, or resend the update with the new page.url. Retrying while it runs returns the same 409.",
+        "fix": "The monitor is running now. Wait for its run to end, then send the request again. Retrying while it runs returns the same 409.",
         "limit": null,
-        "message_contains": "The monitor is already running, so the request was not applied: a triggered run was not started, or a new page.url was not saved.",
+        "message_contains": "The monitor is already running, so the request was not applied.",
         "absent": [
           "https://docs.keenable.ai/errors#run-in-progress"
         ]
@@ -2996,7 +3272,7 @@
         "type": "api_error",
         "code": "search_failed_upstream",
         "message": "The search backend answered with an unexpected status; the cause was not identified.",
-        "fix": "Search failed with an unexpected status from our backend, and nothing was charged. Wait for Retry-After and retry once; if it fails again, report the request_id.",
+        "fix": "Search failed with an unexpected status from our backend, and nothing was charged. Wait for Retry-After and retry, at most 2 more times (the official SDKs do this by default); if it keeps failing, report the request_id.",
         "docs_url": "https://docs.keenable.ai/errors#search-failed-upstream",
         "request_id": "req-search_failed_upstream",
         "retryable": true,
@@ -3011,7 +3287,7 @@
         "retry_after_seconds": 1,
         "request_id": "req-search_failed_upstream",
         "param": null,
-        "fix": "Search failed with an unexpected status from our backend, and nothing was charged. Wait for Retry-After and retry once; if it fails again, report the request_id.",
+        "fix": "Search failed with an unexpected status from our backend, and nothing was charged. Wait for Retry-After and retry, at most 2 more times (the official SDKs do this by default); if it keeps failing, report the request_id.",
         "limit": null,
         "message_contains": "The search backend answered with an unexpected status; the cause was not identified.",
         "absent": [
@@ -3520,7 +3796,7 @@
         "error": "Upstream forbidden",
         "type": "target_error",
         "code": "target_blocked",
-        "message": "The site refused the fetcher, for example with a bot check.",
+        "message": "The site refused the fetcher, for example with a bot check. Usually a 403; a bot check that leaves an empty page answers 422 with this code.",
         "fix": "The site refused the fetcher, for example with a bot check or an access rule. This is not about your API key, and retrying the same URL will not help: fetch another source for the same content.",
         "docs_url": "https://docs.keenable.ai/errors#target-blocked",
         "request_id": "req-target_blocked",
@@ -3537,7 +3813,7 @@
         "param": null,
         "fix": "The site refused the fetcher, for example with a bot check or an access rule. This is not about your API key, and retrying the same URL will not help: fetch another source for the same content.",
         "limit": null,
-        "message_contains": "The site refused the fetcher, for example with a bot check.",
+        "message_contains": "The site refused the fetcher, for example with a bot check. Usually a 403; a bot check that leaves an empty page answers 422 with this code.",
         "absent": [
           "https://docs.keenable.ai/errors#target-blocked"
         ]
@@ -3688,32 +3964,30 @@
       "source": "keenable-backend-ts docs/error-catalog.json#target_unreachable",
       "status": 502,
       "headers": {
-        "X-Request-Id": "req-target_unreachable",
-        "Retry-After": "2"
+        "X-Request-Id": "req-target_unreachable"
       },
       "body": {
         "error": "Bad gateway",
         "type": "target_error",
         "code": "target_unreachable",
-        "message": "The fetcher could not reach the page.",
-        "fix": "The fetcher could not reach the page: a connection, DNS or TLS failure, or a server error on the site. This is often transient: wait a few seconds and retry up to 3 times, then try another URL.",
+        "message": "Keenable could not get the page from this site with any of its fetchers.",
+        "fix": "Every fetcher Keenable tried failed to reach the site or got a server error from it: a connection, DNS or TLS failure, or a 5xx from the site. Sending the same URL again right away usually fails the same way. Fetch another source for the same content, or try this URL again later.",
         "docs_url": "https://docs.keenable.ai/errors#target-unreachable",
         "request_id": "req-target_unreachable",
-        "retryable": true,
-        "retry_after_seconds": 2
+        "retryable": false
       },
       "expect": {
         "kind": "api",
         "code": "target_unreachable",
         "type": "target_error",
         "derived_type": "target_error",
-        "retryable": true,
-        "retry_after_seconds": 2,
+        "retryable": false,
+        "retry_after_seconds": null,
         "request_id": "req-target_unreachable",
         "param": null,
-        "fix": "The fetcher could not reach the page: a connection, DNS or TLS failure, or a server error on the site. This is often transient: wait a few seconds and retry up to 3 times, then try another URL.",
+        "fix": "Every fetcher Keenable tried failed to reach the site or got a server error from it: a connection, DNS or TLS failure, or a 5xx from the site. Sending the same URL again right away usually fails the same way. Fetch another source for the same content, or try this URL again later.",
         "limit": null,
-        "message_contains": "The fetcher could not reach the page.",
+        "message_contains": "Keenable could not get the page from this site with any of its fetchers.",
         "absent": [
           "https://docs.keenable.ai/errors#target-unreachable"
         ]
@@ -3820,6 +4094,40 @@
         "message_contains": "Keenable could not list stored page versions just now.",
         "absent": [
           "https://docs.keenable.ai/errors#time-machine-versions-unavailable"
+        ]
+      }
+    },
+    {
+      "name": "too_many_attachments",
+      "source": "keenable-backend-ts docs/error-catalog.json#too_many_attachments",
+      "status": 400,
+      "headers": {
+        "X-Request-Id": "req-too_many_attachments"
+      },
+      "body": {
+        "error": "Too many attachments",
+        "type": "invalid_request_error",
+        "code": "too_many_attachments",
+        "message": "A form upload carried more files than allowed; \"details.max_files\" gives the limit.",
+        "fix": "Remove files until there are no more than \"details.max_files\", then submit again.",
+        "docs_url": "https://docs.keenable.ai/errors#too-many-attachments",
+        "request_id": "req-too_many_attachments",
+        "retryable": false
+      },
+      "expect": {
+        "kind": "api",
+        "code": "too_many_attachments",
+        "type": "invalid_request_error",
+        "derived_type": "invalid_request_error",
+        "retryable": false,
+        "retry_after_seconds": null,
+        "request_id": "req-too_many_attachments",
+        "param": null,
+        "fix": "Remove files until there are no more than \"details.max_files\", then submit again.",
+        "limit": null,
+        "message_contains": "A form upload carried more files than allowed; \"details.max_files\" gives the limit.",
+        "absent": [
+          "https://docs.keenable.ai/errors#too-many-attachments"
         ]
       }
     },
@@ -4126,6 +4434,74 @@
         "message_contains": "Time Machine has no copy of this page at or before as_of.",
         "absent": [
           "https://docs.keenable.ai/errors#version-not-found"
+        ]
+      }
+    },
+    {
+      "name": "zdr_get_unsupported",
+      "source": "keenable-backend-ts docs/error-catalog.json#zdr_get_unsupported",
+      "status": 405,
+      "headers": {
+        "X-Request-Id": "req-zdr_get_unsupported"
+      },
+      "body": {
+        "error": "Method not allowed",
+        "type": "invalid_request_error",
+        "code": "zdr_get_unsupported",
+        "message": "A GET request that explicitly asked for zero data retention, in the X-Keenable-Data-Policy or keenable-data-policy header, was refused without being run: under zero data retention a search or fetch is sent as POST. The refused GET already carried its parameters in its URL, which clients and proxies on the way may have logged. This refusal needs that header; use POST whenever the parameters must stay out of URLs, with or without it.",
+        "fix": "Send a POST request to the path named in the message, with a JSON body in that endpoint's POST request schema. The body is not always the GET parameters: a fetch takes a `urls` array, for example `{\"urls\": [\"https://example.com\"]}`, with options such as `max_chars` under `content`.",
+        "docs_url": "https://docs.keenable.ai/errors#zdr-get-unsupported",
+        "request_id": "req-zdr_get_unsupported",
+        "retryable": false
+      },
+      "expect": {
+        "kind": "api",
+        "code": "zdr_get_unsupported",
+        "type": "invalid_request_error",
+        "derived_type": "invalid_request_error",
+        "retryable": false,
+        "retry_after_seconds": null,
+        "request_id": "req-zdr_get_unsupported",
+        "param": null,
+        "fix": "Send a POST request to the path named in the message, with a JSON body in that endpoint's POST request schema. The body is not always the GET parameters: a fetch takes a `urls` array, for example `{\"urls\": [\"https://example.com\"]}`, with options such as `max_chars` under `content`.",
+        "limit": null,
+        "message_contains": "A GET request that explicitly asked for zero data retention, in the X-Keenable-Data-Policy or keenable-data-policy header, was refused without being run: under zero data retention a search or fetch is sent as POST. The refused GET already carried its parameters in its URL, which clients and proxies on the way may have logged. This refusal needs that header; use POST whenever the parameters must stay out of URLs, with or without it.",
+        "absent": [
+          "https://docs.keenable.ai/errors#zdr-get-unsupported"
+        ]
+      }
+    },
+    {
+      "name": "zdr_header_not_enabled",
+      "source": "keenable-backend-ts docs/error-catalog.json#zdr_header_not_enabled",
+      "status": 403,
+      "headers": {
+        "X-Request-Id": "req-zdr_header_not_enabled"
+      },
+      "body": {
+        "error": "Forbidden",
+        "type": "permission_error",
+        "code": "zdr_header_not_enabled",
+        "message": "The request asked for zero data retention in the X-Keenable-Data-Policy or keenable-data-policy header, and either its organization is not set up to turn it on per request or the request came with no organization: it was sent to an endpoint that takes no API key (the /public, x402 and ZeroClick endpoints) or to the MCP server without a key.",
+        "fix": "The request was not run. If it must run under zero data retention, do not send it again until it can. With an API key or an OAuth access token, ask Keenable to enable zero data retention per request for the organization, then send the same request again. With no credential, keep the header and use the API key or access token of an organization set up for it: on the MCP server, retry the same tool call at the same URL; on the REST API, send a search or fetch to the keyed endpoint, POST /v1/search or POST /v1/fetch, instead of a /public, x402 or ZeroClick path. A SELECT query sent through x402 or ZeroClick has no keyed REST endpoint, so it cannot run under zero data retention. Send the request without the header only if standard handling is acceptable for this data: with an API key or access token it then runs under the organization's own policy, and without one under standard retention.",
+        "docs_url": "https://docs.keenable.ai/errors#zdr-header-not-enabled",
+        "request_id": "req-zdr_header_not_enabled",
+        "retryable": false
+      },
+      "expect": {
+        "kind": "auth",
+        "code": "zdr_header_not_enabled",
+        "type": "permission_error",
+        "derived_type": "permission_error",
+        "retryable": false,
+        "retry_after_seconds": null,
+        "request_id": "req-zdr_header_not_enabled",
+        "param": null,
+        "fix": "The request was not run. If it must run under zero data retention, do not send it again until it can. With an API key or an OAuth access token, ask Keenable to enable zero data retention per request for the organization, then send the same request again. With no credential, keep the header and use the API key or access token of an organization set up for it: on the MCP server, retry the same tool call at the same URL; on the REST API, send a search or fetch to the keyed endpoint, POST /v1/search or POST /v1/fetch, instead of a /public, x402 or ZeroClick path. A SELECT query sent through x402 or ZeroClick has no keyed REST endpoint, so it cannot run under zero data retention. Send the request without the header only if standard handling is acceptable for this data: with an API key or access token it then runs under the organization's own policy, and without one under standard retention.",
+        "limit": null,
+        "message_contains": "The request asked for zero data retention in the X-Keenable-Data-Policy or keenable-data-policy header, and either its organization is not set up to turn it on per request or the request came with no organization: it was sent to an endpoint that takes no API key (the /public, x402 and ZeroClick endpoints) or to the MCP server without a key.",
+        "absent": [
+          "https://docs.keenable.ai/errors#zdr-header-not-enabled"
         ]
       }
     },

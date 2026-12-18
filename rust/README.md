@@ -109,6 +109,7 @@ for result in &results {
 | `disable_cards` | `true` returns ordinary web pages in place of Keenable's cards. Works in `"pro"` and `"realtime"` modes; with `mode` unset, the organization's default mode must be `"pro"` or `"realtime"`, so set `mode` explicitly to be sure. |
 | `moderation` | Filter unsafe results: `"moderate"` or `"strict"`. `None` is no moderation. Works in `"pro"` and `"realtime"` modes, and not when the query is a URL (the API answers 400). With `mode` unset, the organization's default mode must be `"pro"` or `"realtime"`; set `mode` explicitly to be sure. |
 | `session_id` | Your own ID for grouping related requests, such as one agent run's searches and fetches. Sent as the `X-Keenable-Session-Id` header, never in the body. Printable ASCII; surrounding spaces are dropped, and `None` or `""` is unset. The API keeps the first 128 characters. To send it on every call, put the header in `Options::headers` |
+| `client_model` | The exact, versioned ID of the model making the call, such as `claude-opus-5-5`, `gpt-5.5`, `gemini-2.5-pro` or `anthropic/claude-sonnet-4.5`. Sent as the `X-Keenable-Client-Model` header, never in the body, for Keenable's analytics only: it does not change the results or the price. Printable ASCII; surrounding spaces are dropped, and `None` or `""` is unset. Leave it out if you don't know the exact ID: the API ignores placeholders and bare family names such as `unknown` or `claude` |
 | `request` | This call's timeout, retry budget and headers (`RequestOptions`) |
 
 Always pass `objective`. Keep the query short but keep its essential search terms: retrieval
@@ -184,7 +185,15 @@ it), `schema` (each page's answer is in `page.structured`), `links`,
 `images` and `max_age_hours` (`Some(0.0)` reads every page live, `Some(-1.0)`
 only the stored copy, never the live page), sent only when set; the API
 checks their values. `session_id` groups the call with your other requests, as on
-search; it is sent as the `X-Keenable-Session-Id` header.
+search; it is sent as the `X-Keenable-Session-Id` header. `client_model` names
+the model making the call, as on search; it is sent as the
+`X-Keenable-Client-Model` header.
+
+A search or fetch response has its own `id`, such as
+`srh_pawn-sip-vector-sad-agua-bower-low-kou` (`fch_` for a fetch), a different
+value from `request_id`. Each search result and page has `id`, that id, a dot
+and its position from 1 (`srh_pawn-sip-vector-sad-agua-bower-low-kou.1`); a
+failed page has one too.
 
 Internal hosts and private addresses are refused before a request is sent:
 `localhost` and names under `.localhost`, `metadata.google.internal`, and IP
@@ -215,6 +224,61 @@ negative for an account in debt). `Money::amount_decimal` is the same amount
 as an exact decimal string (`"0.004"`); add amounts with it (with a decimal
 crate such as `rust_decimal`, or as integer nano-dollars), not with the
 float, when they must match a bill.
+
+## Feedback
+
+Tell Keenable whether a search, fetch, session, monitor or delivery helped.
+Pass a search's or fetch's `id` as the target: `srh_` for a search, `fch_` for
+a fetch, then eight lowercase words, such as
+`srh_pawn-sip-vector-sad-agua-bower-low-kou` (a different value from
+`request_id`). Each search result and each fetched page carries its own `id`
+too, `<response id>.<n>` with `n` its rank (or the place of its URL in the
+fetch) from 1; pass it to label that result:
+
+```rust
+use keenable::{FeedbackOptions, FeedbackResultLabel, FeedbackTarget};
+
+let response = client.search("rust async runtimes this year").await?;
+let target = FeedbackTarget::search(response.id.clone().unwrap_or_default());
+// Label the first result when there is one; an empty search is rated by its id alone.
+let results: Vec<FeedbackResultLabel> = response
+    .results
+    .first()
+    .and_then(|r| r.id.clone())
+    .map(FeedbackResultLabel::negative)
+    .into_iter()
+    .collect();
+let comment = if response.results.is_empty() {
+    "No results."
+} else {
+    "#1 is from 2019; I asked for this year."
+};
+let feedback_id = client
+    .feedback_with(&target, "negative", &FeedbackOptions {
+        results,
+        comment: Some(comment.into()),
+        ..Default::default()
+    })
+    .await?;
+```
+
+`feedback(&target, rating)` (or `feedback_with(&target, rating,
+&FeedbackOptions)`) sends `POST /v1/feedback`, with or without a key, and
+returns the feedback's `fbk_` id.
+
+| Argument | What it is |
+|---|---|
+| `target` | A `FeedbackTarget`: `FeedbackTarget::search` with that search's `srh_` id or `::fetch` with that fetch's `fch_` id (a Time Machine `tmc_` id works for either), `::session` with your session id (send it once, at the end of the task), `::monitor` with a `mon_` id, `::delivery` with a `dlv_` id, or `FeedbackTarget::new(type, id)` for any type |
+| `rating` | `"positive"` or `"negative"` (`feedback_ratings`): did the target, as a whole, give you what you needed |
+| `results` | Up to 100 `FeedbackResultLabel { id, rating }` verdicts on single results, for search, fetch and delivery. `id` is the result's `id`: `SearchResult::id`, `Page::id`, or a delivery result's id; each at most once. Empty is not sent |
+| `comment` | Up to 2,000 characters on what went wrong or right. `None` or `""` is not sent |
+
+A result id names the result as shown (the page at that rank, with the title and snippet Keenable generated), not the URL, so the same page in two searches has two ids. A verdict judges it as shown: was the page relevant at that rank, and were the title and snippet right; say in the comment which part was wrong. A result left out is not judged, never negative. The same body sent again
+within 24 hours returns the first id, so retrying is safe. The API checks every
+value and the SDK sends them as given, including types and ratings it doesn't
+know yet. Organizations with zero data retention cannot send feedback: the API
+answers 403 `feedback_zdr_unsupported` (`Error::Auth`). Never put keys or other
+secrets in `comment`: the API refuses them (`feedback_contains_secret`).
 
 ## Key identity
 
@@ -247,8 +311,19 @@ let content = match client.run_tool_call(&call.name, &call.arguments).await {
 };
 ```
 
-`arguments` is the JSON text the model sent, or a `serde_json::Value`. The
-model may set `site`, `exclude_domains`, `published_after`, `objective`,
+`arguments` is the JSON text the model sent, or a `serde_json::Value`.
+
+`keenable::anthropic_tools()` returns the same two tools in the Anthropic
+Messages shape (`name`, `description`, `input_schema`) and
+`keenable::gemini_tools()` in the Gemini Interactions shape (`type:
+"function"`, `name`, `description`, `parameters`). Serialize them the same
+way, and pass an Anthropic `tool_use` block's `input` or a Gemini function
+call's `arguments` to `run_tool_call` as a `serde_json::Value`. For Gemini's
+`generateContent`, send `name`, `description` and `parameters` as a function
+declaration, the last as `parametersJsonSchema` (it is JSON Schema, not
+Gemini's `Schema`).
+
+The model may set `site`, `exclude_domains`, `published_after`, `objective`,
 `disable_cards` and `moderation` on search.
 
 On fetch the model sets `urls` (1 to 20) and may set `max_chars` (per page),

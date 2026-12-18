@@ -15,6 +15,9 @@ reference for all four languages is at [docs.keenable.ai/sdks](https://docs.keen
 npm install keenable
 ```
 
+Every class, method and type is listed in the
+[API reference](https://keenableai.github.io/keenable-sdk/typescript/).
+
 Node 18 or newer (the SDK uses the built-in `fetch`). No runtime dependencies.
 
 The examples below use ES module `import` and top-level `await`. In a project
@@ -67,7 +70,8 @@ const results = await keenable.search("post-training quantization results", {
 | `mode` | Search mode: `"pro"` does deeper retrieval; `"realtime"` gives the fastest response, for latency-sensitive agent loops. Unset, the default, sends no mode, so your organization's default search mode applies: `"pro"` unless Keenable set another |
 | `disableCards` | `true` returns ordinary web pages in place of Keenable's cards (results Keenable writes for prices, exchange rates or company facts, whose URLs expire after one day). Default `false`, which is not sent; a non-boolean throws `KeenableInvalidRequestError`. Works in `"pro"` and `"realtime"` modes; with `mode` unset, the organization's default mode must be `"pro"` or `"realtime"`, so set `mode` explicitly to be sure. In the next release after 0.1.4 |
 | `moderation` | Filter unsafe results: `"moderate"` or `"strict"`. Unset, the default, is no moderation and is not sent. Works in `"pro"` and `"realtime"` modes, and not when the query is a URL (the API answers 400). With `mode` unset, the organization's default mode must be `"pro"` or `"realtime"`; set `mode` explicitly to be sure. |
-| `sessionId` | Your own ID for grouping related requests, such as one agent run's searches and fetches. Sent as the `X-Keenable-Session-Id` header, never in the body. Printable ASCII; surrounding spaces are dropped, and unset or `""` sends no header. The API keeps the first 128 characters. To send it on every call, put the header in `defaultHeaders` |
+| `sessionId` | Your own ID for grouping related requests, such as one agent run's searches and fetches. Sent as the `X-Keenable-Session-Id` header, never in the body. Printable ASCII; surrounding spaces are dropped, and `""` counts as unset: it adds no header and does not remove one set in `defaultHeaders` or `headers`. The API keeps the first 128 characters. To send it on every call, put the header in `defaultHeaders` |
+| `clientModel` | The exact, versioned ID of the model making the call, such as `claude-opus-5-5`, `gpt-5.5`, `gemini-2.5-pro` or `anthropic/claude-sonnet-4.5`. Sent as the `X-Keenable-Client-Model` header, never in the body, for Keenable's analytics only: it does not change the results or the price. Printable ASCII; surrounding spaces are dropped, and `""` counts as unset: it adds no header and does not remove one set in `defaultHeaders` or `headers`. Leave it out if you don't know the exact ID: the API ignores placeholders and bare family names such as `unknown` or `claude` |
 | `signal` | An `AbortSignal` to cancel the request |
 
 Always pass `objective`. Keep `query` short but keep its essential search terms: retrieval
@@ -193,7 +197,8 @@ per-request ones, are sent only when set (the API checks their values):
 | `links` | The most links per page to return, in `page.links` |
 | `images` | The most images per page to return, in `page.images` |
 | `maxAgeHours` | Use a stored copy only if younger than this many hours; `0` reads every page live; `-1` reads only the stored copy, never the live page (no stored copy: a 404 error entry) |
-| `sessionId` | Your own ID for grouping related requests, such as one agent run's searches and fetches. Sent as the `X-Keenable-Session-Id` header, never in the body. Printable ASCII; surrounding spaces are dropped, and unset or `""` sends no header. The API keeps the first 128 characters. To send it on every call, put the header in `defaultHeaders` |
+| `sessionId` | Your own ID for grouping related requests, such as one agent run's searches and fetches. Sent as the `X-Keenable-Session-Id` header, never in the body. Printable ASCII; surrounding spaces are dropped, and `""` counts as unset: it adds no header and does not remove one set in `defaultHeaders` or `headers`. The API keeps the first 128 characters. To send it on every call, put the header in `defaultHeaders` |
+| `clientModel` | The exact, versioned ID of the model making the call, such as `claude-opus-5-5`, `gpt-5.5`, `gemini-2.5-pro` or `anthropic/claude-sonnet-4.5`. Sent as the `X-Keenable-Client-Model` header, never in the body, for Keenable's analytics only: it does not change the results or the price. Printable ASCII; surrounding spaces are dropped, and `""` counts as unset: it adds no header and does not remove one set in `defaultHeaders` or `headers`. Leave it out if you don't know the exact ID: the API ignores placeholders and bare family names such as `unknown` or `claude` |
 
 ## Billing
 
@@ -227,6 +232,44 @@ const nanos = (d: string) => {
 };
 const total = billing.prices.reduce((sum, p) => sum + nanos(p.unitPrice.amountDecimal), 0n);
 ```
+
+## Feedback
+
+Tell Keenable whether a search, fetch, session, monitor or delivery helped.
+Every search and fetch response carries `id`: `srh_` for a search, `fch_` for
+a fetch, then eight lowercase words, such as
+`srh_pawn-sip-vector-sad-agua-bower-low-kou` (a different value from
+`requestId`). Pass it as the target. Each search result and each fetched page
+carries its own `id` too, `<response id>.<n>` with `n` its rank (or the place
+of its URL in the fetch) from 1; pass it to label that result:
+
+```ts
+const response = await keenable.search("rust async runtimes this year");
+// Label the first result when there is one; an empty search is rated by its id alone.
+const first = response.results[0]?.id;
+const feedbackId = await keenable.feedback({ type: "search", id: response.id! }, "negative", {
+  results: first ? [{ id: first, rating: "negative" }] : [],
+  comment: response.results.length > 0 ? "#1 is from 2019; I asked for this year." : "No results.",
+});
+```
+
+`feedback(target, rating, options?)` sends `POST /v1/feedback`, with or
+without a key, and resolves to the feedback's `fbk_` id.
+
+| Argument | What it is |
+|---|---|
+| `target` | `{ type, id }` (`FeedbackTarget`): `"search"` with that search's `srh_` id or `"fetch"` with that fetch's `fch_` id (a Time Machine `tmc_` id works for either), `"session"` with your `sessionId` (send it once, at the end of the task), `"monitor"` with a `mon_` id, or `"delivery"` with a `dlv_` id |
+| `rating` | `"positive"` or `"negative"`: did the target, as a whole, give you what you needed (`FeedbackRating`) |
+| `options.results` | Up to 100 `{ id, rating }` verdicts on single results, for search, fetch and delivery (`FeedbackResultLabel`). `id` is the result's `id`: `SearchResult.id`, `Page.id`, or a delivery result's `id`; each at most once |
+| `options.comment` | Up to 2,000 characters on what went wrong or right |
+
+`FeedbackOptions` also takes the per-call `signal`, `timeoutMs`, `maxRetries`
+and `headers`. A result id names the result as shown (the page at that rank, with the title and snippet Keenable generated), not the URL, so the same page in two searches has two ids. A verdict judges it as shown: was the page relevant at that rank, and were the title and snippet right; say in the comment which part was wrong. A result left out is not judged, never negative. The same body sent again
+within 24 hours returns the first id, so retrying is safe. The API checks every
+value and the SDK sends them as given; enum values it doesn't know yet are sent
+too. Organizations with zero data retention cannot send feedback: the API
+answers 403 `feedback_zdr_unsupported`. Never put keys or other secrets in
+`comment`: the API refuses them (`feedback_contains_secret`).
 
 ## Key identity
 
@@ -267,6 +310,34 @@ for (const call of completion.choices[0].message.tool_calls ?? []) {
 whichever the model picked and returns text ready for the `tool` message. Both
 tools render the same numbered, citable block, so the model can cite a fetched
 page the way it cites a search result.
+
+The same two tools come in Anthropic's and Gemini's shapes, and `runToolCall`
+takes their calls as they come: the name and the decoded arguments object
+(`args` is typed `unknown`, so no cast is needed).
+
+```ts
+import { ANTHROPIC_TOOLS, GEMINI_TOOLS } from "keenable";
+
+// Anthropic Messages API: name, description, input_schema.
+const message = await anthropic.messages.create({ ...params, tools: ANTHROPIC_TOOLS });
+for (const block of message.content) {
+  if (block.type === "tool_use") await runToolCall(keenable, block.name, block.input);
+}
+
+// Gemini Interactions API: type "function", name, description, parameters.
+const interaction = await genai.interactions.create({ ...params, tools: GEMINI_TOOLS });
+for (const step of interaction.steps ?? []) {
+  if (step.type === "function_call") await runToolCall(keenable, step.name, step.arguments);
+}
+```
+
+For Gemini's `generateContent`, make a function declaration of each
+`GEMINI_TOOLS` entry's `name`, `description` and `parameters`, the last as
+`parametersJsonSchema` (it is JSON Schema, not Gemini's `Schema`):
+`GEMINI_TOOLS.map(({ name, description, parameters }) => ({ name, description, parametersJsonSchema: parameters }))`.
+
+Each of `TOOLS`, `ANTHROPIC_TOOLS` and `GEMINI_TOOLS` has its own copy of the
+schemas, so changing one in place leaves the others as they are.
 
 The model may set `site`, `exclude_domains`, `published_after`, `objective`,
 `disable_cards` and `moderation` on search. The other filters stay on
@@ -485,7 +556,11 @@ await keenable.fetch(["https://example.com"], { timeoutMs: 60_000, headers: { "X
 
 Every call takes `signal`, `timeoutMs`, `maxRetries` and `headers`, which
 override the client's settings for that call. Results carry `requestId` (quote
-it when reporting a problem). A search response's `warnings` lists what the
+it when reporting a problem). A search or fetch response also has its own
+`id`, such as `srh_pawn-sip-vector-sad-agua-bower-low-kou` (`fch_` for a
+fetch), and each result or page has `id`, the response id, a dot and its
+position from 1 (`srh_pawn-sip-vector-sad-agua-bower-low-kou.1`); it is a
+different value from `requestId`. A search response's `warnings` lists what the
 request should change, such as a deprecated parameter it used; it is empty
 otherwise. Redirects are never followed, so the API key
 cannot leak to another host.
@@ -508,6 +583,17 @@ every request so the API key never follows a redirect. If yours follows one
 anyway, the SDK throws a `KeenableRedirectError` that tells you to rotate the
 key, since it may already have been sent to the redirect's target.
 
+## API reference
+
+The [API reference](https://keenableai.github.io/keenable-sdk/typescript/) is
+generated from the TSDoc comments with [TypeDoc](https://typedoc.org) and
+published on pushes to `main` only. To build it locally (from `typescript/`):
+
+```bash
+npm run docs
+```
+
+It lands in `api-docs/`.
 ## Community
 
 Questions, feedback and news: join the [Keenable Discord](https://discord.gg/be3QybVZ2P)

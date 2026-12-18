@@ -26,6 +26,12 @@ from .errors import (
     RateLimitInfo,
     WebhookVerificationError,
 )
+from .feedback import (
+    FeedbackRating,
+    FeedbackResultLabel,
+    FeedbackTarget,
+    FeedbackTargetType,
+)
 from .live_monitors import (
     AsyncMonitors as AsyncLiveMonitors,
 )
@@ -119,7 +125,20 @@ from .monitors import (
     RunList,
     VersionList,
 )
-from .tools import FETCH_TOOL, SEARCH_TOOL, TOOLS, arun_tool_call, run_tool_call
+from .tools import (
+    ANTHROPIC_TOOLS,
+    FETCH_TOOL,
+    GEMINI_TOOLS,
+    SEARCH_TOOL,
+    TOOLS,
+    AnthropicToolDefinition,
+    GeminiToolDefinition,
+    ToolDefinition,
+    ToolFunction,
+    ToolInputSchema,
+    arun_tool_call,
+    run_tool_call,
+)
 from .webhooks import (
     DEFAULT_WEBHOOK_TOLERANCE,
     WebhookEvent,
@@ -128,6 +147,8 @@ from .webhooks import (
 )
 
 __all__ = [
+    "ANTHROPIC_TOOLS",
+    "AnthropicToolDefinition",
     "AsyncKeenable",
     "AsyncMonitors",
     "Billing",
@@ -142,8 +163,14 @@ __all__ = [
     "DEFAULT_WEBHOOK_TOLERANCE",
     "DeliveryList",
     "FETCH_TOOL",
+    "FeedbackRating",
+    "FeedbackResultLabel",
+    "FeedbackTarget",
+    "FeedbackTargetType",
     "FetchError",
     "FetchResponse",
+    "GEMINI_TOOLS",
+    "GeminiToolDefinition",
     "Identity",
     "JSONObject",
     "JSONValue",
@@ -204,6 +231,9 @@ __all__ = [
     "SearchResult",
     "SearchWarning",
     "TOOLS",
+    "ToolDefinition",
+    "ToolFunction",
+    "ToolInputSchema",
     "VersionList",
     "WebhookEvent",
     "WebhookEventData",
