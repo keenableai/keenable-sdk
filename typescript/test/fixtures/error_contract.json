@@ -1057,7 +1057,7 @@
         "type": "api_error",
         "code": "fetch_mode_unavailable",
         "message": "The fetch mode this request needs is turned off on the Keenable side.",
-        "fix": "The fetch mode this request needs is turned off on our side; your URL is not the cause. Wait for Retry-After and retry. If you sent live=true, retrying without it may return the indexed copy.",
+        "fix": "The fetch mode this request needs is turned off on our side; your URL is not the cause. Wait for Retry-After and retry. If you asked for a live read (retrieval.max_age_hours 0, or live=true on the deprecated GET /v1/fetch), retrying without it may return the indexed copy.",
         "docs_url": "https://docs.keenable.ai/errors#fetch-mode-unavailable",
         "request_id": "req-fetch_mode_unavailable",
         "retryable": true,
@@ -1072,7 +1072,7 @@
         "retry_after_seconds": 1,
         "request_id": "req-fetch_mode_unavailable",
         "param": null,
-        "fix": "The fetch mode this request needs is turned off on our side; your URL is not the cause. Wait for Retry-After and retry. If you sent live=true, retrying without it may return the indexed copy.",
+        "fix": "The fetch mode this request needs is turned off on our side; your URL is not the cause. Wait for Retry-After and retry. If you asked for a live read (retrieval.max_age_hours 0, or live=true on the deprecated GET /v1/fetch), retrying without it may return the indexed copy.",
         "limit": null,
         "message_contains": "The fetch mode this request needs is turned off on the Keenable side.",
         "absent": [
