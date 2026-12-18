@@ -227,3 +227,48 @@ jobs:
         run: |
           rustfmt --check --edition 2021 ../scripts/smoke/main.rs
           ../scripts/smoke/run.sh rust build
+
+  # SDK users run on macOS and Windows too: one leg per OS and language, on the
+  # newest version, catches what Ubuntu can't (path separators, default file
+  # encodings, line endings, the OS trust store). The version matrices above
+  # stay on Ubuntu.
+  other-os:
+    name: ${{ matrix.language }} on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+        working-directory: ${{ matrix.language }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+        language: [python, typescript, go, rust]
+    steps:
+      # The fixtures are compared byte for byte; keep LF on Windows.
+      - run: git config --global core.autocrlf false
+        working-directory: .
+      - uses: actions/checkout@v7
+      - if: matrix.language == 'python'
+        uses: astral-sh/setup-uv@v10.3.3
+        with:
+          enable-cache: true
+          cache-dependency-glob: "**/pyproject.toml"
+      - if: matrix.language == 'python'
+        run: uv run --python 3.13 --group dev pytest -q
+      - if: matrix.language == 'typescript'
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - if: matrix.language == 'typescript'
+        run: npm install --legacy-peer-deps && npm test
+      - if: matrix.language == 'go'
+        uses: actions/setup-go@v7
+        with:
+          go-version: stable
+      - if: matrix.language == 'go'
+        run: go test ./... && go vet ./...
+      # rustup ships on GitHub's macOS and Windows runners as on Ubuntu.
+      - if: matrix.language == 'rust'
+        run: rustup toolchain install stable --profile minimal && rustup default stable && cargo test --locked
