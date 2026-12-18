@@ -55,7 +55,7 @@ type Error interface {
 }
 
 // InvalidRequestError means the arguments were rejected locally.
-// No request was sent. Code() is always CodeInvalidRequest, the code the other
+// No request was sent. SDKCode() is always CodeInvalidRequest, the code the other
 // Keenable SDKs give this error too.
 type InvalidRequestError struct {
 	// Param names the argument at fault, spelled as the API spells it

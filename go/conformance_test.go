@@ -285,8 +285,8 @@ func checkInvalid(t *testing.T, err error, param *string) {
 	if !errors.As(err, &bad) {
 		t.Fatalf("err=%v, want an InvalidRequestError", err)
 	}
-	if bad.Code() != keenable.CodeInvalidRequest || bad.Param != deref(param) {
-		t.Fatalf("code %q param %q, want %q %q", bad.Code(), bad.Param, keenable.CodeInvalidRequest, deref(param))
+	if bad.SDKCode() != keenable.CodeInvalidRequest || bad.Param != deref(param) {
+		t.Fatalf("code %q param %q, want %q %q", bad.SDKCode(), bad.Param, keenable.CodeInvalidRequest, deref(param))
 	}
 }
 

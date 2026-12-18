@@ -302,7 +302,7 @@ func TestALocalErrorNamesTheArgumentAtFault(t *testing.T) {
 	c, _ := start(t, replyWith(200, map[string]any{}, nil), keyed())
 	_, err := c.Search(context.Background(), "  ", nil)
 	var bad *keenable.InvalidRequestError
-	if !errors.As(err, &bad) || bad.Code() != "invalid_request" || bad.Param != "query" {
+	if !errors.As(err, &bad) || bad.SDKCode() != "invalid_request" || bad.Param != "query" {
 		t.Fatalf("%#v", err)
 	}
 	_, err = c.Monitors.Get(context.Background(), "", nil)
