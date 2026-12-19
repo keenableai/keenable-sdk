@@ -52,6 +52,37 @@ export interface LiveFields {
   minImportance?: LiveImportance;
   metadata?: Record<string, string>;
 }
+/** One UTC day of a monitor's deliveries. */
+export interface LiveDay {
+  /** The day, in UTC, as `YYYY-MM-DD`. */
+  date: string;
+  /** Deliveries made that day, including those with no results. */
+  deliveries: number;
+  /** Results delivered that day. */
+  results: number;
+  /** What that day's deliveries cost. */
+  spend: Money;
+}
+/** Counts over the past seven days, with `activity: true`. */
+export interface LiveActivity {
+  /** Active monitors in scope: the organization's on the list, 1 or 0 on one monitor. */
+  active: number;
+  /** Deliveries with no results. */
+  empty: number;
+  withMatches: number;
+  /** Results delivered by importance; an importance with none is left out. */
+  byImportance: Record<string, number>;
+  /** A monitor's last 14 UTC days. Only on `get()`; undefined on a server that predates it. */
+  days?: LiveDay[];
+}
+/** One monitor's counts on a list page, with `activity: true`. */
+export interface LivePageActivity {
+  deliveries7d: number;
+  /** Results in the latest delivery; null before the first. */
+  lastMatches: number | null;
+  /** The last 14 UTC days. Undefined on a server that predates it. */
+  days?: LiveDay[];
+}
 export interface LiveMonitor {
   id: string;
   name: string;
@@ -78,6 +109,8 @@ export interface LiveMonitor {
   deletedAt?: string;
   /** On a deleted monitor: until when `restore()` brings it back. */
   restorableUntil?: string;
+  /** Only with `activity: true` on `get()`. */
+  activity?: LiveActivity;
   requestId?: string;
 }
 export interface LiveResult {
@@ -141,6 +174,10 @@ export interface LivePage<T> {
   data: T[];
   hasMore: boolean;
   nextCursor?: string | null;
+  /** Only with `activity: true` on `list()`, on the first page: totals over all the organization's monitors. */
+  activity?: LiveActivity;
+  /** Only with `activity: true` on `list()`: counts for each monitor on the page, keyed by its `id`. */
+  pageActivity?: Record<string, LivePageActivity>;
   requestId?: string;
 }
 /**
@@ -158,6 +195,8 @@ type ListOptions = RequestOptions & {
   metadata?: Record<string, string>;
   limit?: number;
   cursor?: string;
+  /** Add `activity` and `pageActivity` (delivery and result counts) to the page. */
+  activity?: boolean;
 };
 
 function convert(value: unknown, toWire: boolean): unknown {
@@ -179,7 +218,56 @@ function convert(value: unknown, toWire: boolean): unknown {
 }
 /** @internal Decode the same delivery shape returned by REST and signed webhooks. */
 export function decodeLiveMonitor(raw: Record<string, unknown>): LiveMonitor {
-  return convert(raw, false) as LiveMonitor;
+  const monitor = convert(raw, false) as LiveMonitor;
+  if (isObject(raw.activity)) monitor.activity = decodeActivity(raw.activity);
+  else delete monitor.activity;
+  return monitor;
+}
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function decodeDays(value: unknown): LiveDay[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  return objects(value).map((day) => ({
+    date: typeof day.date === "string" ? day.date : "",
+    deliveries: typeof day.deliveries === "number" ? day.deliveries : 0,
+    results: typeof day.results === "number" ? day.results : 0,
+    spend: toMoney(day.spend),
+  }));
+}
+
+function decodeActivity(raw: Record<string, unknown>): LiveActivity {
+  const byImportance: Record<string, number> = {};
+  if (isObject(raw.by_importance)) {
+    for (const [key, count] of Object.entries(raw.by_importance)) {
+      if (typeof count === "number") byImportance[key] = count;
+    }
+  }
+  const num = (value: unknown) => (typeof value === "number" ? value : 0);
+  const days = decodeDays(raw.days);
+  return {
+    active: num(raw.active),
+    empty: num(raw.empty),
+    withMatches: num(raw.with_matches),
+    byImportance,
+    ...(days && { days }),
+  };
+}
+
+function decodePageActivity(raw: Record<string, unknown>): Record<string, LivePageActivity> {
+  const out: Record<string, LivePageActivity> = {};
+  for (const [id, entry] of Object.entries(raw)) {
+    if (!isObject(entry)) continue;
+    const days = decodeDays(entry.days);
+    out[id] = {
+      deliveries7d: typeof entry.deliveries_7d === "number" ? entry.deliveries_7d : 0,
+      lastMatches: typeof entry.last_matches === "number" ? entry.last_matches : null,
+      ...(days && { days }),
+    };
+  }
+  return out;
 }
 
 export function decodeLiveDelivery(raw: Record<string, unknown>): LiveDelivery {
@@ -205,7 +293,7 @@ function livePage<T>(
   reply: { data: Record<string, unknown>; requestId?: string; status?: number },
   decode: (row: Record<string, unknown>) => T,
 ): LivePage<T> {
-  const { data: rows, ...meta } = reply.data;
+  const { data: rows, activity, page_activity: pageActivity, ...meta } = reply.data;
   const requestId = reply.requestId;
   const malformed = (what: string) =>
     new KeenableAPIError(
@@ -218,7 +306,13 @@ function livePage<T>(
   const records = objects(rows);
   if (records.length !== rows.length) throw malformed("each entry of data must be an object");
   const page = convert(meta, false) as Omit<LivePage<T>, "data">;
-  return { ...page, data: records.map(decode), ...(requestId && { requestId }) };
+  return {
+    ...page,
+    data: records.map(decode),
+    ...(isObject(activity) && { activity: decodeActivity(activity) }),
+    ...(isObject(pageActivity) && { pageActivity: decodePageActivity(pageActivity) }),
+    ...(requestId && { requestId }),
+  };
 }
 
 const path = (id: string, suffix = "") =>
@@ -320,10 +414,11 @@ export class LiveMonitors {
     return this.call("DELETE", "monitors", options, selector);
   }
   async list(params: ListOptions = {}): Promise<LivePage<LiveMonitor>> {
-    const { status, name, limit, cursor, metadata, ...opts } = params;
+    const { status, name, limit, cursor, metadata, activity, ...opts } = params;
     const q: Record<string, string> = {};
     for (const [k, v] of Object.entries({ status, name, limit, cursor }))
       if (v !== undefined) q[k] = String(v);
+    if (activity) q.activity = "true";
     for (const [k, v] of Object.entries(metadata ?? {}))
       q["metadata[" + k + "]"] = v;
     return livePage(await this.wire("GET", "monitors", opts, undefined, q), decodeLiveMonitor);
@@ -336,8 +431,16 @@ export class LiveMonitors {
       cursor = page.hasMore ? (page.nextCursor ?? undefined) : undefined;
     } while (cursor);
   }
-  async get(id: string, options: RequestOptions = {}): Promise<LiveMonitor> {
-    return this.call("GET", path(id), options);
+  async get(
+    id: string,
+    options: RequestOptions & { activity?: boolean } = {},
+  ): Promise<LiveMonitor> {
+    const { activity, ...opts } = options;
+    if (!activity) return this.call("GET", path(id), opts);
+    const { data, requestId } = await this.wire("GET", path(id), opts, undefined, {
+      activity: "true",
+    });
+    return { ...decodeLiveMonitor(data), ...(requestId && { requestId }) };
   }
   async update(id: string, params: Patch & RequestOptions): Promise<LiveMonitor> {
     const { signal, timeoutMs, maxRetries, headers, ...body } = params;

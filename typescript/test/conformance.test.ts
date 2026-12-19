@@ -445,6 +445,14 @@ describe("billing", () => {
         unit_price: money(p.unitPrice),
         list_unit_price: p.listUnitPrice ? money(p.listUnitPrice) : null,
         source: p.source ?? null,
+        ...(p.variants.length > 0 && {
+          variants: p.variants.map((v) => ({
+            snippets: v.snippets,
+            data_policy: v.dataPolicy,
+            unit_price: money(v.unitPrice),
+            source: v.source,
+          })),
+        }),
       })),
       account: b.account && {
         balance: {

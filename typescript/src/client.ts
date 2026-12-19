@@ -493,6 +493,12 @@ export interface FetchResponse {
    * `requestId`. Undefined when the API sent none.
    */
   id?: string;
+  /**
+   * `"ok"` when every URL was read, `"partial"` when some were, `"failed"`
+   * when none was (still HTTP 200). The API may add values. Undefined on
+   * servers that predate it.
+   */
+  status?: "ok" | "partial" | "failed" | (string & {});
   raw: Record<string, unknown>;
 }
 
@@ -515,6 +521,8 @@ export class Page {
    * unknown.
    */
   readonly publishedAt?: string;
+  /** When Keenable captured the copy the content comes from, as ISO 8601 UTC. Undefined when the API sent none. */
+  readonly acquiredAt?: string;
   /**
    * True when the page was longer than the API's `max_chars` and `content`
    * was cut (cut content ends with `...`). Undefined when the API did not say.
@@ -545,10 +553,23 @@ export class Page {
    * failed page has one too. Undefined when the API sent none.
    */
   readonly id?: string;
+  /**
+   * `"ok"` on a page; `"invalid_url"`, `"no_content"` or `"failed"` on an
+   * entry with `error`. The API may add values. Undefined on servers that
+   * predate it.
+   */
+  readonly status?: "ok" | "invalid_url" | "no_content" | "failed" | (string & {});
+  /**
+   * What did not run in full, such as `prompt_input_truncated` (the model
+   * read only the start of a long page) or `prompt_answer_truncated`. Empty
+   * when the API sent none.
+   */
+  readonly warnings!: SearchWarning[];
   readonly raw!: Record<string, unknown>;
 
-  constructor(init: Omit<Page, "toContext">) {
+  constructor(init: Omit<Page, "toContext" | "warnings"> & { warnings?: SearchWarning[] }) {
     Object.assign(this, init);
+    this.warnings = init.warnings ?? [];
   }
 
   /**
@@ -584,6 +605,14 @@ function toSearchResult(data: Record<string, unknown>): SearchResult {
     publishedAt: timestamp(data.published_at),
     acquiredAt: timestamp(data.acquired_at),
     id: nonEmpty(data.id),
+    image: nonEmpty(data.image),
+    favicon: nonEmpty(data.favicon),
+    images: Array.isArray(data.images)
+      ? data.images.filter(isRecord).map((entry) => ({
+          url: text(entry.url),
+          alt: nonEmpty(entry.alt) ?? null,
+        }))
+      : undefined,
     raw: data,
   };
 }
@@ -603,6 +632,7 @@ function toPage(data: Record<string, unknown>, url: string): Page {
     description: nonEmpty(data.description),
     author: nonEmpty(data.author),
     publishedAt: timestamp(data.published_at),
+    acquiredAt: timestamp(data.acquired_at),
     truncated: bool(data.truncated),
     totalChars: count(data.total_chars),
     image: nonEmpty(data.image),
@@ -615,6 +645,10 @@ function toPage(data: Record<string, unknown>, url: string): Page {
     usage: toUsage(data.usage),
     error: record(data.error),
     id: nonEmpty(data.id),
+    status: nonEmpty(data.status),
+    warnings: Array.isArray(data.warnings)
+      ? data.warnings.filter(isRecord).map(toSearchWarning)
+      : [],
     raw: data,
   });
 }
@@ -646,6 +680,26 @@ function toBillingPrice(data: Record<string, unknown>): BillingPrice {
     unitPrice: toMoney(data.unit_price),
     listUnitPrice: optionalMoney(data.list_unit_price),
     source: nonEmpty(data.source),
+    variants: objects(data.variants).flatMap((entry) => {
+      const policy = nonEmpty(entry.data_policy);
+      const source = nonEmpty(entry.source);
+      if (
+        typeof entry.snippets !== "boolean" ||
+        !policy ||
+        !source ||
+        !isRecord(entry.unit_price)
+      ) {
+        return [];
+      }
+      return [
+        {
+          snippets: entry.snippets,
+          dataPolicy: policy,
+          unitPrice: toMoney(entry.unit_price),
+          source,
+        },
+      ];
+    }),
   };
 }
 
@@ -1018,11 +1072,24 @@ export class Keenable {
    *
    * `results[i]` is for `urls[i]`: a `Page`, with `error` set when that URL
    * failed. Only the options set are sent, and the API checks their values.
-   * Internal hosts and private addresses are refused before sending.
+   * A single URL for an internal host or private address is refused before sending; in a batch each such URL is sent and the API marks that entry `invalid_url`, unless every URL is refused.
    */
   async fetch(urls: string | string[], options: FetchOptions = {}): Promise<FetchResponse> {
     const targets: unknown[] = Array.isArray(urls) ? urls : [urls];
-    targets.forEach(rejectPrivateFetchTarget);
+    // One refused URL in a batch does not fail the call: the API marks that
+    // entry invalid_url and reads the rest. Raise only when every URL is refused.
+    const refusals = targets.map((url) => {
+      try {
+        rejectPrivateFetchTarget(url);
+        return undefined;
+      } catch (error) {
+        return error;
+      }
+    });
+    const refused = refusals.filter((error) => error !== undefined);
+    if (refused.length > 0 && (targets.length === 1 || refused.length === targets.length)) {
+      throw refused[0];
+    }
     const callOptions = withSessionId(options);
     const content = {
       max_chars: options.maxChars,
@@ -1050,6 +1117,7 @@ export class Keenable {
       ),
       requestId,
       id: nonEmpty(data.id),
+      status: nonEmpty(data.status),
       raw: data,
     };
   }

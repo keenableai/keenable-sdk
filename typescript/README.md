@@ -44,7 +44,7 @@ for (const result of results) {
 ```
 
 Results carry the page text in `snippet`. (`description` is deprecated: the
-API no longer fills it, so it is always `undefined`. Build prompts from
+API no longer sends it, so it is always `undefined`. Build prompts from
 `snippet`.)
 
 Filters are optional and combine freely:
@@ -65,6 +65,7 @@ const results = await keenable.search("post-training quantization results", {
 | `acquiredAfter` / `acquiredBefore` | Filter by when Keenable indexed the page |
 | `snippetMaxLength` | Cap the page text returned per result |
 | `maxResults` | How many results to return, 1 to 50 (default 10) |
+| `maxImages` | How many images to return per result, 0 to 25; each result's `images` is a list of `{ url, alt }`, and `image` and `favicon` are set when the page has them |
 | `queryTime` | Search the index as it stood at that moment (`YYYY-MM-DD`, ISO 8601, or `"7d"`); not a recency filter |
 | `objective` | Strongly encouraged: always fill this in. Write 2-3 natural sentences, with no field labels and no line breaks, that cover: the facts, figures, dates or names a useful page would state (only ones you actually know; never guess); task context the query does not state (who, where, when, eligibility, date window); which kinds of sources count or must be excluded; what is already established from earlier steps; and what is still unknown. Do not paste the conversation. At most 1,000 characters. Not sent when empty |
 | `mode` | Search mode: `"pro"` does deeper retrieval; `"realtime"` gives the fastest response, for latency-sensitive agent loops. Unset, the default, sends no mode, so your organization's default search mode applies: `"pro"` unless Keenable set another |
