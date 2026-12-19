@@ -129,6 +129,23 @@ describe("feedback", () => {
     expect(seen).toHaveLength(0);
   });
 
+  it("names the argument a refusal is about", async () => {
+    const { client, seen } = mockClient(accepted, { apiKey: "k" });
+    const target: FeedbackTarget = { type: "search", id: SEARCH_ID };
+    const cases: [() => Promise<string>, string][] = [
+      [() => client.feedback("search" as unknown as FeedbackTarget, "negative"), "target"],
+      [() => client.feedback(target, "negative", { results: "1:-" as unknown as FeedbackResultLabel[] }), "results"],
+      [() => client.feedback(target, "negative", { results: ["1:-" as unknown as FeedbackResultLabel] }), "results"],
+    ];
+    for (const [call, param] of cases) {
+      const err = await call().catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(KeenableInvalidRequestError);
+      expect((err as KeenableInvalidRequestError).code).toBe("invalid_request");
+      expect((err as KeenableInvalidRequestError).param).toBe(param);
+    }
+    expect(seen).toHaveLength(0);
+  });
+
   it("reads each result once, so the label checked is the label sent", async () => {
     const { client, seen } = mockClient(accepted, { apiKey: "k" });
     let reads = 0;

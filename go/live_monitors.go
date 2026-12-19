@@ -281,7 +281,7 @@ func (m *LiveMonitorsService) monitor(ctx context.Context, c monitorCall) (*Live
 }
 func (m *LiveMonitorsService) Create(ctx context.Context, p *LiveCreateParams) (*LiveMonitor, error) {
 	if p == nil || p.Search.Query == "" {
-		return nil, &InvalidRequestError{msg: "Create needs a search query"}
+		return nil, &InvalidRequestError{msg: "Create needs a search query", Param: "search"}
 	}
 	key := p.IdempotencyKey
 	if key == "" {

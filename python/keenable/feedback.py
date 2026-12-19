@@ -57,7 +57,8 @@ def _feedback_payload(
         raise KeenableInvalidRequestError(
             "feedback() needs a target such as "
             '{"type": "search", "id": response.id}, '
-            f"got a {type(target).__name__}"
+            f"got a {type(target).__name__}",
+            param="target",
         )
     payload: dict[str, object] = {
         "target": _wire(target, ("type", "id")),
@@ -69,14 +70,16 @@ def _feedback_payload(
         ):
             raise KeenableInvalidRequestError(
                 "results must be a list of {id, rating} dicts, "
-                f"got a {type(results).__name__}"
+                f"got a {type(results).__name__}",
+                param="results",
             )
         labels = []
         for label in results:
             if not isinstance(label, Mapping):
                 raise KeenableInvalidRequestError(
                     "each result must be a {id, rating} dict, "
-                    f"got a {type(label).__name__}"
+                    f"got a {type(label).__name__}",
+                    param="results",
                 )
             labels.append(_wire(label, ("id", "rating")))
         if labels:

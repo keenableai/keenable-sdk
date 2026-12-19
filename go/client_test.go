@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -812,10 +813,11 @@ func TestEmptyQuerySendsNothing(t *testing.T) {
 
 func TestNilContext(t *testing.T) {
 	c, seen := startKeyless(t, jsonHandler(http.StatusOK, searchBody), nil)
-	if _, err := c.Search(nil, "q", nil); !errors.As(err, new(*keenable.InvalidRequestError)) {
+	var bad *keenable.InvalidRequestError
+	if _, err := c.Search(nil, "q", nil); !errors.As(err, &bad) || bad.Param != "ctx" {
 		t.Fatal(err)
 	}
-	if _, err := c.Fetch(nil, []string{"https://example.com"}); !errors.As(err, new(*keenable.InvalidRequestError)) {
+	if _, err := c.Fetch(nil, []string{"https://example.com"}); !errors.As(err, &bad) || bad.Param != "ctx" {
 		t.Fatal(err)
 	}
 	if len(*seen) != 0 {
@@ -946,6 +948,15 @@ func TestRunToolCall(t *testing.T) {
 	var syntax *json.SyntaxError
 	if _, err := keenable.RunToolCall(context.Background(), c, "keenable_search", "not json"); errors.As(err, &syntax) {
 		t.Fatal("leaked json.SyntaxError")
+	}
+	var bad *keenable.InvalidRequestError
+	_, err = keenable.RunToolCall(context.Background(), c, "keenable_fetch", map[string]any{"urls": []any{"ftp://example.com"}})
+	if !errors.As(err, &bad) || bad.Param != "urls" {
+		t.Fatalf("refused target: %v", err)
+	}
+	_, err = keenable.RunToolCall(context.Background(), c, "keenable_search", map[string]any{"query": "q", "exclude_domains": []any{math.NaN()}})
+	if !errors.As(err, &bad) || bad.Param != "exclude_domains" {
+		t.Fatalf("unencodable filter: %v", err)
 	}
 }
 
