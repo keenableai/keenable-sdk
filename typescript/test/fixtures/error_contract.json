@@ -883,8 +883,8 @@
         "error": "Endpoint moved",
         "type": "invalid_request_error",
         "code": "endpoint_moved",
-        "message": "This endpoint was removed after its sunset date; the message and the Link header name the one that replaces it.",
-        "fix": "This endpoint was removed, so retrying returns the same 410. Send the request to the endpoint named in the message and the Link header, with the field changes the message lists. See https://docs.keenable.ai/api-reference.",
+        "message": "This endpoint was removed after its sunset date; the message says what replaces it.",
+        "fix": "This endpoint was removed, so retrying returns the same 410. Do what the message says: it names the operation that replaces this one and the field changes, or says there is none. A Link header with rel=\"successor-version\" names a direct replacement; one with rel=\"help\" links the docs. See https://docs.keenable.ai/api-reference.",
         "docs_url": "https://docs.keenable.ai/errors#endpoint-moved",
         "request_id": "req-endpoint_moved",
         "retryable": false
@@ -898,9 +898,9 @@
         "retry_after_seconds": null,
         "request_id": "req-endpoint_moved",
         "param": null,
-        "fix": "This endpoint was removed, so retrying returns the same 410. Send the request to the endpoint named in the message and the Link header, with the field changes the message lists. See https://docs.keenable.ai/api-reference.",
+        "fix": "This endpoint was removed, so retrying returns the same 410. Do what the message says: it names the operation that replaces this one and the field changes, or says there is none. A Link header with rel=\"successor-version\" names a direct replacement; one with rel=\"help\" links the docs. See https://docs.keenable.ai/api-reference.",
         "limit": null,
-        "message_contains": "This endpoint was removed after its sunset date; the message and the Link header name the one that replaces it.",
+        "message_contains": "This endpoint was removed after its sunset date; the message says what replaces it.",
         "absent": [
           "https://docs.keenable.ai/errors#endpoint-moved"
         ]
@@ -1057,7 +1057,7 @@
         "type": "api_error",
         "code": "fetch_mode_unavailable",
         "message": "The fetch mode this request needs is turned off on the Keenable side.",
-        "fix": "The fetch mode this request needs is turned off on our side; your URL is not the cause. Wait for Retry-After and retry. If you sent live=true, retrying without it may return the indexed copy.",
+        "fix": "The fetch mode this request needs is turned off on our side; your URL is not the cause. Wait for Retry-After and retry. If you asked for a live read (retrieval.max_age_hours 0, or live=true on the deprecated GET /v1/fetch), retrying without it may return the indexed copy.",
         "docs_url": "https://docs.keenable.ai/errors#fetch-mode-unavailable",
         "request_id": "req-fetch_mode_unavailable",
         "retryable": true,
@@ -1072,7 +1072,7 @@
         "retry_after_seconds": 1,
         "request_id": "req-fetch_mode_unavailable",
         "param": null,
-        "fix": "The fetch mode this request needs is turned off on our side; your URL is not the cause. Wait for Retry-After and retry. If you sent live=true, retrying without it may return the indexed copy.",
+        "fix": "The fetch mode this request needs is turned off on our side; your URL is not the cause. Wait for Retry-After and retry. If you asked for a live read (retrieval.max_age_hours 0, or live=true on the deprecated GET /v1/fetch), retrying without it may return the indexed copy.",
         "limit": null,
         "message_contains": "The fetch mode this request needs is turned off on the Keenable side.",
         "absent": [
