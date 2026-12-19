@@ -187,7 +187,13 @@ for (const page of response.results) {
 ```
 
 `fetch()` sends one `POST /v1/fetch`. `results[i]` is for `urls[i]`; a URL
-that failed has `error` set instead of throwing. `FetchOptions`, next to the
+that failed has `error` set instead of throwing. In a batch, a URL the SDK
+refuses locally (an internal host or private address, no `http(s)://` scheme)
+is not sent: it comes back in its position with `status: "invalid_url"` and
+`error`, and `response.status` covers every entry. An empty string, a control
+character or surrounding space, or a non-string among the URLs throws
+`KeenableInvalidRequestError` and sends nothing, as does a batch where every URL
+is refused. `FetchOptions`, next to the
 per-request ones, are sent only when set (the API checks their values):
 
 | Option | What it does |

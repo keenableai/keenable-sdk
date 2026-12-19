@@ -198,7 +198,7 @@ value from `request_id`. Each search result and page has `id`, that id, a dot
 and its position from 1 (`srh_pawn-sip-vector-sad-agua-bower-low-kou.1`); a
 failed page has one too.
 
-With one URL, an internal host or private address is refused before a request is sent. In a batch, such a URL is sent and the API marks that entry `invalid_url` (not read, not billed) while it reads the rest; the call fails locally only when every URL is refused. The refused ranges are:
+With one URL, an internal host or private address is refused before a request is sent. In a batch, such a URL is not sent: it comes back in its position as a failed entry (`status` `invalid_url`, no `id`) while the rest are read, and the call's `status` is recomputed over every entry. The call fails locally, sending nothing, when every URL is refused or a URL is empty, has a control character or has a leading or trailing space. The refused ranges are:
 `localhost` and names under `.localhost`, `metadata.google.internal`, and IP
 addresses in private, loopback, link-local, carrier-grade NAT, documentation,
 benchmarking, multicast and reserved ranges, however the address is spelled.
@@ -437,7 +437,7 @@ field; one that breaks a rule returns `Error::Api` with status 400, code
 | Method on `client.monitors()` | What it does |
 |---|---|
 | `create(&LiveCreateParams, key)` / `create_many(&[LiveCreateParams], key)` | Make one monitor / up to 500 at once, all or none |
-| `list(&MonitorListParams)` / `list_all(&MonitorListParams)` | One page of monitors / a `LivePager` over all of them; status `deleted` lists the deleted ones; `activity: true` adds `list.page_activity` (per monitor: `deliveries_7d`, `last_matches`, `days`) and, on the first page, `list.activity` (the organization's totals) |
+| `list(&MonitorListParams)` / `list_all(&MonitorListParams)` | One page of monitors / a `LivePager` over all of them; status `deleted` lists the deleted ones; `activity: true` on `list` (not `list_all`; `get_with` takes it too) adds `list.page_activity` (per monitor: `deliveries_7d`, `last_matches`, `days`) and, on the first page, `list.activity` (the organization's totals) |
 | `get(id)`, `get_with(id, &LiveGetParams)`, `update(id, Map)` | Read (with `activity: true`, `monitor.activity` has the counts over the past seven days and `days`, the last 14 UTC days); change only the fields in the map (`"schedule"`, `"snippet_max_length"`, ...) |
 | `pause(id)`, `resume(id)`, `trigger(id)` | Stop and start deliveries; deliver now |
 | `delete(id)`, `restore(id)` | Delete (the monitor comes back with status `deleted`, `deleted_at` and `restorable_until`); bring it back within 30 days |

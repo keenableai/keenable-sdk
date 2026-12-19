@@ -16,6 +16,7 @@ from keenable import (
     KeenableRateLimitError,
 )
 from keenable import client as client_module
+from keenable.live_monitors import _ListOptions
 
 MONITOR: dict[str, Any] = {"id": "mon_1", "search": {"query": "q"}}
 DAYS = [
@@ -96,11 +97,22 @@ def test_fetch_without_the_new_fields() -> None:
     assert response.results[0].warnings == []
 
 
-def test_a_batch_sends_refused_urls_and_the_server_judges_each() -> None:
-    keenable, seen = _client(_json({"results": []}))
-    urls = ["https://example.com", "http://127.0.0.1/", "example.org", "ftp://x.com/"]
-    keenable.fetch(urls)
-    assert json.loads(seen[0].content)["urls"] == urls
+def test_a_batch_does_not_send_refused_urls_and_returns_them_in_place() -> None:
+    keenable, seen = _client(
+        _json({"results": [{"url": "https://example.com", "status": "ok"}]})
+    )
+    urls = ["http://127.0.0.1/", "https://example.com", "example.org"]
+    response = keenable.fetch(urls)
+    assert json.loads(seen[0].content)["urls"] == ["https://example.com"]
+    assert [(p.url, p.status) for p in response.results] == [
+        ("http://127.0.0.1/", "invalid_url"),
+        ("https://example.com", "ok"),
+        ("example.org", "invalid_url"),
+    ]
+    assert response.results[0].error is not None
+    assert response.results[0].error.status == 400
+    assert response.results[0].id is None
+    assert response.status == "partial"
 
 
 @pytest.mark.parametrize(
@@ -234,16 +246,8 @@ def test_activity_on_list_and_get() -> None:
     assert "activity" not in seen[2].url.params
 
 
-def test_list_all_passes_activity_on_every_page() -> None:
-    pages = iter(
-        [
-            {"data": [MONITOR], "has_more": True, "next_cursor": "c"},
-            {"data": [MONITOR], "has_more": False, "next_cursor": None},
-        ]
-    )
-    keenable, seen = _client(lambda r: httpx.Response(200, json=next(pages)), "k")
-    assert len(list(keenable.monitors.list_all(activity=True))) == 2
-    assert [r.url.params["activity"] for r in seen] == ["true", "true"]
+def test_list_all_has_no_activity_option() -> None:
+    assert "activity" not in _ListOptions.__annotations__
 
 
 def test_get_activity_and_list_without_it() -> None:

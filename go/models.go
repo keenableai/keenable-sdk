@@ -699,6 +699,17 @@ type Money struct {
 	Currency string `json:"currency"`
 }
 
+// UnmarshalJSON reads a Money as the SDK reads it elsewhere: a missing
+// amount_decimal is filled in from the amount.
+func (m *Money) UnmarshalJSON(data []byte) error {
+	var v any
+	if err := json.Unmarshal(data, &v); err != nil {
+		return err
+	}
+	*m = moneyFromJSON(v)
+	return nil
+}
+
 // BillingPrice is the price of one SKU, from [Client.Billing].
 type BillingPrice struct {
 	// SKU is what is billed, such as "search.pro" or "fetch.live".

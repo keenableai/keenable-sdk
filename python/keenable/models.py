@@ -650,11 +650,12 @@ def _dicts(value: object) -> list[JSONObject] | None:
 def _search_images(value: object) -> list[JSONObject] | None:
     if not isinstance(value, list):
         return None
-    return [
+    images: list[JSONObject] = [
         {"url": url, "alt": _str_or_none(item.get("alt"))}
         for item in value
         if isinstance(item, dict) and (url := _str_or_none(item.get("url")))
     ]
+    return images or None
 
 
 def _dict_or_none(value: object) -> JSONObject | None:

@@ -195,7 +195,7 @@ for _, page := range resp.Results {
 ```
 
 `Fetch` sends one `POST /v1/fetch`. `Results[i]` is for `urls[i]`; a URL that
-failed has `Error` set instead of returning an error. `Status` is on the response (`ok`, `partial` or `failed`) and on each page (`ok`, or `invalid_url`, `no_content` or `failed` with `Error`). With several URLs, one the SDK would refuse (private, scheme-less, `ftp://`) is sent anyway and comes back as `invalid_url`; `Fetch` returns an error only for a single URL or when every URL is refused. `Page.Warnings` says when `Prompt` did not run in full. The `FetchOptions`
+failed has `Error` set instead of returning an error. `Status` is on the response (`ok`, `partial` or `failed`) and on each page (`ok`, or `invalid_url`, `no_content` or `failed` with `Error`). With several URLs, one the SDK refuses (private, scheme-less, `ftp://`) is not sent: it comes back in its place as a failed page (`Status` `invalid_url`, `Error` set, no `ID`), the rest are sent in order as one request, and the response's `Status` covers every entry. `Fetch` returns an `InvalidRequestError` and sends nothing for a single refused URL, when every URL is refused, or when any URL is empty, has a control character or has a leading or trailing space. `Page.Warnings` says when `Prompt` did not run in full. The `FetchOptions`
 fields are sent only when set (the API checks their values):
 
 | Field | What it does |
@@ -478,7 +478,7 @@ and a message that names the rule.
 | Method on `client.Monitors` | What it does |
 |---|---|
 | `Create(ctx, *LiveCreateParams)` / `CreateMany(ctx, []LiveCreateParams, key, *RequestOptions)` | Make one monitor / up to 500 at once, all or none |
-| `List(ctx, *MonitorListParams)` / `ListAll(ctx, *MonitorListParams)` | One page of monitors / a `*LiveMonitorIterator` over all of them; `Status: "deleted"` lists the deleted ones; `Activity: true` adds `List.Activity` and `List.PageActivity` counts |
+| `List(ctx, *MonitorListParams)` / `ListAll(ctx, *MonitorListParams)` | One page of monitors / a `*LiveMonitorIterator` over all of them; `Status: "deleted"` lists the deleted ones; `Activity: true` on `List` adds `List.Activity` and `List.PageActivity` counts (`ListAll` ignores it) |
 | `GetWithOptions(ctx, id, *LiveGetParams)` | `Get` with `Activity: true`: the monitor's `Activity` counts and last 14 days |
 | `Get(ctx, id, *RequestOptions)`, `Update(ctx, id, map[string]any, *RequestOptions)` | Read; change only the fields in the map (`"schedule"`, `"snippet_max_length"`, ...) |
 | `Pause`, `Resume`, `Trigger` (`ctx, id, *RequestOptions`) | Stop and start deliveries; deliver now |

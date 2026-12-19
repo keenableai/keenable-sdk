@@ -271,6 +271,7 @@ async def test_responses(kind: str, case: dict[str, Any], waits: list[float]) ->
         return
     assert outcome.error is None
     result = outcome.result
+    assert len(result.results) == len(want["results"])
     got = {
         "query": result.query,
         "mode": result.mode,
@@ -285,8 +286,9 @@ async def test_responses(kind: str, case: dict[str, Any], waits: list[float]) ->
                 "published_at": r.published_at,
                 "acquired_at": r.acquired_at,
                 "id": r.id,
+                **({"images": r.images} if "images" in want_result else {}),
             }
-            for r in result.results
+            for r, want_result in zip(result.results, want["results"])
         ],
         "warnings": [
             {"code": w.code, "path": w.path, "message": w.message}
@@ -622,10 +624,39 @@ async def test_tool_call(kind: str, case: dict[str, Any], waits: list[float]) ->
         assert json.loads(seen[0].content) == case["sent"]
 
 
+@pytest.mark.parametrize("kind", CLIENTS)
+@pytest.mark.parametrize("case", cases("fetch_batch"))
+async def test_fetch_batch(kind: str, case: dict[str, Any], waits: list[float]) -> None:
+    server = case["server"]
+    replies = [(200, {}, json.dumps(server).encode("utf-8"))] if server else [PAGE_OK]
+    outcome = await run(
+        kind,
+        replies,
+        waits,
+        method="fetch",
+        arg=case["urls"],
+        options={"max_retries": 0},
+    )
+    want = case["expect"]
+    if case["sent"] is None:
+        assert outcome.requests == []
+    else:
+        assert len(outcome.requests) == 1
+        assert json.loads(outcome.requests[0].content)["urls"] == case["sent"]
+    if want["error"] is not None:
+        assert isinstance(outcome.error, KeenableInvalidRequestError)
+        return
+    assert outcome.error is None
+    result = outcome.result
+    assert [[p.url, p.status] for p in result.results] == want["results"]
+    assert result.status == want["status"]
+
+
 def test_the_fixture_has_every_section() -> None:
     sections = set(FIXTURE) - {"_comment"}
     assert sections == {
         "fetch_url",
+        "fetch_batch",
         "base_url",
         "retry_after",
         "retry",

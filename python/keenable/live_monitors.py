@@ -277,7 +277,6 @@ class _ListOptions(TypedDict, total=False):
     status: str | None
     name: str | None
     metadata: Mapping[str, str] | None
-    activity: bool | None
     cursor: str | None
     limit: int | None
     timeout: Timeout

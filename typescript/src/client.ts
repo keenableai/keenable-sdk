@@ -168,7 +168,7 @@ function resolveBaseUrl(baseUrl: string | undefined): string {
  * of an outbound request in the first place. The rules are the same in the
  * Python and Go SDKs: see scripts/conformance/README.md.
  */
-function rejectPrivateFetchTarget(url: unknown): void {
+function checkFetchString(url: unknown): asserts url is string {
   if (typeof url !== "string") {
     throw new KeenableInvalidRequestError(
       `fetch() needs a URL string, got ${typeof url}`,
@@ -176,11 +176,15 @@ function rejectPrivateFetchTarget(url: unknown): void {
   }
   // WHATWG parsers delete tabs and newlines and trim spaces, which other
   // parsers do not, so the two would read different hosts.
-  if (/[\x00-\x1f\x7f]/.test(url) || url.startsWith(" ") || url.endsWith(" ")) {
+  if (url === "" || /[\x00-\x1f\x7f]/.test(url) || url.startsWith(" ") || url.endsWith(" ")) {
     throw new KeenableInvalidRequestError(
-      `fetch() URL has a control character or surrounding space: ${JSON.stringify(url)}`,
+      `fetch() URL is empty or has a control character or surrounding space: ${JSON.stringify(url)}`,
     );
   }
+}
+
+function rejectPrivateFetchTarget(url: unknown): void {
+  checkFetchString(url);
   // Exactly "scheme://": WHATWG reads https:host, https:/host and
   // https:///host as https://host/, other parsers see no host.
   const scheme = /^(https?):\/\/([^/?#]*)/i.exec(url);
@@ -607,14 +611,18 @@ function toSearchResult(data: Record<string, unknown>): SearchResult {
     id: nonEmpty(data.id),
     image: nonEmpty(data.image),
     favicon: nonEmpty(data.favicon),
-    images: Array.isArray(data.images)
-      ? data.images.filter(isRecord).flatMap((entry) => {
-          const url = nonEmpty(entry.url);
-          return url ? [{ url, alt: nonEmpty(entry.alt) ?? null }] : [];
-        })
-      : undefined,
+    images: searchImages(data.images),
     raw: data,
   };
+}
+
+function searchImages(value: unknown): { url: string; alt: string | null }[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const kept = value.filter(isRecord).flatMap((entry) => {
+    const url = nonEmpty(entry.url);
+    return url ? [{ url, alt: nonEmpty(entry.alt) ?? null }] : [];
+  });
+  return kept.length > 0 ? kept : undefined;
 }
 
 function toSearchWarning(data: Record<string, unknown>): SearchWarning {
@@ -1072,12 +1080,11 @@ export class Keenable {
    *
    * `results[i]` is for `urls[i]`: a `Page`, with `error` set when that URL
    * failed. Only the options set are sent, and the API checks their values.
-   * A single URL for an internal host or private address is refused before sending; in a batch each such URL is sent and the API marks that entry `invalid_url`, unless every URL is refused.
+   * A single URL for an internal host or private address is refused before sending. In a batch, such a URL is not sent: it comes back in its position as a failed entry (`status: "invalid_url"`, no `id`), the rest are sent in order, and the call's `status` covers every entry. A URL that is empty, has a control character or surrounding space, or is not a string throws for the whole call and sends nothing, as does a batch where every URL is refused.
    */
   async fetch(urls: string | string[], options: FetchOptions = {}): Promise<FetchResponse> {
     const targets: unknown[] = Array.isArray(urls) ? urls : [urls];
-    // One refused URL in a batch does not fail the call: the API marks that
-    // entry invalid_url and reads the rest. Raise only when every URL is refused.
+    if (targets.length > 1) targets.forEach((url) => checkFetchString(url));
     const refusals = targets.map((url) => {
       try {
         rejectPrivateFetchTarget(url);
@@ -1090,6 +1097,7 @@ export class Keenable {
     if (refused.length > 0 && (targets.length === 1 || refused.length === targets.length)) {
       throw refused[0];
     }
+    const sendable = targets.filter((_, i) => refusals[i] === undefined);
     const callOptions = withSessionId(options);
     const content = {
       max_chars: options.maxChars,
@@ -1098,7 +1106,7 @@ export class Keenable {
       links: options.links,
       images: options.images,
     };
-    const payload: Record<string, unknown> = { urls: targets };
+    const payload: Record<string, unknown> = { urls: sendable };
     if (Object.values(content).some((value) => value !== undefined)) payload.content = content;
     if (options.maxAgeHours !== undefined) payload.retrieval = { max_age_hours: options.maxAgeHours };
     let body: string;
@@ -1111,15 +1119,29 @@ export class Keenable {
     }
     const { data, requestId } = await this.request("fetch", { method: "POST", body }, callOptions);
     const entries: unknown[] = Array.isArray(data.results) ? data.results : [];
-    return {
-      results: entries.flatMap((entry, i) =>
-        isRecord(entry) ? [toPage(entry, String(targets[i] ?? ""))] : [],
-      ),
-      requestId,
-      id: nonEmpty(data.id),
-      status: nonEmpty(data.status),
-      raw: data,
-    };
+    const served = entries.flatMap((entry, i) =>
+      isRecord(entry) ? [toPage(entry, String(sendable[i] ?? ""))] : [],
+    );
+    if (refused.length === 0) {
+      return { results: served, requestId, id: nonEmpty(data.id), status: nonEmpty(data.status), raw: data };
+    }
+    let next = 0;
+    const results: Page[] = [];
+    targets.forEach((url, i) => {
+      const refusal = refusals[i];
+      if (refusal === undefined) {
+        const page = served[next++];
+        if (page) results.push(page);
+        return;
+      }
+      const message = refusal instanceof Error ? refusal.message : String(refusal);
+      results.push(
+        toPage({ url, status: "invalid_url", error: { status: 400, error: message, message } }, String(url)),
+      );
+    });
+    const okCount = results.filter((page) => !page.error && (page.status ?? "ok") === "ok").length;
+    const status = okCount === results.length ? "ok" : okCount === 0 ? "failed" : "partial";
+    return { results, requestId, id: nonEmpty(data.id), status, raw: data };
   }
 
   /**

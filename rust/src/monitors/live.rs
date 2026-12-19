@@ -564,11 +564,14 @@ impl<'a> LiveMonitors<'a> {
         call.check = Some(page_rows);
         self.0.send_version(call, "v2").await
     }
-    /// Iterate through monitors in server order.
+    /// Iterate through monitors in server order. `activity` is ignored: it is
+    /// available on [`LiveMonitors::list`] and [`LiveMonitors::get_with`] only.
     pub fn list_all(&self, p: &MonitorListParams) -> LivePager<'a> {
+        let mut params = p.clone();
+        params.activity = false;
         LivePager {
             monitors: self.clone(),
-            params: p.clone(),
+            params,
             buffer: VecDeque::new(),
             done: false,
         }

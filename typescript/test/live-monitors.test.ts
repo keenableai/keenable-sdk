@@ -475,23 +475,18 @@ it("list with an older response (no days) gives no days", async () => {
   expect(page.pageActivity?.mon_1).toEqual({ deliveries7d: 1, lastMatches: 0 });
 });
 
-it("listAll with activity sends it on every page and yields only monitors", async () => {
-  const { client, urls } = recording(url => {
-    const second = new URL(url).searchParams.get("cursor") === "c1";
-    return {
-      data: [row(second ? "mon_2" : "mon_1")],
-      has_more: !second,
-      next_cursor: second ? null : "c1",
-      page_activity: { [second ? "mon_2" : "mon_1"]: { deliveries_7d: 1, last_matches: null } },
-    };
-  });
+it("listAll follows the cursor and yields only monitors", async () => {
+  const replies = [
+    { data: [row("mon_1")], has_more: true, next_cursor: "c1" },
+    { data: [row("mon_2")], has_more: false, next_cursor: null },
+  ];
+  let call = 0;
+  const { client, urls } = recording(() => replies[call++]);
   const seen: Record<string, unknown>[] = [];
-  for await (const m of client.monitors.listAll({ activity: true })) seen.push(m as unknown as Record<string, unknown>);
+  for await (const m of client.monitors.listAll()) seen.push(m as unknown as Record<string, unknown>);
   expect(seen.map(m => m.id)).toEqual(["mon_1", "mon_2"]);
   expect(urls).toHaveLength(2);
-  for (const u of urls) expect(new URL(u).searchParams.get("activity")).toBe("true");
-  for (const m of seen) {
-    expect(m.activity).toBeUndefined();
-    expect(m.pageActivity).toBeUndefined();
-  }
+  expect(new URL(urls[0]!).searchParams.has("cursor")).toBe(false);
+  expect(new URL(urls[1]!).searchParams.get("cursor")).toBe("c1");
+  for (const u of urls) expect(new URL(u).searchParams.has("activity")).toBe(false);
 });

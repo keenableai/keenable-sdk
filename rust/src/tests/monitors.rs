@@ -1409,7 +1409,7 @@ async fn live_list_sends_activity_and_reads_the_counts() {
 }
 
 #[tokio::test]
-async fn live_list_all_keeps_asking_for_activity() {
+async fn live_list_all_does_not_send_activity() {
     let server = start(Script::Replies(vec![
         ok(
             200,
@@ -1431,7 +1431,7 @@ async fn live_list_all_keeps_asking_for_activity() {
     assert_eq!(seen.len(), 2);
     assert!(seen
         .iter()
-        .all(|s| s.query.contains(&("activity".into(), "true".into()))));
+        .all(|s| s.query.iter().all(|(k, _)| k != "activity")));
 }
 
 #[tokio::test]

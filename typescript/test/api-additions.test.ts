@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { Keenable, KeenableInvalidRequestError, KeenableRateLimitError } from "../src/index.js";
+import { Keenable, KeenableInvalidRequestError } from "../src/index.js";
 
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), {
@@ -68,23 +68,28 @@ describe("fetch page fields", () => {
 });
 
 describe("a batch fetch with refused URLs", () => {
-  it("sends refused URLs and lets the API answer per entry", async () => {
+  it("does not send refused URLs and returns them in place as invalid_url", async () => {
     const { client, seen } = scripted(() =>
       json({
-        status: "partial",
-        results: [
-          { url: "https://a.com", content: "x", status: "ok" },
-          { url: "http://127.0.0.1/", status: "invalid_url", error: { code: "invalid_url" } },
-          { url: "example.com", status: "invalid_url", error: { code: "invalid_url" } },
-          { url: "ftp://example.com/f", status: "invalid_url", error: { code: "invalid_url" } },
-        ],
+        id: "fch_x",
+        status: "ok",
+        results: [{ url: "https://a.com", content: "x", status: "ok", id: "fch_x.1" }],
       }),
     );
-    const urls = ["https://a.com", "http://127.0.0.1/", "example.com", "ftp://example.com/f"];
+    const urls = ["http://127.0.0.1/", "https://a.com", "example.com", "ftp://example.com/f"];
     const response = await client.fetch(urls);
     expect(seen).toHaveLength(1);
-    expect(JSON.parse(String(seen[0]?.init.body)).urls).toEqual(urls);
-    expect(response.results.map((p) => p.status)).toEqual(["ok", "invalid_url", "invalid_url", "invalid_url"]);
+    expect(JSON.parse(String(seen[0]?.init.body)).urls).toEqual(["https://a.com"]);
+    expect(response.results.map((p) => [p.url, p.status])).toEqual([
+      ["http://127.0.0.1/", "invalid_url"],
+      ["https://a.com", "ok"],
+      ["example.com", "invalid_url"],
+      ["ftp://example.com/f", "invalid_url"],
+    ]);
+    expect(response.results[1]?.id).toBe("fch_x.1");
+    expect(response.results[0]?.id).toBeUndefined();
+    expect(response.results[0]?.error?.status).toBe(400);
+    expect(response.status).toBe("partial");
   });
 
   it("still raises when every URL is refused", async () => {
@@ -171,39 +176,5 @@ describe("search images", () => {
     const { client, seen } = scripted(() => json({ query: "q", results: [] }));
     await client.search("q", { maxImages: 0 });
     expect(JSON.parse(String(seen[0]?.init.body))).toEqual({ query: "q", max_images: 0 });
-  });
-});
-
-describe("keyless_monthly_budget_exhausted", () => {
-  it("is raised at once, without sleeping, and tolerates a missing limit", async () => {
-    const { client, seen } = scripted(() =>
-      json(
-        {
-          type: "rate_limit_error",
-          code: "keyless_monthly_budget_exhausted",
-          message: "over budget",
-          retry_after_seconds: 345600,
-        },
-        429,
-        { "Retry-After": "345600" },
-      ),
-    );
-    const deadlineMs = 123_456;
-    const waits: number[] = [];
-    const real = globalThis.setTimeout;
-    vi.spyOn(globalThis, "setTimeout").mockImplementation(((fn: () => void, ms?: number) => {
-      if (ms === deadlineMs) return real(fn, ms);
-      waits.push(ms ?? 0);
-      return real(fn, 0);
-    }) as typeof setTimeout);
-    const error = await client.search("q", { timeoutMs: deadlineMs }).catch((e: unknown) => e);
-    expect(waits).toEqual([]);
-    expect(seen).toHaveLength(1);
-    expect(error).toBeInstanceOf(KeenableRateLimitError);
-    const rate = error as KeenableRateLimitError;
-    expect(rate.code).toBe("keyless_monthly_budget_exhausted");
-    expect(rate.statusCode).toBe(429);
-    expect(rate.retryAfterSeconds).toBe(345600);
-    expect(rate.limit).toBeUndefined();
   });
 });

@@ -746,10 +746,10 @@ async fn fetch_reads_statuses_and_warnings() {
 }
 
 #[tokio::test]
-async fn a_batch_sends_refused_urls_and_fails_locally_only_when_all_are_refused() {
+async fn a_batch_does_not_send_refused_urls_and_merges_them_back() {
     let server = start(Script::Replies(vec![Reply::new(
         200,
-        r#"{"status":"partial","results":[{"url":"https://e.com/","content":"c","status":"ok"},{"url":"ftp://e.com/","status":"invalid_url","error":{"status":400,"error":"Bad URL","code":"invalid_url"}},{"url":"http://127.0.0.1/","status":"invalid_url","error":{"status":403,"error":"Private","code":"private_url_not_allowed"}}]}"#,
+        r#"{"id":"fch_x","status":"ok","results":[{"id":"fch_x.1","url":"https://e.com/","content":"c","status":"ok"}]}"#,
     )]))
     .await;
     let client = keyed(&server);
@@ -757,8 +757,19 @@ async fn a_batch_sends_refused_urls_and_fails_locally_only_when_all_are_refused(
     let resp = client.fetch(urls).await.unwrap();
     assert_eq!(server.count(), 1);
     let body: Value = serde_json::from_slice(&server.requests()[0].body).unwrap();
-    assert_eq!(body["urls"], json!(urls));
-    assert_eq!(resp.results[1].status.as_deref(), Some("invalid_url"));
+    assert_eq!(body["urls"], json!(["https://e.com/"]));
+    assert_eq!(resp.status.as_deref(), Some("partial"));
+    assert_eq!(resp.raw["status"], "partial");
+    assert_eq!(resp.results[0].id.as_deref(), Some("fch_x.1"));
+    for (page, url) in resp.results[1..].iter().zip(&urls[1..]) {
+        assert_eq!(page.url, *url);
+        assert_eq!(page.status.as_deref(), Some("invalid_url"));
+        assert!(page.id.is_none());
+        assert_eq!(
+            page.error.as_ref().unwrap().code.as_deref(),
+            Some("invalid_url")
+        );
+    }
 
     for refused in [
         vec!["example.com", "ftp://e.com/"],

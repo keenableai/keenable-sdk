@@ -127,6 +127,62 @@ async fn fetch_url() {
     report("fetch_url", failures);
 }
 
+#[tokio::test]
+async fn fetch_batch() {
+    let fixture = fixture();
+    let mut failures = Vec::new();
+    for case in cases(&fixture, "fetch_batch") {
+        if skipped(case).is_some() {
+            continue;
+        }
+        let body = serde_json::to_string(&case["server"]).unwrap();
+        let server = start(Script::Replies(vec![Reply::new(200, &body)])).await;
+        let client = keyed(&server);
+        let urls: Vec<&str> = case["urls"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|u| u.as_str().unwrap())
+            .collect();
+        let want = &case["expect"];
+        let got = client.fetch(urls).await;
+        let problem = match (got, want["error"].as_str()) {
+            (Err(e), Some("invalid_request")) => (!matches!(e, Error::InvalidRequest(_))
+                || server.count() != 0
+                || !case["sent"].is_null())
+            .then(|| format!("{e:?} requests={}", server.count())),
+            (Ok(r), None) => {
+                let sent = match server.requests().as_slice() {
+                    [one] => serde_json::from_slice::<Value>(&one.body)
+                        .map(|b| b["urls"].clone())
+                        .unwrap_or(Value::Null),
+                    _ => Value::Null,
+                };
+                let pages: Vec<Value> = r
+                    .results
+                    .iter()
+                    .map(|p| serde_json::json!([p.url, p.status]))
+                    .collect();
+                let local_ok = r
+                    .results
+                    .iter()
+                    .filter(|p| p.status.as_deref() == Some("invalid_url"))
+                    .all(|p| p.id.is_none() && p.error.is_some());
+                (sent != case["sent"]
+                    || Value::from(pages.clone()) != want["results"]
+                    || r.status.as_deref() != want["status"].as_str()
+                    || !local_ok)
+                    .then(|| format!("sent {sent} results {pages:?} status {:?}", r.status))
+            }
+            (got, _) => Some(format!("{got:?}")),
+        };
+        if let Some(p) = problem {
+            failures.push(format!("{}: {p}, want {want}", name(case)));
+        }
+    }
+    report("fetch_batch", failures);
+}
+
 #[test]
 fn base_url() {
     let fixture = fixture();
@@ -359,6 +415,21 @@ async fn responses() {
                             })
                         })
                         .collect();
+                let results: Vec<Value> = results
+                    .into_iter()
+                    .zip(&r.results)
+                    .zip(want["results"].as_array().into_iter().flatten())
+                    .map(|((mut got, x), w)| {
+                        if w.get("images").is_some() {
+                            got["images"] = x.images.as_ref().map_or(Value::Null, |imgs| {
+                                imgs.iter()
+                                    .map(|i| serde_json::json!({"url": i.url, "alt": i.alt}))
+                                    .collect()
+                            });
+                        }
+                        got
+                    })
+                    .collect();
                 got.insert("results".into(), results.into());
                 let warnings: Vec<Value> = r
                     .warnings

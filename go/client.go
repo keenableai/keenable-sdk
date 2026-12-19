@@ -422,7 +422,13 @@ func requestID(data map[string]any, header string) string {
 
 // Fetch reads pages as markdown with POST /v1/fetch. Results[i] is for
 // urls[i]: a [Page], with Error set when that URL failed. Internal hosts and
-// private addresses are refused here, before a request is sent.
+// private addresses are refused here, before a request is sent. With several
+// URLs, one that is refused is not sent: it comes back in its place as a
+// failed Page (Status "invalid_url", Error set, no ID), the rest are sent in
+// order, and the response's Status covers every entry. A single URL, or a
+// batch where every URL is refused, returns the [InvalidRequestError]; so
+// does any URL that is empty, has a control character or has a leading or
+// trailing space, and nothing is sent.
 func (c *Client) Fetch(ctx context.Context, urls []string) (*FetchResponse, error) {
 	return c.FetchWithOptions(ctx, urls, nil)
 }
@@ -436,10 +442,20 @@ func (c *Client) FetchWithOptions(ctx context.Context, urls []string, opts *Fetc
 	if err := requireContext(ctx); err != nil {
 		return nil, err
 	}
-	if err := rejectRefusedFetchTargets(urls); err != nil {
+	refused, err := refusedFetchTargets(urls)
+	if err != nil {
 		return nil, err
 	}
-	body, err := json.Marshal(opts.body(urls))
+	sendURLs := urls
+	if len(refused) > 0 {
+		sendURLs = make([]string, 0, len(urls)-len(refused))
+		for i, u := range urls {
+			if refused[i] == nil {
+				sendURLs = append(sendURLs, u)
+			}
+		}
+	}
+	body, err := json.Marshal(opts.body(sendURLs))
 	if err != nil {
 		return nil, &InvalidRequestError{msg: "could not encode the fetch request: " + err.Error()}
 	}
@@ -455,18 +471,52 @@ func (c *Client) FetchWithOptions(ctx context.Context, urls []string, opts *Fetc
 	}
 	resp := &FetchResponse{RequestID: requestID(data, id), ID: stringField(data, "id"), Status: asString(data["status"]), Raw: data}
 	entries, _ := data["results"].([]any)
-	for i, entry := range entries {
-		obj, ok := entry.(map[string]any)
-		if !ok {
+	next := 0
+	for i, u := range urls {
+		if refusal := refused[i]; refusal != nil {
+			resp.Results = append(resp.Results, refusedPage(u, refusal))
 			continue
 		}
-		asked := ""
-		if i < len(urls) {
-			asked = urls[i]
+		j := next
+		next++
+		if j >= len(entries) {
+			continue
 		}
-		resp.Results = append(resp.Results, *pageFromJSON(obj, asked))
+		if obj, ok := entries[j].(map[string]any); ok {
+			resp.Results = append(resp.Results, *pageFromJSON(obj, u))
+		}
+	}
+	if len(refused) > 0 {
+		resp.Status = batchStatus(resp.Results)
 	}
 	return resp, nil
+}
+
+// refusedPage is the failed entry for a URL that was not sent.
+func refusedPage(u string, refusal error) Page {
+	return Page{
+		URL:    u,
+		Status: "invalid_url",
+		Error:  &FetchError{Status: 400, Error: refusal.Error(), Type: "invalid_request_error", Code: "invalid_url"},
+	}
+}
+
+// batchStatus is "ok" when every entry was read, "failed" when none was and
+// "partial" otherwise.
+func batchStatus(pages []Page) string {
+	ok := 0
+	for i := range pages {
+		if pages[i].Error == nil && (pages[i].Status == "" || pages[i].Status == "ok") {
+			ok++
+		}
+	}
+	switch {
+	case ok == len(pages):
+		return "ok"
+	case ok == 0:
+		return "failed"
+	}
+	return "partial"
 }
 
 func requireClient(c *Client) error {
@@ -936,22 +986,45 @@ var blockedHosts = map[string]struct{}{
 	"metadata.google.internal": {},
 }
 
-// rejectRefusedFetchTargets returns the refusal of the first URL when every
-// URL is refused, and nil otherwise. A batch with some refused URLs is sent
-// whole: the API marks each of those "invalid_url" on its own and reads the
-// rest.
-func rejectRefusedFetchTargets(urls []string) error {
-	var first error
+// refusedFetchTargets maps the index of each refused URL to its refusal.
+// It returns an error, and the caller sends nothing, when a URL is malformed
+// (empty, a control character, a leading or trailing space), for a single
+// URL that is refused, and when every URL is refused (the first refusal).
+func refusedFetchTargets(urls []string) (map[int]error, error) {
 	for _, u := range urls {
-		err := rejectPrivateFetchTarget(u)
-		if err == nil {
-			return nil
-		}
-		if first == nil {
-			first = err
+		if malformedFetchURL(u) {
+			return nil, rejectPrivateFetchTarget(u)
 		}
 	}
-	return first
+	refused := map[int]error{}
+	for i, u := range urls {
+		if err := rejectPrivateFetchTarget(u); err != nil {
+			refused[i] = err
+		}
+	}
+	if len(refused) == 0 {
+		return nil, nil
+	}
+	if len(refused) == len(urls) || len(urls) == 1 {
+		return nil, refused[minKey(refused)]
+	}
+	return refused, nil
+}
+
+func minKey(m map[int]error) int {
+	lowest := -1
+	for k := range m {
+		if lowest < 0 || k < lowest {
+			lowest = k
+		}
+	}
+	return lowest
+}
+
+// malformedFetchURL is rule 1: an empty string, a control character, or a
+// leading or trailing space.
+func malformedFetchURL(raw string) bool {
+	return raw == "" || strings.ContainsFunc(raw, func(r rune) bool { return r < 0x20 || r == 0x7f }) || strings.Trim(raw, " ") != raw
 }
 
 // rejectPrivateFetchTarget refuses obviously internal fetch targets before a

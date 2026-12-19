@@ -36,8 +36,8 @@ func TestFetchPageStatusWarningsAcquiredAt(t *testing.T) {
 	}
 }
 
-func TestFetchBatchSendsRefusedURLsAndKeepsFailingWhenAllAreRefused(t *testing.T) {
-	c, seen := start(t, reply(200, `{"status":"partial","results":[{"url":"x","status":"invalid_url","error":{"status":400,"error":"bad"}},{"url":"https://ok.com","content":"c"}]}`), nil)
+func TestFetchBatchDoesNotSendRefusedURLsAndKeepsFailingWhenAllAreRefused(t *testing.T) {
+	c, seen := start(t, reply(200, `{"id":"fch_x","status":"ok","results":[{"id":"fch_x.1","url":"https://ok.com","content":"c","status":"ok"}]}`), nil)
 	resp, err := c.Fetch(context.Background(), []string{"ftp://example.com/", "https://ok.com"})
 	if err != nil {
 		t.Fatalf("a batch with one good URL must be sent: %v", err)
@@ -45,11 +45,18 @@ func TestFetchBatchSendsRefusedURLsAndKeepsFailingWhenAllAreRefused(t *testing.T
 	if len(*seen) != 1 || len(resp.Results) != 2 {
 		t.Fatalf("requests=%d results=%d", len(*seen), len(resp.Results))
 	}
-	if got := payloadOf(t, (*seen)[0])["urls"]; !reflect.DeepEqual(got, []any{"ftp://example.com/", "https://ok.com"}) {
+	if got := payloadOf(t, (*seen)[0])["urls"]; !reflect.DeepEqual(got, []any{"https://ok.com"}) {
 		t.Fatalf("urls = %v", got)
 	}
+	local := resp.Results[0]
+	if local.URL != "ftp://example.com/" || local.Status != "invalid_url" || local.Error == nil || local.Error.Error == "" || local.ID != "" {
+		t.Fatalf("local entry = %+v", local)
+	}
+	if resp.Results[1].ID != "fch_x.1" || resp.Status != "partial" {
+		t.Fatalf("results[1] = %+v status %q", resp.Results[1], resp.Status)
+	}
 
-	for _, urls := range [][]string{{"ftp://example.com/"}, {"ftp://example.com/", "http://127.0.0.1/"}} {
+	for _, urls := range [][]string{{"ftp://example.com/"}, {"ftp://example.com/", "http://127.0.0.1/"}, {"https://ok.com", ""}, {"https://ok.com", " https://b.com"}} {
 		before := len(*seen)
 		var invalid *keenable.InvalidRequestError
 		if _, err := c.Fetch(context.Background(), urls); !errors.As(err, &invalid) {
@@ -191,7 +198,7 @@ func TestLiveMonitorsListActivity(t *testing.T) {
 	}
 }
 
-func TestLiveMonitorsListAllSendsActivityOnEveryPage(t *testing.T) {
+func TestLiveMonitorsListAllIgnoresActivity(t *testing.T) {
 	c, seen := monitorServer(t, "k",
 		mreply{200, map[string]any{"data": []any{map[string]any{"id": "mon_1"}}, "has_more": true, "next_cursor": "c1"}},
 		mreply{200, map[string]any{"data": []any{map[string]any{"id": "mon_2"}}, "has_more": false, "next_cursor": nil}},
@@ -203,7 +210,7 @@ func TestLiveMonitorsListAllSendsActivityOnEveryPage(t *testing.T) {
 		t.Fatalf("err=%v requests=%d", it.Err(), len(*seen))
 	}
 	for _, r := range *seen {
-		if r.Query.Get("activity") != "true" {
+		if _, ok := r.Query["activity"]; ok {
 			t.Fatalf("query %v", r.Query)
 		}
 	}
@@ -248,5 +255,19 @@ func TestLiveActivityDayFillsAmountDecimal(t *testing.T) {
 	}
 	if day.Spend.AmountDecimal != "0.012" || day.Spend.Currency != "usd" || day.Results != 3 {
 		t.Fatalf("got %+v", day)
+	}
+}
+
+func TestLiveActivityDayRoundTripsInAnEmbeddingStruct(t *testing.T) {
+	var row struct {
+		keenable.LiveActivityDay
+		MonitorID string
+	}
+	body := `{"date":"2026-12-17","deliveries":2,"results":3,"MonitorID":"mon_1","spend":{"amount":0.012,"currency":"usd"}}`
+	if err := json.Unmarshal([]byte(body), &row); err != nil {
+		t.Fatal(err)
+	}
+	if row.MonitorID != "mon_1" || row.Date != "2026-12-17" || row.Results != 3 || row.Spend.AmountDecimal != "0.012" {
+		t.Fatalf("got %+v", row)
 	}
 }

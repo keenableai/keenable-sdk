@@ -213,8 +213,8 @@ type MonitorListParams struct {
 	// Cursor is the previous page's NextCursor.
 	Cursor string
 	// Activity asks for activity counts (activity=true). Only
-	// [LiveMonitorsService.List] and [LiveMonitorsService.ListAll] send it;
-	// [MonitorsService] ignores it.
+	// [LiveMonitorsService.List] sends it; [LiveMonitorsService.ListAll] and
+	// [MonitorsService] ignore it.
 	Activity bool
 }
 

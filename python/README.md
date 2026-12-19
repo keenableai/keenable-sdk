@@ -167,7 +167,13 @@ for page in response.results:
 ```
 
 `fetch()` sends one `POST /v1/fetch`. `results[i]` is for `urls[i]`; a URL
-that failed has `error` set instead of raising. Optional arguments, sent only
+that failed has `error` set instead of raising. In a batch, a URL the SDK
+refuses before sending (a private address, no `http(s)://` scheme, `ftp://`)
+is not sent: it comes back in its position with `status` `"invalid_url"`, no
+`id`, and `error` set, the rest are sent, and the response `status` covers
+every entry. The call raises `KeenableInvalidRequestError` and sends nothing
+when every URL is refused, or when one is empty, has a control character or
+surrounding space, or is not a string. Optional arguments, sent only
 when set (the API checks their values):
 
 | Option | What it does |
@@ -415,7 +421,7 @@ that names the rule.
 | Method | What it does |
 |---|---|
 | `create(search, **fields, idempotency_key)` / `create_many(monitors, *, idempotency_key)` | Make one monitor / up to 500 at once, all or none |
-| `list(*, status, name, metadata, activity)` / `list_all(...)` | One page of monitors / an iterator over all of them; `status="deleted"` lists the deleted ones; `activity=True` adds `page_activity` (a `LivePageActivity` for each monitor on the page: `deliveries_7d`, `last_matches`, `days`) and, on the first page, `activity` (a `LiveActivity`: `active`, `empty`, `with_matches`, `by_importance`) |
+| `list(*, status, name, metadata, activity)` / `list_all(...)` | One page of monitors / an iterator over all of them (it takes no `activity`: it yields monitors only, so it cannot return the counts); `status="deleted"` lists the deleted ones; `activity=True` adds `page_activity` (a `LivePageActivity` for each monitor on the page: `deliveries_7d`, `last_matches`, `days`) and, on the first page, `activity` (a `LiveActivity`: `active`, `empty`, `with_matches`, `by_importance`) |
 | `get(id, *, activity)`, `update(id, **fields)` | Read, with `activity=True` adding `monitor.activity` (counts over seven days and `days`, the last 14 UTC days as `LiveDay`: `date`, `deliveries`, `results`, `spend`; `days` is empty on a server that predates it); change only the fields passed |
 | `pause(id)`, `resume(id)`, `trigger(id)` | Stop and start deliveries; deliver now |
 | `delete(id)`, `restore(id)` | Delete (the monitor comes back with `status == "deleted"`, `deleted_at` and `restorable_until`); bring it back within 30 days |

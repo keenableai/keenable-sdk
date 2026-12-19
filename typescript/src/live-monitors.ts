@@ -423,10 +423,11 @@ export class LiveMonitors {
       q["metadata[" + k + "]"] = v;
     return livePage(await this.wire("GET", "monitors", opts, undefined, q), decodeLiveMonitor);
   }
-  async *listAll(params: ListOptions = {}): AsyncGenerator<LiveMonitor> {
-    let cursor = params.cursor;
+  async *listAll(params: Omit<ListOptions, "activity"> = {}): AsyncGenerator<LiveMonitor> {
+    const { activity: _activity, ...rest } = params as ListOptions;
+    let cursor = rest.cursor;
     do {
-      const page = await this.list({ ...params, cursor });
+      const page = await this.list({ ...rest, cursor });
       yield* page.data;
       cursor = page.hasMore ? (page.nextCursor ?? undefined) : undefined;
     } while (cursor);

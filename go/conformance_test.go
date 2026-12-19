@@ -94,6 +94,18 @@ type conformance struct {
 		Body     string            `json:"body"`
 		Expect   map[string]any    `json:"expect"`
 	} `json:"responses"`
+	FetchBatch []struct {
+		Name   string            `json:"name"`
+		URLs   []any             `json:"urls"`
+		Sent   *[]string         `json:"sent"`
+		Server json.RawMessage   `json:"server"`
+		Skip   map[string]string `json:"skip"`
+		Expect struct {
+			Error   *string    `json:"error"`
+			Status  *string    `json:"status"`
+			Results [][]string `json:"results"`
+		} `json:"expect"`
+	} `json:"fetch_batch"`
 	FetchIDs []struct {
 		Name    string            `json:"name"`
 		URLs    []string          `json:"urls"`
@@ -527,6 +539,19 @@ func TestConformanceResponses(t *testing.T) {
 					r.ID != deref(optional(w["id"])) {
 					t.Fatalf("result %d: got %+v, want %v", i, r, w)
 				}
+				if wantImages, named := w["images"]; named {
+					var got any
+					if r.Images != nil {
+						list := []any{}
+						for _, img := range r.Images {
+							list = append(list, map[string]any{"url": img.URL, "alt": anyString(img.Alt)})
+						}
+						got = list
+					}
+					if !reflect.DeepEqual(got, wantImages) {
+						t.Fatalf("result %d images: got %#v, want %#v", i, got, wantImages)
+					}
+				}
 			}
 			warnings := want["warnings"].([]any)
 			if len(resp.Warnings) != len(warnings) {
@@ -541,6 +566,75 @@ func TestConformanceResponses(t *testing.T) {
 			}
 			if gotUsage, wantUsage := usageJSON(resp.Usage), want["usage"]; !reflect.DeepEqual(gotUsage, wantUsage) {
 				t.Fatalf("usage: got %#v, want %#v", gotUsage, wantUsage)
+			}
+		})
+	}
+}
+
+func anyString(s *string) any {
+	if s == nil {
+		return nil
+	}
+	return *s
+}
+
+func TestConformanceFetchBatch(t *testing.T) {
+	for _, tc := range loadConformance(t).FetchBatch {
+		t.Run(tc.Name, func(t *testing.T) {
+			skipKnown(t, tc.Name)
+			if why, ok := tc.Skip["go"]; ok {
+				t.Skip(why)
+			}
+			urls := make([]string, len(tc.URLs))
+			for i, u := range tc.URLs {
+				s, ok := u.(string)
+				if !ok {
+					t.Fatalf("url %d is %T", i, u)
+				}
+				urls[i] = s
+			}
+			body := "{}"
+			if len(tc.Server) > 0 && string(tc.Server) != "null" {
+				body = string(tc.Server)
+			}
+			key := "k"
+			c, seen := start(t, raw(200, body), &keenable.Options{APIKey: &key})
+			resp, err := c.Fetch(context.Background(), urls)
+			if tc.Sent == nil {
+				if len(*seen) != 0 {
+					t.Fatalf("%d requests were sent", len(*seen))
+				}
+			} else {
+				if len(*seen) != 1 {
+					t.Fatalf("requests=%d", len(*seen))
+				}
+				sentBody := (*seen)[0].Body
+				var sent struct {
+					URLs []string `json:"urls"`
+				}
+				if jerr := json.Unmarshal(sentBody, &sent); jerr != nil {
+					t.Fatal(jerr)
+				}
+				if !reflect.DeepEqual(sent.URLs, *tc.Sent) {
+					t.Fatalf("sent %v, want %v", sent.URLs, *tc.Sent)
+				}
+			}
+			if tc.Expect.Error != nil {
+				if *tc.Expect.Error != "invalid_request" || !isInvalid(err) {
+					t.Fatalf("want %s, got %v", *tc.Expect.Error, err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if resp.Status != deref(tc.Expect.Status) || len(resp.Results) != len(tc.Expect.Results) {
+				t.Fatalf("status %q with %d results, want %q with %d", resp.Status, len(resp.Results), deref(tc.Expect.Status), len(tc.Expect.Results))
+			}
+			for i, want := range tc.Expect.Results {
+				if page := resp.Results[i]; page.URL != want[0] || page.Status != want[1] {
+					t.Fatalf("result %d: got [%s %s], want %v", i, page.URL, page.Status, want)
+				}
 			}
 		})
 	}
