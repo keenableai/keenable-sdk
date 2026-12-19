@@ -361,6 +361,9 @@ async def test_billing(kind: str, case: dict[str, Any], waits: list[float]) -> N
     result = outcome.result
     got = dataclasses.asdict(result)
     del got["raw"], got["request_id"]
+    for price in got["prices"]:
+        if not price["variants"]:
+            del price["variants"]
     assert got == want["billing"]
     assert result.request_id == want["request_id"]
 

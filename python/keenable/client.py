@@ -373,10 +373,18 @@ def _fetch_payload(
     """The POST /v1/fetch body: only the options set. The API checks their values."""
     listed = _as_list(urls)
     targets: list[str] = []
+    refusals: list[KeenableInvalidRequestError] = []
     for target in listed if isinstance(listed, list) else [listed]:
-        _reject_private_fetch_target(target)
-        if isinstance(target, str):  # Always, once the check above passed.
-            targets.append(target)
+        if not isinstance(target, str):
+            _reject_private_fetch_target(target)
+            continue
+        try:
+            _reject_private_fetch_target(target)
+        except KeenableInvalidRequestError as exc:
+            refusals.append(exc)
+        targets.append(target)
+    if refusals and len(refusals) == len(targets):
+        raise refusals[0]
     payload: _FetchPayload = {"urls": targets}
     content = {
         name: value
@@ -1616,6 +1624,7 @@ class Keenable(_BaseClient):
         objective: str | None = None,
         disable_cards: bool | None = None,
         moderation: Literal["moderate", "strict"] | None = None,
+        max_images: int | None = None,
         session_id: str | None = None,
         client_model: str | None = None,
         timeout: float | httpx.Timeout | None = None,
@@ -1672,6 +1681,10 @@ class Keenable(_BaseClient):
                 ``query_time``; the API rejects it there. With ``mode`` unset,
                 the organization's default mode must be ``"pro"`` or
                 ``"realtime"``; set ``mode`` explicitly to be sure.
+            max_images: How many images to return per result, 0 to 25. Each
+                result's ``images`` then holds up to that many ``{"url",
+                "alt"}`` entries. ``None`` (the default) sends nothing, so
+                the API default applies.
             session_id: Your own ID for grouping related requests, such as
                 one agent run's searches and fetches. Sent as the
                 ``X-Keenable-Session-Id`` header. Printable ASCII; the API
@@ -1709,6 +1722,7 @@ class Keenable(_BaseClient):
             objective=objective,
             disable_cards=disable_cards,
             moderation=moderation,
+            max_images=max_images,
         )
         headers = _session_headers(extra_headers, session_id, client_model)
         body, request_id = self._request(
@@ -1745,7 +1759,10 @@ class Keenable(_BaseClient):
         Args:
             urls: ``http`` or ``https`` URLs; a lone string is one URL.
                 Internal hosts and private addresses are refused before a
-                request is sent.
+                request is sent. In a batch, only when every URL is refused
+                does the call raise; otherwise each refused URL is sent and
+                comes back as its own entry with ``error`` set and
+                ``status`` ``"invalid_url"``.
             max_chars: The most characters of content per page.
             prompt: Up to 2,000 characters; each page's ``content`` is then
                 only an LLM's answer to it.
@@ -2067,6 +2084,7 @@ class AsyncKeenable(_BaseClient):
         objective: str | None = None,
         disable_cards: bool | None = None,
         moderation: Literal["moderate", "strict"] | None = None,
+        max_images: int | None = None,
         session_id: str | None = None,
         client_model: str | None = None,
         timeout: float | httpx.Timeout | None = None,
@@ -2089,6 +2107,7 @@ class AsyncKeenable(_BaseClient):
             objective=objective,
             disable_cards=disable_cards,
             moderation=moderation,
+            max_images=max_images,
         )
         headers = _session_headers(extra_headers, session_id, client_model)
         body, request_id = await self._request(

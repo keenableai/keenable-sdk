@@ -33,7 +33,10 @@ for result in results:
 ```
 
 Results carry the page text in `snippet`. (`description` is deprecated: the
-API no longer fills it, so it is always `None`. Build prompts from `snippet`.)
+API no longer sends it, so it is always `None`, and the key is missing from
+`result.raw`. Build prompts from `snippet`.) Each result also has `image` (the
+page's `og:image`) and `favicon`, both `None` when the page has none, and
+`images` when you pass `max_images`.
 
 Filters are optional and combine freely:
 
@@ -54,6 +57,7 @@ results = keenable.search(
 | `acquired_after` / `acquired_before` | Filter by when Keenable indexed the page |
 | `snippet_max_length` | Cap the page text returned per result |
 | `max_results` | How many results to return, 1 to 50 (default 10) |
+| `max_images` | How many images to return per result, 0 to 25; each result's `images` is then a list of `{"url", "alt"}`. Not sent when `None` |
 | `query_time` | Search the index as it stood at that moment (`YYYY-MM-DD`, ISO 8601, or `"7d"`); not a recency filter |
 | `objective` | Strongly encouraged: always fill this in. Write 2-3 natural sentences, with no field labels and no line breaks, that cover: the facts, figures, dates or names a useful page would state (only ones you actually know; never guess); task context the query does not state (who, where, when, eligibility, date window); which kinds of sources count or must be excluded; what is already established from earlier steps; and what is still unknown. Do not paste the conversation. At most 1,000 characters. Not sent when empty |
 | `mode` | Search mode: `"pro"` does deeper retrieval; `"realtime"` gives the fastest response, for latency-sensitive agent loops. `None`, the default, sends no mode, so your organization's default search mode applies: `"pro"` unless Keenable set another |
@@ -190,7 +194,10 @@ if billing.account:  # None without an API key
 `billing()` reads `GET /v1/billing`: read-only and free, with or without a key.
 Without one, `prices` are the public list prices and `account` is `None`. With
 one, `prices` are your organization's (with `list_unit_price` and `source`,
-`"list"` or `"contract"`), and `account` holds the available balance and
+`"list"` or `"contract"`; a search SKU whose price depends on snippets or zero
+data retention also has `variants`, a list of `BillingPriceVariant` with
+`snippets`, `data_policy` (`"standard"` or `"zdr"`), `unit_price` and `source`,
+empty otherwise), and `account` holds the available balance and
 `billing_url`, the console page for adding funds. Amounts are numbers in US
 dollars (`Money.amount`, a `float` such as `0.004`, up to nine decimal places,
 negative for an account in debt). `Money.amount_decimal` is the same amount as
@@ -408,8 +415,8 @@ that names the rule.
 | Method | What it does |
 |---|---|
 | `create(search, **fields, idempotency_key)` / `create_many(monitors, *, idempotency_key)` | Make one monitor / up to 500 at once, all or none |
-| `list(*, status, name, metadata)` / `list_all(...)` | One page of monitors / an iterator over all of them; `status="deleted"` lists the deleted ones |
-| `get(id)`, `update(id, **fields)` | Read; change only the fields passed |
+| `list(*, status, name, metadata, activity)` / `list_all(...)` | One page of monitors / an iterator over all of them; `status="deleted"` lists the deleted ones; `activity=True` adds `page_activity` (a `LivePageActivity` for each monitor on the page: `deliveries_7d`, `last_matches`, `days`) and, on the first page, `activity` (a `LiveActivity`: `active`, `empty`, `with_matches`, `by_importance`) |
+| `get(id, *, activity)`, `update(id, **fields)` | Read, with `activity=True` adding `monitor.activity` (counts over seven days and `days`, the last 14 UTC days as `LiveDay`: `date`, `deliveries`, `results`, `spend`; `days` is empty on a server that predates it); change only the fields passed |
 | `pause(id)`, `resume(id)`, `trigger(id)` | Stop and start deliveries; deliver now |
 | `delete(id)`, `restore(id)` | Delete (the monitor comes back with `status == "deleted"`, `deleted_at` and `restorable_until`); bring it back within 30 days |
 | `update_many(selector, changes)`, `delete_many(selector)` | Change or delete the monitors a selector names: `{"ids": [...]}` or `{"filter": {"status", "name", "metadata"}}` |
