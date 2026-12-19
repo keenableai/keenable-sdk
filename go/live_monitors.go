@@ -175,8 +175,8 @@ type LiveMonitor struct {
 	UpdatedAt        string            `json:"updated_at"`
 	DeletedAt        *string           `json:"deleted_at"`
 	RestorableUntil  *string           `json:"restorable_until"`
-	Activity  *LiveActivity `json:"activity,omitempty"`
-	RequestID string        `json:"-"`
+	Activity         *LiveActivity     `json:"activity,omitempty"`
+	RequestID        string            `json:"-"`
 }
 
 // LiveActivity is a count of deliveries over the past seven days, from a
