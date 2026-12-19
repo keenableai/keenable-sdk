@@ -900,6 +900,9 @@ func TestConformanceSearchBody(t *testing.T) {
 					opts.MaxResults = int(v.(float64))
 				case "disable_cards":
 					opts.DisableCards = v.(bool)
+				case "max_images":
+					n := int(v.(float64))
+					opts.MaxImages = &n
 				case "moderation":
 					opts.Moderation = str
 				default:

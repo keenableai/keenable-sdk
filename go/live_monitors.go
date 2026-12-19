@@ -175,7 +175,61 @@ type LiveMonitor struct {
 	UpdatedAt        string            `json:"updated_at"`
 	DeletedAt        *string           `json:"deleted_at"`
 	RestorableUntil  *string           `json:"restorable_until"`
-	RequestID        string            `json:"-"`
+	// Activity is the monitor's counts over the past seven days and its last
+	// 14 days. Only from [LiveMonitorsService.GetWithOptions] with Activity
+	// set; nil otherwise.
+	Activity  *LiveActivity `json:"activity,omitempty"`
+	RequestID string        `json:"-"`
+}
+
+// LiveActivity is a count of deliveries over the past seven days, from a
+// request with activity=true.
+type LiveActivity struct {
+	// Active is the active monitors in scope: the organization's on a list,
+	// this one (1 or 0) on a single monitor.
+	Active int `json:"active"`
+	// Empty is the deliveries with no results.
+	Empty int `json:"empty"`
+	// WithMatches is the deliveries with at least one result.
+	WithMatches int `json:"with_matches"`
+	// ByImportance is the results delivered by importance ("regular",
+	// "notable", "major"); an importance with none is left out.
+	ByImportance map[string]int `json:"by_importance"`
+	// Days is the monitor's last 14 UTC days, oldest first. Only on a single
+	// monitor, and nil when the server predates it.
+	Days []LiveActivityDay `json:"days,omitempty"`
+}
+
+// LivePageActivity is the counts of one monitor on a list page.
+type LivePageActivity struct {
+	// Deliveries7d is the deliveries over the past seven days.
+	Deliveries7d int `json:"deliveries_7d"`
+	// LastMatches is the results in the monitor's latest delivery; nil
+	// before its first.
+	LastMatches *int `json:"last_matches"`
+	// Days is the monitor's last 14 UTC days, oldest first. Nil when the
+	// server predates it.
+	Days []LiveActivityDay `json:"days,omitempty"`
+}
+
+// LiveActivityDay is one UTC day of a monitor's deliveries.
+type LiveActivityDay struct {
+	// Date is the day in UTC as YYYY-MM-DD.
+	Date string `json:"date"`
+	// Deliveries is the deliveries made that day, empty ones included.
+	Deliveries int `json:"deliveries"`
+	// Results is the results delivered that day.
+	Results int `json:"results"`
+	// Spend is what that day's deliveries cost.
+	Spend Money `json:"spend"`
+}
+
+// LiveGetParams are the arguments to [LiveMonitorsService.GetWithOptions].
+type LiveGetParams struct {
+	// RequestOptions holds this call's timeout, retry budget and headers.
+	RequestOptions
+	// Activity asks for the monitor's activity counts (activity=true).
+	Activity bool
 }
 
 // liveMonitorWire is the monitor as the API returns it: search always has
@@ -380,7 +434,11 @@ func (m *LiveMonitorsService) List(ctx context.Context, p *MonitorListParams) (*
 		p = &MonitorListParams{}
 	}
 	var status int
-	out, err := listCall[LiveMonitor](ctx, m.transport, monitorCall{version: "v2", method: "GET", path: "monitors", query: monitorListQuery(p), safe: true, opts: &p.RequestOptions, status: &status})
+	query := monitorListQuery(p)
+	if p.Activity {
+		query.Set("activity", "true")
+	}
+	out, err := listCall[LiveMonitor](ctx, m.transport, monitorCall{version: "v2", method: "GET", path: "monitors", query: query, safe: true, opts: &p.RequestOptions, status: &status})
 	return livePage(out, status, err)
 }
 func (m *LiveMonitorsService) resource(ctx context.Context, id, method, suffix string, body any, opts *RequestOptions) (*LiveMonitor, error) {
@@ -436,6 +494,23 @@ func livePage[T any](out *List[T], status int, err error) (*List[T], error) {
 }
 func (m *LiveMonitorsService) Get(ctx context.Context, id string, opts *RequestOptions) (*LiveMonitor, error) {
 	return m.resource(ctx, id, "GET", "", nil, opts)
+}
+
+// GetWithOptions is [LiveMonitorsService.Get] with the options in
+// [LiveGetParams]. p may be nil.
+func (m *LiveMonitorsService) GetWithOptions(ctx context.Context, id string, p *LiveGetParams) (*LiveMonitor, error) {
+	if p == nil {
+		return m.Get(ctx, id, nil)
+	}
+	path, err := monitorPath(id)
+	if err != nil {
+		return nil, err
+	}
+	call := monitorCall{method: "GET", path: path, safe: true, opts: &p.RequestOptions}
+	if p.Activity {
+		call.query = url.Values{"activity": {"true"}}
+	}
+	return m.monitor(ctx, call)
 }
 
 func (m *LiveMonitorsService) Pause(ctx context.Context, id string, opts *RequestOptions) (*LiveMonitor, error) {

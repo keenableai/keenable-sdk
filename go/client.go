@@ -436,10 +436,8 @@ func (c *Client) FetchWithOptions(ctx context.Context, urls []string, opts *Fetc
 	if err := requireContext(ctx); err != nil {
 		return nil, err
 	}
-	for _, u := range urls {
-		if err := rejectPrivateFetchTarget(u); err != nil {
-			return nil, err
-		}
+	if err := rejectRefusedFetchTargets(urls); err != nil {
+		return nil, err
 	}
 	body, err := json.Marshal(opts.body(urls))
 	if err != nil {
@@ -455,7 +453,7 @@ func (c *Client) FetchWithOptions(ctx context.Context, urls []string, opts *Fetc
 	if err != nil {
 		return nil, err
 	}
-	resp := &FetchResponse{RequestID: requestID(data, id), ID: stringField(data, "id"), Raw: data}
+	resp := &FetchResponse{RequestID: requestID(data, id), ID: stringField(data, "id"), Status: asString(data["status"]), Raw: data}
 	entries, _ := data["results"].([]any)
 	for i, entry := range entries {
 		obj, ok := entry.(map[string]any)
@@ -936,6 +934,24 @@ func isLocalHost(host string) bool {
 var blockedHosts = map[string]struct{}{
 	"localhost":                {},
 	"metadata.google.internal": {},
+}
+
+// rejectRefusedFetchTargets returns the refusal of the first URL when every
+// URL is refused, and nil otherwise. A batch with some refused URLs is sent
+// whole: the API marks each of those "invalid_url" on its own and reads the
+// rest.
+func rejectRefusedFetchTargets(urls []string) error {
+	var first error
+	for _, u := range urls {
+		err := rejectPrivateFetchTarget(u)
+		if err == nil {
+			return nil
+		}
+		if first == nil {
+			first = err
+		}
+	}
+	return first
 }
 
 // rejectPrivateFetchTarget refuses obviously internal fetch targets before a

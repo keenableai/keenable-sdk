@@ -55,7 +55,7 @@ func main() {
 ```
 
 Results carry the page text in `Snippet`. (`Description` is deprecated: the
-API no longer fills it, so it is always nil. Build prompts from `Snippet`.)
+API no longer sends it, so it is always nil. Build prompts from `Snippet`.)
 
 Filters are optional and combine freely. Empty strings are left unset. A
 pointer is used where zero or false is a real value:
@@ -77,6 +77,7 @@ results, err := client.Search(context.Background(), "post-training quantization 
 | `AcquiredAfter` / `AcquiredBefore` | Filter by when Keenable indexed the page |
 | `SnippetMaxLength` | Cap the page text returned per result. Nil means unset; a pointer to zero is sent |
 | `MaxResults` | How many results to return, 1 to 50. Zero means the API default of 10 |
+| `MaxImages` | How many images to return per result, 0 to 25 (nil is unset; a pointer to zero is sent). Each result has `Image` (og:image), `Favicon` and `Images`; blank values are nil |
 | `QueryTime` | Search the index as it stood at that moment (`YYYY-MM-DD`, ISO 8601, or `"7d"`); not a recency filter |
 | `Objective` | Strongly encouraged: always fill this in. Write 2-3 natural sentences, with no field labels and no line breaks, that cover: the facts, figures, dates or names a useful page would state (only ones you actually know; never guess); task context the query does not state (who, where, when, eligibility, date window); which kinds of sources count or must be excluded; what is already established from earlier steps; and what is still unknown. Do not paste the conversation. At most 1,000 characters. Not sent when empty |
 | `Mode` | Search mode: `"pro"` does deeper retrieval; `"realtime"` gives the fastest response, for latency-sensitive agent loops. Empty, the default, sends no mode, so your organization's default search mode applies: `"pro"` unless Keenable set another |
@@ -194,7 +195,7 @@ for _, page := range resp.Results {
 ```
 
 `Fetch` sends one `POST /v1/fetch`. `Results[i]` is for `urls[i]`; a URL that
-failed has `Error` set instead of returning an error. The `FetchOptions`
+failed has `Error` set instead of returning an error. `Status` is on the response (`ok`, `partial` or `failed`) and on each page (`ok`, or `invalid_url`, `no_content` or `failed` with `Error`). With several URLs, one the SDK would refuse (private, scheme-less, `ftp://`) is sent anyway and comes back as `invalid_url`; `Fetch` returns an error only for a single URL or when every URL is refused. `Page.Warnings` says when `Prompt` did not run in full. The `FetchOptions`
 fields are sent only when set (the API checks their values):
 
 | Field | What it does |
@@ -229,7 +230,7 @@ if billing.Account != nil { // nil without an API key
 }
 ```
 
-`Billing` reads `GET /v1/billing`: read-only and free, with or without a key.
+`Billing` reads `GET /v1/billing`: read-only and free, with or without a key. With a key, a search `BillingPrice` can carry `Variants`: one price per combination of snippets and data policy (`standard` or `zdr`).
 Without one, `Prices` are the public list prices and `Account` is nil. With
 one, `Prices` are your organization's (with `ListUnitPrice` and `Source`,
 `"list"` or `"contract"`), and `Account` holds the available balance and
@@ -477,7 +478,8 @@ and a message that names the rule.
 | Method on `client.Monitors` | What it does |
 |---|---|
 | `Create(ctx, *LiveCreateParams)` / `CreateMany(ctx, []LiveCreateParams, key, *RequestOptions)` | Make one monitor / up to 500 at once, all or none |
-| `List(ctx, *MonitorListParams)` / `ListAll(ctx, *MonitorListParams)` | One page of monitors / a `*LiveMonitorIterator` over all of them; `Status: "deleted"` lists the deleted ones |
+| `List(ctx, *MonitorListParams)` / `ListAll(ctx, *MonitorListParams)` | One page of monitors / a `*LiveMonitorIterator` over all of them; `Status: "deleted"` lists the deleted ones; `Activity: true` adds `List.Activity` and `List.PageActivity` counts |
+| `GetWithOptions(ctx, id, *LiveGetParams)` | `Get` with `Activity: true`: the monitor's `Activity` counts and last 14 days |
 | `Get(ctx, id, *RequestOptions)`, `Update(ctx, id, map[string]any, *RequestOptions)` | Read; change only the fields in the map (`"schedule"`, `"snippet_max_length"`, ...) |
 | `Pause`, `Resume`, `Trigger` (`ctx, id, *RequestOptions`) | Stop and start deliveries; deliver now |
 | `Delete`, `Restore` (`ctx, id, *RequestOptions`) | Delete (the monitor comes back with `Status == "deleted"`, `DeletedAt` and `RestorableUntil`); bring it back within 30 days |

@@ -212,6 +212,10 @@ type MonitorListParams struct {
 	Limit int
 	// Cursor is the previous page's NextCursor.
 	Cursor string
+	// Activity asks for activity counts (activity=true). Only
+	// [LiveMonitorsService.List] and [LiveMonitorsService.ListAll] send it;
+	// [MonitorsService] ignores it.
+	Activity bool
 }
 
 // MonitorPageParams page through runs or deliveries. Zero values are unset.
@@ -595,11 +599,19 @@ type BulkResult struct {
 
 // List is one page of a list; NextCursor fetches the next.
 type List[T any] struct {
-	Data       []T            `json:"data"`
-	HasMore    bool           `json:"has_more"`
-	NextCursor string         `json:"next_cursor"`
-	RequestID  string         `json:"-"`
-	Raw        map[string]any `json:"-"`
+	Data       []T    `json:"data"`
+	HasMore    bool   `json:"has_more"`
+	NextCursor string `json:"next_cursor"`
+	// Activity is the organization's totals over the past seven days. Only
+	// on the first page of a [LiveMonitorsService.List] with Activity set;
+	// nil otherwise.
+	Activity *LiveActivity `json:"activity,omitempty"`
+	// PageActivity is the counts of each monitor on this page, keyed by
+	// monitor id. Only on a [LiveMonitorsService.List] with Activity set;
+	// nil otherwise.
+	PageActivity map[string]LivePageActivity `json:"page_activity,omitempty"`
+	RequestID    string                      `json:"-"`
+	Raw          map[string]any              `json:"-"`
 }
 
 // Format prints the page without Raw, so formatting it with fmt never
