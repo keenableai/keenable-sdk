@@ -168,6 +168,11 @@ class Monitor:
 class MonitorList(ListPage[Monitor]):
     """A page of monitors; ``activity=True`` adds the two fields below."""
 
+    data: list[Monitor]
+    has_more: bool
+    next_cursor: str | None
+    raw: JSONObject = field(default_factory=dict, repr=False)
+    request_id: str | None = None
     activity: Activity | None = None
     """The organization's totals over the past seven days. Only on the first
     page."""
