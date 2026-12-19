@@ -119,6 +119,12 @@ pub(crate) fn resolve_base_url(explicit: Option<&str>) -> Result<String> {
 /// Refuses obviously internal fetch targets before a request leaves the
 /// process. The API enforces this too; stopping here keeps an internal
 /// hostname out of an outbound request.
+pub(crate) fn is_malformed_fetch_string(raw: &str) -> bool {
+    raw.is_empty()
+        || raw.chars().any(|c| c < '\u{20}' || c == '\u{7f}')
+        || raw.trim_matches(' ') != raw
+}
+
 pub(crate) fn reject_private_fetch_target(raw: &str) -> Result<()> {
     let not_http = || {
         Error::invalid(format!(

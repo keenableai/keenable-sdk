@@ -261,6 +261,79 @@ pub struct LiveDelivery {
     pub webhook_status_code: Option<u16>,
 }
 
+/// One UTC day of a monitor's deliveries.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MonitorDay {
+    /// The day in UTC, as `YYYY-MM-DD`.
+    pub date: String,
+    /// Deliveries made that day, including those with no results.
+    #[serde(default)]
+    pub deliveries: u64,
+    /// Results delivered that day.
+    #[serde(default)]
+    pub results: u64,
+    /// What that day's deliveries cost.
+    pub spend: Money,
+}
+
+fn days_lenient<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> std::result::Result<Vec<MonitorDay>, D::Error> {
+    let days = Option::<Vec<Value>>::deserialize(d)?.unwrap_or_default();
+    Ok(days
+        .into_iter()
+        .filter_map(|day| serde_json::from_value(day).ok())
+        .collect())
+}
+
+/// Delivery counts over the past seven days, from `activity=true`: the
+/// organization's totals on a list's first page, or one monitor's on
+/// [`LiveMonitors::get_with`].
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct MonitorActivity {
+    /// Active monitors in scope: the organization's on a list, this one (1 or
+    /// 0) on a single monitor.
+    #[serde(default)]
+    pub active: u64,
+    /// Deliveries with no results.
+    #[serde(default)]
+    pub empty: u64,
+    /// Deliveries with at least one result.
+    #[serde(default)]
+    pub with_matches: u64,
+    /// Results delivered by `importance` (`regular`, `notable`, `major`); an
+    /// importance with none is left out.
+    #[serde(default)]
+    pub by_importance: HashMap<String, u64>,
+    /// The monitor's last 14 UTC days, oldest first. Only on a single
+    /// monitor, and empty on a server that predates it.
+    #[serde(default, deserialize_with = "days_lenient")]
+    pub days: Vec<MonitorDay>,
+}
+
+/// One monitor's counts on a list page, from `activity=true`.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct MonitorPageActivity {
+    /// Deliveries over the past seven days.
+    #[serde(default)]
+    pub deliveries_7d: u64,
+    /// Results in the monitor's latest delivery; `None` before its first.
+    #[serde(default)]
+    pub last_matches: Option<u64>,
+    /// The monitor's last 14 UTC days, oldest first. Empty on a server that
+    /// predates it.
+    #[serde(default, deserialize_with = "days_lenient")]
+    pub days: Vec<MonitorDay>,
+}
+
+/// The arguments to [`LiveMonitors::get_with`].
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct LiveGetParams {
+    /// Adds [`LiveMonitor::activity`]: the monitor's counts over the past
+    /// seven days and its last 14 days.
+    pub activity: bool,
+}
+
 /// A v2 monitor returned by the API.
 #[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct LiveMonitor {
@@ -318,6 +391,10 @@ pub struct LiveMonitor {
     /// Restoration deadline, on a deleted monitor.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub restorable_until: Option<String>,
+    /// Counts over the past seven days and the last 14 days. Only on a monitor
+    /// read with `activity` set ([`LiveMonitors::get_with`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub activity: Option<MonitorActivity>,
     /// Request ID returned by the server.
     #[serde(skip)]
     pub request_id: Option<String>,
@@ -349,6 +426,7 @@ impl std::fmt::Debug for LiveMonitor {
             .field("updated_at", &self.updated_at)
             .field("deleted_at", &self.deleted_at)
             .field("restorable_until", &self.restorable_until)
+            .field("activity", &self.activity)
             .field("request_id", &self.request_id)
             .finish_non_exhaustive()
     }
@@ -480,14 +558,20 @@ impl<'a> LiveMonitors<'a> {
     /// List this organization's monitors.
     pub async fn list(&self, p: &MonitorListParams) -> Result<List<LiveMonitor>> {
         let mut call = list_call(p);
+        if p.activity {
+            call.query.push(("activity".into(), "true".into()));
+        }
         call.check = Some(page_rows);
         self.0.send_version(call, "v2").await
     }
-    /// Iterate through monitors in server order.
+    /// Iterate through monitors in server order. `activity` is ignored: it is
+    /// available on [`LiveMonitors::list`] and [`LiveMonitors::get_with`] only.
     pub fn list_all(&self, p: &MonitorListParams) -> LivePager<'a> {
+        let mut params = p.clone();
+        params.activity = false;
         LivePager {
             monitors: self.clone(),
-            params: p.clone(),
+            params,
             buffer: VecDeque::new(),
             done: false,
         }
@@ -520,9 +604,15 @@ impl<'a> LiveMonitors<'a> {
     }
     /// Get a monitor by ID.
     pub async fn get(&self, id: &str) -> Result<LiveMonitor> {
-        self.0
-            .send_version(Call::new(Method::GET, monitor_path(id, &[])?, true), "v2")
-            .await
+        self.get_with(id, &LiveGetParams::default()).await
+    }
+    /// [`LiveMonitors::get`] with the options in [`LiveGetParams`].
+    pub async fn get_with(&self, id: &str, p: &LiveGetParams) -> Result<LiveMonitor> {
+        let mut call = Call::new(Method::GET, monitor_path(id, &[])?, true);
+        if p.activity {
+            call.query.push(("activity".into(), "true".into()));
+        }
+        self.0.send_version(call, "v2").await
     }
     /// Trigger a monitor by ID.
     pub async fn trigger(&self, id: &str) -> Result<LiveMonitor> {

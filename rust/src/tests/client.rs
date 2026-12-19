@@ -642,3 +642,179 @@ async fn identity_without_a_key_sends_nothing() {
     assert!(message.contains("identity() needs an API key"), "{message}");
     assert_eq!(server.count(), 0);
 }
+
+#[tokio::test]
+async fn the_keyless_monthly_budget_is_raised_at_once_without_a_limit_object() {
+    let body = r#"{"error":"Too Many Requests","type":"rate_limit_error","code":"keyless_monthly_budget_exhausted","message":"Keyless budget used up","retry_after_seconds":432000}"#;
+    let server = start(Script::Replies(vec![
+        Reply::new(429, body).header("Retry-After", "432000")
+    ]))
+    .await;
+    let client = Client::with_options(Options {
+        api_key: Some(String::new()),
+        base_url: Some(server.base_url.clone()),
+        ..Default::default()
+    })
+    .unwrap();
+    crate::test_hooks::start_recording();
+    let err = client.search("q").await.unwrap_err();
+    let Error::RateLimit(rate) = &err else {
+        panic!("{err:?}")
+    };
+    assert_eq!(
+        rate.code.as_deref(),
+        Some("keyless_monthly_budget_exhausted")
+    );
+    assert_eq!(rate.status_code, 429);
+    assert_eq!(
+        rate.retry_after,
+        Some(std::time::Duration::from_secs(432_000))
+    );
+    assert_eq!(rate.header_limit, None);
+    assert_eq!(server.count(), 1);
+    assert!(crate::test_hooks::take_waits().is_empty());
+}
+
+#[tokio::test]
+async fn search_sends_max_images_and_reads_result_media() {
+    let server = start(Script::Replies(vec![Reply::new(
+        200,
+        r#"{"query":"q","results":[
+            {"title":"A","url":"https://a.com/","snippet":"s","image":"https://a.com/og.png","favicon":"https://a.com/f.ico","images":[{"url":"https://a.com/1.png","alt":"One"},{"url":"https://a.com/2.png"},{"url":" "},{"alt":"no url"}]},
+            {"title":"B","url":"https://b.com/","snippet":"s","image":null,"favicon":"  ","images":[]},
+            {"title":"C","url":"https://c.com/","snippet":"s"}]}"#,
+    )]))
+    .await;
+    let client = keyed(&server);
+    let opts = SearchOptions {
+        max_images: Some(3),
+        ..Default::default()
+    };
+    let resp = client.search_with("q", &opts).await.unwrap();
+    let zero = SearchOptions {
+        max_images: Some(0),
+        ..Default::default()
+    };
+    client.search_with("q", &zero).await.unwrap();
+    client.search("q").await.unwrap();
+    let seen = server.requests();
+    let sent = |i: usize| -> Value { serde_json::from_slice(&seen[i].body).unwrap() };
+    assert_eq!(sent(0)["max_images"], json!(3));
+    assert_eq!(sent(1)["max_images"], json!(0));
+    assert!(sent(2).get("max_images").is_none());
+    let a = &resp.results[0];
+    assert_eq!(a.image.as_deref(), Some("https://a.com/og.png"));
+    assert_eq!(a.favicon.as_deref(), Some("https://a.com/f.ico"));
+    let images = a.images.as_ref().unwrap();
+    assert_eq!(images.len(), 2);
+    assert_eq!(
+        (images[0].url.as_str(), images[0].alt.as_deref()),
+        ("https://a.com/1.png", Some("One"))
+    );
+    assert_eq!(images[1].alt, None);
+    for r in &resp.results[1..] {
+        assert!(r.image.is_none() && r.favicon.is_none() && r.images.is_none());
+    }
+}
+
+#[tokio::test]
+async fn fetch_reads_statuses_and_warnings() {
+    let server = start(Script::Replies(vec![Reply::new(
+        200,
+        r#"{"status":"partial","results":[
+            {"url":"https://e.com/","title":"T","content":"c","status":"ok","warnings":[{"code":"prompt_input_truncated","path":"/content/prompt","message":"too long"},"junk"]},
+            {"url":"https://e.com/x","status":"invalid_url","error":{"status":400,"error":"Bad URL","code":"invalid_url"}},
+            {"url":"https://e.com/y","content":"c"}]}"#,
+    )]))
+    .await;
+    let resp = keyed(&server)
+        .fetch(["https://e.com/", "https://e.com/x", "https://e.com/y"])
+        .await
+        .unwrap();
+    assert_eq!(resp.status.as_deref(), Some("partial"));
+    let [ok, bad, old] = &resp.results[..] else {
+        panic!("{resp:?}")
+    };
+    assert_eq!(ok.status.as_deref(), Some("ok"));
+    assert_eq!(ok.warnings.len(), 1);
+    assert_eq!(ok.warnings[0].code, "prompt_input_truncated");
+    assert_eq!(ok.warnings[0].path, "/content/prompt");
+    assert_eq!(ok.warnings[0].message, "too long");
+    assert_eq!(bad.status.as_deref(), Some("invalid_url"));
+    assert!(bad.warnings.is_empty());
+    assert!(old.status.is_none() && old.warnings.is_empty());
+}
+
+#[tokio::test]
+async fn a_batch_does_not_send_refused_urls_and_merges_them_back() {
+    let server = start(Script::Replies(vec![Reply::new(
+        200,
+        r#"{"id":"fch_x","status":"ok","results":[{"id":"fch_x.1","url":"https://e.com/","content":"c","status":"ok"}]}"#,
+    )]))
+    .await;
+    let client = keyed(&server);
+    let urls = ["https://e.com/", "ftp://e.com/", "http://127.0.0.1/"];
+    let resp = client.fetch(urls).await.unwrap();
+    assert_eq!(server.count(), 1);
+    let body: Value = serde_json::from_slice(&server.requests()[0].body).unwrap();
+    assert_eq!(body["urls"], json!(["https://e.com/"]));
+    assert_eq!(resp.status.as_deref(), Some("partial"));
+    assert_eq!(resp.raw["status"], "partial");
+    assert_eq!(resp.results[0].id.as_deref(), Some("fch_x.1"));
+    for (page, url) in resp.results[1..].iter().zip(&urls[1..]) {
+        assert_eq!(page.url, *url);
+        assert_eq!(page.status.as_deref(), Some("invalid_url"));
+        assert!(page.id.is_none());
+        assert_eq!(
+            page.error.as_ref().unwrap().code.as_deref(),
+            Some("invalid_url")
+        );
+    }
+
+    for refused in [
+        vec!["example.com", "ftp://e.com/"],
+        vec!["http://127.0.0.1/", "http://localhost/"],
+        vec!["ftp://e.com/"],
+    ] {
+        let err = client.fetch(refused.clone()).await.unwrap_err();
+        assert!(
+            matches!(err, Error::InvalidRequest(_)),
+            "{refused:?}: {err:?}"
+        );
+    }
+    assert_eq!(server.count(), 1);
+}
+
+#[tokio::test]
+async fn billing_reads_price_variants_and_skips_malformed_ones() {
+    let money = |a: &str| json!({"amount": a.parse::<f64>().unwrap(), "amount_decimal": a, "currency": "usd"});
+    let body = json!({"prices": [
+        {"sku": "search.pro", "unit": "search", "unit_price": money("0.004"), "variants": [
+            {"snippets": false, "data_policy": "standard", "unit_price": money("0.0004"), "source": "contract"},
+            {"snippets": true, "data_policy": "zdr", "unit_price": money("0.0021"), "source": "list"},
+            {"snippets": "yes", "data_policy": "zdr", "unit_price": money("0.1"), "source": "list"},
+            {"snippets": true, "data_policy": "", "unit_price": money("0.1"), "source": "list"},
+            {"snippets": true, "data_policy": "zdr", "unit_price": 1, "source": "list"},
+            {"snippets": true, "data_policy": "zdr", "unit_price": money("0.1")},
+            "junk"
+        ]},
+        {"sku": "fetch", "unit": "page", "unit_price": money("0.001")},
+        {"sku": "x", "unit": "page", "unit_price": money("0.001"), "variants": null}
+    ]});
+    let server = start(Script::Replies(vec![Reply::new(200, &body.to_string())])).await;
+    let billing = keyed(&server).billing().await.unwrap();
+    let variants = &billing.prices[0].variants;
+    assert_eq!(variants.len(), 2);
+    assert_eq!(
+        (variants[0].snippets, variants[0].data_policy.as_str()),
+        (false, "standard")
+    );
+    assert_eq!(variants[0].unit_price.amount_decimal, "0.0004");
+    assert_eq!(variants[0].source, "contract");
+    assert_eq!(
+        (variants[1].snippets, variants[1].data_policy.as_str()),
+        (true, "zdr")
+    );
+    assert!(billing.prices[1].variants.is_empty());
+    assert!(billing.prices[2].variants.is_empty());
+}

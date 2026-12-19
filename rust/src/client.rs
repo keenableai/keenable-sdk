@@ -10,7 +10,7 @@ use serde_json::{Map, Value};
 
 use crate::error::{ApiError, ConnectionError, Error, RateLimitError, RateLimitInfo, Result};
 use crate::feedback::{feedback_body, FeedbackOptions, FeedbackTarget};
-use crate::guard::{reject_private_fetch_target, resolve_base_url};
+use crate::guard::{is_malformed_fetch_string, reject_private_fetch_target, resolve_base_url};
 use crate::models::{
     billing_from_json, identity_from_json, non_blank, page_from_json, safe_count,
     search_response_from_json, Billing, FetchResponse, Identity, SearchResponse,
@@ -154,6 +154,10 @@ pub struct SearchOptions {
     pub snippet_max_length: Option<u32>,
     /// How many results to return, 1 to 50. The API default is 10.
     pub max_results: Option<u32>,
+    /// How many images to return for each result, 0 to 25, in
+    /// `SearchResult::images`. `None` sends nothing and the API returns none.
+    /// `Some(0)` is sent as given.
+    pub max_images: Option<u32>,
     /// Searches the index as it stood at this moment; pages newer than it are
     /// excluded. It sets no lower bound, so it is not a recency filter: use
     /// `published_after` for that. An ISO 8601 datetime, YYYY-MM-DD, or an
@@ -418,6 +422,9 @@ impl Client {
         if let Some(n) = opts.max_results {
             payload.insert("max_results".into(), Value::from(n));
         }
+        if let Some(n) = opts.max_images {
+            payload.insert("max_images".into(), Value::from(n));
+        }
         put(&mut payload, "query_time", &opts.query_time);
         put(&mut payload, "objective", &opts.objective);
         if opts.disable_cards {
@@ -470,8 +477,13 @@ impl Client {
 
     /// Reads pages as markdown with `POST /v1/fetch`. `results[i]` is for
     /// `urls[i]`: a [`Page`](crate::Page), with `error` set when that URL
-    /// failed. Internal hosts and private addresses are refused here, before
-    /// a request is sent.
+    /// failed. For a single URL, an internal host or private address is
+    /// refused here, before a request is sent. In a batch, such a URL is not
+    /// sent: it comes back in its place as a failed entry (status
+    /// `invalid_url`, no id) and the rest are read, with the call's `status`
+    /// recomputed over every entry. The call fails locally, sending nothing,
+    /// when every URL is refused or when a URL is empty, has a control
+    /// character or has a leading or trailing space.
     pub async fn fetch<I>(&self, urls: I) -> Result<FetchResponse>
     where
         I: IntoIterator,
@@ -488,9 +500,24 @@ impl Client {
         I::Item: AsRef<str>,
     {
         let urls: Vec<String> = urls.into_iter().map(|u| u.as_ref().to_string()).collect();
+        let mut refusals: Vec<Option<Error>> = Vec::with_capacity(urls.len());
         for url in &urls {
-            reject_private_fetch_target(url)?;
+            refusals.push(reject_private_fetch_target(url).err());
         }
+        if urls.len() == 1 || urls.iter().any(|u| is_malformed_fetch_string(u)) {
+            if let Some(e) = refusals.into_iter().flatten().next() {
+                return Err(e);
+            }
+            refusals = urls.iter().map(|_| None).collect();
+        } else if !urls.is_empty() && refusals.iter().all(Option::is_some) {
+            return Err(refusals.into_iter().flatten().next().expect("one refusal"));
+        }
+        let sent: Vec<String> = urls
+            .iter()
+            .zip(&refusals)
+            .filter(|(_, r)| r.is_none())
+            .map(|(u, _)| u.clone())
+            .collect();
         let request = with_session_id(
             &opts.request,
             opts.session_id.as_deref(),
@@ -516,7 +543,7 @@ impl Client {
             }
         }
         let mut payload = Map::new();
-        payload.insert("urls".into(), Value::from(urls.clone()));
+        payload.insert("urls".into(), Value::from(sent.clone()));
         if !content.is_empty() {
             payload.insert("content".into(), Value::Object(content));
         }
@@ -537,21 +564,51 @@ impl Client {
                 &request,
             )
             .await?;
-        let results = match data.get("results") {
-            Some(Value::Array(items)) => items
-                .iter()
-                .enumerate()
-                .filter_map(|(i, item)| {
-                    let asked = urls.get(i).map_or("", String::as_str);
-                    Some(page_from_json(item.as_object()?.clone(), asked))
-                })
-                .collect(),
+        let mut data = data;
+        let mut server_pages = match data.get("results") {
+            Some(Value::Array(items)) => items.clone(),
             _ => Vec::new(),
-        };
+        }
+        .into_iter();
+        let any_refused = refusals.iter().any(Option::is_some);
+        let mut results = Vec::new();
+        let mut merged = Vec::new();
+        for (url, refusal) in urls.iter().zip(&refusals) {
+            if let Some(refusal) = refusal {
+                let entry = local_refusal_entry(url, refusal);
+                results.push(page_from_json(entry.clone(), url));
+                merged.push(Value::Object(entry));
+            } else if let Some(item) = server_pages.next() {
+                if let Some(obj) = item.as_object() {
+                    results.push(page_from_json(obj.clone(), url));
+                }
+                merged.push(item);
+            }
+        }
+        for item in server_pages {
+            if let Some(obj) = item.as_object() {
+                results.push(page_from_json(obj.clone(), ""));
+            }
+            merged.push(item);
+        }
+        let mut status = non_blank(data.get("status"));
+        if any_refused {
+            status = Some(
+                match results.iter().filter(|p| p.error.is_none()).count() {
+                    n if n == results.len() => "ok",
+                    0 => "failed",
+                    _ => "partial",
+                }
+                .to_string(),
+            );
+            data.insert("results".into(), Value::Array(merged));
+            data.insert("status".into(), Value::from(status.clone()));
+        }
         Ok(FetchResponse {
             results,
             request_id: non_blank(data.get("request_id")).or(id),
             id: non_blank(data.get("id")),
+            status,
             raw: data,
         })
     }
@@ -1153,4 +1210,26 @@ fn build_api_error(
         }));
     }
     Error::Api(Box::new(api))
+}
+
+fn local_refusal_entry(url: &str, refusal: &Error) -> Map<String, Value> {
+    let message = match refusal {
+        Error::InvalidRequest(m) => m.to_string(),
+        other => other.to_string(),
+    };
+    let mut entry = Map::new();
+    entry.insert("url".into(), Value::from(url));
+    entry.insert("status".into(), Value::from("invalid_url"));
+    entry.insert(
+        "error".into(),
+        serde_json::json!({
+            "status": 400,
+            "error": "Invalid URL",
+            "code": "invalid_url",
+            "type": "invalid_request_error",
+            "message": message,
+            "retryable": false,
+        }),
+    );
+    entry
 }

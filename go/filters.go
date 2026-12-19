@@ -59,6 +59,11 @@ var searchFilters = []filter{
 		jsonType:    "integer",
 	},
 	{
+		wire:        "max_images",
+		description: "Optional. How many images to return per result, 0 to 25.",
+		jsonType:    "integer",
+	},
+	{
 		wire:        "max_results",
 		description: "Optional. How many results to return, 1 to 50. The API default is 10.",
 		jsonType:    "integer",
@@ -137,6 +142,11 @@ func (f filter) value(opts *SearchOptions) (any, bool) {
 			return nil, false
 		}
 		return opts.AcquiredBefore, true
+	case "max_images":
+		if opts.MaxImages == nil {
+			return nil, false
+		}
+		return *opts.MaxImages, true
 	case "snippet_max_length":
 		if opts.SnippetMaxLength == nil {
 			return nil, false

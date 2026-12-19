@@ -20,7 +20,7 @@ The rules the cases encode:
 
 ## fetch() targets (`fetch_url`)
 
-A refused URL raises the invalid-request error and sends nothing. In order:
+A refused URL raises the invalid-request error and sends nothing. In a batch of several URLs, a refused one is sent anyway and the API marks it `invalid_url`; the call raises locally only when every URL is refused. In order:
 
 1. The URL is a string with no control character (U+0000 to U+001F, U+007F) and
    no leading or trailing space.

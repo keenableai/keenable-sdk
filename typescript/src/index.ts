@@ -59,6 +59,7 @@ export type {
   FeedbackResultLabel,
   FeedbackTarget,
   FeedbackTargetType,
+  BillingPriceVariant,
   Identity,
   Money,
   KeenableOptions,

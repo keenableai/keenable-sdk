@@ -19,6 +19,7 @@ import unicodedata
 import warnings
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from os import environ
 from typing import TYPE_CHECKING, Literal, NoReturn, TypedDict, Union
@@ -352,6 +353,12 @@ def _search_payload(
     return payload
 
 
+@dataclass
+class _FetchPlan:
+    urls: list[str]
+    refusals: dict[int, KeenableInvalidRequestError]
+
+
 class _FetchUrls(TypedDict):
     urls: list[str]
 
@@ -369,15 +376,32 @@ def _fetch_payload(
     links: int | None,
     images: int | None,
     max_age_hours: float | None,
-) -> _FetchPayload:
-    """The POST /v1/fetch body: only the options set. The API checks their values."""
+) -> tuple[_FetchPayload, _FetchPlan]:
+    """The POST /v1/fetch body: only the options set. The API checks their values.
+
+    A URL refused by the local rules in a batch is left out of the body and
+    kept in the plan, to come back as its own failed entry."""
     listed = _as_list(urls)
     targets: list[str] = []
-    for target in listed if isinstance(listed, list) else [listed]:
-        _reject_private_fetch_target(target)
-        if isinstance(target, str):  # Always, once the check above passed.
-            targets.append(target)
-    payload: _FetchPayload = {"urls": targets}
+    refusals: dict[int, KeenableInvalidRequestError] = {}
+    for index, target in enumerate(listed if isinstance(listed, list) else [listed]):
+        if not isinstance(target, str):
+            _reject_private_fetch_target(target)
+            continue
+        if target == "":
+            raise KeenableInvalidRequestError("fetch() needs a non-empty URL")
+        if _CONTROL_CHARS.search(target) or target[:1] == " " or target[-1:] == " ":
+            _reject_private_fetch_target(target)
+        try:
+            _reject_private_fetch_target(target)
+        except KeenableInvalidRequestError as exc:
+            refusals[index] = exc
+        targets.append(target)
+    if refusals and len(refusals) == len(targets):
+        raise refusals[min(refusals)]
+    sent = [t for i, t in enumerate(targets) if i not in refusals]
+    plan = _FetchPlan(targets, refusals)
+    payload: _FetchPayload = {"urls": sent}
     content = {
         name: value
         for name, value in (
@@ -399,7 +423,41 @@ def _fetch_payload(
         raise KeenableInvalidRequestError(
             f"could not encode the fetch request: {exc}. Pass JSON-encodable arguments."
         ) from exc
-    return payload
+    return payload, plan
+
+
+def _merge_fetch(body: JSONObject, plan: _FetchPlan) -> JSONObject:
+    """The server's body with a failed ``invalid_url`` entry for each URL that
+    was not sent, in its position, and ``status`` recomputed over all entries."""
+    if not plan.refusals:
+        return body
+    raw = body.get("results")
+    server = [e for e in raw if isinstance(e, dict)] if isinstance(raw, list) else []
+    merged: list[JSONObject] = []
+    taken = 0
+    for index, url in enumerate(plan.urls):
+        if index in plan.refusals:
+            merged.append(
+                {
+                    "url": url,
+                    "status": "invalid_url",
+                    "error": {"status": 400, "error": str(plan.refusals[index])},
+                }
+            )
+        elif taken < len(server):
+            merged.append(server[taken])
+            taken += 1
+    merged.extend(server[taken:])
+    ok = sum(
+        1
+        for entry in merged
+        if entry.get("status", "failed" if entry.get("error") else "ok") == "ok"
+    )
+    status = "ok" if ok == len(merged) else "failed" if ok == 0 else "partial"
+    merged_body: JSONObject = dict(body)
+    merged_body["results"] = list(merged)
+    merged_body["status"] = status
+    return merged_body
 
 
 _SESSION_HEADER = "X-Keenable-Session-Id"
@@ -1616,6 +1674,7 @@ class Keenable(_BaseClient):
         objective: str | None = None,
         disable_cards: bool | None = None,
         moderation: Literal["moderate", "strict"] | None = None,
+        max_images: int | None = None,
         session_id: str | None = None,
         client_model: str | None = None,
         timeout: float | httpx.Timeout | None = None,
@@ -1672,6 +1731,10 @@ class Keenable(_BaseClient):
                 ``query_time``; the API rejects it there. With ``mode`` unset,
                 the organization's default mode must be ``"pro"`` or
                 ``"realtime"``; set ``mode`` explicitly to be sure.
+            max_images: How many images to return per result, 0 to 25. Each
+                result's ``images`` then holds up to that many ``{"url",
+                "alt"}`` entries. ``None`` (the default) sends nothing, so
+                the API default applies.
             session_id: Your own ID for grouping related requests, such as
                 one agent run's searches and fetches. Sent as the
                 ``X-Keenable-Session-Id`` header. Printable ASCII; the API
@@ -1709,6 +1772,7 @@ class Keenable(_BaseClient):
             objective=objective,
             disable_cards=disable_cards,
             moderation=moderation,
+            max_images=max_images,
         )
         headers = _session_headers(extra_headers, session_id, client_model)
         body, request_id = self._request(
@@ -1745,7 +1809,13 @@ class Keenable(_BaseClient):
         Args:
             urls: ``http`` or ``https`` URLs; a lone string is one URL.
                 Internal hosts and private addresses are refused before a
-                request is sent.
+                request is sent. In a batch, a refused URL is not sent: it
+                comes back in its position as an entry with ``error`` set and
+                ``status`` ``"invalid_url"`` (no ``id``), the rest are sent,
+                and the response ``status`` covers every entry. The call
+                raises, sending nothing, when every URL is refused, when one
+                is empty, has a control character or surrounding space, or
+                is not a string.
             max_chars: The most characters of content per page.
             prompt: Up to 2,000 characters; each page's ``content`` is then
                 only an LLM's answer to it.
@@ -1767,7 +1837,7 @@ class Keenable(_BaseClient):
             max_retries: Retry budget for this call, as in :meth:`search`.
             extra_headers: Headers for this call, over ``default_headers``.
         """
-        payload = _fetch_payload(
+        payload, plan = _fetch_payload(
             urls, max_chars, prompt, schema, links, images, max_age_hours
         )
         headers = _session_headers(extra_headers, session_id, client_model)
@@ -1778,7 +1848,7 @@ class Keenable(_BaseClient):
             max_retries=max_retries,
             extra_headers=headers,
         )
-        return FetchResponse._from_json(body, payload["urls"], request_id)
+        return FetchResponse._from_json(_merge_fetch(body, plan), plan.urls, request_id)
 
     def billing(
         self,
@@ -2067,6 +2137,7 @@ class AsyncKeenable(_BaseClient):
         objective: str | None = None,
         disable_cards: bool | None = None,
         moderation: Literal["moderate", "strict"] | None = None,
+        max_images: int | None = None,
         session_id: str | None = None,
         client_model: str | None = None,
         timeout: float | httpx.Timeout | None = None,
@@ -2089,6 +2160,7 @@ class AsyncKeenable(_BaseClient):
             objective=objective,
             disable_cards=disable_cards,
             moderation=moderation,
+            max_images=max_images,
         )
         headers = _session_headers(extra_headers, session_id, client_model)
         body, request_id = await self._request(
@@ -2117,7 +2189,7 @@ class AsyncKeenable(_BaseClient):
         extra_headers: Mapping[str, str] | None = None,
     ) -> FetchResponse:
         """Read pages as markdown. See :meth:`Keenable.fetch` for the arguments."""
-        payload = _fetch_payload(
+        payload, plan = _fetch_payload(
             urls, max_chars, prompt, schema, links, images, max_age_hours
         )
         headers = _session_headers(extra_headers, session_id, client_model)
@@ -2128,7 +2200,7 @@ class AsyncKeenable(_BaseClient):
             max_retries=max_retries,
             extra_headers=headers,
         )
-        return FetchResponse._from_json(body, payload["urls"], request_id)
+        return FetchResponse._from_json(_merge_fetch(body, plan), plan.urls, request_id)
 
     async def billing(
         self,

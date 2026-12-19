@@ -87,6 +87,51 @@ class Webhook:
 
 
 @dataclass
+class Day:
+    """One UTC day of a monitor's deliveries."""
+
+    date: str
+    """The day, as ``YYYY-MM-DD``."""
+    deliveries: int = 0
+    """Deliveries made that day, including those with no results."""
+    results: int = 0
+    """Results delivered that day."""
+    spend: Money | None = None
+    """What that day's deliveries cost."""
+
+
+@dataclass
+class Activity:
+    """Counts over the past seven days, from ``activity=True``."""
+
+    active: int = 0
+    """Active monitors in scope: the organization's on a list, this one (1 or
+    0) on :meth:`Monitors.get`."""
+    empty: int = 0
+    """Deliveries with no results."""
+    with_matches: int = 0
+    """Deliveries with at least one result."""
+    by_importance: dict[str, int] = field(default_factory=dict)
+    """Results delivered, by importance; one with none is left out."""
+    days: list[Day] = field(default_factory=list)
+    """The monitor's last 14 UTC days, oldest first. Only on
+    :meth:`Monitors.get`; empty on a server that predates it."""
+
+
+@dataclass
+class PageActivity:
+    """One monitor's counts on a list page, from ``activity=True``."""
+
+    deliveries_7d: int = 0
+    """Deliveries over the past seven days."""
+    last_matches: int | None = None
+    """Results in the latest delivery; ``None`` before its first."""
+    days: list[Day] = field(default_factory=list)
+    """The last 14 UTC days, oldest first; empty on a server that predates
+    it."""
+
+
+@dataclass
 class Monitor:
     id: str
     search: Search
@@ -115,6 +160,24 @@ class Monitor:
     monitor."""
     request_id: str | None = None
     deduplicate: bool = True
+    activity: Activity | None = None
+    """Counts and days, with ``activity=True`` on :meth:`Monitors.get`."""
+
+
+@dataclass
+class MonitorList(ListPage[Monitor]):
+    """A page of monitors; ``activity=True`` adds the two fields below."""
+
+    data: list[Monitor]
+    has_more: bool
+    next_cursor: str | None
+    raw: JSONObject = field(default_factory=dict, repr=False)
+    request_id: str | None = None
+    activity: Activity | None = None
+    """The organization's totals over the past seven days. Only on the first
+    page."""
+    page_activity: dict[str, PageActivity] = field(default_factory=dict)
+    """Counts for each monitor on this page, by monitor id."""
 
 
 @dataclass
@@ -239,10 +302,73 @@ def _schedule(value: object) -> ScheduleValue | None:
 _Object = Mapping[str, object]
 
 
+def _count(value: object) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        return 0
+    return value
+
+
+def _day(value: object) -> Day | None:
+    if not isinstance(value, Mapping) or not isinstance(value.get("date"), str):
+        return None
+    spend = value.get("spend")
+    return Day(
+        date=cast(str, value["date"]),
+        deliveries=_count(value.get("deliveries")),
+        results=_count(value.get("results")),
+        spend=Money._from_json(spend) if isinstance(spend, Mapping) else None,
+    )
+
+
+def _days(value: object) -> list[Day]:
+    if not isinstance(value, list):
+        return []
+    return [day for day in map(_day, value) if day is not None]
+
+
+def _activity(value: object) -> Activity | None:
+    if not isinstance(value, Mapping):
+        return None
+    by_importance = value.get("by_importance")
+    return Activity(
+        active=_count(value.get("active")),
+        empty=_count(value.get("empty")),
+        with_matches=_count(value.get("with_matches")),
+        by_importance={
+            k: v
+            for k, v in (
+                by_importance.items() if isinstance(by_importance, Mapping) else ()
+            )
+            if isinstance(k, str) and isinstance(v, int) and not isinstance(v, bool)
+        },
+        days=_days(value.get("days")),
+    )
+
+
+def _page_activity(value: object) -> dict[str, PageActivity]:
+    if not isinstance(value, Mapping):
+        return {}
+    last: object
+    out: dict[str, PageActivity] = {}
+    for key, entry in value.items():
+        if not isinstance(key, str) or not isinstance(entry, Mapping):
+            continue
+        last = entry.get("last_matches")
+        out[key] = PageActivity(
+            deliveries_7d=_count(entry.get("deliveries_7d")),
+            last_matches=_count(last)
+            if isinstance(last, int) and not isinstance(last, bool)
+            else None,
+            days=_days(entry.get("days")),
+        )
+    return out
+
+
 def _monitor(obj: Mapping[str, object], request_id: str | None = None) -> Monitor:
     return _model(
         Monitor,
         obj,
+        activity=_activity(obj.get("activity")),
         request_id=request_id or obj.get("request_id"),
         search=_model(Search, cast(_Object, obj.get("search") or {"query": ""})),
         schedule=_schedule(obj.get("schedule")),
@@ -348,6 +474,19 @@ def _optional_list(obj: Mapping[str, object], key: str) -> list[JSONObject]:
 
 
 _T = TypeVar("_T")
+
+
+def _monitor_page(obj: JSONObject, request_id: str | None) -> MonitorList:
+    page = _page(_monitor)(obj, request_id)
+    return MonitorList(
+        data=page.data,
+        has_more=page.has_more,
+        next_cursor=page.next_cursor,
+        raw=page.raw,
+        request_id=page.request_id,
+        activity=_activity(obj.get("activity")),
+        page_activity=_page_activity(obj.get("page_activity")),
+    )
 
 
 def _page(
@@ -489,33 +628,43 @@ class Monitors:
         status: str | None = None,
         name: str | None = None,
         metadata: Mapping[str, str] | None = None,
+        activity: bool | None = None,
         cursor: str | None = None,
         limit: int | None = None,
         timeout: Timeout = None,
         max_retries: int | None = None,
         extra_headers: Mapping[str, str] | None = None,
-    ) -> ListPage[Monitor]:
+    ) -> MonitorList:
         call = _Call(
             "GET",
             _path(),
-            params=_query(status=status, name=name, cursor=cursor, limit=limit)
+            params=_query(
+                status=status,
+                name=name,
+                activity=activity or None,
+                cursor=cursor,
+                limit=limit,
+            )
             | _metadata_query(metadata),
         )
         call.version = "v2"
         data, rid = self._client._monitors_request(
             call, timeout=timeout, max_retries=max_retries, extra_headers=extra_headers
         )
-        return _checked(call, data, rid, _page(_monitor))
+        return _checked(call, data, rid, _monitor_page)
 
     def get(
         self,
         monitor_id: str,
         *,
+        activity: bool | None = None,
         timeout: Timeout = None,
         max_retries: int | None = None,
         extra_headers: Mapping[str, str] | None = None,
     ) -> Monitor:
-        call = _Call("GET", _resource(monitor_id))
+        call = _Call(
+            "GET", _resource(monitor_id), params=_query(activity=activity or None)
+        )
         call.version = "v2"
         data, rid = self._client._monitors_request(
             call, timeout=timeout, max_retries=max_retries, extra_headers=extra_headers
@@ -757,33 +906,43 @@ class AsyncMonitors:
         status: str | None = None,
         name: str | None = None,
         metadata: Mapping[str, str] | None = None,
+        activity: bool | None = None,
         cursor: str | None = None,
         limit: int | None = None,
         timeout: Timeout = None,
         max_retries: int | None = None,
         extra_headers: Mapping[str, str] | None = None,
-    ) -> ListPage[Monitor]:
+    ) -> MonitorList:
         call = _Call(
             "GET",
             _path(),
-            params=_query(status=status, name=name, cursor=cursor, limit=limit)
+            params=_query(
+                status=status,
+                name=name,
+                activity=activity or None,
+                cursor=cursor,
+                limit=limit,
+            )
             | _metadata_query(metadata),
         )
         call.version = "v2"
         data, rid = await self._client._monitors_request(
             call, timeout=timeout, max_retries=max_retries, extra_headers=extra_headers
         )
-        return _checked(call, data, rid, _page(_monitor))
+        return _checked(call, data, rid, _monitor_page)
 
     async def get(
         self,
         monitor_id: str,
         *,
+        activity: bool | None = None,
         timeout: Timeout = None,
         max_retries: int | None = None,
         extra_headers: Mapping[str, str] | None = None,
     ) -> Monitor:
-        call = _Call("GET", _resource(monitor_id))
+        call = _Call(
+            "GET", _resource(monitor_id), params=_query(activity=activity or None)
+        )
         call.version = "v2"
         data, rid = await self._client._monitors_request(
             call, timeout=timeout, max_retries=max_retries, extra_headers=extra_headers

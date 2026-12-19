@@ -1,0 +1,280 @@
+{
+  "_comment": "fetch() of several URLs (retries off, keyed). `urls` is what the caller passes. A URL the refusal rules in fetch-url.json refuse (rules 2 to 7) is never sent in a batch: it comes back in its position as a failed entry with status invalid_url and no id, and the rest are sent in order as one POST /v1/fetch whose body urls is `sent`. The server's entries keep their own ids and are returned as sent, in the order of `urls` with the local entries between them. The call's status is recomputed over every entry: ok when all are ok, failed when none is, else partial. A string that is empty, has a control character or a leading or trailing space (rule 1), or is not a string, raises the invalid-request error for the whole call and sends nothing, like a batch where every URL is refused. `sent` null means no request. expect.results is [url, status] per entry. A case names an SDK in `skip` when its types cannot express the input.",
+  "cases": [
+    {
+      "name": "every URL allowed is sent as is",
+      "urls": [
+        "https://a.com/",
+        "https://b.com/"
+      ],
+      "sent": [
+        "https://a.com/",
+        "https://b.com/"
+      ],
+      "server": {
+        "id": "fch_x",
+        "status": "ok",
+        "results": [
+          {
+            "url": "https://a.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok"
+          },
+          {
+            "url": "https://b.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok"
+          }
+        ]
+      },
+      "expect": {
+        "error": null,
+        "status": "ok",
+        "results": [
+          [
+            "https://a.com/",
+            "ok"
+          ],
+          [
+            "https://b.com/",
+            "ok"
+          ]
+        ]
+      }
+    },
+    {
+      "name": "a private URL in a batch is not sent and comes back invalid_url in its place",
+      "urls": [
+        "https://a.com/",
+        "http://127.0.0.1/admin?token=secret",
+        "https://b.com/"
+      ],
+      "sent": [
+        "https://a.com/",
+        "https://b.com/"
+      ],
+      "server": {
+        "id": "fch_x",
+        "status": "ok",
+        "results": [
+          {
+            "url": "https://a.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok"
+          },
+          {
+            "url": "https://b.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok"
+          }
+        ]
+      },
+      "expect": {
+        "error": null,
+        "status": "partial",
+        "results": [
+          [
+            "https://a.com/",
+            "ok"
+          ],
+          [
+            "http://127.0.0.1/admin?token=secret",
+            "invalid_url"
+          ],
+          [
+            "https://b.com/",
+            "ok"
+          ]
+        ]
+      }
+    },
+    {
+      "name": "a scheme-less URL first keeps its position",
+      "urls": [
+        "example.com",
+        "https://a.com/"
+      ],
+      "sent": [
+        "https://a.com/"
+      ],
+      "server": {
+        "id": "fch_x",
+        "status": "ok",
+        "results": [
+          {
+            "url": "https://a.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok"
+          }
+        ]
+      },
+      "expect": {
+        "error": null,
+        "status": "partial",
+        "results": [
+          [
+            "example.com",
+            "invalid_url"
+          ],
+          [
+            "https://a.com/",
+            "ok"
+          ]
+        ]
+      }
+    },
+    {
+      "name": "an ftp URL last keeps its position and a failed server entry counts",
+      "urls": [
+        "https://a.com/",
+        "https://b.com/",
+        "ftp://files.example.com/x"
+      ],
+      "sent": [
+        "https://a.com/",
+        "https://b.com/"
+      ],
+      "server": {
+        "id": "fch_x",
+        "status": "partial",
+        "results": [
+          {
+            "url": "https://a.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok"
+          },
+          {
+            "url": "https://b.com/",
+            "status": "invalid_url",
+            "error": {
+              "status": 400,
+              "error": "bad"
+            }
+          }
+        ]
+      },
+      "expect": {
+        "error": null,
+        "status": "partial",
+        "results": [
+          [
+            "https://a.com/",
+            "ok"
+          ],
+          [
+            "https://b.com/",
+            "invalid_url"
+          ],
+          [
+            "ftp://files.example.com/x",
+            "invalid_url"
+          ]
+        ]
+      }
+    },
+    {
+      "name": "when the server read nothing and one URL was refused locally the call is failed",
+      "urls": [
+        "https://a.com/",
+        "file:///etc/passwd"
+      ],
+      "sent": [
+        "https://a.com/"
+      ],
+      "server": {
+        "id": "fch_x",
+        "status": "failed",
+        "results": [
+          {
+            "url": "https://a.com/",
+            "status": "invalid_url",
+            "error": {
+              "status": 400,
+              "error": "bad"
+            }
+          }
+        ]
+      },
+      "expect": {
+        "error": null,
+        "status": "failed",
+        "results": [
+          [
+            "https://a.com/",
+            "invalid_url"
+          ],
+          [
+            "file:///etc/passwd",
+            "invalid_url"
+          ]
+        ]
+      }
+    },
+    {
+      "name": "every URL refused raises and sends nothing",
+      "urls": [
+        "http://localhost/",
+        "ftp://x.example.com/"
+      ],
+      "sent": null,
+      "server": null,
+      "expect": {
+        "error": "invalid_request",
+        "status": null,
+        "results": null
+      }
+    },
+    {
+      "name": "an empty string in a batch raises and sends nothing",
+      "urls": [
+        "https://a.com/",
+        ""
+      ],
+      "sent": null,
+      "server": null,
+      "expect": {
+        "error": "invalid_request",
+        "status": null,
+        "results": null
+      }
+    },
+    {
+      "name": "a control character in a batch raises and sends nothing",
+      "urls": [
+        "https://a.com/",
+        "https://b.com/\u0000"
+      ],
+      "sent": null,
+      "server": null,
+      "expect": {
+        "error": "invalid_request",
+        "status": null,
+        "results": null
+      }
+    },
+    {
+      "name": "a non-string in a batch raises and sends nothing",
+      "urls": [
+        "https://a.com/",
+        5
+      ],
+      "sent": null,
+      "server": null,
+      "skip": {
+        "go": "Go's types cannot hold a number among URLs",
+        "rust": "Rust's types cannot hold a number among URLs"
+      },
+      "expect": {
+        "error": "invalid_request",
+        "status": null,
+        "results": null
+      }
+    }
+  ]
+}

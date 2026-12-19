@@ -62,6 +62,14 @@ interface HeaderOptionCase {
 
 interface Fixture {
   fetch_url: { name: string; url: string; allowed: boolean }[];
+  fetch_batch: {
+    name: string;
+    urls: Json[];
+    sent: string[] | null;
+    server: Json;
+    skip?: Record<string, string>;
+    expect: { error: string | null; status: string | null; results: [string, string][] | null };
+  }[];
   base_url: { name: string; base_url: string; valid: boolean }[];
   retry_after: { now: string; cases: { name: string; value: string; seconds: number | null }[] };
   retry: (Reply & {
@@ -255,6 +263,33 @@ describe("fetch targets", () => {
   });
 });
 
+describe("fetch batches", () => {
+  const cases = FIXTURE.fetch_batch.filter((c) => !("typescript" in (c.skip ?? {})));
+  it.each(cases.map((c) => [c.name, c] as const))("%s", async (_name, c) => {
+    const reply: Reply = { status: 200, headers: {}, body: JSON.stringify(c.server) };
+    const outcome = await call([reply], { maxRetries: 0 }, (client) =>
+      client.fetch(c.urls as unknown as string[]),
+    );
+    if (c.sent === null) {
+      expect(outcome.requests).toHaveLength(0);
+    } else {
+      expect(outcome.requests).toHaveLength(1);
+      expect(JSON.parse(String(outcome.requests[0]!.init.body)).urls).toEqual(c.sent);
+    }
+    if (c.expect.error !== null) {
+      expect(outcome.error).toBeInstanceOf(KeenableInvalidRequestError);
+      return;
+    }
+    expect(outcome.error).toBeUndefined();
+    const r = outcome.result as FetchResponse;
+    expect(r.status).toBe(c.expect.status);
+    expect(r.results.map((p) => [p.url, p.status])).toEqual(c.expect.results);
+    for (const p of r.results) {
+      if (!c.sent?.includes(p.url)) expect(p.id).toBeUndefined();
+    }
+  });
+});
+
 describe("base URLs", () => {
   it.each(FIXTURE.base_url.map((c) => [c.name, c] as const))("%s", (_name, c) => {
     const build = () => new Keenable({ baseUrl: c.base_url, fetch: globalThis.fetch });
@@ -391,7 +426,7 @@ describe("success bodies", () => {
       mode: r.mode ?? null,
       request_id: r.requestId ?? null,
       id: r.id ?? null,
-      results: r.results.map((x) => ({
+      results: r.results.map((x, i) => ({
         title: x.title,
         url: x.url,
         snippet: x.snippet,
@@ -399,6 +434,7 @@ describe("success bodies", () => {
         published_at: x.publishedAt ?? null,
         acquired_at: x.acquiredAt ?? null,
         id: x.id ?? null,
+        ...("images" in ((c.expect.results as Record<string, Json>[])[i] ?? {}) && { images: x.images ?? null }),
       })),
       warnings: r.warnings.map((w) => ({ code: w.code, path: w.path, message: w.message })),
       usage: r.usage
@@ -445,6 +481,14 @@ describe("billing", () => {
         unit_price: money(p.unitPrice),
         list_unit_price: p.listUnitPrice ? money(p.listUnitPrice) : null,
         source: p.source ?? null,
+        ...(p.variants.length > 0 && {
+          variants: p.variants.map((v) => ({
+            snippets: v.snippets,
+            data_policy: v.dataPolicy,
+            unit_price: money(v.unitPrice),
+            source: v.source,
+          })),
+        }),
       })),
       account: b.account && {
         balance: {
