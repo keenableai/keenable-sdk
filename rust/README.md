@@ -104,6 +104,7 @@ for result in &results {
 | `acquired_after` / `acquired_before` | Filter by when Keenable indexed the page |
 | `snippet_max_length` | Cap the page text returned per result, 180 to 10000 characters |
 | `max_results` | How many results to return, 1 to 50. The API default is 10 |
+| `max_images` | How many images to return for each result, 0 to 25, in `result.images` (`url`, `alt`). `None` sends nothing. Every result also has `image` (its `og:image`) and `favicon`; a blank value reads as `None` |
 | `query_time` | Search the index as it stood at that moment (`YYYY-MM-DD`, ISO 8601, or `"7d"`); not a recency filter |
 | `objective` | Strongly encouraged: always fill this in. Write 2-3 natural sentences, with no field labels and no line breaks, that cover: the facts, figures, dates or names a useful page would state (only ones you actually know; never guess); task context the query does not state (who, where, when, eligibility, date window); which kinds of sources count or must be excluded; what is already established from earlier steps; and what is still unknown. Do not paste the conversation. At most 1,000 characters. |
 | `disable_cards` | `true` returns ordinary web pages in place of Keenable's cards. Works in `"pro"` and `"realtime"` modes; with `mode` unset, the organization's default mode must be `"pro"` or `"realtime"`, so set `mode` explicitly to be sure. |
@@ -189,13 +190,15 @@ search; it is sent as the `X-Keenable-Session-Id` header. `client_model` names
 the model making the call, as on search; it is sent as the
 `X-Keenable-Client-Model` header.
 
+A page has `status` (`ok`; `invalid_url`, `no_content` or `failed` when `error` is set) and the response has `status` (`ok`, `partial` or `failed`). `page.warnings` (`code`, `path`, `message`) is empty unless `prompt` did not run in full: `prompt_input_truncated` or `prompt_answer_truncated`.
+
 A search or fetch response has its own `id`, such as
 `srh_pawn-sip-vector-sad-agua-bower-low-kou` (`fch_` for a fetch), a different
 value from `request_id`. Each search result and page has `id`, that id, a dot
 and its position from 1 (`srh_pawn-sip-vector-sad-agua-bower-low-kou.1`); a
 failed page has one too.
 
-Internal hosts and private addresses are refused before a request is sent:
+With one URL, an internal host or private address is refused before a request is sent. In a batch, such a URL is sent and the API marks that entry `invalid_url` (not read, not billed) while it reads the rest; the call fails locally only when every URL is refused. The refused ranges are:
 `localhost` and names under `.localhost`, `metadata.google.internal`, and IP
 addresses in private, loopback, link-local, carrier-grade NAT, documentation,
 benchmarking, multicast and reserved ranges, however the address is spelled.
@@ -218,7 +221,7 @@ read-only and free, with or without a key. Without one, `prices` are the public
 list prices and `account` is `None`. With one, `prices` are your
 organization's (with `list_unit_price` and `source`, `"list"` or
 `"contract"`), and `account` holds the available balance and `billing_url`,
-the console page for adding funds. Amounts are numbers in US dollars
+the console page for adding funds. On a search SKU whose price depends on snippets or zero data retention, `price.variants` lists one `BillingPriceVariant` (`snippets`, `data_policy` `"standard"` or `"zdr"`, `unit_price`, `source`) for each combination; it is empty otherwise. Amounts are numbers in US dollars
 (`Money::amount`, an `f64` such as `0.004`, up to nine decimal places,
 negative for an account in debt). `Money::amount_decimal` is the same amount
 as an exact decimal string (`"0.004"`); add amounts with it (with a decimal
@@ -434,8 +437,8 @@ field; one that breaks a rule returns `Error::Api` with status 400, code
 | Method on `client.monitors()` | What it does |
 |---|---|
 | `create(&LiveCreateParams, key)` / `create_many(&[LiveCreateParams], key)` | Make one monitor / up to 500 at once, all or none |
-| `list(&MonitorListParams)` / `list_all(&MonitorListParams)` | One page of monitors / a `LivePager` over all of them; status `deleted` lists the deleted ones |
-| `get(id)`, `update(id, Map)` | Read; change only the fields in the map (`"schedule"`, `"snippet_max_length"`, ...) |
+| `list(&MonitorListParams)` / `list_all(&MonitorListParams)` | One page of monitors / a `LivePager` over all of them; status `deleted` lists the deleted ones; `activity: true` adds `list.page_activity` (per monitor: `deliveries_7d`, `last_matches`, `days`) and, on the first page, `list.activity` (the organization's totals) |
+| `get(id)`, `get_with(id, &LiveGetParams)`, `update(id, Map)` | Read (with `activity: true`, `monitor.activity` has the counts over the past seven days and `days`, the last 14 UTC days); change only the fields in the map (`"schedule"`, `"snippet_max_length"`, ...) |
 | `pause(id)`, `resume(id)`, `trigger(id)` | Stop and start deliveries; deliver now |
 | `delete(id)`, `restore(id)` | Delete (the monitor comes back with status `deleted`, `deleted_at` and `restorable_until`); bring it back within 30 days |
 | `update_many(selector, changes)`, `delete_many(selector)` | Change or delete the monitors a selector names: `{"ids": [...]}` or `{"filter": {"status", "name", "metadata"}}` |

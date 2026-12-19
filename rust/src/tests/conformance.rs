@@ -452,6 +452,15 @@ async fn billing() {
                 (Ok(b), None) => {
                     let mut got = serde_json::to_value(&b).unwrap();
                     let request_id = got.as_object_mut().unwrap().remove("request_id");
+                    for price in got["prices"].as_array_mut().unwrap() {
+                        let price = price.as_object_mut().unwrap();
+                        if price
+                            .get("variants")
+                            .is_some_and(|v| v == &serde_json::json!([]))
+                        {
+                            price.remove("variants");
+                        }
+                    }
                     (as_floats(&got) != as_floats(&want["billing"])
                         || request_id.as_ref() != Some(&want["request_id"]))
                     .then(|| format!("got {got} with request id {request_id:?}"))
@@ -729,6 +738,7 @@ async fn search_body() {
                 "snippet_max_length" => opts.snippet_max_length = v.as_u64().map(|n| n as u32),
                 "max_results" => opts.max_results = v.as_u64().map(|n| n as u32),
                 "disable_cards" => opts.disable_cards = v.as_bool().unwrap(),
+                "max_images" => opts.max_images = v.as_u64().map(|n| n as u32),
                 "moderation" => opts.moderation = opt_string(v),
                 other => failures.push(format!("{}: no Rust mapping for {other}", name(case))),
             }

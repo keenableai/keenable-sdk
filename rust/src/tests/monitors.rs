@@ -7,7 +7,7 @@ use serde_json::{json, Value};
 use super::server::{start, Reply, Script};
 use super::*;
 use crate::{
-    BulkFilter, Error, MonitorBulkParams, MonitorCreateParams, MonitorListParams,
+    BulkFilter, Error, LiveGetParams, MonitorBulkParams, MonitorCreateParams, MonitorListParams,
     MonitorPageParams, MonitorPageTarget, MonitorResultsParams, MonitorRunOutputError,
     MonitorScheduleParams, MonitorSearchParams, MonitorUpdateParams, MonitorVersionsParams,
     MonitorWebhookParams,
@@ -1351,4 +1351,125 @@ async fn malformed_replies_keep_the_status_and_advise_on_writes() {
         }
         other => panic!("{:?}", other.map(|_| ())),
     }
+}
+
+fn day(date: &str, deliveries: u64) -> Value {
+    json!({
+        "date": date, "deliveries": deliveries, "results": deliveries * 2,
+        "spend": {"amount": 0.01, "amount_decimal": "0.01", "currency": "usd"}
+    })
+}
+
+#[tokio::test]
+async fn live_list_sends_activity_and_reads_the_counts() {
+    let page = json!({
+        "data": [{"id": "mon_a", "status": "active", "name": "A"}],
+        "has_more": false, "next_cursor": null,
+        "activity": {"active": 3, "empty": 4, "with_matches": 5,
+                     "by_importance": {"regular": 6, "major": 1}},
+        "page_activity": {
+            "mon_a": {"deliveries_7d": 9, "last_matches": null, "days": [day("2026-12-18", 1), "junk", day("2026-12-19", 2)]},
+            "mon_b": {"deliveries_7d": 0, "last_matches": 2}
+        }
+    });
+    let server = start(Script::Replies(vec![ok(200, page)])).await;
+    let client = keyed(&server);
+    let monitors = client.monitors();
+    let list = monitors
+        .list(&MonitorListParams {
+            activity: true,
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    let seen = &server.requests()[0];
+    assert_eq!(seen.path, "/v2/monitors");
+    assert!(seen.query.contains(&("activity".into(), "true".into())));
+    let totals = list.activity.unwrap();
+    assert_eq!(
+        (totals.active, totals.empty, totals.with_matches),
+        (3, 4, 5)
+    );
+    assert_eq!(totals.by_importance["regular"], 6);
+    assert!(totals.days.is_empty());
+    let a = &list.page_activity["mon_a"];
+    assert_eq!((a.deliveries_7d, a.last_matches), (9, None));
+    assert_eq!(a.days.len(), 2);
+    assert_eq!(a.days[1].date, "2026-12-19");
+    assert_eq!((a.days[1].deliveries, a.days[1].results), (2, 4));
+    assert_eq!(a.days[1].spend.amount_decimal, "0.01");
+    let b = &list.page_activity["mon_b"];
+    assert_eq!((b.last_matches, b.days.len()), (Some(2), 0));
+
+    monitors.list(&MonitorListParams::default()).await.unwrap();
+    assert!(server.requests()[1]
+        .query
+        .iter()
+        .all(|(k, _)| k != "activity"));
+}
+
+#[tokio::test]
+async fn live_list_all_keeps_asking_for_activity() {
+    let server = start(Script::Replies(vec![
+        ok(
+            200,
+            json!({"data": [{"id": "mon_a", "status": "active"}], "has_more": true, "next_cursor": "c1"}),
+        ),
+        ok(
+            200,
+            json!({"data": [{"id": "mon_b", "status": "active"}], "has_more": false, "next_cursor": null}),
+        ),
+    ]))
+    .await;
+    let client = keyed(&server);
+    let mut pager = client.monitors().list_all(&MonitorListParams {
+        activity: true,
+        ..Default::default()
+    });
+    while pager.next().await.unwrap().is_some() {}
+    let seen = server.requests();
+    assert_eq!(seen.len(), 2);
+    assert!(seen
+        .iter()
+        .all(|s| s.query.contains(&("activity".into(), "true".into()))));
+}
+
+#[tokio::test]
+async fn live_get_with_activity_reads_the_detail() {
+    let with = json!({
+        "id": "mon_a", "status": "active",
+        "activity": {"active": 1, "empty": 0, "with_matches": 2, "by_importance": {"notable": 2},
+                     "days": [day("2026-12-19", 2)]}
+    });
+    let server = start(Script::Replies(vec![
+        ok(200, with),
+        ok(200, json!({"id": "mon_a", "status": "active"})),
+        ok(
+            200,
+            json!({"id": "mon_a", "status": "active", "activity": {"active": 1, "empty": 0, "with_matches": 0, "by_importance": {}}}),
+        ),
+    ]))
+    .await;
+    let client = keyed(&server);
+    let monitors = client.monitors();
+    let m = monitors
+        .get_with("mon_a", &LiveGetParams { activity: true })
+        .await
+        .unwrap();
+    let seen = server.requests();
+    assert_eq!(seen[0].path, "/v2/monitors/mon_a");
+    assert!(seen[0].query.contains(&("activity".into(), "true".into())));
+    let activity = m.activity.unwrap();
+    assert_eq!((activity.active, activity.with_matches), (1, 2));
+    assert_eq!(activity.days.len(), 1);
+
+    let plain = monitors.get("mon_a").await.unwrap();
+    assert!(plain.activity.is_none());
+    assert!(server.requests()[1].query.is_empty());
+
+    let old = monitors
+        .get_with("mon_a", &LiveGetParams { activity: true })
+        .await
+        .unwrap();
+    assert!(old.activity.unwrap().days.is_empty());
 }

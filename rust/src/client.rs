@@ -154,6 +154,10 @@ pub struct SearchOptions {
     pub snippet_max_length: Option<u32>,
     /// How many results to return, 1 to 50. The API default is 10.
     pub max_results: Option<u32>,
+    /// How many images to return for each result, 0 to 25, in
+    /// `SearchResult::images`. `None` sends nothing and the API returns none.
+    /// `Some(0)` is sent as given.
+    pub max_images: Option<u32>,
     /// Searches the index as it stood at this moment; pages newer than it are
     /// excluded. It sets no lower bound, so it is not a recency filter: use
     /// `published_after` for that. An ISO 8601 datetime, YYYY-MM-DD, or an
@@ -418,6 +422,9 @@ impl Client {
         if let Some(n) = opts.max_results {
             payload.insert("max_results".into(), Value::from(n));
         }
+        if let Some(n) = opts.max_images {
+            payload.insert("max_images".into(), Value::from(n));
+        }
         put(&mut payload, "query_time", &opts.query_time);
         put(&mut payload, "objective", &opts.objective);
         if opts.disable_cards {
@@ -470,8 +477,11 @@ impl Client {
 
     /// Reads pages as markdown with `POST /v1/fetch`. `results[i]` is for
     /// `urls[i]`: a [`Page`](crate::Page), with `error` set when that URL
-    /// failed. Internal hosts and private addresses are refused here, before
-    /// a request is sent.
+    /// failed. For a single URL, an internal host or private address is
+    /// refused here, before a request is sent. In a batch, such a URL is sent
+    /// and the API marks that entry `invalid_url` (not read, not billed) while
+    /// it reads the rest; the call fails locally only when every URL is
+    /// refused.
     pub async fn fetch<I>(&self, urls: I) -> Result<FetchResponse>
     where
         I: IntoIterator,
@@ -488,8 +498,16 @@ impl Client {
         I::Item: AsRef<str>,
     {
         let urls: Vec<String> = urls.into_iter().map(|u| u.as_ref().to_string()).collect();
+        let mut first_refusal = None;
+        let mut refused = 0;
         for url in &urls {
-            reject_private_fetch_target(url)?;
+            if let Err(e) = reject_private_fetch_target(url) {
+                refused += 1;
+                first_refusal.get_or_insert(e);
+            }
+        }
+        if let Some(e) = first_refusal.filter(|_| refused == urls.len()) {
+            return Err(e);
         }
         let request = with_session_id(
             &opts.request,
@@ -552,6 +570,7 @@ impl Client {
             results,
             request_id: non_blank(data.get("request_id")).or(id),
             id: non_blank(data.get("id")),
+            status: non_blank(data.get("status")),
             raw: data,
         })
     }
