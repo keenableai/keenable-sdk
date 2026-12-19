@@ -21,7 +21,6 @@ describe("VERSION", () => {
   it("in the built package equals the version in package.json", async () => {
     await build({
       config: join(root, "tsup.config.ts"),
-      entry: [join(root, "src/index.ts")],
       format: ["esm"],
       outDir: out,
       sourcemap: false,
