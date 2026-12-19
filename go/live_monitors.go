@@ -175,9 +175,6 @@ type LiveMonitor struct {
 	UpdatedAt        string            `json:"updated_at"`
 	DeletedAt        *string           `json:"deleted_at"`
 	RestorableUntil  *string           `json:"restorable_until"`
-	// Activity is the monitor's counts over the past seven days and its last
-	// 14 days. Only from [LiveMonitorsService.GetWithOptions] with Activity
-	// set; nil otherwise.
 	Activity  *LiveActivity `json:"activity,omitempty"`
 	RequestID string        `json:"-"`
 }
