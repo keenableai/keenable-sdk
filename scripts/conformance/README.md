@@ -90,9 +90,23 @@ until it, rounded up and at least 0. Both kinds are capped at a year.
 
 ## Retries (`retry`)
 
-The API's boolean `retryable` decides when present. Otherwise 408, 429 and 5xx
-are retried. A retried error waits its Retry-After when it has one, unless that
-is over 60 seconds (then the error is raised at once), else exponential backoff.
+Two kinds of error are never retried, even when the API marks them
+`retryable`:
+
+- an error whose type is `target_error`, other than `target_timeout`. The type
+  is the error's parsed `type`: the body's when it sent one, else the type the
+  SDK derives from the code and status (see `derivedType` in
+  `scripts/error-contract/sync.ts`), so `page_not_found` and
+  `content_not_extracted` count too. The API has already tried the site, and a
+  site that is down or answered 429 gains nothing from more reads;
+- a code that starts with `payment_`. These SDKs cannot pay, and an x402
+  payment may already have settled.
+
+The error keeps the API's `retryable`, so the caller can still try again later.
+For any other error the API's boolean `retryable` decides when present.
+Otherwise 408, 429 and 5xx are retried. A retried error waits its Retry-After
+when it has one, unless that is over 60 seconds (then the error is raised at
+once), else exponential backoff.
 Connection errors and timeouts are retried. A 3xx is never followed, whatever
 the host, and becomes a connection error that is not retried: the request is
 sent once, to the configured host, and the key goes nowhere else. This holds

@@ -6,7 +6,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use regex::Regex;
 
-use crate::error::Error;
+use crate::error::{types, ApiError, Error};
 
 const INITIAL_RETRY_DELAY: Duration = Duration::from_millis(500);
 const MAX_RETRY_DELAY: Duration = Duration::from_secs(8);
@@ -28,12 +28,30 @@ pub(crate) fn backoff(retry: u32, jitter: f64) -> Duration {
     base.mul_f64(1.0 - 0.25 * jitter)
 }
 
+/// An error the SDK does not retry, even when the API marks it retryable. A
+/// target error other than `target_timeout`: the API has already tried the
+/// site, and a site that is down or answered 429 gains nothing from more
+/// reads. A `payment_*` error: this SDK cannot pay, and an x402 payment may
+/// already have settled. The error keeps the API's `retryable`.
+fn never_retried(api: &ApiError) -> bool {
+    let code = api.code.as_deref().unwrap_or("");
+    if code.starts_with("payment_") {
+        return true;
+    }
+    api.error_type == types::TARGET_ERROR && code != "target_timeout"
+}
+
 /// How long to wait before retrying after `err`, or `None` when it should not
-/// be retried. The API's `retryable` decides when it sent one; otherwise
-/// 408, 429 and 5xx are retried, and so are network failures and timeouts. A
-/// Retry-After over a minute is not waited out. A redirect is never retried.
+/// be retried. A target error other than `target_timeout` and a `payment_*`
+/// error never are (`never_retried`). Otherwise the API's `retryable` decides
+/// when it sent one; else 408, 429 and 5xx are retried, and so are network
+/// failures and timeouts. A Retry-After over a minute is not waited out. A
+/// redirect is never retried.
 pub(crate) fn retry_delay(err: &Error, retry: u32, jitter: f64) -> Option<Duration> {
     if let Some(api) = err.api_error() {
+        if never_retried(api) {
+            return None;
+        }
         let status = api.status_code;
         let retryable = api
             .retryable
