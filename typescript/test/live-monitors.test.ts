@@ -386,3 +386,112 @@ it("reports the response's own 2xx status and the body's request id on a malform
     expect(err.requestId).toBe("req-body");
   }
 });
+
+const money = (amount_decimal: string) => ({ amount: Number(amount_decimal), amount_decimal, currency: "USD" });
+const row = (id: string) => ({ ...monitor, id });
+
+function recording(reply: (url: string) => unknown) {
+  const urls: string[] = [];
+  const client = new Keenable({
+    apiKey: "test",
+    fetch: async url => {
+      urls.push(String(url));
+      return Response.json(reply(String(url)));
+    },
+  });
+  return { client, urls };
+}
+
+it("list sends activity=true only when asked and reads pageActivity by monitor id", async () => {
+  const body = {
+    data: [row("mon_1"), row("mon_2")],
+    has_more: false,
+    activity: { active: 2, empty: 1, with_matches: 3, by_importance: { notable: 2 } },
+    page_activity: {
+      mon_1: {
+        deliveries_7d: 4,
+        last_matches: 2,
+        days: [{ date: "2026-12-07", deliveries: 1, results: 2, spend: money("0.0300") }],
+      },
+      mon_2: { deliveries_7d: 0, last_matches: null },
+    },
+  };
+  const on = recording(() => body);
+  const page = await on.client.monitors.list({ activity: true });
+  expect(new URL(on.urls[0]!).searchParams.get("activity")).toBe("true");
+  expect(page.activity).toMatchObject({ active: 2, empty: 1, withMatches: 3, byImportance: { notable: 2 } });
+  expect(page.pageActivity?.mon_1?.deliveries7d).toBe(4);
+  expect(page.pageActivity?.mon_1?.lastMatches).toBe(2);
+  expect(page.pageActivity?.mon_1?.days).toHaveLength(1);
+  expect(page.pageActivity?.mon_1?.days?.[0]?.spend).toMatchObject({ amountDecimal: "0.0300", currency: "USD" });
+  expect(page.pageActivity?.mon_2?.lastMatches).toBeNull();
+  expect(page.pageActivity?.mon_2?.days).toBeUndefined();
+
+  const off = recording(() => ({ data: [row("mon_1")], has_more: false }));
+  const plain = await off.client.monitors.list();
+  expect(new URL(off.urls[0]!).searchParams.has("activity")).toBe(false);
+  expect(plain.activity).toBeUndefined();
+  expect(plain.pageActivity).toBeUndefined();
+  await off.client.monitors.list({ activity: false });
+  expect(new URL(off.urls[1]!).searchParams.has("activity")).toBe(false);
+});
+
+it("get sends activity=true only when asked and decodes days; an older response has none", async () => {
+  const on = recording(() => ({
+    ...row("mon_1"),
+    activity: {
+      active: 1,
+      empty: 0,
+      with_matches: 2,
+      by_importance: { critical: 1 },
+      days: [{ date: "2026-12-07", deliveries: 2, results: 3, spend: money("1.5000") }],
+    },
+  }));
+  const found = await on.client.monitors.get("mon_1", { activity: true });
+  expect(new URL(on.urls[0]!).searchParams.get("activity")).toBe("true");
+  expect(found.activity?.withMatches).toBe(2);
+  expect(found.activity?.days?.[0]?.spend).toMatchObject({ amountDecimal: "1.5000", currency: "USD" });
+
+  const older = recording(() => ({
+    ...row("mon_1"),
+    activity: { active: 1, empty: 0, with_matches: 0, by_importance: {} },
+  }));
+  const old = await older.client.monitors.get("mon_1", { activity: true });
+  expect(old.activity?.days).toBeUndefined();
+
+  const off = recording(() => row("mon_1"));
+  const plain = await off.client.monitors.get("mon_1");
+  expect(new URL(off.urls[0]!).searchParams.has("activity")).toBe(false);
+  expect(plain.activity).toBeUndefined();
+});
+
+it("list with an older response (no days) gives no days", async () => {
+  const { client } = recording(() => ({
+    data: [row("mon_1")],
+    has_more: false,
+    page_activity: { mon_1: { deliveries_7d: 1, last_matches: 0 } },
+  }));
+  const page = await client.monitors.list({ activity: true });
+  expect(page.pageActivity?.mon_1).toEqual({ deliveries7d: 1, lastMatches: 0 });
+});
+
+it("listAll with activity sends it on every page and yields only monitors", async () => {
+  const { client, urls } = recording(url => {
+    const second = new URL(url).searchParams.get("cursor") === "c1";
+    return {
+      data: [row(second ? "mon_2" : "mon_1")],
+      has_more: !second,
+      next_cursor: second ? null : "c1",
+      page_activity: { [second ? "mon_2" : "mon_1"]: { deliveries_7d: 1, last_matches: null } },
+    };
+  });
+  const seen: Record<string, unknown>[] = [];
+  for await (const m of client.monitors.listAll({ activity: true })) seen.push(m as unknown as Record<string, unknown>);
+  expect(seen.map(m => m.id)).toEqual(["mon_1", "mon_2"]);
+  expect(urls).toHaveLength(2);
+  for (const u of urls) expect(new URL(u).searchParams.get("activity")).toBe("true");
+  for (const m of seen) {
+    expect(m.activity).toBeUndefined();
+    expect(m.pageActivity).toBeUndefined();
+  }
+});

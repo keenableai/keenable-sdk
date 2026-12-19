@@ -424,7 +424,7 @@ class SearchResult:
             raw=data,
             image=_str_or_none(data.get("image")),
             favicon=_str_or_none(data.get("favicon")),
-            images=_dicts(data.get("images")),
+            images=_search_images(data.get("images")),
             id=_str_or_none(data.get("id")),
         )
 
@@ -645,6 +645,16 @@ def _dicts(value: object) -> list[JSONObject] | None:
     if not isinstance(value, list):
         return None
     return [item for item in value if isinstance(item, dict)]
+
+
+def _search_images(value: object) -> list[JSONObject] | None:
+    if not isinstance(value, list):
+        return None
+    return [
+        {"url": url, "alt": _str_or_none(item.get("alt"))}
+        for item in value
+        if isinstance(item, dict) and (url := _str_or_none(item.get("url")))
+    ]
 
 
 def _dict_or_none(value: object) -> JSONObject | None:

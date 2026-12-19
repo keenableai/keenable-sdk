@@ -2,6 +2,7 @@ package keenable_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"reflect"
 	"testing"
@@ -236,5 +237,16 @@ func TestLiveMonitorsGetWithActivity(t *testing.T) {
 	}
 	if _, ok := (*seen)[2].Query["activity"]; ok {
 		t.Fatalf("activity sent by default: %v", (*seen)[2].Query)
+	}
+}
+
+func TestLiveActivityDayFillsAmountDecimal(t *testing.T) {
+	var day keenable.LiveActivityDay
+	body := `{"date":"2026-12-17","deliveries":2,"results":3,"spend":{"amount":0.012,"currency":"usd"}}`
+	if err := json.Unmarshal([]byte(body), &day); err != nil {
+		t.Fatal(err)
+	}
+	if day.Spend.AmountDecimal != "0.012" || day.Spend.Currency != "usd" || day.Results != 3 {
+		t.Fatalf("got %+v", day)
 	}
 }

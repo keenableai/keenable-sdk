@@ -608,10 +608,10 @@ function toSearchResult(data: Record<string, unknown>): SearchResult {
     image: nonEmpty(data.image),
     favicon: nonEmpty(data.favicon),
     images: Array.isArray(data.images)
-      ? data.images.filter(isRecord).map((entry) => ({
-          url: text(entry.url),
-          alt: nonEmpty(entry.alt) ?? null,
-        }))
+      ? data.images.filter(isRecord).flatMap((entry) => {
+          const url = nonEmpty(entry.url);
+          return url ? [{ url, alt: nonEmpty(entry.alt) ?? null }] : [];
+        })
       : undefined,
     raw: data,
   };

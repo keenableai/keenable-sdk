@@ -221,6 +221,27 @@ type LiveActivityDay struct {
 	Spend Money `json:"spend"`
 }
 
+// UnmarshalJSON reads the spend as [Money] is read elsewhere: a missing
+// amount_decimal is filled in from the amount.
+func (d *LiveActivityDay) UnmarshalJSON(data []byte) error {
+	var wire struct {
+		Date       string `json:"date"`
+		Deliveries int    `json:"deliveries"`
+		Results    int    `json:"results"`
+		Spend      any    `json:"spend"`
+	}
+	if err := json.Unmarshal(data, &wire); err != nil {
+		return err
+	}
+	*d = LiveActivityDay{
+		Date:       wire.Date,
+		Deliveries: wire.Deliveries,
+		Results:    wire.Results,
+		Spend:      moneyFromJSON(wire.Spend),
+	}
+	return nil
+}
+
 // LiveGetParams are the arguments to [LiveMonitorsService.GetWithOptions].
 type LiveGetParams struct {
 	// RequestOptions holds this call's timeout, retry budget and headers.

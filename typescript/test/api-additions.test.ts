@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { Keenable, KeenableInvalidRequestError, KeenableRateLimitError } from "../src/index.js";
 
@@ -19,6 +19,10 @@ function scripted(reply: () => Response) {
   });
   return { client, seen };
 }
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 describe("fetch page fields", () => {
   it("reads warnings, status and acquiredAt", async () => {
@@ -184,9 +188,16 @@ describe("keyless_monthly_budget_exhausted", () => {
         { "Retry-After": "345600" },
       ),
     );
-    const started = Date.now();
-    const error = await client.search("q").catch((e: unknown) => e);
-    expect(Date.now() - started).toBeLessThan(1000);
+    const deadlineMs = 123_456;
+    const waits: number[] = [];
+    const real = globalThis.setTimeout;
+    vi.spyOn(globalThis, "setTimeout").mockImplementation(((fn: () => void, ms?: number) => {
+      if (ms === deadlineMs) return real(fn, ms);
+      waits.push(ms ?? 0);
+      return real(fn, 0);
+    }) as typeof setTimeout);
+    const error = await client.search("q", { timeoutMs: deadlineMs }).catch((e: unknown) => e);
+    expect(waits).toEqual([]);
     expect(seen).toHaveLength(1);
     expect(error).toBeInstanceOf(KeenableRateLimitError);
     const rate = error as KeenableRateLimitError;

@@ -328,3 +328,21 @@ def test_keyless_monthly_budget_exhausted_raises_at_once(
     with pytest.raises(KeenableRateLimitError):
         keenable.fetch("https://example.com")
     assert len(seen) == 2 and waits == []
+
+
+def test_search_images_keep_only_entries_with_a_url() -> None:
+    from keenable.models import SearchResult
+
+    result = SearchResult._from_json(
+        {
+            "title": "t",
+            "url": "https://e.com/",
+            "images": [
+                {"alt": "cover"},
+                {"url": "https://e.com/c.png"},
+                {"url": " "},
+                3,
+            ],
+        }
+    )
+    assert result.images == [{"url": "https://e.com/c.png", "alt": None}]
