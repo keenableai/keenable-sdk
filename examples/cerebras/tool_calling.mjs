@@ -34,28 +34,32 @@ const messages = [
 
 // TOOLS holds OpenAI-compatible definitions for keenable_search and
 // keenable_fetch, so they go straight into the request.
-const MAX_ROUNDS = 8; // stop a model that keeps calling tools
+const MAX_TOOL_ROUNDS = 8; // stop a model that keeps calling tools
 
-let answered = false;
-for (let round = 0; round < MAX_ROUNDS; round++) {
+for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
+  // After the last tool round, ask once more with tool_choice "none", so the
+  // model answers from what its tool calls found.
+  const toolChoice = round < MAX_TOOL_ROUNDS ? 'auto' : 'none';
   const completion = await cerebras.chat.completions.create({
     model: MODEL,
     messages,
     tools: TOOLS,
+    tool_choice: toolChoice,
   });
   const choice = completion.choices[0];
   const message = choice.message;
 
-  if (!message.tool_calls?.length) {
-    // "stop" is a finished answer; "length" means it was cut off.
-    if (choice.finish_reason !== 'stop') console.log(`[finish_reason: ${choice.finish_reason}]`);
+  // Any finish but "stop" or "tool_calls", such as "length", means the turn
+  // was cut off: a tool call in it may be half written, so run none of them.
+  const finished = choice.finish_reason === 'stop' || choice.finish_reason === 'tool_calls';
+  if (!finished || !message.tool_calls?.length || toolChoice === 'none') {
+    if (!finished) console.log(`[finish_reason: ${choice.finish_reason}]`);
     console.log(message.content);
-    answered = true;
     break;
   }
 
   messages.push(message);
-  for (const call of message.tool_calls) {
+  for (const call of message.tool_calls ?? []) {
     let output;
     try {
       output = await runToolCall(keenable, call.function.name, call.function.arguments);
@@ -68,4 +72,3 @@ for (let round = 0; round < MAX_ROUNDS; round++) {
     messages.push({ role: 'tool', tool_call_id: call.id, content: output });
   }
 }
-if (!answered) console.log(`[stopped after ${MAX_ROUNDS} rounds of tool calls]`);

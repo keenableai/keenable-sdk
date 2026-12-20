@@ -31,25 +31,29 @@ messages = [
 
 # TOOLS holds OpenAI-compatible definitions for keenable_search and
 # keenable_fetch, so they go straight into the request.
-MAX_ROUNDS = 8  # stop a model that keeps calling tools
+MAX_TOOL_ROUNDS = 8  # stop a model that keeps calling tools
 
-for _ in range(MAX_ROUNDS):
+for round_ in range(MAX_TOOL_ROUNDS + 1):
+    # After the last tool round, ask once more with tool_choice "none", so the
+    # model answers from what its tool calls found.
+    tool_choice = "auto" if round_ < MAX_TOOL_ROUNDS else "none"
     completion = cerebras.chat.completions.create(
-        model=MODEL, messages=messages, tools=TOOLS
+        model=MODEL, messages=messages, tools=TOOLS, tool_choice=tool_choice
     )
     choice = completion.choices[0]
     message = choice.message
-    tool_calls = getattr(message, "tool_calls", None)
 
-    if not tool_calls:
-        # "stop" is a finished answer; "length" means it was cut off.
-        if choice.finish_reason != "stop":
+    # Any finish but "stop" or "tool_calls", such as "length", means the turn
+    # was cut off: a tool call in it may be half written, so run none of them.
+    finished = choice.finish_reason in ("stop", "tool_calls")
+    if not finished or not message.tool_calls or tool_choice == "none":
+        if not finished:
             print(f"[finish_reason: {choice.finish_reason}]")
         print(message.content)
         break
 
     messages.append(message.model_dump())
-    for call in tool_calls:
+    for call in message.tool_calls:
         try:
             output = run_tool_call(
                 keenable, call.function.name, call.function.arguments
@@ -62,5 +66,3 @@ for _ in range(MAX_ROUNDS):
         messages.append(
             {"role": "tool", "tool_call_id": call.id, "content": output}
         )
-else:
-    print(f"[stopped after {MAX_ROUNDS} rounds of tool calls]")

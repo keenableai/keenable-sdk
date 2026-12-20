@@ -401,13 +401,25 @@ else its `error`, else `the page could not be read`. Then, when any is set,
 that are set, in that order. Then ` Fix: <fix>` when the error has a `fix`.
 
 A URL that was sent but has no entry in the API's `results` is the block
-`[n] <url> - failed: the Keenable API returned no result for the URL`.
+`[n] <url> - failed: the Keenable API returned no result for the URL`. Entries
+are matched to URLs by their position in the API's `results` list: an entry
+that is not an object (`null`, say) leaves its URL without a page, and never
+moves a later page into its slot.
+
+The runner works on a copy of the model's URL list, taken once, for the policy,
+the request and the numbering, so a caller changing its list while the call is
+out changes nothing.
 
 `allowUrl` / `allow_url` / `AllowURL` (the host's URL policy) is asked about each
 URL before sending. A refused URL is not sent and keeps its number:
 `[n] <url> - failed: the host's URL policy does not allow this URL (code: url_not_allowed, retryable: false)`.
 When every URL is refused, nothing is sent and the call raises the invalid-request
-error, like a call with no URLs.
+error, like a call with no URLs. Before asking the policy, the runner checks the
+whole list as `fetch()` would (`fetch_batch`): any URL that breaks rule 1 (not a
+string, empty, a control character, surrounding space), or more URLs than the
+API takes (20 with a key, 10 without), raises the invalid-request error with
+nothing sent and the policy not asked. Otherwise a refused entry could hide a
+mistake in the call, and only the allowed URLs would reach the API's count.
 
 A `keenable_search` call can reach a site too: when its query is a single URL and
 `exclude_domains` is empty, the API fetches that page instead of searching
@@ -462,7 +474,8 @@ order, leaving out the ones that are unset:
   error its `body` (the API's own message), else its `error` title, else the
   error's message; otherwise the error's own message
   (in Go and Rust, without the ` (<code>)` suffix their error text adds).
-- `status`: an API error's HTTP status.
+- `status`: an API error's HTTP status; left out for a failed page whose error
+  has no status (never `0`).
 - `retryable`: whether sending the request again can succeed, after waiting
   `retry_after_seconds` when it is set (however long: the client's 60-second
   cap on waiting is about blocking the caller, not about whether a retry
@@ -473,8 +486,9 @@ order, leaving out the ones that are unset:
   target error too. Else an API error's
   `retryable`, else 408, 429 and 5xx are retryable; a connection error is
   retryable unless it is a refused redirect; the invalid-request error is not.
-- `retry_after_seconds` and `request_id`: an API error's, when set. `fix`: an
-  API error's, when set, except on a 402.
+- `retry_after_seconds` and `request_id`: an API error's, when set; a failed
+  page's error, raised when every URL failed, takes the request id of the
+  fetch response it came in. `fix`: an API error's, when set, except on a 402.
 
 ## Webhook verification (`webhook`)
 

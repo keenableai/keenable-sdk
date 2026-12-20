@@ -819,16 +819,26 @@ class FetchResponse:
         cls, data: JSONObject, urls: list[str], request_id: str | None
     ) -> FetchResponse:
         entries = data.get("results")
-        return cls(
+        kept = [
+            (i, entry)
+            for i, entry in enumerate(entries if isinstance(entries, list) else [])
+            if isinstance(entry, dict)
+        ]
+        response = cls(
             results=[
                 Page._from_json(entry, urls[i] if i < len(urls) else "")
-                for i, entry in enumerate(entries if isinstance(entries, list) else [])
-                if isinstance(entry, dict)
+                for i, entry in kept
             ],
             request_id=_str_or_none(data.get("request_id")) or request_id,
             id=_str_or_none(data.get("id")),
             status=_str_or_none(data.get("status")),
         )
+        # Each page's position in the API's results list, for the tool runner:
+        # an entry that is not an object is dropped from ``results`` but must
+        # not move a later page into its URL's slot. Not a dataclass field, so
+        # it stays out of the public shape.
+        object.__setattr__(response, "_entry_positions", [i for i, _ in kept])
+        return response
 
 
 @dataclass

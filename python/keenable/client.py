@@ -392,6 +392,32 @@ class _FetchPayload(_FetchUrls, total=False):
     retrieval: Mapping[str, float]
 
 
+def _check_fetch_string(target: object) -> None:
+    """Rule 1 of a fetch() URL: raise when it is not a string, is empty, or
+    has a control character or surrounding space. A mistake in the call, not
+    in one URL, so a batch with one sends nothing."""
+    if not isinstance(target, str):
+        _reject_private_fetch_target(target)
+        return
+    if target == "":
+        raise KeenableInvalidRequestError("fetch() needs a non-empty URL")
+    if _CONTROL_CHARS.search(target) or target[:1] == " " or target[-1:] == " ":
+        _reject_private_fetch_target(target)
+
+
+def _fetch_url_limit_error(
+    count: int, keyless: bool
+) -> KeenableInvalidRequestError | None:
+    """The error for a fetch() batch longer than the API takes, or None."""
+    limit = _FETCH_KEYLESS_MAX_URLS if keyless else _FETCH_MAX_URLS
+    if count <= limit:
+        return None
+    return KeenableInvalidRequestError(
+        f"fetch() takes at most {limit} URLs per call"
+        f"{' without an API key' if keyless else ''}, got {count}"
+    )
+
+
 def _fetch_payload(
     urls: str | Iterable[str],
     max_chars: int | None,
@@ -411,13 +437,9 @@ def _fetch_payload(
     targets: list[str] = []
     refusals: dict[int, KeenableInvalidRequestError] = {}
     for index, target in enumerate(listed if isinstance(listed, list) else [listed]):
+        _check_fetch_string(target)
         if not isinstance(target, str):
-            _reject_private_fetch_target(target)
             continue
-        if target == "":
-            raise KeenableInvalidRequestError("fetch() needs a non-empty URL")
-        if _CONTROL_CHARS.search(target) or target[:1] == " " or target[-1:] == " ":
-            _reject_private_fetch_target(target)
         try:
             _reject_private_fetch_target(target)
         except KeenableInvalidRequestError as exc:
@@ -425,12 +447,9 @@ def _fetch_payload(
         targets.append(target)
     if refusals and len(refusals) == len(targets):
         raise refusals[min(refusals)]
-    limit = _FETCH_KEYLESS_MAX_URLS if keyless else _FETCH_MAX_URLS
-    if refusals and len(targets) > limit:
-        raise KeenableInvalidRequestError(
-            f"fetch() takes at most {limit} URLs per call"
-            f"{' without an API key' if keyless else ''}, got {len(targets)}"
-        )
+    too_many = _fetch_url_limit_error(len(targets), keyless)
+    if refusals and too_many is not None:
+        raise too_many
     plan = _FetchPlan(targets, refusals)
     payload: _FetchPayload = {"urls": plan.sent}
     content = {

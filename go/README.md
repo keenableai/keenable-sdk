@@ -379,18 +379,45 @@ other than `target_timeout`, whatever the API sent. A 402 gets the SDK's own mes
 links to billing or checkout pages.
 
 A model with private data in its context could send that data out in a URL it
-asks to fetch. `RunToolCallWith` takes the host's URL policy, asked about each
-URL before anything is sent:
+asks to fetch, in the path as easily as in the query string, to a host someone
+else runs. `RunToolCallWith` takes the host's URL policy, asked about each URL
+before anything is sent. Allow the hosts you trust, rather than trying to spot
+data in a URL:
 
 ```go
+allowed := map[string]bool{"go.dev": true, "pkg.go.dev": true}
+
 content, err := keenable.RunToolCallWith(ctx, client, call.Name, call.Arguments, keenable.ToolCallOptions{
-	AllowURL: func(u string) bool { return !strings.Contains(u, "?") },
+	AllowURL: func(u string) bool {
+		parsed, err := url.Parse(u)
+		if err != nil {
+			return false // not a URL this policy can read
+		}
+		return parsed.Scheme == "https" && allowed[parsed.Hostname()]
+	},
 })
 ```
 
 A refused URL is not fetched and comes back to the model as a failed block
 with code `url_not_allowed`. If every URL is refused, nothing is sent and the
-call returns an `*InvalidRequestError`.
+call returns an `*InvalidRequestError`. Before asking `AllowURL`, the whole list
+is checked as `Fetch` checks it: an empty URL, one with a control character or
+surrounding spaces, or more URLs than the API takes (20 with a key, 10 without)
+returns an `*InvalidRequestError` with nothing sent.
+
+`ToolCallOptions` embeds `RequestOptions`, so a tool call takes the same
+per-call timeout, retry budget and headers as `Search` and `Fetch`. They come
+from your code, never from the model's arguments:
+
+```go
+noRetries := 0
+content, err := keenable.RunToolCallWith(ctx, client, call.Name, call.Arguments, keenable.ToolCallOptions{
+	RequestOptions: keenable.RequestOptions{
+		MaxRetries: &noRetries,
+		Headers:    map[string]string{"X-Trace-Id": traceID},
+	},
+})
+```
 
 A search can reach a site too: when a `keenable_search` query is a single URL
 and `exclude_domains` is empty, the API fetches that page instead of

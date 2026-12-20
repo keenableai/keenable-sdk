@@ -448,6 +448,19 @@ const (
 	fetchKeylessMaxURLs = 10
 )
 
+// checkFetchCount refuses a batch of n URLs over the API's limit: 20 with a
+// key, 10 without.
+func (c *Client) checkFetchCount(n int) error {
+	limit, with := fetchMaxURLs, "with an API key"
+	if c.Keyless() {
+		limit, with = fetchKeylessMaxURLs, "without an API key"
+	}
+	if n > limit {
+		return &InvalidRequestError{msg: fmt.Sprintf("fetch() takes at most %d URLs per call %s, got %d. Split the batch.", limit, with, n)}
+	}
+	return nil
+}
+
 // FetchWithOptions is [Client.Fetch] with the options in [FetchOptions] and
 // per-call settings. opts may be nil.
 func (c *Client) FetchWithOptions(ctx context.Context, urls []string, opts *FetchOptions) (*FetchResponse, error) {
@@ -463,12 +476,8 @@ func (c *Client) FetchWithOptions(ctx context.Context, urls []string, opts *Fetc
 	}
 	sendURLs := urls
 	if len(refused) > 0 {
-		limit, with := fetchMaxURLs, "with an API key"
-		if c.Keyless() {
-			limit, with = fetchKeylessMaxURLs, "without an API key"
-		}
-		if len(urls) > limit {
-			return nil, &InvalidRequestError{msg: fmt.Sprintf("fetch() takes at most %d URLs per call %s, got %d. Split the batch.", limit, with, len(urls))}
+		if err := c.checkFetchCount(len(urls)); err != nil {
+			return nil, err
 		}
 		sendURLs = make([]string, 0, len(urls)-len(refused))
 		for i, u := range urls {

@@ -11,9 +11,13 @@
 
 import {
   asList,
+  checkFetchString,
   DEFAULT_CONTEXT_MAX_CHARS,
+  FETCH_KEYLESS_MAX_URLS,
+  FETCH_MAX_URLS,
   errorDetails,
   type FetchError,
+  type FetchResponse,
   isRetryable,
   type Keenable,
   neverRetried,
@@ -245,7 +249,9 @@ function fetchUrls(args: Record<string, unknown>): string[] {
   ) {
     throw new KeenableInvalidRequestError("keenable_fetch needs 'urls': a list of 1 to 20 URLs");
   }
-  return urls as string[];
+  // A copy, taken once: the policy, the request and the numbering all read
+  // it, so a caller changing its list while the call is out changes nothing.
+  return [...(urls as string[])];
 }
 
 /**
@@ -282,10 +288,12 @@ const PAGE_ERRORS = new WeakSet<KeenableAPIError>();
  * (a code that is not a string is dropped), with `type` derived from the
  * status and code when the page did not send one.
  */
-function pageError(e: FetchError): KeenableAPIError {
+function pageError(e: FetchError, requestId: string | undefined): KeenableAPIError {
   const record = e as unknown as Record<string, unknown>;
   const status = typeof record.status === "number" ? record.status : 0;
   const details = errorDetails(status, record, undefined);
+  // The page came in a fetch response: its request id is the one to report.
+  details.requestId ??= requestId;
   const message = nonEmpty(record.message);
   const error = new KeenableAPIError(
     message ?? details.error ?? `Keenable API error (${status})`,
@@ -334,13 +342,14 @@ function pagesContext(
   urls: string[],
   pages: (Page | typeof REFUSED_URL | undefined)[],
   maxChars: unknown,
+  requestId: string | undefined,
 ): string {
   const fetched = pages.filter((page): page is Page => page !== undefined && page !== REFUSED_URL);
   if (fetched.length === 0) {
     throw new KeenableAPIError("the Keenable API returned no result for the URL", 200);
   }
   const failed = fetched.filter((page) => page.error);
-  if (failed.length === fetched.length && failed[0]?.error) throw pageError(failed[0].error);
+  if (failed.length === fetched.length && failed[0]?.error) throw pageError(failed[0].error, requestId);
   // The API already cut each page to max_chars; leave room for its header.
   // Without max_chars, the default budget is split across the pages.
   const budget =
@@ -367,6 +376,24 @@ function pagesContext(
     .join("\n\n");
 }
 
+/**
+ * One slot per URL sent, by its position in the API's `results` list.
+ * `fetch()` leaves out entries that are not objects, so when pages are
+ * missing they are matched back through the raw list: a `null` entry leaves
+ * its URL without a page instead of moving a later page into its slot.
+ */
+function sentSlots(response: FetchResponse, sent: number): (Page | undefined)[] {
+  if (response.results.length === sent) return response.results;
+  const entries = response.raw?.results;
+  if (!Array.isArray(entries)) return response.results;
+  let next = 0;
+  return entries
+    .slice(0, sent)
+    .map((entry) =>
+      entry !== null && typeof entry === "object" && !Array.isArray(entry) ? response.results[next++] : undefined,
+    );
+}
+
 /** Options for `runToolCall`: transport settings, and the host's URL policy. */
 export interface ToolCallOptions extends RequestOptions {
   /**
@@ -374,6 +401,8 @@ export interface ToolCallOptions extends RequestOptions {
    * sent. Return `false` to refuse it: a refused URL is not fetched and comes
    * back to the model as a failed block with code `url_not_allowed`. Use it to
    * keep a model that has private data in context from sending it out in a URL.
+   * Before it is asked, the whole list is checked as `fetch()` would: a
+   * malformed URL or more URLs than the API takes throws and sends nothing.
    *
    * Also asked about a `keenable_search` query that is a single URL (with or
    * without `https://`, and no `exclude_domains`), since Keenable fetches that
@@ -410,7 +439,16 @@ export async function runToolCall(
   args: unknown,
   options: ToolCallOptions = {},
 ): Promise<string> {
-  const { allowUrl, ...requestOptions } = options;
+  const allowUrl = options.allowUrl;
+  // Read the transport settings rather than spreading options: a spread drops
+  // inherited properties such as a getter on a class, and would pass on any
+  // other field (a `prompt`, a filter) as if the model had asked for it.
+  const requestOptions: RequestOptions = {
+    signal: options.signal,
+    timeoutMs: options.timeoutMs,
+    maxRetries: options.maxRetries,
+    headers: options.headers,
+  };
   const parsed = parseArguments(args);
 
   if (name === "keenable_search") {
@@ -454,6 +492,18 @@ export async function runToolCall(
       if (value !== undefined && value !== null && value !== "") fetchOptions[option] = value;
     }
     const urls = fetchUrls(parsed);
+    if (allowUrl) {
+      // Check the whole list as fetch() would before the policy: a refused
+      // entry must not hide a malformed URL, and the API only counts the URLs
+      // it is sent.
+      urls.forEach((url) => checkFetchString(url));
+      const limit = client.keyless ? FETCH_KEYLESS_MAX_URLS : FETCH_MAX_URLS;
+      if (urls.length > limit) {
+        throw new KeenableInvalidRequestError(
+          `fetch() takes at most ${limit} URLs ${client.keyless ? "without" : "with"} an API key, got ${urls.length}`,
+        );
+      }
+    }
     const allowed = urls.map((url) => !allowUrl || allowUrl(url) === true);
     const send = urls.filter((_, i) => allowed[i]);
     if (send.length === 0) {
@@ -465,9 +515,10 @@ export async function runToolCall(
       ...requestOptions,
       ...fetchOptions,
     } as FetchOptions);
+    const served = sentSlots(response, send.length);
     let next = 0;
-    const pages = urls.map((_, i) => (allowed[i] ? response.results[next++] : REFUSED_URL));
-    return pagesContext(urls, pages, fetchOptions.maxChars);
+    const pages = urls.map((_, i) => (allowed[i] ? served[next++] : REFUSED_URL));
+    return pagesContext(urls, pages, fetchOptions.maxChars, response.requestId);
   }
 
   throw new KeenableInvalidRequestError(`unknown Keenable tool: ${JSON.stringify(name)}`);
@@ -514,7 +565,8 @@ export function toolErrorResult(error: unknown): string {
     } else {
       result.message = payment ? withoutTail(error) : error.body?.trim() || error.error || error.message;
     }
-    result.status = error.statusCode;
+    // A failed page without a status has none: 0 only marks it missing.
+    if (!(PAGE_ERRORS.has(error) && error.statusCode === 0)) result.status = error.statusCode;
     result.retryable = isRetryable(error) && !neverRetried(error);
     if (error.retryAfterSeconds !== undefined) result.retry_after_seconds = error.retryAfterSeconds;
     if (error.fix && !payment) result.fix = error.fix;

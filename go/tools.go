@@ -155,6 +155,10 @@ func newSearchTool() ToolDefinition {
 
 // ToolCallOptions are the host's settings for [RunToolCallWith].
 type ToolCallOptions struct {
+	// RequestOptions holds this call's timeout, retry budget and headers,
+	// sent with the search or fetch the tool call makes. They come from the
+	// host, never from the model's arguments.
+	RequestOptions
 	// AllowURL is asked about each URL a keenable_fetch call names, before
 	// anything is sent. Return false to refuse it: a refused URL is not
 	// fetched and comes back to the model as a failed block with code
@@ -190,7 +194,10 @@ func RunToolCall(ctx context.Context, client *Client, name string, arguments any
 // RunToolCallWith is [RunToolCall] with the host's options, such as
 // [ToolCallOptions.AllowURL]. When AllowURL refuses every URL of a
 // keenable_fetch call, or the URL a keenable_search query would fetch, it
-// returns an [InvalidRequestError] and sends nothing.
+// returns an [InvalidRequestError] and sends nothing. With AllowURL set, the
+// whole URL list is first checked as [Client.FetchWithOptions] checks it (no
+// empty URL, control character or surrounding space, and at most 20 URLs with
+// a key, 10 without) before the policy is asked.
 func RunToolCallWith(ctx context.Context, client *Client, name string, arguments any, opts ToolCallOptions) (string, error) {
 	if client == nil {
 		return "", &InvalidRequestError{msg: "RunToolCall needs a client. Call keenable.New and pass that client."}
@@ -209,6 +216,7 @@ func RunToolCallWith(ctx context.Context, client *Client, name string, arguments
 		if err != nil {
 			return "", err
 		}
+		searchOpts.RequestOptions = opts.RequestOptions
 		if opts.AllowURL != nil && emptyList(searchOpts.excludeDomainsJSON) {
 			if u, ok := fetchedQueryURL(query); ok {
 				// The fetch() target check first, so the policy and the API
@@ -235,8 +243,21 @@ func RunToolCallWith(ctx context.Context, client *Client, name string, arguments
 		if err != nil {
 			return "", err
 		}
+		fetchOpts.RequestOptions = opts.RequestOptions
 		refused := make([]bool, len(urls))
 		send := make([]string, 0, len(urls))
+		if opts.AllowURL != nil {
+			// The whole list first, as Fetch checks it: a refused entry must
+			// not hide a malformed URL, and the API counts only what is sent.
+			for _, u := range urls {
+				if malformedFetchURL(u) {
+					return "", rejectPrivateFetchTarget(u)
+				}
+			}
+			if err := client.checkFetchCount(len(urls)); err != nil {
+				return "", err
+			}
+		}
 		for i, u := range urls {
 			if opts.AllowURL != nil && !opts.AllowURL(u) {
 				refused[i] = true
@@ -251,18 +272,17 @@ func RunToolCallWith(ctx context.Context, client *Client, name string, arguments
 		if err != nil {
 			return "", err
 		}
+		served := sentPages(resp, len(send))
 		pages := make([]*Page, len(urls))
 		next := 0
 		for i := range urls {
 			if refused[i] {
 				continue
 			}
-			if next < len(resp.Results) {
-				pages[i] = &resp.Results[next]
-			}
+			pages[i] = served[next]
 			next++
 		}
-		return pagesContext(urls, refused, pages, fetchOpts.MaxChars)
+		return pagesContext(urls, refused, pages, fetchOpts.MaxChars, resp.RequestID)
 	default:
 		return "", &InvalidRequestError{msg: fmt.Sprintf("unknown Keenable tool: %q. Use keenable_search or keenable_fetch.", name)}
 	}
@@ -408,15 +428,41 @@ func failedBlock(n int, url, message string, status int, code string, retryable 
 	return block
 }
 
+// sentPages is the page for each of the n URLs sent, nil where the API sent
+// no object. Fetch drops entries that are not objects, so when it returned
+// fewer pages than URLs, the positions come from the raw results list: a
+// missing entry never moves a later page into its slot.
+func sentPages(resp *FetchResponse, n int) []*Page {
+	pages := make([]*Page, n)
+	if len(resp.Results) == n {
+		for i := range pages {
+			pages[i] = &resp.Results[i]
+		}
+		return pages
+	}
+	entries, _ := resp.Raw["results"].([]any)
+	next := 0
+	for i, entry := range entries {
+		if i >= n || next >= len(resp.Results) {
+			break
+		}
+		if _, ok := entry.(map[string]any); ok {
+			pages[i] = &resp.Results[next]
+			next++
+		}
+	}
+	return pages
+}
+
 // pageError is a failed page's error, with the API's message as Body. Its
 // Type comes from the status and code when the page sent none, as for an HTTP
 // error, so a page's target_unreachable is a target error too. A 402 gets the
 // SDK's own message, as an HTTP 402 does: the API's text links to billing or
 // checkout pages.
-func pageError(e *FetchError) *APIError {
+func pageError(e *FetchError, requestID string) *APIError {
 	api := &APIError{
 		StatusCode: e.Status, Body: e.Message, APICode: e.Code, Type: e.Type, Title: e.Error,
-		Fix: e.Fix, Retryable: e.Retryable, msg: cmp.Or(e.Message, e.Error),
+		Fix: e.Fix, Retryable: e.Retryable, RequestID: requestID, msg: cmp.Or(e.Message, e.Error),
 	}
 	if api.Type == "" {
 		api.Type = deriveType(e.Status, e.Code)
@@ -430,7 +476,9 @@ func pageError(e *FetchError) *APIError {
 // pagesContext renders each page as a numbered, citable block and a failed or
 // refused URL as an error block; it fails only when no URL could be read.
 // pages[i] is nil for a refused URL, or one the API sent no result for.
-func pagesContext(urls []string, refused []bool, pages []*Page, maxChars int) (string, error) {
+// A page error returned when no URL was read carries requestID, the fetch
+// response's.
+func pagesContext(urls []string, refused []bool, pages []*Page, maxChars int, requestID string) (string, error) {
 	var firstErr *FetchError
 	read := 0
 	for _, page := range pages {
@@ -446,7 +494,7 @@ func pagesContext(urls []string, refused []bool, pages []*Page, maxChars int) (s
 	}
 	if read == 0 {
 		if firstErr != nil {
-			return "", pageError(firstErr)
+			return "", pageError(firstErr, requestID)
 		}
 		return "", &APIError{StatusCode: 200, msg: "the Keenable API returned no result for the URL"}
 	}

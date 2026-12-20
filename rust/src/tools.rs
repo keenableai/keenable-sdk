@@ -9,6 +9,7 @@ use serde_json::{json, Map, Value};
 
 use crate::client::{Client, FetchOptions, RequestOptions};
 use crate::error::{codes, ApiError, Error, Result};
+use crate::guard::{fetch_target_refusal, is_malformed_fetch_string};
 use crate::json;
 use crate::models::{ContextOptions, FetchError, Page, DEFAULT_CONTEXT_MAX_CHARS};
 use crate::retry::{is_retryable, never_retried};
@@ -463,14 +464,14 @@ fn tool_fetch_options(args: &Map<String, Value>) -> Result<FetchOptions> {
 /// with the API's own `message` as the body. Its type, when the page sent
 /// none, comes from its status and code as for an HTTP error, and a 402 gets
 /// the SDK's own message, since the API's links to billing or checkout pages.
-fn page_error(e: FetchError) -> Error {
+fn page_error(e: FetchError, request_id: Option<String>) -> Error {
     let payment = e.status == 402;
     let msg = if payment {
         crate::client::payment_message(&Map::new(), e.code.as_deref())
     } else {
         e.message.clone().unwrap_or_else(|| e.error.clone())
     };
-    let mut err = ApiError::plain(e.status, msg, None);
+    let mut err = ApiError::plain(e.status, msg, request_id);
     err.body = if payment { None } else { e.message };
     err.error_type = e
         .error_type
@@ -562,9 +563,33 @@ enum Fetched {
     Page(Box<Page>),
 }
 
+/// One page or none for each URL sent, by its position in the API's
+/// `results`. fetch() leaves out an entry that is not an object, so when
+/// pages are missing they are matched to the raw list's objects, and a later
+/// page never moves into an earlier URL's slot.
+fn sent_slots(pages: Vec<Page>, raw: &Map<String, Value>, sent: usize) -> Vec<Option<Page>> {
+    let mut pages = pages.into_iter();
+    match raw.get("results") {
+        Some(Value::Array(items)) if pages.len() < sent => (0..sent)
+            .map(|i| {
+                items
+                    .get(i)
+                    .filter(|item| item.is_object())
+                    .and_then(|_| pages.next())
+            })
+            .collect(),
+        _ => (0..sent).map(|_| pages.next()).collect(),
+    }
+}
+
 /// Each page as a numbered, citable block and a failed or refused URL as an
 /// error block; an error only when no URL could be read.
-fn pages_context(urls: &[&str], pages: Vec<Fetched>, max_chars: Option<u32>) -> Result<String> {
+fn pages_context(
+    urls: &[&str],
+    pages: Vec<Fetched>,
+    max_chars: Option<u32>,
+    request_id: Option<String>,
+) -> Result<String> {
     let mut fetched = pages.iter().filter_map(|p| match p {
         Fetched::Page(page) => Some(page),
         _ => None,
@@ -577,7 +602,10 @@ fn pages_context(urls: &[&str], pages: Vec<Fetched>, max_chars: Option<u32>) -> 
         ))));
     };
     if first.error.is_some() && fetched.all(|p| p.error.is_some()) {
-        return Err(page_error(first.error.clone().expect("checked above")));
+        return Err(page_error(
+            first.error.clone().expect("checked above"),
+            request_id,
+        ));
     }
     // The API already cut each page to max_chars; leave room for its header.
     // Without max_chars, the default budget is split across the URLs.
@@ -707,9 +735,7 @@ impl Client {
                 let filters = tool_filters(&args)?;
                 if let Some(allow) = &opts.allow_url {
                     if let Some(url) = fetched_query_url(query, &filters) {
-                        if percent_in_host(&url)
-                            || crate::guard::fetch_target_refusal(&url).is_err()
-                        {
+                        if percent_in_host(&url) || fetch_target_refusal(&url).is_err() {
                             return Err(Error::invalid(
                                 "keenable_search: this URL query is not one the SDK would fetch; search with words instead",
                             ));
@@ -730,6 +756,24 @@ impl Client {
                 let urls = tool_fetch_urls(&args)?;
                 let mut fetch_opts = tool_fetch_options(&args)?;
                 fetch_opts.request = opts.request.clone();
+                if opts.allow_url.is_some() {
+                    // Checked as fetch() would check the whole list, before
+                    // the policy: a refused entry must not hide a mistake in
+                    // the call, and the API only counts the URLs it is sent.
+                    if let Some(bad) = urls.iter().find(|u| is_malformed_fetch_string(u)) {
+                        return Err(fetch_target_refusal(bad).err().map_or_else(
+                            || {
+                                Error::invalid(format!(
+                                    "fetch() needs an http(s) URL, got {bad:?}."
+                                ))
+                            },
+                            |r| r.error,
+                        ));
+                    }
+                    if let Some(e) = self.fetch_count_error(urls.len()) {
+                        return Err(e);
+                    }
+                }
                 let allowed: Vec<bool> = urls
                     .iter()
                     .map(|url| opts.allow_url.as_ref().is_none_or(|allow| allow(url)))
@@ -744,21 +788,24 @@ impl Client {
                         "keenable_fetch: the host's URL policy does not allow any of these URLs. Fetch other URLs.",
                     ));
                 }
+                let sent = send.len();
                 let resp = self.fetch_with(send, &fetch_opts).await?;
-                let mut results = resp.results.into_iter();
+                let slots = sent_slots(resp.results, &resp.raw, sent);
+                let mut slots = slots.into_iter();
                 let pages = allowed
                     .iter()
                     .map(|&ok| {
                         if !ok {
                             Fetched::Refused
                         } else {
-                            results
+                            slots
                                 .next()
+                                .flatten()
                                 .map_or(Fetched::Missing, |page| Fetched::Page(Box::new(page)))
                         }
                     })
                     .collect();
-                pages_context(&urls, pages, fetch_opts.max_chars)
+                pages_context(&urls, pages, fetch_opts.max_chars, resp.request_id)
             }
             other => Err(Error::invalid(format!(
                 "unknown Keenable tool: {other:?}. Use keenable_search or keenable_fetch."
@@ -843,7 +890,8 @@ pub fn tool_error_result(error: &Error) -> String {
         ToolError {
             error: code,
             message,
-            status: Some(status),
+            // 0 is a failed page whose error has no status.
+            status: (status != 0).then_some(status),
             retryable: Some(is_retryable(error) && !never_retried(api)),
             retry_after_seconds,
             fix: api.fix.as_deref().filter(|f| !payment && !f.is_empty()),

@@ -9900,12 +9900,103 @@
       "invalid": false
     },
     {
+      "name": "a missing first entry keeps every URL in its slot",
+      "urls": [
+        "https://e.com/x",
+        "https://example.com/"
+      ],
+      "refuse": [],
+      "results": [
+        null,
+        {
+          "url": "https://example.com/",
+          "title": "Example Domain",
+          "content": "# Example Domain\n\nThis domain is for use in examples.",
+          "description": ""
+        }
+      ],
+      "sent": [
+        "https://e.com/x",
+        "https://example.com/"
+      ],
+      "blocks": [
+        "[1] https://e.com/x - failed: the Keenable API returned no result for the URL"
+      ],
+      "invalid": false
+    },
+    {
       "name": "every URL refused sends nothing",
       "urls": [
         "https://e.com/x"
       ],
       "refuse": [
         "https://e.com/x"
+      ],
+      "results": [],
+      "sent": null,
+      "blocks": [],
+      "invalid": true
+    },
+    {
+      "name": "a list over the API's limit sends nothing, even when the policy refuses all but one",
+      "urls": [
+        "https://e.com/1",
+        "https://e.com/2",
+        "https://e.com/3",
+        "https://e.com/4",
+        "https://e.com/5",
+        "https://e.com/6",
+        "https://e.com/7",
+        "https://e.com/8",
+        "https://e.com/9",
+        "https://e.com/10",
+        "https://e.com/11",
+        "https://e.com/12",
+        "https://e.com/13",
+        "https://e.com/14",
+        "https://e.com/15",
+        "https://e.com/16",
+        "https://e.com/17",
+        "https://e.com/18",
+        "https://e.com/19",
+        "https://e.com/20",
+        "https://example.com/"
+      ],
+      "refuse": [
+        "https://e.com/1",
+        "https://e.com/2",
+        "https://e.com/3",
+        "https://e.com/4",
+        "https://e.com/5",
+        "https://e.com/6",
+        "https://e.com/7",
+        "https://e.com/8",
+        "https://e.com/9",
+        "https://e.com/10",
+        "https://e.com/11",
+        "https://e.com/12",
+        "https://e.com/13",
+        "https://e.com/14",
+        "https://e.com/15",
+        "https://e.com/16",
+        "https://e.com/17",
+        "https://e.com/18",
+        "https://e.com/19",
+        "https://e.com/20"
+      ],
+      "results": [],
+      "sent": null,
+      "blocks": [],
+      "invalid": true
+    },
+    {
+      "name": "a malformed URL the policy refuses still sends nothing",
+      "urls": [
+        "https://example.com/",
+        "https://e.com/\u0001x"
+      ],
+      "refuse": [
+        "https://e.com/\u0001x"
       ],
       "results": [],
       "sent": null,
@@ -10125,6 +10216,39 @@
         "status": 429,
         "retryable": true,
         "retry_after_seconds": 61
+      }
+    },
+    {
+      "name": "every page failed: the error keeps the call's request id",
+      "status": 200,
+      "headers": {
+        "X-Request-Id": "req_7"
+      },
+      "json": "{\"results\":[{\"url\":\"https://e.com/x\",\"error\":{\"status\":404,\"error\":\"Not found\",\"code\":\"page_not_found\",\"message\":\"The page returned 404.\"}}]}",
+      "tool": "keenable_fetch",
+      "arguments": "{\"urls\":[\"https://e.com/x\"]}",
+      "expect": {
+        "error": "page_not_found",
+        "message": "The page returned 404.",
+        "status": 404,
+        "retryable": false,
+        "request_id": "req_7"
+      }
+    },
+    {
+      "name": "a failed page without a status has no status",
+      "status": 200,
+      "headers": {
+        "X-Request-Id": "req_8"
+      },
+      "json": "{\"results\":[{\"url\":\"https://e.com/x\",\"error\":{\"error\":\"Not found\",\"code\":\"page_not_found\",\"message\":\"The page returned 404.\"}}]}",
+      "tool": "keenable_fetch",
+      "arguments": "{\"urls\":[\"https://e.com/x\"]}",
+      "expect": {
+        "error": "page_not_found",
+        "message": "The page returned 404.",
+        "retryable": false,
+        "request_id": "req_8"
       }
     }
   ],

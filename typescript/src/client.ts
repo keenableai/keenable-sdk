@@ -168,7 +168,7 @@ function resolveBaseUrl(baseUrl: string | undefined): string {
  * of an outbound request in the first place. The rules are the same in the
  * Python and Go SDKs: see scripts/conformance/README.md.
  */
-function checkFetchString(url: unknown): asserts url is string {
+export function checkFetchString(url: unknown): asserts url is string {
   if (typeof url !== "string") {
     throw new KeenableInvalidRequestError(
       `fetch() needs a URL string, got ${typeof url}`,
@@ -184,8 +184,8 @@ function checkFetchString(url: unknown): asserts url is string {
 }
 
 /** The API's limits on URLs per fetch() call, with and without a key. */
-const FETCH_MAX_URLS = 20;
-const FETCH_KEYLESS_MAX_URLS = 10;
+export const FETCH_MAX_URLS = 20;
+export const FETCH_KEYLESS_MAX_URLS = 10;
 
 /** Codes the API reads as a page with no content rather than a failure. */
 const NO_CONTENT_CODES: ReadonlySet<string> = new Set([

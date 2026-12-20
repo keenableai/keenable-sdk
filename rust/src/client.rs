@@ -500,6 +500,21 @@ impl Client {
         self.fetch_with(urls, &FetchOptions::default()).await
     }
 
+    /// The error for a fetch of `count` URLs, more than the API takes in one
+    /// call (20 with a key, 10 without).
+    pub(crate) fn fetch_count_error(&self, count: usize) -> Option<Error> {
+        let (limit, key) = if self.is_keyless() {
+            (FETCH_KEYLESS_MAX_URLS, "without")
+        } else {
+            (FETCH_MAX_URLS, "with")
+        };
+        (count > limit).then(|| {
+            Error::invalid(format!(
+                "fetch() takes at most {limit} URLs per call {key} an API key, got {count}. Split the batch."
+            ))
+        })
+    }
+
     /// [`Client::fetch`] with the options in [`FetchOptions`] and per-call
     /// settings.
     pub async fn fetch_with<I>(&self, urls: I, opts: &FetchOptions) -> Result<FetchResponse>
@@ -525,16 +540,8 @@ impl Client {
         if any_refused {
             // The API sees only the URLs sent, so it can't refuse a batch
             // that is too long once a refusal has shortened it.
-            let (limit, key) = if self.is_keyless() {
-                (FETCH_KEYLESS_MAX_URLS, "without")
-            } else {
-                (FETCH_MAX_URLS, "with")
-            };
-            if urls.len() > limit {
-                return Err(Error::invalid(format!(
-                    "fetch() takes at most {limit} URLs per call {key} an API key, got {}. Split the batch.",
-                    urls.len()
-                )));
+            if let Some(e) = self.fetch_count_error(urls.len()) {
+                return Err(e);
             }
         }
         let sent: Vec<String> = urls

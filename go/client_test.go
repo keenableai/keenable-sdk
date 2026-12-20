@@ -1507,3 +1507,27 @@ func titles(results []keenable.SearchResult) string {
 func intPtr(n int) *int { return &n }
 
 func durPtr(d time.Duration) *time.Duration { return &d }
+
+func TestToolCallSendsTheHostsRequestOptions(t *testing.T) {
+	for _, call := range []struct{ name, args string }{
+		{"keenable_search", `{"query":"q"}`},
+		{"keenable_fetch", `{"urls":["https://example.com/"]}`},
+	} {
+		t.Run(call.name, func(t *testing.T) {
+			c, seen := start(t, raw(http.StatusServiceUnavailable, `{"error":"Unavailable"}`), nil)
+			noRetries := 0
+			_, err := keenable.RunToolCallWith(context.Background(), c, call.name, call.args,
+				keenable.ToolCallOptions{RequestOptions: keenable.RequestOptions{
+					MaxRetries: &noRetries,
+					Headers:    map[string]string{"X-Trace-Id": "trace-1"},
+				}})
+			if err == nil {
+				t.Fatal("no error")
+			}
+			// One request: retries are off for this call only.
+			if got := one(t, seen).Header.Get("X-Trace-Id"); got != "trace-1" {
+				t.Fatalf("X-Trace-Id %q", got)
+			}
+		})
+	}
+}

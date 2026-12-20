@@ -16,7 +16,7 @@ import {
   TOOLS,
   VERSION,
 } from "../src/index.js";
-import type { KeenableOptions } from "../src/index.js";
+import type { KeenableOptions, ToolCallOptions } from "../src/index.js";
 
 // Canonical agent-facing objective description, shared with the Keenable MCP tool and the docs tool definitions.
 const CANONICAL_OBJECTIVE_DESCRIPTION =
@@ -662,6 +662,59 @@ describe("runToolCall", () => {
     await expect(
       runToolCall(client, "keenable_fetch", { urls: ["https://example.com"] }, { signal: caller.signal }),
     ).rejects.toThrow("gone");
+    expect(seen).toHaveLength(0);
+  });
+
+  it("reads transport settings from an options instance's getters, and nothing else", async () => {
+    const caller = new AbortController();
+    caller.abort(new Error("gone"));
+    class Settings {
+      get signal(): AbortSignal {
+        return caller.signal;
+      }
+    }
+    const { client, seen } = mockClient(routed);
+    for (const [name, args] of [
+      ["keenable_search", { query: "q" }],
+      ["keenable_fetch", { urls: ["https://example.com"] }],
+    ] as const) {
+      // Bug: a spread dropped the inherited signal, and the request was sent.
+      await expect(runToolCall(client, name, args, new Settings())).rejects.toThrow("gone");
+    }
+    expect(seen).toHaveLength(0);
+
+    // A host's shared settings may carry other fields: only the model's arguments shape the call.
+    const shared = { timeoutMs: 5_000, prompt: "host prompt", site: "host.example" } as ToolCallOptions;
+    await runToolCall(client, "keenable_fetch", { urls: ["https://example.com"] }, shared);
+    await runToolCall(client, "keenable_search", { query: "q" }, shared);
+    expect(JSON.parse(String(seen[0]?.init.body))).toEqual({ urls: ["https://example.com"] });
+    expect(JSON.parse(String(seen[1]?.init.body)).site).toBeUndefined();
+  });
+
+  it("keeps its own copy of the URL list while the fetch is out", async () => {
+    const urls = ["https://example.com", "https://e.com/x"];
+    const failed = { url: "https://e.com/x", error: { status: 404, error: "Not found" } };
+    const { client } = mockClient(() => {
+      urls.length = 0;
+      return json({ results: [PAGE_BODY, failed] });
+    });
+    const out = await runToolCall(client, "keenable_fetch", { urls }, { allowUrl: () => true });
+    expect(out.startsWith("[1] Example Domain (https://example.com/)")).toBe(true);
+    expect(out).toContain("[2] https://e.com/x - failed: Not found (status: 404)");
+  });
+
+  it("checks the whole list before the policy, so a refused entry hides no mistake", async () => {
+    const { client, seen } = mockClient(routed);
+    const asked: string[] = [];
+    const allowUrl = (url: string): boolean => (asked.push(url), url === "https://example.com");
+    await expect(
+      runToolCall(client, "keenable_fetch", { urls: ["https://example.com", "https://e.com/\u0001"] }, { allowUrl }),
+    ).rejects.toBeInstanceOf(KeenableInvalidRequestError);
+    const many = Array.from({ length: 11 }, (_, i) => `https://e.com/${i}`);
+    await expect(runToolCall(client, "keenable_fetch", { urls: many }, { allowUrl })).rejects.toThrow(
+      "at most 10 URLs without an API key",
+    );
+    expect(asked).toEqual([]);
     expect(seen).toHaveLength(0);
   });
 

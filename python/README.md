@@ -366,7 +366,11 @@ returns `True` to allow it (any other value refuses it). A refused URL is not
 fetched; it keeps its number and comes back as
 `[n] <url> - failed: the host's URL policy does not allow this URL (code: url_not_allowed, retryable: false)`.
 If every URL is refused, nothing is sent and `KeenableInvalidRequestError` is
-raised.
+raised. Before asking the policy, the whole `urls` list is checked as `fetch()`
+would check it: a malformed URL (empty, a control character, surrounding space)
+or more URLs than the API takes (20, 10 without a key) raises
+`KeenableInvalidRequestError` with nothing sent, even when the policy would have
+refused that URL.
 
 The policy covers `keenable_search` too. When a search query is a single URL
 (and `exclude_domains` is unset or empty), the API fetches that page instead of
@@ -384,11 +388,38 @@ from urllib.parse import urlsplit
 
 ALLOWED_HOSTS = {"docs.python.org", "en.wikipedia.org"}
 
+
+def allow_url(url: str) -> bool:
+    try:
+        parts = urlsplit(url)
+    except ValueError:  # such as an unmatched "[" from the model: refuse it
+        return False
+    return parts.scheme == "https" and parts.hostname in ALLOWED_HOSTS
+
+
 content = run_tool_call(
     keenable,
     call.function.name,
     call.function.arguments,
-    allow_url=lambda url: urlsplit(url).hostname in ALLOWED_HOSTS,
+    allow_url=allow_url,
+)
+```
+
+The policy runs on the model's input, so it must not raise: catch parse errors
+and return `False`, as above.
+
+`run_tool_call` and `arun_tool_call` also take your transport settings for that
+one call, as `search()` and `fetch()` do: `timeout`, `max_retries` and
+`extra_headers`. They go to the search or fetch the tool call runs, never from
+the model's arguments:
+
+```python
+content = run_tool_call(
+    keenable,
+    call.function.name,
+    call.function.arguments,
+    max_retries=0,
+    extra_headers={"X-Trace-Id": trace_id},
 )
 ```
 

@@ -25,7 +25,10 @@ from __future__ import annotations
 import copy
 import json
 import re
+from collections.abc import Mapping
 from typing import Any, Callable, Literal, NamedTuple, TypedDict
+
+import httpx
 
 from ._filters import tool_filter_kwargs, tool_properties
 from ._json import JSONValue
@@ -35,7 +38,9 @@ from .client import (
     AsyncKeenable,
     Keenable,
     _as_list,
+    _check_fetch_string,
     _derive_type,
+    _fetch_url_limit_error,
     _is_retryable,
     _never_retried,
     _reject_private_fetch_target,
@@ -230,8 +235,9 @@ class _Call(NamedTuple):
     render: Callable[[Any], str]
 
 
-def _page_error(e: FetchError) -> KeenableAPIError:
-    """A failed URL's error, raised as the API error it stands for."""
+def _page_error(e: FetchError, request_id: str | None = None) -> KeenableAPIError:
+    """A failed URL's error, raised as the API error it stands for, with the
+    request id of the fetch response it came in."""
     return KeenableAPIError(
         e.message or e.error or "the page could not be read",
         e.status,
@@ -243,6 +249,7 @@ def _page_error(e: FetchError) -> KeenableAPIError:
         error=e.error,
         fix=e.fix,
         retryable=e.retryable,
+        request_id=request_id,
     )
 
 
@@ -290,14 +297,25 @@ def _pages_context(
 
     Raised only when no URL could be read.
     """
-    fetched = iter(response.results)
+    # Pages match the URLs sent by their position in the API's results list:
+    # an entry that was not an object leaves its URL without a page.
+    positions: list[int] = getattr(
+        response, "_entry_positions", list(range(len(response.results)))
+    )
+    by_position = dict(zip(positions, response.results))
+    sent: list[Page | None] = [by_position.get(i) for i in range(sum(allowed))]
+    fetched = iter(sent)
     pages: list[Page | None] = [next(fetched, None) if ok else None for ok in allowed]
     read = [page for page in pages if page is not None]
     if not read:
-        raise KeenableAPIError("the Keenable API returned no result for the URL", 200)
+        raise KeenableAPIError(
+            "the Keenable API returned no result for the URL",
+            200,
+            request_id=response.request_id,
+        )
     failed = [page.error for page in read if page.error is not None]
     if len(failed) == len(read):
-        raise _page_error(failed[0])
+        raise _page_error(failed[0], response.request_id)
     # The API already cut each page to max_chars; leave room for its header.
     # Without max_chars, the default budget is split across the pages.
     budget = max(DEFAULT_CONTEXT_MAX_CHARS // len(urls), 1_000)
@@ -444,7 +462,9 @@ def _require_str(value: Any, message: str) -> str:
 def _plan(
     name: str,
     arguments: str | dict[str, Any],
-    allow_url: Callable[[str], bool] | None = None,
+    allow_url: Callable[[str], bool] | None,
+    keyless: bool,
+    transport: dict[str, Any],
 ) -> _Call:
     """Resolve a tool call into the client call it stands for.
 
@@ -474,7 +494,7 @@ def _plan(
         return _Call(
             "search",
             (query,),
-            filters,
+            {**filters, **transport},
             lambda response: response.to_context(),
         )
     if name == "keenable_fetch":
@@ -483,7 +503,17 @@ def _plan(
             for key in ("max_chars", "prompt", "max_age_hours")
             if args.get(key) not in (None, "")
         }
-        urls = _fetch_urls(args)
+        # A copy, taken once: the caller may change their list while the
+        # request is out, and the policy, request and numbering must agree.
+        urls = list(_fetch_urls(args))
+        if allow_url is not None:
+            # Checked as fetch() would check the whole list, before the policy
+            # can hide a malformed URL or the list's length from it.
+            for url in urls:
+                _check_fetch_string(url)
+            too_many = _fetch_url_limit_error(len(urls), keyless)
+            if too_many is not None:
+                raise too_many
         # Only exactly True allows a URL, so a policy that returns None refuses.
         allowed = [allow_url is None or allow_url(url) is True for url in urls]
         send = [url for url, ok in zip(urls, allowed) if ok]
@@ -494,7 +524,7 @@ def _plan(
         return _Call(
             "fetch",
             (send,),
-            options,
+            {**options, **transport},
             lambda response: _pages_context(
                 urls, allowed, response, options.get("max_chars")
             ),
@@ -503,12 +533,29 @@ def _plan(
     raise KeenableInvalidRequestError(f"unknown Keenable tool: {name!r}")
 
 
+def _transport(
+    timeout: float | httpx.Timeout | None,
+    max_retries: int | None,
+    extra_headers: Mapping[str, str] | None,
+) -> dict[str, Any]:
+    """The host's transport settings for the client call, only those set."""
+    settings: dict[str, Any] = {
+        "timeout": timeout,
+        "max_retries": max_retries,
+        "extra_headers": extra_headers,
+    }
+    return {key: value for key, value in settings.items() if value is not None}
+
+
 def run_tool_call(
     client: Keenable,
     name: str,
     arguments: str | dict[str, Any],
     *,
     allow_url: Callable[[str], bool] | None = None,
+    timeout: float | httpx.Timeout | None = None,
+    max_retries: int | None = None,
+    extra_headers: Mapping[str, str] | None = None,
 ) -> str:
     """Execute one tool call and return the string to send back as the result.
 
@@ -528,7 +575,17 @@ def run_tool_call(
             a model that has private data in context from sending it out in a
             URL. It is also asked about a ``keenable_search`` query that is a
             single URL (the API would fetch that page); a refused one raises
-            :class:`KeenableInvalidRequestError` with nothing sent.
+            :class:`KeenableInvalidRequestError` with nothing sent. Before
+            asking it, the whole ``urls`` list is checked as ``fetch()``
+            would: a malformed URL, or more URLs than the API takes (20, 10
+            without a key), raises :class:`KeenableInvalidRequestError`.
+        timeout: Deadline for each attempt of this call, as in
+            :meth:`Keenable.search`.
+        max_retries: Retry budget for this call, as in :meth:`Keenable.search`.
+        extra_headers: Headers for this call, over ``default_headers``.
+
+        The last three are your transport settings, never the model's: they
+        go to the search or fetch the call runs.
 
     Returns:
         Text ready to be sent back as the tool result (a ``role="tool"``
@@ -539,7 +596,13 @@ def run_tool_call(
         is raised. Hand a raised error back to the model with
         :func:`tool_error_result`.
     """
-    call = _plan(name, arguments, allow_url)
+    call = _plan(
+        name,
+        arguments,
+        allow_url,
+        client.keyless,
+        _transport(timeout, max_retries, extra_headers),
+    )
     return call.render(getattr(client, call.method)(*call.args, **call.kwargs))
 
 
@@ -549,9 +612,18 @@ async def arun_tool_call(
     arguments: str | dict[str, Any],
     *,
     allow_url: Callable[[str], bool] | None = None,
+    timeout: float | httpx.Timeout | None = None,
+    max_retries: int | None = None,
+    extra_headers: Mapping[str, str] | None = None,
 ) -> str:
     """Async counterpart of :func:`run_tool_call`."""
-    call = _plan(name, arguments, allow_url)
+    call = _plan(
+        name,
+        arguments,
+        allow_url,
+        client.keyless,
+        _transport(timeout, max_retries, extra_headers),
+    )
     return call.render(await getattr(client, call.method)(*call.args, **call.kwargs))
 
 
@@ -592,7 +664,9 @@ def tool_error_result(error: BaseException) -> str:
             )
         else:
             result["message"] = (error.body or "").strip() or error.error or str(error)
-        result["status"] = error.status_code
+        # A failed page's error without a status has 0: leave it out.
+        if error.status_code:
+            result["status"] = error.status_code
         result["retryable"] = _is_retryable(error) and not _never_retried(error)
         if error.retry_after_seconds is not None:
             result["retry_after_seconds"] = error.retry_after_seconds
