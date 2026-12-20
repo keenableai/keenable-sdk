@@ -477,6 +477,8 @@ def test_deliveries_send_order_and_before():
         monitors = Keenable(api_key="test", client=hc).monitors
         monitors.deliveries("m", order="desc", before="dlv_42", limit=5)
         monitors.deliveries("m")
+        monitors.deliveries("m", order="desc", before="")
+    assert dict(calls[2].url.params) == {"order": "desc", "before": ""}
     assert dict(calls[0].url.params) == {
         "order": "desc",
         "before": "dlv_42",
@@ -497,9 +499,13 @@ def test_async_deliveries_send_order_and_before():
         async with httpx.AsyncClient(transport=httpx.MockTransport(handle)) as hc:
             monitors = AsyncKeenable(api_key="test", client=hc).monitors
             await monitors.deliveries("m", order="asc", after="dlv_7")
+            await monitors.deliveries("m", order="desc", before="dlv_42")
+            await monitors.deliveries("m", order="desc", before="")
 
     asyncio.run(run())
     assert dict(calls[0].url.params) == {"order": "asc", "after": "dlv_7"}
+    assert dict(calls[1].url.params) == {"order": "desc", "before": "dlv_42"}
+    assert dict(calls[2].url.params) == {"order": "desc", "before": ""}
 
 
 @pytest.mark.parametrize(

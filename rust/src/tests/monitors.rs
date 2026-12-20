@@ -1188,12 +1188,14 @@ async fn live_deliveries_with_sends_order_and_before() {
     assert!(requests[0]
         .path
         .starts_with("/v2/monitors/mon_a/deliveries"));
+    let mut query = requests[0].query.clone();
+    query.sort();
     assert_eq!(
-        requests[0].query,
+        query,
         vec![
             ("before".to_string(), "dlv_42".to_string()),
-            ("order".to_string(), "desc".to_string()),
             ("limit".to_string(), "5".to_string()),
+            ("order".to_string(), "desc".to_string()),
         ]
     );
     assert!(requests[1].query.is_empty());

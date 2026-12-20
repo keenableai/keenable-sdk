@@ -483,7 +483,8 @@ minutes, send `"live"` to get each result as soon as it is found, or send
 `{"interval": "6h"}` (5 minutes or more) or `{"cron": "0 9 * * 1-5",
 "timezone": "Europe/Paris"}`. It is never `None`. Deliveries are ordered by
 ID: save the last one you handled and pass it as `after` to read on from
-there. The API checks every field; one that breaks a rule raises
+there. With `order="desc"` the list starts at the newest delivery; pass the
+last ID you got as `before` for the next page. The API checks every field; one that breaks a rule raises
 `KeenableAPIError` with status 400, `code == "invalid_request"` and a message
 that names the rule.
 

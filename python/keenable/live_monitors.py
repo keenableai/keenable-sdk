@@ -212,10 +212,22 @@ class Usage:
     total: Money
 
 
+def _delivery_query(
+    after: str | None, before: str | None, order: str | None, limit: int | None
+) -> dict[str, str]:
+    params = _query(after=after, limit=limit)
+    if before is not None:
+        params["before"] = before
+    if order is not None:
+        params["order"] = order
+    return params
+
+
 @dataclass
 class Delivery:
     id: str
-    """``dlv_`` and a number, growing; pass it as ``after``."""
+    """``dlv_`` and a number, growing; pass the last one you got as ``after``
+    (oldest first) or, with ``order="desc"``, as ``before``."""
     delivered_at: str
     results: list[Result]
     truncated: bool = False
@@ -740,7 +752,7 @@ class Monitors:
         call = _Call(
             "GET",
             _resource(monitor_id, "deliveries"),
-            params=_query(after=after, before=before, order=order, limit=limit),
+            params=_delivery_query(after, before, order, limit),
         )
         call.version = "v2"
         data, rid = self._client._monitors_request(
@@ -1034,7 +1046,7 @@ class AsyncMonitors:
         call = _Call(
             "GET",
             _resource(monitor_id, "deliveries"),
-            params=_query(after=after, before=before, order=order, limit=limit),
+            params=_delivery_query(after, before, order, limit),
         )
         call.version = "v2"
         data, rid = await self._client._monitors_request(

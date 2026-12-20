@@ -492,14 +492,7 @@ it("listAll follows the cursor and yields only monitors", async () => {
 });
 
 it("sends order and before on the deliveries list, and nothing when not given", async () => {
-  const urls: string[] = [];
-  const client = new Keenable({
-    apiKey: "test",
-    fetch: async (url) => {
-      urls.push(String(url));
-      return Response.json({ data: [], has_more: false });
-    },
-  });
+  const { client, urls } = recording(() => ({ data: [], has_more: false }));
   await client.monitors.deliveries("m", { order: "desc", before: "dlv_42", limit: 5 });
   await client.monitors.deliveries("m");
   const first = new URL(urls[0]!);

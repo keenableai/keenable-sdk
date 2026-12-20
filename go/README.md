@@ -523,7 +523,8 @@ found (sent as `"live"`), or `&keenable.LiveSchedule{Interval: "6h"}` (5
 minutes or more) or `&keenable.LiveSchedule{Cron: "0 9 * * 1-5", Timezone:
 "Europe/Paris"}`. A monitor's `Schedule.IsLive()` tells a live one apart.
 Deliveries are ordered by ID: save the last one you handled and pass it as
-`After` to read on from there. The API checks every field; one that breaks a
+`After` to read on from there. With `Order: "desc"` the list starts at the
+newest delivery; pass the last ID you got as `Before` for the next page. The API checks every field; one that breaks a
 rule returns an `*APIError` with status 400, `APICode == "invalid_request"`
 and a message that names the rule.
 

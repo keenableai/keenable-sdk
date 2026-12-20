@@ -335,7 +335,8 @@ func (u *LiveUsage) UnmarshalJSON(data []byte) error {
 }
 
 // LiveDelivery is one delivery and its results. ID is "dlv_" and a number,
-// growing: pass it as LiveDeliveryParams.After.
+// growing: pass the last one you got as LiveDeliveryParams.After (oldest
+// first) or, with Order "desc", as LiveDeliveryParams.Before.
 type LiveDelivery struct {
 	Usage             *LiveUsage   `json:"usage,omitempty"`
 	ID                string       `json:"id"`

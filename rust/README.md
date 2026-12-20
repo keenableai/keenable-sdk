@@ -473,7 +473,9 @@ minutes, use `LiveSchedule::Live` to get each result as soon as it is found
 (sent as `"live"`), or `LiveSchedule::Interval("6h".into())` (5 minutes or
 more) or `LiveSchedule::Cron { cron: "0 9 * * 1-5".into(), timezone:
 Some("Europe/Paris".into()) }`. Deliveries are ordered by ID: save the last one
-you handled and pass it as `after` to read on from there. The API checks every
+you handled and pass it as `after` to read on from there. With
+`deliveries_with` and `order: Some(LiveDeliveryOrder::Desc)` the list starts at
+the newest delivery; pass the last ID you got as `before` for the next page. The API checks every
 field; one that breaks a rule returns `Error::Api` with status 400, code
 `invalid_request` and a message that names the rule.
 

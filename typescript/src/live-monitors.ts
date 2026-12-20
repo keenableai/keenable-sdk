@@ -147,7 +147,7 @@ export interface LiveUsage {
 }
 export interface LiveDelivery {
   usage?: LiveUsage;
-  /** `dlv_` and a number, growing; pass it as `after`. */
+  /** `dlv_` and a number, growing; pass the last one you got as `after` (oldest first) or, with `order: "desc"`, as `before`. */
   id: string;
   deliveredAt: string;
   results: LiveResult[];

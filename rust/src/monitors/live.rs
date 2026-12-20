@@ -234,7 +234,8 @@ pub struct LiveDelivery {
     /// What this delivery was billed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub usage: Option<LiveUsage>,
-    /// `dlv_` and a growing number; pass it as `after`.
+    /// `dlv_` and a growing number; pass the last one you got as `after`
+    /// (oldest first) or, with [`LiveDeliveryOrder::Desc`], as `before`.
     pub id: String,
     /// Delivery timestamp.
     pub delivered_at: String,
