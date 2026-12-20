@@ -331,8 +331,8 @@ if err != nil {
 for _, call := range response.ToolCalls {
 	content, err := keenable.RunToolCall(ctx, client, call.Name, call.Arguments)
 	if err != nil {
-		// One bad URL should not kill the agent loop.
-		content = "Tool call failed: " + err.Error()
+		// One bad URL should not kill the agent loop: tell the model what failed.
+		content = keenable.ToolErrorResult(err)
 	}
 	messages = append(messages, ToolMessage{ID: call.ID, Content: content})
 }
@@ -364,8 +364,71 @@ On fetch the model sets `urls` (1 to 20) and may set `max_chars` (per page),
 `prompt` (applied to every page) and `max_age_hours` (0 reads every page
 live, -1 only the stored copy), as on the hosted MCP tool. A call without
 `urls` is an invalid request. Each page comes back as its own numbered block. A URL
-that failed while others were read becomes a `[n] <url> - failed: <reason>`
-block; `RunToolCall` returns its error only when no URL could be read.
+that failed while others were read becomes a block such as
+`[2] https://e.com/x - failed: The page returned 404. (status: 404, code: page_not_found, retryable: false) Fix: Check the URL, or search for the page.`;
+`RunToolCall` returns its error only when no URL could be read.
+
+`ToolErrorResult(err)` turns that error, or any other, into a JSON tool
+result the model can act on: `error` (a stable code such as
+`rate_limit_per_second`, `invalid_request` or `timeout`), `message`, and when
+set `status`, `retryable`, `retry_after_seconds`, `fix` and `request_id`.
+`retryable` says whether sending the request again can succeed, after waiting
+`retry_after_seconds` however long (the client's own 60-second cap on waiting
+doesn't change it). It is `false` for a `payment_*` error or a target error
+other than `target_timeout`, whatever the API sent. A 402 gets the SDK's own message and no `fix`: the API's text
+links to billing or checkout pages.
+
+A model with private data in its context could send that data out in a URL it
+asks to fetch, in the path as easily as in the query string, to a host someone
+else runs. `RunToolCallWith` takes the host's URL policy, asked about each URL
+before anything is sent. Allow the hosts you trust, rather than trying to spot
+data in a URL:
+
+```go
+allowed := map[string]bool{"go.dev": true, "pkg.go.dev": true}
+
+content, err := keenable.RunToolCallWith(ctx, client, call.Name, call.Arguments, keenable.ToolCallOptions{
+	AllowURL: func(u string) bool {
+		parsed, err := url.Parse(u)
+		if err != nil {
+			return false // not a URL this policy can read
+		}
+		return parsed.Scheme == "https" && allowed[parsed.Hostname()]
+	},
+})
+```
+
+A refused URL is not fetched and comes back to the model as a failed block
+with code `url_not_allowed`. If every URL is refused, nothing is sent and the
+call returns an `*InvalidRequestError`. Before asking `AllowURL`, the whole list
+is checked as `Fetch` checks it: an empty URL, one with a control character or
+surrounding spaces, or more URLs than the API takes (20 with a key, 10 without)
+returns an `*InvalidRequestError` with nothing sent.
+
+`ToolCallOptions` embeds `RequestOptions`, so a tool call takes the same
+per-call timeout, retry budget and headers as `Search` and `Fetch`. They come
+from your code, never from the model's arguments:
+
+```go
+noRetries := 0
+content, err := keenable.RunToolCallWith(ctx, client, call.Name, call.Arguments, keenable.ToolCallOptions{
+	RequestOptions: keenable.RequestOptions{
+		MaxRetries: &noRetries,
+		Headers:    map[string]string{"X-Trace-Id": traceID},
+	},
+})
+```
+
+A search can reach a site too: when a `keenable_search` query is a single URL
+and `exclude_domains` is empty, the API fetches that page instead of
+searching. So `AllowURL` is also asked about such a query (without a `site:`
+prefix, with `https://` in front when it has no scheme), and a refused one
+returns an `*InvalidRequestError` with nothing sent. The URL first goes
+through the same target check as `Fetch`: a host that URL parsers read
+differently (a `%` or a backslash in it) or a private address is refused without
+asking `AllowURL`, so the policy and the API see the same host. The check is wider than
+the API's own, so it may ask about a query the API would search, such as
+`example.com/docs`.
 
 ## Context and timeouts
 

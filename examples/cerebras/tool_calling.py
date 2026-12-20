@@ -10,7 +10,7 @@ import os
 
 from cerebras.cloud.sdk import Cerebras
 
-from keenable import TOOLS, Keenable, KeenableError, run_tool_call
+from keenable import TOOLS, Keenable, KeenableError, run_tool_call, tool_error_result
 
 MODEL = "gpt-oss-120b"
 QUESTION = "What did Cerebras announce most recently, and when?"
@@ -31,29 +31,37 @@ messages = [
 
 # TOOLS holds OpenAI-compatible definitions for keenable_search and
 # keenable_fetch, so they go straight into the request.
-while True:
-    completion = cerebras.chat.completions.create(
-        model=MODEL, messages=messages, tools=TOOLS
-    )
-    message = completion.choices[0].message
-    tool_calls = getattr(message, "tool_calls", None)
+MAX_TOOL_ROUNDS = 8  # stop a model that keeps calling tools
 
-    if not tool_calls:
+for round_ in range(MAX_TOOL_ROUNDS + 1):
+    # After the last tool round, ask once more with tool_choice "none", so the
+    # model answers from what its tool calls found.
+    tool_choice = "auto" if round_ < MAX_TOOL_ROUNDS else "none"
+    completion = cerebras.chat.completions.create(
+        model=MODEL, messages=messages, tools=TOOLS, tool_choice=tool_choice
+    )
+    choice = completion.choices[0]
+    message = choice.message
+
+    # Any finish but "stop" or "tool_calls", such as "length", means the turn
+    # was cut off: a tool call in it may be half written, so run none of them.
+    finished = choice.finish_reason in ("stop", "tool_calls")
+    if not finished or not message.tool_calls or tool_choice == "none":
+        if not finished:
+            print(f"[finish_reason: {choice.finish_reason}]")
         print(message.content)
         break
 
     messages.append(message.model_dump())
-    for call in tool_calls:
-        # run_tool_call executes whichever tool the model picked and returns
-        # text ready to hand back.
+    for call in message.tool_calls:
         try:
             output = run_tool_call(
                 keenable, call.function.name, call.function.arguments
             )
         except KeenableError as exc:
-            # Hand the failure back as the tool result so the model can try
-            # another source instead of the run dying on one bad URL.
-            output = f"Tool call failed: {exc}"
+            # Hand the failure to the model with its code and whether a retry
+            # can help, so it can retry, fix its arguments or try another source.
+            output = tool_error_result(exc)
 
         messages.append(
             {"role": "tool", "tool_call_id": call.id, "content": output}

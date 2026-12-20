@@ -60,3 +60,11 @@ func ExampleClient_Search_domainFilters() {
 		fmt.Println(result.URL)
 	}
 }
+
+func ExampleToolErrorResult() {
+	// In an agent loop, send this back as the tool message when RunToolCall fails.
+	_, err := keenable.RunToolCall(context.Background(), nil, "keenable_search", `{"query":"q"}`)
+	fmt.Println(keenable.ToolErrorResult(err))
+	// Output:
+	// {"error":"invalid_request","message":"RunToolCall needs a client. Call keenable.New and pass that client.","retryable":false}
+}

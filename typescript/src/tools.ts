@@ -9,11 +9,31 @@
  * Interactions API shape. `runToolCall` takes a call from any of them.
  */
 
-import { DEFAULT_CONTEXT_MAX_CHARS, type FetchError, type Keenable, type Page } from "./client.js";
-import { KeenableAPIError, KeenableInvalidRequestError } from "./errors.js";
+import {
+  asList,
+  checkFetchString,
+  DEFAULT_CONTEXT_MAX_CHARS,
+  FETCH_KEYLESS_MAX_URLS,
+  FETCH_MAX_URLS,
+  errorDetails,
+  type FetchError,
+  type FetchResponse,
+  isRetryable,
+  type Keenable,
+  neverRetried,
+  paymentMessage,
+  type Page,
+  rejectPrivateFetchTarget,
+} from "./client.js";
+import {
+  KeenableAPIError,
+  KeenableConnectionError,
+  KeenableInvalidRequestError,
+  KeenableTimeoutError,
+} from "./errors.js";
 import { type Filter, TOOL_FILTERS, toolProperties } from "./filters.js";
 import { nonEmpty } from "./internal.js";
-import type { FetchOptions, SearchOptions } from "./types.js";
+import type { FetchOptions, RequestOptions, SearchOptions } from "./types.js";
 
 /** An OpenAI-compatible function tool definition. */
 export interface ToolDefinition {
@@ -229,39 +249,169 @@ function fetchUrls(args: Record<string, unknown>): string[] {
   ) {
     throw new KeenableInvalidRequestError("keenable_fetch needs 'urls': a list of 1 to 20 URLs");
   }
-  return urls as string[];
-}
-
-function pageError(e: FetchError): KeenableAPIError {
-  const { message, error, status, ...details } = e;
-  return new KeenableAPIError(message ?? error, status, undefined, { error, ...details });
+  // A copy, taken once: the policy, the request and the numbering all read
+  // it, so a caller changing its list while the call is out changes nothing.
+  return [...(urls as string[])];
 }
 
 /**
- * Each page as a numbered, citable block and a failed URL as an error block;
- * thrown only when no URL could be read.
+ * A possible dot in a host as the API reads it: `.`, any `%` (the API decodes
+ * the host, and `%2e` or `%E3%80%82` become dots), or a non-ASCII character it
+ * may map to one.
  */
-function pagesContext(pages: Page[], maxChars: unknown): string {
-  if (pages.length === 0) {
+const HOST_DOT = /[.%]|[^\x00-\x7f]/;
+
+/**
+ * The URL the API would fetch for a search `query` instead of searching, or
+ * undefined when it searches. Wider than the API's own check, which parses the
+ * URL, so a query it would fetch is never missed. `\s` and `trim` match the
+ * whitespace the API's check uses.
+ */
+function urlQueryTarget(query: string, excludeDomains: unknown): string | undefined {
+  if (Array.isArray(excludeDomains) && excludeDomains.length > 0) return undefined;
+  let candidate = query.trim();
+  if (/\s/.test(candidate) || !candidate.includes(".")) return undefined;
+  if (/^site:/i.test(candidate)) candidate = candidate.slice("site:".length);
+  const scheme = /^https?:\/\//i.exec(candidate)?.[0];
+  const rest = scheme ? candidate.slice(scheme.length) : candidate;
+  if (!scheme && !/[/\\]/.test(rest.split(/[?#]/, 1)[0]!)) return undefined;
+  const host = rest.split(/[/\\?#]/, 1)[0]!;
+  if (!HOST_DOT.test(host)) return undefined;
+  return scheme ? candidate : `https://${candidate}`;
+}
+
+/** Errors made from a failed page's entry rather than from an HTTP answer. */
+const PAGE_ERRORS = new WeakSet<KeenableAPIError>();
+
+/**
+ * A failed page's error, its fields read by type as an HTTP error body's are
+ * (a code that is not a string is dropped), with `type` derived from the
+ * status and code when the page did not send one.
+ */
+function pageError(e: FetchError, requestId: string | undefined): KeenableAPIError {
+  const record = e as unknown as Record<string, unknown>;
+  const status = typeof record.status === "number" ? record.status : 0;
+  const details = errorDetails(status, record, undefined);
+  // The page came in a fetch response: its request id is the one to report.
+  details.requestId ??= requestId;
+  const message = nonEmpty(record.message);
+  const error = new KeenableAPIError(
+    message ?? details.error ?? `Keenable API error (${status})`,
+    status,
+    message,
+    details,
+  );
+  PAGE_ERRORS.add(error);
+  return error;
+}
+
+interface FailedBlock {
+  message: string;
+  status?: number;
+  code?: string;
+  retryable?: boolean;
+  fix?: string;
+}
+
+/** `[n] <url> - failed: <message> (status, code, retryable) Fix: <fix>`. */
+function failedBlock(n: number, url: string, failure: FailedBlock): string {
+  const parts: string[] = [];
+  if (failure.status !== undefined) parts.push(`status: ${failure.status}`);
+  if (failure.code) parts.push(`code: ${failure.code}`);
+  if (failure.retryable !== undefined) parts.push(`retryable: ${failure.retryable}`);
+  let block = `[${n}] ${url} - failed: ${failure.message}`;
+  if (parts.length > 0) block += ` (${parts.join(", ")})`;
+  if (failure.fix) block += ` Fix: ${failure.fix}`;
+  return block;
+}
+
+/** Marks a URL the host's URL policy refused. */
+const REFUSED_URL = Symbol("refused");
+
+const REFUSED: FailedBlock = {
+  message: "the host's URL policy does not allow this URL",
+  code: "url_not_allowed",
+  retryable: false,
+};
+
+/**
+ * Each page as a numbered, citable block and a failed or refused URL as an
+ * error block; thrown only when no URL could be read.
+ */
+function pagesContext(
+  urls: string[],
+  pages: (Page | typeof REFUSED_URL | undefined)[],
+  maxChars: unknown,
+  requestId: string | undefined,
+): string {
+  const fetched = pages.filter((page): page is Page => page !== undefined && page !== REFUSED_URL);
+  if (fetched.length === 0) {
     throw new KeenableAPIError("the Keenable API returned no result for the URL", 200);
   }
-  const failed = pages.filter((page) => page.error);
-  if (failed.length === pages.length && failed[0]?.error) throw pageError(failed[0].error);
+  const failed = fetched.filter((page) => page.error);
+  if (failed.length === fetched.length && failed[0]?.error) throw pageError(failed[0].error, requestId);
   // The API already cut each page to max_chars; leave room for its header.
   // Without max_chars, the default budget is split across the pages.
   const budget =
     typeof maxChars === "number" && Number.isInteger(maxChars)
       ? maxChars + 1_000
-      : Math.max(Math.floor(DEFAULT_CONTEXT_MAX_CHARS / pages.length), 1_000);
-  return pages
-    .map((page, i) => {
+      : Math.max(Math.floor(DEFAULT_CONTEXT_MAX_CHARS / urls.length), 1_000);
+  return urls
+    .map((url, i) => {
+      const page = pages[i];
+      if (page === REFUSED_URL) return failedBlock(i + 1, url, REFUSED);
+      if (!page) return failedBlock(i + 1, url, { message: "the Keenable API returned no result for the URL" });
       if (!page.error) {
         return `[${i + 1}]${page.toContext({ maxChars: budget }).slice("[1]".length)}`;
       }
-      const message = page.error.message ?? page.error.error ?? "the page could not be read";
-      return `[${i + 1}] ${page.url} - failed: ${message}`;
+      const e = page.error;
+      return failedBlock(i + 1, page.url, {
+        message: e.message ?? e.error ?? "the page could not be read",
+        status: e.status,
+        code: e.code,
+        retryable: e.retryable,
+        fix: e.fix,
+      });
     })
     .join("\n\n");
+}
+
+/**
+ * One slot per URL sent, by its position in the API's `results` list.
+ * `fetch()` leaves out entries that are not objects, so when the raw list
+ * holds one, pages are matched back through it: a `null` entry leaves
+ * its URL without a page instead of moving a later page into its slot.
+ */
+function sentSlots(response: FetchResponse, sent: number): (Page | undefined)[] {
+  const entries = response.raw?.results;
+  const isObject = (entry: unknown) => entry !== null && typeof entry === "object" && !Array.isArray(entry);
+  // Only the API's own list can hold an entry that is not an object, so the
+  // page count alone can't tell: an extra entry would hide a missing one.
+  if (!Array.isArray(entries) || entries.every(isObject)) return response.results;
+  let next = 0;
+  return entries
+    .slice(0, sent)
+    .map((entry) => (isObject(entry) ? response.results[next++] : undefined));
+}
+
+/** Options for `runToolCall`: transport settings, and the host's URL policy. */
+export interface ToolCallOptions extends RequestOptions {
+  /**
+   * Asked about each URL a `keenable_fetch` call names, before anything is
+   * sent. Return `false` to refuse it: a refused URL is not fetched and comes
+   * back to the model as a failed block with code `url_not_allowed`. Use it to
+   * keep a model that has private data in context from sending it out in a URL.
+   * Before it is asked, the whole list is checked as `fetch()` would: a
+   * malformed URL or more URLs than the API takes throws and sends nothing.
+   *
+   * Also asked about a `keenable_search` query that is a single URL (with or
+   * without `https://`, and no `exclude_domains`), since Keenable fetches that
+   * page instead of searching. A refused one throws
+   * `KeenableInvalidRequestError` and sends nothing. The URL first goes
+   * through `fetch()`'s target check; one it refuses (a percent-encoded or backslash host,
+   * a private address) throws without asking the policy. Only `true` allows.
+   */
+  allowUrl?: (url: string) => boolean;
 }
 
 /**
@@ -276,29 +426,162 @@ function pagesContext(pages: Page[], maxChars: unknown): string {
  * tool result (a `role: "tool"` message, a `tool_result` block, a
  * `function_result`), rendered as the same numbered, citable block for both tools. A URL that failed while others
  * were read becomes an error block; if none was read, its error is thrown.
+ * Hand a thrown error back to the model with `toolErrorResult`.
+ *
+ * `options` carries your transport settings, such as `signal`: abort it to stop
+ * the call and any pending retry when your agent loop stops. `allowUrl` is the
+ * host's URL policy for `keenable_fetch`, and for a `keenable_search` query
+ * that is a URL.
  */
 export async function runToolCall(
   client: Keenable,
   name: string,
   args: unknown,
+  options: ToolCallOptions = {},
 ): Promise<string> {
+  const allowUrl = options.allowUrl;
+  // Read the transport settings rather than spreading options: a spread drops
+  // inherited properties such as a getter on a class, and would pass on any
+  // other field (a `prompt`, a filter) as if the model had asked for it.
+  const requestOptions: RequestOptions = {
+    signal: options.signal,
+    timeoutMs: options.timeoutMs,
+    maxRetries: options.maxRetries,
+    headers: options.headers,
+  };
   const parsed = parseArguments(args);
 
   if (name === "keenable_search") {
     const query = requireString(parsed.query, "keenable_search needs a 'query'");
-    const response = await client.search(query, toolFilterOptions(parsed));
+    const filters = toolFilterOptions(parsed);
+    // Converted once, so the policy decision and the request see the same list.
+    if (filters.excludeDomains !== undefined) {
+      filters.excludeDomains = asList(filters.excludeDomains) as SearchOptions["excludeDomains"];
+    }
+    if (allowUrl) {
+      const target = urlQueryTarget(query, filters.excludeDomains);
+      if (target !== undefined) {
+        try {
+          // A percent-encoded host is decoded differently by URL parsers, so
+          // the policy and the API could read different hosts: refuse it.
+          if (/^https?:\/\/([^/\\?#]*)/i.exec(target)?.[1]?.includes("%")) throw new Error();
+          rejectPrivateFetchTarget(target);
+        } catch {
+          throw new KeenableInvalidRequestError(
+            "keenable_search: this URL query is not one the SDK would fetch; search with words instead",
+          );
+        }
+      }
+      if (target !== undefined && allowUrl(target) !== true) {
+        throw new KeenableInvalidRequestError(
+          "keenable_search: the host's URL policy does not allow this URL; search with words instead",
+        );
+      }
+    }
+    const response = await client.search(query, {
+      ...requestOptions,
+      ...filters,
+    });
     return response.toContext();
   }
 
   if (name === "keenable_fetch") {
-    const options: Record<string, unknown> = {};
+    const fetchOptions: Record<string, unknown> = {};
     for (const [wire, option] of FETCH_TOOL_OPTIONS) {
       const value = parsed[wire];
-      if (value !== undefined && value !== null && value !== "") options[option] = value;
+      if (value !== undefined && value !== null && value !== "") fetchOptions[option] = value;
     }
-    const response = await client.fetch(fetchUrls(parsed), options as FetchOptions);
-    return pagesContext(response.results, options.maxChars);
+    const urls = fetchUrls(parsed);
+    if (allowUrl) {
+      // Check the whole list as fetch() would before the policy: a refused
+      // entry must not hide a malformed URL, and the API only counts the URLs
+      // it is sent.
+      urls.forEach((url) => checkFetchString(url));
+      const limit = client.keyless ? FETCH_KEYLESS_MAX_URLS : FETCH_MAX_URLS;
+      if (urls.length > limit) {
+        throw new KeenableInvalidRequestError(
+          `fetch() takes at most ${limit} URLs ${client.keyless ? "without" : "with"} an API key, got ${urls.length}`,
+        );
+      }
+    }
+    const allowed = urls.map((url) => !allowUrl || allowUrl(url) === true);
+    const send = urls.filter((_, i) => allowed[i]);
+    if (send.length === 0) {
+      throw new KeenableInvalidRequestError(
+        "keenable_fetch: the host's URL policy does not allow any of these URLs",
+      );
+    }
+    const response = await client.fetch(send, {
+      ...requestOptions,
+      ...fetchOptions,
+    } as FetchOptions);
+    const served = sentSlots(response, send.length);
+    let next = 0;
+    const pages = urls.map((_, i) => (allowed[i] ? served[next++] : REFUSED_URL));
+    return pagesContext(urls, pages, fetchOptions.maxChars, response.requestId);
   }
 
   throw new KeenableInvalidRequestError(`unknown Keenable tool: ${JSON.stringify(name)}`);
+}
+
+/** The error's own message, without the `(code: …)` and `(request_id: …)` tail. */
+function withoutTail(error: KeenableAPIError): string {
+  let message = error.message;
+  for (const tail of [` (request_id: ${error.requestId})`, ` (code: ${error.code})`]) {
+    if (message.endsWith(tail)) message = message.slice(0, -tail.length);
+  }
+  return message;
+}
+
+/**
+ * Render an error from `runToolCall` as the tool result to send back to the
+ * model: a JSON object with `error` (a stable code), `message`, and, when set,
+ * `status`, `retryable`, `retry_after_seconds`, `fix` and `request_id`. The
+ * model can then retry, change its arguments or try another source.
+ * `retryable` is whether sending the request again can succeed, after waiting
+ * `retry_after_seconds` when it is set, however long: the client's 60-second
+ * cap on waiting is about not blocking the caller, not about whether a retry
+ * helps. It is never true for a `payment_*` code or a target error other than
+ * `target_timeout`; a failed page's error gets its `type` from its status and
+ * code, as an HTTP error does. A 402, from the API or on a failed page, keeps
+ * the SDK's own message and no `fix`, as the API's text links to billing or
+ * checkout pages.
+ *
+ * ```ts
+ * try {
+ *   content = await runToolCall(keenable, call.function.name, call.function.arguments);
+ * } catch (error) {
+ *   content = toolErrorResult(error);
+ * }
+ * ```
+ */
+export function toolErrorResult(error: unknown): string {
+  const result: Record<string, unknown> = {};
+  if (error instanceof KeenableAPIError) {
+    result.error = error.code ?? error.type ?? "api_error";
+    const payment = error.statusCode === 402;
+    if (payment && PAGE_ERRORS.has(error)) {
+      result.message = paymentMessage(error.code?.startsWith("payment_") ? error.code : undefined, undefined);
+    } else {
+      result.message = payment ? withoutTail(error) : error.body?.trim() || error.error || error.message;
+    }
+    // A failed page without a status has none: 0 only marks it missing.
+    if (!(PAGE_ERRORS.has(error) && error.statusCode === 0)) result.status = error.statusCode;
+    result.retryable = isRetryable(error) && !neverRetried(error);
+    if (error.retryAfterSeconds !== undefined) result.retry_after_seconds = error.retryAfterSeconds;
+    if (error.fix && !payment) result.fix = error.fix;
+    if (error.requestId) result.request_id = error.requestId;
+  } else if (error instanceof KeenableInvalidRequestError) {
+    result.error = "invalid_request";
+    result.message = error.message;
+    result.retryable = false;
+  } else if (error instanceof KeenableConnectionError) {
+    result.error = error instanceof KeenableTimeoutError ? "timeout" : "connection";
+    result.message = error.message;
+    result.retryable = isRetryable(error);
+  } else {
+    result.error = "tool_error";
+    result.message = error instanceof Error ? error.message : String(error);
+  }
+  return JSON.stringify(result);
 }

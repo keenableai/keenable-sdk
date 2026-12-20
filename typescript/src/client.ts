@@ -168,7 +168,7 @@ function resolveBaseUrl(baseUrl: string | undefined): string {
  * of an outbound request in the first place. The rules are the same in the
  * Python and Go SDKs: see scripts/conformance/README.md.
  */
-function checkFetchString(url: unknown): asserts url is string {
+export function checkFetchString(url: unknown): asserts url is string {
   if (typeof url !== "string") {
     throw new KeenableInvalidRequestError(
       `fetch() needs a URL string, got ${typeof url}`,
@@ -184,8 +184,8 @@ function checkFetchString(url: unknown): asserts url is string {
 }
 
 /** The API's limits on URLs per fetch() call, with and without a key. */
-const FETCH_MAX_URLS = 20;
-const FETCH_KEYLESS_MAX_URLS = 10;
+export const FETCH_MAX_URLS = 20;
+export const FETCH_KEYLESS_MAX_URLS = 10;
 
 /** Codes the API reads as a page with no content rather than a failure. */
 const NO_CONTENT_CODES: ReadonlySet<string> = new Set([
@@ -201,7 +201,7 @@ const NO_CONTENT_CODES: ReadonlySet<string> = new Set([
 /** A refusal for an internal host or private address (rules 5 and 6). */
 class PrivateTargetError extends KeenableInvalidRequestError {}
 
-function rejectPrivateFetchTarget(url: unknown): void {
+export function rejectPrivateFetchTarget(url: unknown): void {
   checkFetchString(url);
   // Exactly "scheme://": WHATWG reads https:host, https:/host and
   // https:///host as https://host/, other parsers see no host.
@@ -793,8 +793,8 @@ class KeenableRedirectError extends KeenableConnectionError {}
  * A `payment_*` error: this SDK cannot pay, and an x402 payment may already
  * have settled. The error keeps the API's `retryable`.
  */
-function neverRetried(error: KeenableAPIError): boolean {
-  const code = error.code ?? "";
+export function neverRetried(error: KeenableAPIError): boolean {
+  const code = typeof error.code === "string" ? error.code : "";
   if (code.startsWith("payment_")) return true;
   return error.type === "target_error" && code !== "target_timeout";
 }
@@ -807,11 +807,9 @@ function neverRetried(error: KeenableAPIError): boolean {
  * failures and timeouts. A `Retry-After` over a minute is not waited out.
  */
 export function retryDelayMs(error: unknown, retry: number): number | undefined {
+  if (!isRetryable(error)) return undefined;
   if (error instanceof KeenableAPIError) {
     if (neverRetried(error)) return undefined;
-    const status = error.statusCode;
-    const retryable = error.retryable ?? (status === 408 || status === 429 || status >= 500);
-    if (!retryable) return undefined;
     if (error.retryAfterSeconds !== undefined) {
       return error.retryAfterSeconds <= MAX_RETRY_AFTER_WAIT_SECONDS
         ? error.retryAfterSeconds * 1000
@@ -819,9 +817,20 @@ export function retryDelayMs(error: unknown, retry: number): number | undefined 
     }
     return backoffMs(retry);
   }
-  if (error instanceof KeenableRedirectError) return undefined;
-  if (error instanceof KeenableConnectionError) return backoffMs(retry);
-  return undefined;
+  return backoffMs(retry);
+}
+
+/**
+ * Whether sending the same request again can succeed. The API's `retryable`
+ * decides when it sent one; otherwise 408, 429 and 5xx are retryable, and so
+ * are network failures and timeouts, but not a refused redirect.
+ */
+export function isRetryable(error: unknown): boolean {
+  if (error instanceof KeenableAPIError) {
+    const status = error.statusCode;
+    return error.retryable ?? (status === 408 || status === 429 || status >= 500);
+  }
+  return error instanceof KeenableConnectionError && !(error instanceof KeenableRedirectError);
 }
 
 /** A 429: the API refused the request before acting on it. */
@@ -1563,7 +1572,7 @@ function wireFields(source: object, keys: readonly string[]): Record<string, unk
  * carries an x402 payment offer, none of which this SDK exposes; so the
  * message is the SDK's own, the same in the Python and Go SDKs.
  */
-function paymentMessage(code: string | undefined, body: Record<string, unknown> | undefined): string {
+export function paymentMessage(code: string | undefined, body: Record<string, unknown> | undefined): string {
   const payment =
     code?.startsWith("payment_") === true ||
     (body !== undefined && ("accepts" in body || "x402Version" in body));
@@ -1729,7 +1738,7 @@ function rateLimitInfo(value: unknown): RateLimitInfo | undefined {
  * the API did not send it.
  */
 /** A lone string wrapped, any other iterable as an array, else as given for the API to judge. */
-function asList(value: unknown): unknown {
+export function asList(value: unknown): unknown {
   if (typeof value === "string") return [value];
   if (Array.isArray(value)) return value;
   if (typeof value === "object" && value !== null && Symbol.iterator in value) {
@@ -1773,7 +1782,7 @@ function rejectLossyJson(value: unknown, path: string, seen = new WeakSet<object
   }
 }
 
-function errorDetails(
+export function errorDetails(
   status: number,
   body: Record<string, unknown> | undefined,
   headers: Headers | undefined,

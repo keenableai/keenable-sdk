@@ -416,6 +416,66 @@ function toolCalls(): Obj[] {
   });
 }
 
+/** Tool results: a fetch call's failed blocks, and the tool error result. */
+function toolResults(): {
+  tool_fetch: Obj[];
+  tool_error: Obj[];
+  tool_search: Obj[];
+  search_reply: string;
+} {
+  const source = load("tool-result.json");
+  const page = source.page as Obj;
+  const tool_fetch = (source.tool_fetch as Obj[]).map((item) => {
+    const name = item.name as string;
+    const invalid = item.invalid === true;
+    if (invalid === ("blocks" in item)) fail(`tool_fetch ${name}: give exactly one of "blocks" and "invalid"`);
+    if (invalid === ("sent" in item)) fail(`tool_fetch ${name}: "sent" goes with "blocks"`);
+    return {
+      name,
+      urls: item.urls as string[],
+      refuse: (item.refuse as string[] | undefined) ?? [],
+      results: ((item.results as Json[] | undefined) ?? []).map((r) => (r === "page" ? page : r)),
+      sent: (item.sent as string[] | undefined) ?? null,
+      blocks: (item.blocks as string[] | undefined) ?? [],
+      invalid,
+    };
+  });
+  const tool_error = (source.tool_error as Obj[]).map((item) => {
+    const name = item.name as string;
+    const api = "status" in item;
+    if (!api && !("tool" in item)) fail(`tool_error ${name}: give "status", "tool" or both`);
+    return {
+      name,
+      status: api ? (item.status as number) : null,
+      headers: (item.headers as Obj | undefined) ?? {},
+      json: api ? JSON.stringify(item.json) : null,
+      tool: (item.tool as string | undefined) ?? "keenable_search",
+      arguments: JSON.stringify(item.args ?? { query: "q" }),
+      expect: item.expect as Obj,
+    };
+  });
+  const tool_search = (source.tool_search as Obj[]).map((item) => {
+    const name = item.name as string;
+    const invalid = item.invalid === true;
+    const refuse = (item.refuse as string[] | undefined) ?? [];
+    const asked = item.asked as string[];
+    if (!Array.isArray(asked)) fail(`tool_search ${name}: "asked" is required`);
+    const refused = refuse.some((url) => asked.includes(url));
+    if (refused && !invalid) fail(`tool_search ${name}: a refused URL makes the call "invalid"`);
+    if (invalid && asked.length > 0 && !refused) fail(`tool_search ${name}: "invalid" with "asked" needs a refused URL`);
+    return {
+      name,
+      arguments: JSON.stringify(item.args),
+      query: (item.args as Obj).query as string,
+      policy: item.policy !== false,
+      refuse,
+      asked,
+      invalid,
+    };
+  });
+  return { tool_fetch, tool_error, tool_search, search_reply: JSON.stringify(source.search_reply) };
+}
+
 const DEADLINE_PHASES = new Set(["headers", "body", "terminator", "none"]);
 
 function deadline(): Obj {
@@ -512,6 +572,7 @@ export function buildConformance(): string {
     session_id: headerOptions("session-id.json", "session_id"),
     client_model: headerOptions("client-model.json", "client_model"),
     tool_call: toolCalls(),
+    ...toolResults(),
     deadline: deadline(),
     webhook: webhooks(),
   };

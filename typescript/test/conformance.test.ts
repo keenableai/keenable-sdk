@@ -17,6 +17,7 @@ import {
   KeenableRateLimitError,
   KeenableTimeoutError,
   runToolCall,
+  toolErrorResult,
   verifyWebhook,
   WebhookVerificationError,
 } from "../src/index.js";
@@ -145,6 +146,34 @@ interface Fixture {
   session_id: HeaderOptionCase[];
   client_model: HeaderOptionCase[];
   tool_call: { name: string; arguments: string; sent: Json; invalid: boolean }[];
+  tool_fetch: {
+    name: string;
+    urls: string[];
+    refuse: string[];
+    results: Json[];
+    sent: string[] | null;
+    blocks: string[];
+    invalid: boolean;
+  }[];
+  tool_error: {
+    name: string;
+    status: number | null;
+    headers: Record<string, string>;
+    json: string | null;
+    tool: string;
+    arguments: string;
+    expect: Record<string, Json>;
+  }[];
+  tool_search: {
+    name: string;
+    arguments: string;
+    query: string;
+    policy: boolean;
+    refuse: string[];
+    asked: string[];
+    invalid: boolean;
+  }[];
+  search_reply: string;
   deadline: {
     slack: number;
     cases: {
@@ -819,6 +848,68 @@ describe("tool calls", () => {
     } else {
       expect(outcome.error).toBeUndefined();
       expect(JSON.parse(String(outcome.requests[0]?.init.body))).toEqual(c.sent);
+    }
+  });
+});
+
+describe("tool results", () => {
+  it.each(FIXTURE.tool_fetch.map((c) => [c.name, c] as const))("fetch: %s", async (_name, c) => {
+    const reply: Reply = { status: 200, headers: {}, body: JSON.stringify({ results: c.results }) };
+    const outcome = await call([reply], {}, (client) =>
+      runToolCall(client, "keenable_fetch", { urls: c.urls }, {
+        allowUrl: (url) => !c.refuse.includes(url),
+      }),
+    );
+    if (c.invalid) {
+      expect(outcome.error).toBeInstanceOf(KeenableInvalidRequestError);
+      expect(outcome.requests).toHaveLength(0);
+      return;
+    }
+    expect(outcome.error).toBeUndefined();
+    expect(JSON.parse(String(outcome.requests[0]?.init.body)).urls).toEqual(c.sent);
+    const blocks = String(outcome.result).split("\n\n");
+    for (const block of c.blocks) expect(blocks).toContain(block);
+  });
+
+  it.each(FIXTURE.tool_search.map((c) => [c.name, c] as const))("search: %s", async (_name, c) => {
+    const reply: Reply = { status: 200, headers: {}, body: FIXTURE.search_reply };
+    const asked: string[] = [];
+    const allowUrl = (url: string) => {
+      asked.push(url);
+      return !c.refuse.includes(url);
+    };
+    const outcome = await call([reply], {}, (client) =>
+      runToolCall(client, "keenable_search", c.arguments, c.policy ? { allowUrl } : {}),
+    );
+    expect(asked).toEqual(c.asked);
+    if (c.invalid) {
+      expect(outcome.error).toBeInstanceOf(KeenableInvalidRequestError);
+      expect((outcome.error as Error).message).toBe(
+        c.asked.length === 0
+          ? "keenable_search: this URL query is not one the SDK would fetch; search with words instead"
+          : "keenable_search: the host's URL policy does not allow this URL; search with words instead",
+      );
+      expect(outcome.requests).toHaveLength(0);
+      return;
+    }
+    expect(outcome.error).toBeUndefined();
+    expect(outcome.requests).toHaveLength(1);
+    expect(JSON.parse(String(outcome.requests[0]?.init.body)).query).toBe(c.query);
+  });
+
+  it.each(FIXTURE.tool_error.map((c) => [c.name, c] as const))("error: %s", async (_name, c) => {
+    const reply: Reply = { status: c.status ?? 200, headers: c.headers, body: c.json ?? "" };
+    const outcome = await call([reply], { maxRetries: 0 }, (client) =>
+      runToolCall(client, c.tool, c.arguments),
+    );
+    expect(outcome.error).toBeDefined();
+    const result = JSON.parse(toolErrorResult(outcome.error)) as Record<string, Json>;
+    if ("message" in c.expect) {
+      expect(result).toEqual(c.expect);
+    } else {
+      const { message, ...rest } = result;
+      expect(typeof message === "string" && message.trim() !== "").toBe(true);
+      expect(rest).toEqual(c.expect);
     }
   });
 });

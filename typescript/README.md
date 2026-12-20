@@ -304,17 +304,29 @@ The SDK ships OpenAI-compatible tool definitions, so any inference API that
 speaks that schema can call Keenable directly:
 
 ```ts
-import { Keenable, TOOLS, runToolCall } from "keenable";
+import OpenAI from "openai";
+import { Keenable, TOOLS, runToolCall, toolErrorResult } from "keenable";
 
+const openai = new OpenAI();
 const keenable = new Keenable();
-const completion = await client.chat.completions.create({ model, messages, tools: TOOLS });
+const messages: OpenAI.ChatCompletionMessageParam[] = [
+  { role: "user", content: "What changed in the latest MCP specification?" },
+];
 
-for (const call of completion.choices[0].message.tool_calls ?? []) {
-  messages.push({
-    role: "tool",
-    tool_call_id: call.id,
-    content: await runToolCall(keenable, call.function.name, call.function.arguments),
-  });
+const completion = await openai.chat.completions.create({ model: "gpt-4.1", messages, tools: TOOLS });
+const message = completion.choices[0].message;
+messages.push(message);
+
+for (const call of message.tool_calls ?? []) {
+  if (call.type !== "function") continue;
+  let content: string;
+  try {
+    content = await runToolCall(keenable, call.function.name, call.function.arguments);
+  } catch (error) {
+    // Hand the failure to the model, so it can retry, change its arguments or try another source.
+    content = toolErrorResult(error);
+  }
+  messages.push({ role: "tool", tool_call_id: call.id, content });
 }
 ```
 
@@ -358,9 +370,69 @@ The model may set `site`, `exclude_domains`, `published_after`, `objective`,
 On fetch the model sets `urls` (1 to 20) and may set `max_chars` (per page),
 `prompt` (applied to every page) and `max_age_hours` (0 reads every page
 live, -1 only the stored copy), as on the hosted MCP tool. A call without
-`urls` is an invalid request. Each page comes back as its own numbered block. A URL
-that failed while others were read becomes a `[n] <url> - failed: <reason>`
-block; `runToolCall` throws its error only when no URL could be read.
+`urls` is an invalid request. Each page comes back as its own numbered block.
+
+### When a tool call fails
+
+A URL that failed while others were read becomes a block with the page's
+status, error code, whether a retry can help, and what to do:
+
+```text
+[2] https://example.com/gone - failed: The page returned 404. (status: 404, code: page_not_found, retryable: false) Fix: Check the URL, or search for the page.
+```
+
+`runToolCall` throws only when no URL could be read, or the call itself
+failed. `toolErrorResult(error)` turns that error into the tool result for the
+model, as JSON. `retryable` is whether sending the call again can succeed,
+after waiting `retry_after_seconds` however long (the SDK's own 60-second cap
+on waiting doesn't change it): never for a `payment_*` error or a target error
+other than `target_timeout`, whatever the API says. A 402 carries the SDK's own message and no `fix`, as
+the API's text links to billing or checkout pages:
+
+```json
+{"error":"rate_limit_per_second","message":"Too many requests per second.","status":429,"retryable":true,"retry_after_seconds":2,"fix":"Wait, then retry.","request_id":"req_1"}
+```
+
+### Options: stop a call, and limit which URLs it fetches
+
+`runToolCall` takes options as a fourth argument: the usual request options,
+such as `signal`, and `allowUrl`, your URL policy for the URLs a call would
+make Keenable read.
+
+A model that has private data in its context, and reads pages someone else
+wrote, can be talked into fetching a URL that carries that data in its query
+string. `allowUrl` is asked about every URL before anything is sent. A refused
+URL is not fetched, and the model gets a failed block with code
+`url_not_allowed`.
+
+A `keenable_search` query that is a single URL, such as
+`https://example.com/x` or `example.com/x` (and no `exclude_domains`), is
+fetched by Keenable instead of searched, so `allowUrl` is asked about it too,
+with `https://` in front when the query has none. A refused one throws
+`KeenableInvalidRequestError` and sends nothing. Before the policy is asked,
+the URL goes through the same checks as `fetch()`: one it refuses, such as a
+percent-encoded host or a backslash in the host (which URL parsers read as
+different hosts) or a
+private address, throws `KeenableInvalidRequestError` without asking the
+policy. The check is deliberately
+wide, so the policy may be asked about text that is not a valid URL: refuse
+what you cannot parse. Only `true` allows:
+
+```ts
+const stop = new AbortController();
+const allowed = new Set(["docs.python.org", "developer.mozilla.org"]);
+
+const content = await runToolCall(keenable, call.function.name, call.function.arguments, {
+  signal: stop.signal, // stop.abort() also stops this call and its retries
+  allowUrl: (url) => {
+    try {
+      return allowed.has(new URL(url).hostname);
+    } catch {
+      return false; // not a URL this policy can read
+    }
+  },
+});
+```
 
 ## Monitors
 

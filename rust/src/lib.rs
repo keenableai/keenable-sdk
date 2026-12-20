@@ -63,9 +63,9 @@ pub use monitors::{
     MonitorWebhook, MonitorWebhookParams, Monitors, ResultList, RunList, VersionList,
 };
 pub use tools::{
-    anthropic_tools, fetch_tool, gemini_tools, run_tool_call, search_tool, tools,
-    AnthropicToolDefinition, GeminiToolDefinition, ToolArguments, ToolDefinition, ToolFunction,
-    FETCH_TOOL_NAME, SEARCH_TOOL_NAME,
+    anthropic_tools, fetch_tool, gemini_tools, run_tool_call, search_tool, tool_error_result,
+    tools, AnthropicToolDefinition, GeminiToolDefinition, ToolArguments, ToolCallOptions,
+    ToolDefinition, ToolFunction, FETCH_TOOL_NAME, SEARCH_TOOL_NAME,
 };
 pub use webhooks::{
     verify_webhook, verify_webhook_with, WebhookEvent, WebhookEventData, WebhookOptions,

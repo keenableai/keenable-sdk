@@ -282,21 +282,17 @@ The SDK ships OpenAI-compatible tool definitions, so any inference API that
 speaks that schema can call Keenable directly:
 
 ```python
-from keenable import Keenable, TOOLS, run_tool_call
+from keenable import Keenable, KeenableError, TOOLS, run_tool_call, tool_error_result
 
 keenable = Keenable()
 response = client.chat.completions.create(model=..., messages=messages, tools=TOOLS)
 
 for call in response.choices[0].message.tool_calls or []:
-    messages.append(
-        {
-            "role": "tool",
-            "tool_call_id": call.id,
-            "content": run_tool_call(
-                keenable, call.function.name, call.function.arguments
-            ),
-        }
-    )
+    try:
+        content = run_tool_call(keenable, call.function.name, call.function.arguments)
+    except KeenableError as exc:
+        content = tool_error_result(exc)
+    messages.append({"role": "tool", "tool_call_id": call.id, "content": content})
 ```
 
 `TOOLS` exposes `keenable_search` and `keenable_fetch`; `run_tool_call` executes
@@ -346,8 +342,86 @@ On fetch the model sets `urls` (1 to 20) and may set `max_chars` (per page),
 `prompt` (applied to every page) and `max_age_hours` (0 reads every page
 live, -1 only the stored copy), as on the hosted MCP tool. A call without
 `urls` is an invalid request. Each page comes back as its own numbered block. A URL
-that failed while others were read becomes a `[n] <url> - failed: <reason>`
-block; `run_tool_call` raises its error only when no URL could be read.
+that failed while others were read becomes a block like
+`[2] <url> - failed: The page returned 404. (status: 404, code: page_not_found, retryable: false) Fix: Check the URL, or search for the page.`,
+with only the parts the API sent. `run_tool_call` raises its error only when no
+URL could be read.
+
+`tool_error_result(exc)` turns a raised error into the tool result to send back,
+as compact JSON: `error` (a stable code such as `rate_limit_per_second`,
+`invalid_request`, `timeout` or `connection`), `message` and, when set,
+`status`, `retryable`, `retry_after_seconds`, `fix` and `request_id`. The model
+can then wait and retry, change its arguments or try another source instead of
+the loop crashing. `retryable` says whether sending the request again can succeed
+after waiting `retry_after_seconds`, however long; it is `false` for anything
+the client itself never retries (a `payment_*` error, a target error other
+than `target_timeout`). A
+402 gets the SDK's own message and no `fix`: the API's billing and checkout
+links are not passed to the model.
+
+Pass `allow_url` to check each URL before it is sent. A model with private data
+in its context could put that data into a URL it asks to fetch and send it to
+someone else's server. `allow_url` is your URL policy: it gets each URL and
+returns `True` to allow it (any other value refuses it). A refused URL is not
+fetched; it keeps its number and comes back as
+`[n] <url> - failed: the host's URL policy does not allow this URL (code: url_not_allowed, retryable: false)`.
+If every URL is refused, nothing is sent and `KeenableInvalidRequestError` is
+raised. Before asking the policy, the whole `urls` list is checked as `fetch()`
+would check it: a malformed URL (empty, a control character, surrounding space)
+or more URLs than the API takes (20, 10 without a key) raises
+`KeenableInvalidRequestError` with nothing sent, even when the policy would have
+refused that URL.
+
+The policy covers `keenable_search` too. When a search query is a single URL
+(and `exclude_domains` is unset or empty), the API fetches that page instead of
+searching, so `allow_url` is asked about it first, with `https://` in front when
+the query has no scheme. A refused query sends nothing and raises
+`KeenableInvalidRequestError`. Before the policy sees it, the URL must pass the
+same check `fetch()` makes: a URL that check refuses, such as one with a
+backslash in its host (URL parsers disagree on which host that is) or a private
+address, raises `KeenableInvalidRequestError` without asking the policy. The
+check is deliberately wide: a one-word query with a dot and a slash, such as
+`example.com/docs`, counts as a URL.
+
+```python
+from urllib.parse import urlsplit
+
+ALLOWED_HOSTS = {"docs.python.org", "en.wikipedia.org"}
+
+
+def allow_url(url: str) -> bool:
+    try:
+        parts = urlsplit(url)
+    except ValueError:  # such as an unmatched "[" from the model: refuse it
+        return False
+    return parts.scheme == "https" and parts.hostname in ALLOWED_HOSTS
+
+
+content = run_tool_call(
+    keenable,
+    call.function.name,
+    call.function.arguments,
+    allow_url=allow_url,
+)
+```
+
+The policy runs on the model's input, so it must not raise: catch parse errors
+and return `False`, as above.
+
+`run_tool_call` and `arun_tool_call` also take your transport settings for that
+one call, as `search()` and `fetch()` do: `timeout`, `max_retries` and
+`extra_headers`. They go to the search or fetch the tool call runs, never from
+the model's arguments:
+
+```python
+content = run_tool_call(
+    keenable,
+    call.function.name,
+    call.function.arguments,
+    max_retries=0,
+    extra_headers={"X-Trace-Id": trace_id},
+)
+```
 
 ## Async
 

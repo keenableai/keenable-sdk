@@ -151,6 +151,7 @@ from .tools import (
     ToolInputSchema,
     arun_tool_call,
     run_tool_call,
+    tool_error_result,
 )
 from .webhooks import (
     DEFAULT_WEBHOOK_TOLERANCE,
@@ -258,6 +259,7 @@ __all__ = [
     "WebhookVerificationError",
     "arun_tool_call",
     "run_tool_call",
+    "tool_error_result",
     "verify_webhook",
     "__version__",
 ]

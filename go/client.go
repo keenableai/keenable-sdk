@@ -448,6 +448,19 @@ const (
 	fetchKeylessMaxURLs = 10
 )
 
+// checkFetchCount refuses a batch of n URLs over the API's limit: 20 with a
+// key, 10 without.
+func (c *Client) checkFetchCount(n int) error {
+	limit, with := fetchMaxURLs, "with an API key"
+	if c.Keyless() {
+		limit, with = fetchKeylessMaxURLs, "without an API key"
+	}
+	if n > limit {
+		return &InvalidRequestError{msg: fmt.Sprintf("fetch() takes at most %d URLs per call %s, got %d. Split the batch.", limit, with, n)}
+	}
+	return nil
+}
+
 // FetchWithOptions is [Client.Fetch] with the options in [FetchOptions] and
 // per-call settings. opts may be nil.
 func (c *Client) FetchWithOptions(ctx context.Context, urls []string, opts *FetchOptions) (*FetchResponse, error) {
@@ -463,12 +476,8 @@ func (c *Client) FetchWithOptions(ctx context.Context, urls []string, opts *Fetc
 	}
 	sendURLs := urls
 	if len(refused) > 0 {
-		limit, with := fetchMaxURLs, "with an API key"
-		if c.Keyless() {
-			limit, with = fetchKeylessMaxURLs, "without an API key"
-		}
-		if len(urls) > limit {
-			return nil, &InvalidRequestError{msg: fmt.Sprintf("fetch() takes at most %d URLs per call %s, got %d. Split the batch.", limit, with, len(urls))}
+		if err := c.checkFetchCount(len(urls)); err != nil {
+			return nil, err
 		}
 		sendURLs = make([]string, 0, len(urls)-len(refused))
 		for i, u := range urls {
@@ -675,16 +684,12 @@ func neverRetried(api *APIError) bool {
 // network failures and timeouts. A Retry-After over a minute is not waited
 // out.
 func retryDelay(err error, retry int, jitter float64) (time.Duration, bool) {
+	if !isRetryable(err) {
+		return 0, false
+	}
 	var api *APIError
 	if errors.As(err, &api) {
 		if neverRetried(api) {
-			return 0, false
-		}
-		retryable := api.StatusCode == 408 || api.StatusCode == 429 || api.StatusCode >= 500
-		if api.Retryable != nil {
-			retryable = *api.Retryable
-		}
-		if !retryable {
 			return 0, false
 		}
 		if api.retryAfterSet {
@@ -695,11 +700,23 @@ func retryDelay(err error, retry int, jitter float64) (time.Duration, bool) {
 		}
 		return backoff(retry, jitter), true
 	}
-	var conn *ConnectionError
-	if errors.As(err, &conn) && !conn.redirect {
-		return backoff(retry, jitter), true
+	return backoff(retry, jitter), true
+}
+
+// isRetryable reports whether sending the same request again can succeed. The
+// API's Retryable decides when it sent one; otherwise 408, 429 and 5xx are
+// retryable, and so are network failures and timeouts, but not a refused
+// redirect.
+func isRetryable(err error) bool {
+	var api *APIError
+	if errors.As(err, &api) {
+		if api.Retryable != nil {
+			return *api.Retryable
+		}
+		return api.StatusCode == 408 || api.StatusCode == 429 || api.StatusCode >= 500
 	}
-	return 0, false
+	var conn *ConnectionError
+	return errors.As(err, &conn) && !conn.redirect
 }
 
 // Billing returns the prices and, with an API key, the organization's balance,
