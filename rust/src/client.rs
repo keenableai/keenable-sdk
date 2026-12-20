@@ -9,7 +9,10 @@ use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
 use serde_json::{Map, Value};
 
 use crate::error::{ApiError, ConnectionError, Error, RateLimitError, RateLimitInfo, Result};
-use crate::guard::{reject_private_fetch_target, resolve_base_url};
+use crate::feedback::{feedback_body, FeedbackOptions, FeedbackTarget};
+use crate::guard::{
+    fetch_target_refusal, is_malformed_fetch_string, resolve_base_url, FetchRefusal,
+};
 use crate::models::{
     billing_from_json, identity_from_json, non_blank, page_from_json, safe_count,
     search_response_from_json, Billing, FetchResponse, Identity, SearchResponse,
@@ -42,7 +45,8 @@ pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
 pub const DEFAULT_MAX_RETRIES: u32 = 2;
 
 /// The endpoints with a `/public` keyless variant. `endpoint_url` adds the
-/// suffix to no other: billing has one path with and without a key.
+/// suffix to no other: billing and feedback have one path with and without a
+/// key.
 const PUBLIC_VARIANT: [&str; 2] = ["search", "fetch"];
 
 const DEFAULT_CLIENT_SOURCE: &str = "Keenable SDK";
@@ -85,7 +89,10 @@ pub struct Options {
     /// [`DEFAULT_MAX_RETRIES`]; `Some(0)` turns retries off.
     ///
     /// Connection errors, timeouts, 408, 429 and 5xx are retried, unless the
-    /// API says the error is not retryable. The wait is the API's Retry-After
+    /// API says the error is not retryable. A target error other than
+    /// `target_timeout` and a `payment_*` error are never retried, even when
+    /// the API marks them retryable; the error keeps the API's `retryable`.
+    /// The wait is the API's Retry-After
     /// when it sent one, else exponential backoff from 0.5 s up to 8 s with
     /// jitter. A Retry-After longer than 60 s is not waited out: the error is
     /// returned at once.
@@ -152,6 +159,10 @@ pub struct SearchOptions {
     pub snippet_max_length: Option<u32>,
     /// How many results to return, 1 to 50. The API default is 10.
     pub max_results: Option<u32>,
+    /// How many images to return for each result, 0 to 25, in
+    /// `SearchResult::images`. `None` sends nothing and the API returns none.
+    /// `Some(0)` is sent as given.
+    pub max_images: Option<u32>,
     /// Searches the index as it stood at this moment; pages newer than it are
     /// excluded. It sets no lower bound, so it is not a recency filter: use
     /// `published_after` for that. An ISO 8601 datetime, YYYY-MM-DD, or an
@@ -188,6 +199,17 @@ pub struct SearchOptions {
     /// API keeps the first 128 characters. To send it on every call, put the
     /// header in [`Options::headers`].
     pub session_id: Option<String>,
+    /// The exact, versioned ID of the model making the call, such as
+    /// "claude-opus-5-5", "gpt-5.5", "gemini-2.5-pro" or
+    /// "anthropic/claude-sonnet-4.5". Sent as the `X-Keenable-Client-Model`
+    /// header, replacing one of that name in `request.headers`, for
+    /// Keenable's analytics only: it does not change the results or the
+    /// price. Printable ASCII only (anything else is an invalid-request
+    /// error); surrounding spaces are dropped, and `None` or "" is unset.
+    /// Leave it out if you don't know the exact ID: the API ignores
+    /// placeholders and bare family names such as "unknown" or "claude",
+    /// and still answers.
+    pub client_model: Option<String>,
     /// This call's timeout, retry budget and headers.
     pub request: RequestOptions,
 }
@@ -221,6 +243,17 @@ pub struct FetchOptions {
     /// API keeps the first 128 characters. To send it on every call, put the
     /// header in [`Options::headers`].
     pub session_id: Option<String>,
+    /// The exact, versioned ID of the model making the call, such as
+    /// "claude-opus-5-5", "gpt-5.5", "gemini-2.5-pro" or
+    /// "anthropic/claude-sonnet-4.5". Sent as the `X-Keenable-Client-Model`
+    /// header, replacing one of that name in `request.headers`, for
+    /// Keenable's analytics only: it does not change the results or the
+    /// price. Printable ASCII only (anything else is an invalid-request
+    /// error); surrounding spaces are dropped, and `None` or "" is unset.
+    /// Leave it out if you don't know the exact ID: the API ignores
+    /// placeholders and bare family names such as "unknown" or "claude",
+    /// and still answers.
+    pub client_model: Option<String>,
     /// This call's timeout, retry budget and headers.
     pub request: RequestOptions,
 }
@@ -394,13 +427,20 @@ impl Client {
         if let Some(n) = opts.max_results {
             payload.insert("max_results".into(), Value::from(n));
         }
+        if let Some(n) = opts.max_images {
+            payload.insert("max_images".into(), Value::from(n));
+        }
         put(&mut payload, "query_time", &opts.query_time);
         put(&mut payload, "objective", &opts.objective);
         if opts.disable_cards {
             payload.insert("disable_cards".into(), Value::Bool(true));
         }
         put(&mut payload, "moderation", &opts.moderation);
-        let request = with_session_id(&opts.request, opts.session_id.as_deref())?;
+        let request = with_session_id(
+            &opts.request,
+            opts.session_id.as_deref(),
+            opts.client_model.as_deref(),
+        )?;
         self.search_payload(query, opts.mode.as_deref(), payload, &request)
             .await
     }
@@ -442,8 +482,16 @@ impl Client {
 
     /// Reads pages as markdown with `POST /v1/fetch`. `results[i]` is for
     /// `urls[i]`: a [`Page`](crate::Page), with `error` set when that URL
-    /// failed. Internal hosts and private addresses are refused here, before
-    /// a request is sent.
+    /// failed. For a single URL, an internal host or private address is
+    /// refused here, before a request is sent. In a batch, such a URL is not
+    /// sent: it comes back in its place as a failed entry (status
+    /// `invalid_url`, no id, the API's `private_url_not_allowed` or
+    /// `invalid_parameter` error) and the rest are read, with the call's
+    /// `status` recomputed over every entry. Such a batch must still fit the
+    /// API's limit (20 URLs, 10 without a key), and a target error the API
+    /// returns for every URL sent becomes their entries. The call fails
+    /// locally, sending nothing, when every URL is refused or when a URL is
+    /// empty, has a control character or has a leading or trailing space.
     pub async fn fetch<I>(&self, urls: I) -> Result<FetchResponse>
     where
         I: IntoIterator,
@@ -460,10 +508,46 @@ impl Client {
         I::Item: AsRef<str>,
     {
         let urls: Vec<String> = urls.into_iter().map(|u| u.as_ref().to_string()).collect();
-        for url in &urls {
-            reject_private_fetch_target(url)?;
+        let mut refusals: Vec<Option<FetchRefusal>> = urls
+            .iter()
+            .map(|url| fetch_target_refusal(url).err())
+            .collect();
+        if urls.len() == 1 || urls.iter().any(|u| is_malformed_fetch_string(u)) {
+            if let Some(r) = refusals.into_iter().flatten().next() {
+                return Err(r.error);
+            }
+            refusals = urls.iter().map(|_| None).collect();
+        } else if !urls.is_empty() && refusals.iter().all(Option::is_some) {
+            let first = refusals.into_iter().flatten().next().expect("one refusal");
+            return Err(first.error);
         }
-        let request = with_session_id(&opts.request, opts.session_id.as_deref())?;
+        let any_refused = refusals.iter().any(Option::is_some);
+        if any_refused {
+            // The API sees only the URLs sent, so it can't refuse a batch
+            // that is too long once a refusal has shortened it.
+            let (limit, key) = if self.is_keyless() {
+                (FETCH_KEYLESS_MAX_URLS, "without")
+            } else {
+                (FETCH_MAX_URLS, "with")
+            };
+            if urls.len() > limit {
+                return Err(Error::invalid(format!(
+                    "fetch() takes at most {limit} URLs per call {key} an API key, got {}. Split the batch.",
+                    urls.len()
+                )));
+            }
+        }
+        let sent: Vec<String> = urls
+            .iter()
+            .zip(&refusals)
+            .filter(|(_, r)| r.is_none())
+            .map(|(u, _)| u.clone())
+            .collect();
+        let request = with_session_id(
+            &opts.request,
+            opts.session_id.as_deref(),
+            opts.client_model.as_deref(),
+        )?;
         let mut content = Map::new();
         let options = [
             ("max_chars", opts.max_chars.map(Value::from)),
@@ -484,7 +568,7 @@ impl Client {
             }
         }
         let mut payload = Map::new();
-        payload.insert("urls".into(), Value::from(urls.clone()));
+        payload.insert("urls".into(), Value::from(sent.clone()));
         if !content.is_empty() {
             payload.insert("content".into(), Value::Object(content));
         }
@@ -496,7 +580,7 @@ impl Client {
         }
         let body = serde_json::to_vec(&payload)
             .map_err(|e| Error::invalid(format!("could not encode the fetch request: {e}")))?;
-        let (data, id) = self
+        let reply = self
             .send(
                 reqwest::Method::POST,
                 "fetch",
@@ -504,21 +588,85 @@ impl Client {
                 Vec::new(),
                 &request,
             )
-            .await?;
-        let results = match data.get("results") {
-            Some(Value::Array(items)) => items
-                .iter()
-                .enumerate()
-                .filter_map(|(i, item)| {
-                    let asked = urls.get(i).map_or("", String::as_str);
-                    Some(page_from_json(item.as_object()?.clone(), asked))
-                })
-                .collect(),
-            _ => Vec::new(),
+            .await;
+        if !any_refused {
+            let (data, id) = reply?;
+            let mut results = Vec::new();
+            if let Some(Value::Array(items)) = data.get("results") {
+                for (i, item) in items.iter().enumerate() {
+                    if let Some(obj) = item.as_object() {
+                        let url = urls.get(i).map(String::as_str).unwrap_or("");
+                        results.push(page_from_json(obj.clone(), url));
+                    }
+                }
+            }
+            return Ok(FetchResponse {
+                results,
+                request_id: non_blank(data.get("request_id")).or(id),
+                id: non_blank(data.get("id")),
+                status: non_blank(data.get("status")),
+                raw: data,
+            });
+        }
+        let (data, id, server) = match reply {
+            Ok((data, id)) => {
+                let entries = match data.get("results") {
+                    Some(Value::Array(items))
+                        if items.len() == sent.len() && items.iter().all(Value::is_object) =>
+                    {
+                        items
+                            .iter()
+                            .filter_map(|item| item.as_object().cloned())
+                            .collect::<Vec<_>>()
+                    }
+                    _ => {
+                        return Err(Error::Api(Box::new(ApiError::plain(
+                            200,
+                            format!(
+                                "Unexpected response from the Keenable API: the fetch results do not hold one object for each of the {} URLs sent. Retry the request. If it keeps failing, confirm KEENABLE_API_URL.",
+                                sent.len()
+                            ),
+                            non_blank(data.get("request_id")).or(id),
+                        ))))
+                    }
+                };
+                (data, id, entries)
+            }
+            Err(e) => match e.api_error() {
+                // The API raises a target error for the whole call when every
+                // URL it was sent failed with it: it belongs to those URLs.
+                Some(api) if api.error_type == types::TARGET_ERROR => {
+                    let entries = sent
+                        .iter()
+                        .map(|url| target_error_entry(url, api))
+                        .collect();
+                    (Map::new(), api.request_id.clone(), entries)
+                }
+                _ => return Err(e),
+            },
+        };
+        let mut server = server.into_iter();
+        let mut entries = Vec::with_capacity(urls.len());
+        for (index, (url, refusal)) in urls.iter().zip(&refusals).enumerate() {
+            match refusal {
+                Some(refusal) => entries.push((local_refusal_entry(url, index, refusal), url)),
+                None => entries.push((server.next().expect("one entry per URL sent"), url)),
+            }
+        }
+        let failed = entries.iter().filter(|(e, _)| page_failed(e)).count();
+        let status = match failed {
+            0 => "ok",
+            n if n == entries.len() => "failed",
+            _ => "partial",
         };
         Ok(FetchResponse {
-            results,
+            results: entries
+                .into_iter()
+                .map(|(entry, url)| page_from_json(entry, url))
+                .collect(),
             request_id: non_blank(data.get("request_id")).or(id),
+            id: non_blank(data.get("id")),
+            status: Some(status.to_string()),
             raw: data,
         })
     }
@@ -562,6 +710,73 @@ impl Client {
             .send_url(reqwest::Method::GET, url, None, &HashMap::new(), opts, true)
             .await?;
         Ok(identity_from_json(data, id))
+    }
+
+    /// Tells Keenable whether a search, fetch, session, monitor or delivery
+    /// helped, with `POST /v1/feedback`, and returns the feedback's `fbk_` id
+    /// (`""` if the API sent none).
+    ///
+    /// ```no_run
+    /// # async fn run(client: keenable::Client) -> keenable::Result<()> {
+    /// use keenable::{FeedbackOptions, FeedbackResultLabel, FeedbackTarget};
+    ///
+    /// let response = client.search("rust async runtimes").await?;
+    /// let target = FeedbackTarget::search(response.id.clone().unwrap_or_default());
+    /// let results: Vec<FeedbackResultLabel> = response
+    ///     .results
+    ///     .first()
+    ///     .and_then(|r| r.id.clone())
+    ///     .map(FeedbackResultLabel::negative)
+    ///     .into_iter()
+    ///     .collect();
+    /// let comment = if response.results.is_empty() {
+    ///     "No results."
+    /// } else {
+    ///     "#1 is from 2019; I asked for this year."
+    /// };
+    /// client
+    ///     .feedback_with(&target, "negative", &FeedbackOptions {
+    ///         results,
+    ///         comment: Some(comment.into()),
+    ///         ..Default::default()
+    ///     })
+    ///     .await?;
+    /// # Ok(())
+    /// # }
+    /// ```
+    ///
+    /// `rating` is the verdict on the target as a whole; for a session,
+    /// whether the task was finished with Keenable's help (send it once, at
+    /// the end). The same body sent again within 24 hours returns the first
+    /// id, so a retry never stores it twice. The API checks every value; this
+    /// SDK sends them as given. Organizations with zero data retention cannot
+    /// send feedback: the API answers 403 `feedback_zdr_unsupported`, an
+    /// [`Error::Auth`]. The path is the same with and without a key.
+    pub async fn feedback(&self, target: &FeedbackTarget, rating: &str) -> Result<String> {
+        self.feedback_with(target, rating, &FeedbackOptions::default())
+            .await
+    }
+
+    /// [`Client::feedback`] with results, a comment and per-call settings.
+    pub async fn feedback_with(
+        &self,
+        target: &FeedbackTarget,
+        rating: &str,
+        opts: &FeedbackOptions,
+    ) -> Result<String> {
+        let body = serde_json::to_vec(&feedback_body(target, rating, opts))
+            .map_err(|e| Error::invalid(format!("could not encode the feedback request: {e}")))?;
+        // The same path with and without a key: feedback has no /public variant.
+        let (data, _) = self
+            .send(
+                reqwest::Method::POST,
+                "feedback",
+                Some(body),
+                Vec::new(),
+                &opts.request,
+            )
+            .await?;
+        Ok(non_blank(data.get("id")).unwrap_or_default())
     }
 
     /// The endpoint URL: its `/public` variant when keyless and it has one.
@@ -813,32 +1028,51 @@ async fn pause(wait: Duration) {
 /// are sent in.
 const SESSION_HEADER: &str = "X-Keenable-Session-Id";
 
+/// The header [`SearchOptions::client_model`] and
+/// [`FetchOptions::client_model`] are sent in.
+const CLIENT_MODEL_HEADER: &str = "X-Keenable-Client-Model";
+
 /// The call's options with `session_id` as the `X-Keenable-Session-Id`
-/// header, replacing one of that name. The value must be printable ASCII
-/// (U+0020 to U+007E), the one range every HTTP client sends the same way;
-/// surrounding spaces are dropped, as the API drops them, and an empty value
-/// is unset.
+/// header and `client_model` as the `X-Keenable-Client-Model` header, each
+/// replacing one of that name.
 fn with_session_id<'a>(
     request: &'a RequestOptions,
     session_id: Option<&str>,
+    client_model: Option<&str>,
 ) -> Result<Cow<'a, RequestOptions>> {
-    let Some(session_id) = session_id else {
-        return Ok(Cow::Borrowed(request));
+    let mut out = Cow::Borrowed(request);
+    with_header_option(&mut out, "session_id", SESSION_HEADER, session_id)?;
+    with_header_option(&mut out, "client_model", CLIENT_MODEL_HEADER, client_model)?;
+    Ok(out)
+}
+
+/// Sets `given` as the `header` header of the call's options, replacing one
+/// of that name; the options are cloned only on the first change. The value
+/// must be printable ASCII (U+0020 to U+007E), the one range every HTTP
+/// client sends the same way; surrounding spaces are dropped, as the API
+/// drops them, and an empty value is unset.
+fn with_header_option(
+    request: &mut Cow<'_, RequestOptions>,
+    option: &str,
+    header: &str,
+    given: Option<&str>,
+) -> Result<()> {
+    let Some(given) = given else {
+        return Ok(());
     };
-    if !session_id.bytes().all(|b| (0x20..=0x7e).contains(&b)) {
+    if !given.bytes().all(|b| (0x20..=0x7e).contains(&b)) {
         return Err(Error::invalid(format!(
-            "session_id must be printable ASCII (U+0020 to U+007E), got {session_id:?}"
+            "{option} must be printable ASCII (U+0020 to U+007E), got {given:?}"
         )));
     }
-    let value = session_id.trim_matches(' ');
+    let value = given.trim_matches(' ');
     if value.is_empty() {
-        return Ok(Cow::Borrowed(request));
+        return Ok(());
     }
-    let mut out = request.clone();
-    out.headers
-        .retain(|name, _| !name.eq_ignore_ascii_case(SESSION_HEADER));
-    out.headers.insert(SESSION_HEADER.into(), value.into());
-    Ok(Cow::Owned(out))
+    let headers = &mut request.to_mut().headers;
+    headers.retain(|name, _| !name.eq_ignore_ascii_case(header));
+    headers.insert(header.into(), value.into());
+    Ok(())
 }
 
 /// Refuses a header the transport would refuse, before anything is sent: a
@@ -1034,4 +1268,96 @@ fn build_api_error(
         }));
     }
     Error::Api(Box::new(api))
+}
+
+const FETCH_MAX_URLS: usize = 20;
+const FETCH_KEYLESS_MAX_URLS: usize = 10;
+
+/// The page statuses the API gives a target error that left no content.
+const NO_CONTENT_CODES: [&str; 7] = [
+    "page_not_found",
+    "target_blocked",
+    "target_paywalled",
+    "target_wrong_page",
+    "content_not_extracted",
+    "target_http_error",
+    "not_stored",
+];
+
+/// A page failed when its error is an object, or its status is anything but
+/// `ok`; a page from an older server with neither succeeded.
+fn page_failed(entry: &Map<String, Value>) -> bool {
+    entry.get("error").is_some_and(Value::is_object)
+        || matches!(entry.get("status"), Some(Value::String(s)) if s != "ok")
+}
+
+/// The entry of a URL refused here: the catalog's error for it, as the API
+/// would have sent it, with the SDK's own message.
+fn local_refusal_entry(url: &str, index: usize, refusal: &FetchRefusal) -> Map<String, Value> {
+    let message = match &refusal.error {
+        Error::InvalidRequest(m) => m.to_string(),
+        other => other.to_string(),
+    };
+    let error = if refusal.private {
+        serde_json::json!({
+            "status": 403,
+            "error": "Forbidden",
+            "code": "private_url_not_allowed",
+            "type": types::PERMISSION_ERROR,
+            "message": message,
+            "retryable": false,
+        })
+    } else {
+        serde_json::json!({
+            "status": 400,
+            "error": "Invalid parameter",
+            "code": "invalid_parameter",
+            "type": types::INVALID_REQUEST_ERROR,
+            "message": message,
+            "param": format!("urls[{index}]"),
+            "retryable": false,
+        })
+    };
+    let mut entry = Map::new();
+    entry.insert("url".into(), Value::from(url));
+    entry.insert("status".into(), Value::from("invalid_url"));
+    entry.insert("error".into(), error);
+    entry
+}
+
+/// The entry of a URL sent, when the API failed the whole call with a target
+/// error that every URL sent hit.
+fn target_error_entry(url: &str, api: &ApiError) -> Map<String, Value> {
+    let mut error = Map::new();
+    error.insert("status".into(), Value::from(api.status_code));
+    error.insert(
+        "error".into(),
+        Value::from(api.error.clone().unwrap_or_default()),
+    );
+    error.insert("type".into(), Value::from(api.error_type.clone()));
+    let optional = [
+        ("code", api.code.clone()),
+        ("message", api.body.clone()),
+        ("fix", api.fix.clone()),
+    ];
+    for (name, value) in optional {
+        if let Some(value) = value {
+            error.insert(name.into(), Value::from(value));
+        }
+    }
+    if let Some(retryable) = api.retryable {
+        error.insert("retryable".into(), Value::from(retryable));
+    }
+    let no_content = api
+        .code
+        .as_deref()
+        .is_some_and(|c| NO_CONTENT_CODES.contains(&c));
+    let mut entry = Map::new();
+    entry.insert("url".into(), Value::from(url));
+    entry.insert(
+        "status".into(),
+        Value::from(if no_content { "no_content" } else { "failed" }),
+    );
+    entry.insert("error".into(), Value::Object(error));
+    entry
 }

@@ -77,6 +77,11 @@ SEARCH_FILTERS: tuple[Filter, ...] = (
         json_type="integer",
     ),
     Filter(
+        "max_images",
+        "Optional. How many images to return per result, 0 to 25.",
+        json_type="integer",
+    ),
+    Filter(
         "query_time",
         "Optional. Search the index as it stood at this moment: pages newer "
         "than it are excluded. Not a recency filter (use published_after for "
@@ -128,7 +133,7 @@ def _schema(f: Filter) -> JSONObject:
     return schema
 
 
-def tool_properties() -> JSONObject:
+def tool_properties() -> dict[str, dict[str, JSONValue]]:
     """The JSON-schema ``properties`` entries for the tool-exposed filters."""
     return {f.name: _schema(f) for f in TOOL_FILTERS}
 

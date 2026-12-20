@@ -30,6 +30,9 @@ import type {
   Billing,
   BillingAccount,
   BillingPrice,
+  FeedbackOptions,
+  FeedbackRating,
+  FeedbackTarget,
   Identity,
   Money,
   KeenableOptions,
@@ -71,11 +74,12 @@ const MAX_RETRY_AFTER_WAIT_SECONDS = 60;
 // (auth/user) takes only a key, so keyless it is never sent.
 // Every endpoint states here whether it has a /public variant, so url() cannot
 // build a keyless path that does not exist.
-type Endpoint = "search" | "fetch" | "billing" | "auth/user";
+type Endpoint = "search" | "fetch" | "billing" | "feedback" | "auth/user";
 const HAS_PUBLIC_VARIANT: Readonly<Record<Endpoint, boolean>> = {
   search: true,
   fetch: true,
   billing: false,
+  feedback: false,
   "auth/user": false,
 };
 
@@ -164,7 +168,7 @@ function resolveBaseUrl(baseUrl: string | undefined): string {
  * of an outbound request in the first place. The rules are the same in the
  * Python and Go SDKs: see scripts/conformance/README.md.
  */
-function rejectPrivateFetchTarget(url: unknown): void {
+function checkFetchString(url: unknown): asserts url is string {
   if (typeof url !== "string") {
     throw new KeenableInvalidRequestError(
       `fetch() needs a URL string, got ${typeof url}`,
@@ -172,11 +176,33 @@ function rejectPrivateFetchTarget(url: unknown): void {
   }
   // WHATWG parsers delete tabs and newlines and trim spaces, which other
   // parsers do not, so the two would read different hosts.
-  if (/[\x00-\x1f\x7f]/.test(url) || url.startsWith(" ") || url.endsWith(" ")) {
+  if (url === "" || /[\x00-\x1f\x7f]/.test(url) || url.startsWith(" ") || url.endsWith(" ")) {
     throw new KeenableInvalidRequestError(
-      `fetch() URL has a control character or surrounding space: ${JSON.stringify(url)}`,
+      `fetch() URL is empty or has a control character or surrounding space: ${JSON.stringify(url)}`,
     );
   }
+}
+
+/** The API's limits on URLs per fetch() call, with and without a key. */
+const FETCH_MAX_URLS = 20;
+const FETCH_KEYLESS_MAX_URLS = 10;
+
+/** Codes the API reads as a page with no content rather than a failure. */
+const NO_CONTENT_CODES: ReadonlySet<string> = new Set([
+  "page_not_found",
+  "target_blocked",
+  "target_paywalled",
+  "target_wrong_page",
+  "content_not_extracted",
+  "target_http_error",
+  "not_stored",
+]);
+
+/** A refusal for an internal host or private address (rules 5 and 6). */
+class PrivateTargetError extends KeenableInvalidRequestError {}
+
+function rejectPrivateFetchTarget(url: unknown): void {
+  checkFetchString(url);
   // Exactly "scheme://": WHATWG reads https:host, https:/host and
   // https:///host as https://host/, other parsers see no host.
   const scheme = /^(https?):\/\/([^/?#]*)/i.exec(url);
@@ -214,12 +240,12 @@ function rejectPrivateFetchTarget(url: unknown): void {
     );
   }
   if (BLOCKED_HOSTS.has(host) || host.endsWith(".localhost")) {
-    throw new KeenableInvalidRequestError(
+    throw new PrivateTargetError(
       `refusing to fetch internal host ${JSON.stringify(host)}`,
     );
   }
   if (isPrivateAddress(host)) {
-    throw new KeenableInvalidRequestError(
+    throw new PrivateTargetError(
       `refusing to fetch private address ${JSON.stringify(host)}`,
     );
   }
@@ -347,15 +373,25 @@ function contextBlock(header: string, body: string): string {
 
 /** The result set for one `search()` call. */
 export class SearchResponse {
+  /** The query as the API ran it. */
   readonly query: string;
+  /** The search mode the API used, when it said. */
   readonly mode?: string;
+  /** The ranked results, best first. Iterating the response yields these. */
   readonly results: SearchResult[];
   /** The API's id for this request. Quote it when reporting a problem. */
   readonly requestId?: string;
+  /**
+   * This search's id: "srh_" and eight lowercase words joined by hyphens,
+   * such as "srh_pawn-sip-vector-sad-agua-bower-low-kou". Not the same value
+   * as `requestId`. Undefined when the API sent none.
+   */
+  readonly id?: string;
   /** What the request should change, such as a deprecated parameter it used. Empty when the API sent none. */
   readonly warnings: SearchWarning[];
   /** What the search cost and, with a key, the balance left after it. Undefined on keyless calls. */
   readonly usage?: Usage;
+  /** The response body as the API sent it, for fields the SDK does not model. */
   readonly raw: Record<string, unknown>;
 
   constructor(init: {
@@ -363,6 +399,7 @@ export class SearchResponse {
     mode?: string;
     results: SearchResult[];
     requestId?: string;
+    id?: string;
     warnings?: SearchWarning[];
     usage?: Usage;
     raw: Record<string, unknown>;
@@ -371,6 +408,7 @@ export class SearchResponse {
     this.mode = init.mode;
     this.results = init.results;
     this.requestId = init.requestId;
+    this.id = init.id;
     this.warnings = init.warnings ?? [];
     this.usage = init.usage;
     this.raw = init.raw;
@@ -380,6 +418,7 @@ export class SearchResponse {
     return this.results[Symbol.iterator]();
   }
 
+  /** The number of results. */
   get length(): number {
     return this.results.length;
   }
@@ -470,6 +509,18 @@ export interface FetchResponse {
   results: Page[];
   /** The API's id for this request. Quote it when reporting a problem. */
   requestId?: string;
+  /**
+   * This fetch's id: "fch_" and eight lowercase words joined by hyphens, such
+   * as "fch_pawn-sip-vector-sad-agua-bower-low-kou". Not the same value as
+   * `requestId`. Undefined when the API sent none.
+   */
+  id?: string;
+  /**
+   * `"ok"` when every URL was read, `"partial"` when some were, `"failed"`
+   * when none was (still HTTP 200). The API may add values. Undefined on
+   * servers that predate it.
+   */
+  status?: "ok" | "partial" | "failed" | (string & {});
   raw: Record<string, unknown>;
 }
 
@@ -492,6 +543,8 @@ export class Page {
    * unknown.
    */
   readonly publishedAt?: string;
+  /** When Keenable captured the copy the content comes from, as ISO 8601 UTC. Undefined when the API sent none. */
+  readonly acquiredAt?: string;
   /**
    * True when the page was longer than the API's `max_chars` and `content`
    * was cut (cut content ends with `...`). Undefined when the API did not say.
@@ -516,10 +569,32 @@ export class Page {
   readonly usage?: Usage;
   /** Set when this URL failed; the other fields are then empty. */
   readonly error?: FetchError;
+  /**
+   * This page's id: the fetch's `id`, a dot and the place of its URL among
+   * the URLs sent from 1, such as "fch_pawn-sip-vector-sad-agua-bower-low-kou.2".
+   * A page the API failed has one too. A URL refused locally in a batch is
+   * not sent and has none, so the suffix can differ from the page's index in
+   * `results`: read this field rather than building an id from the index.
+   * Undefined when the API sent none.
+   */
+  readonly id?: string;
+  /**
+   * `"ok"` on a page; `"invalid_url"`, `"no_content"` or `"failed"` on an
+   * entry with `error`. The API may add values. Undefined on servers that
+   * predate it.
+   */
+  readonly status?: "ok" | "invalid_url" | "no_content" | "failed" | (string & {});
+  /**
+   * What did not run in full, such as `prompt_input_truncated` (the model
+   * read only the start of a long page) or `prompt_answer_truncated`. Empty
+   * when the API sent none.
+   */
+  readonly warnings!: SearchWarning[];
   readonly raw!: Record<string, unknown>;
 
-  constructor(init: Omit<Page, "toContext">) {
+  constructor(init: Omit<Page, "toContext" | "warnings"> & { warnings?: SearchWarning[] }) {
     Object.assign(this, init);
+    this.warnings = init.warnings ?? [];
   }
 
   /**
@@ -554,8 +629,21 @@ function toSearchResult(data: Record<string, unknown>): SearchResult {
     description: nonEmpty(data.description),
     publishedAt: timestamp(data.published_at),
     acquiredAt: timestamp(data.acquired_at),
+    id: nonEmpty(data.id),
+    image: nonEmpty(data.image),
+    favicon: nonEmpty(data.favicon),
+    images: searchImages(data.images),
     raw: data,
   };
+}
+
+function searchImages(value: unknown): { url: string; alt: string | null }[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const kept = value.filter(isRecord).flatMap((entry) => {
+    const url = nonEmpty(entry.url);
+    return url ? [{ url, alt: nonEmpty(entry.alt) ?? null }] : [];
+  });
+  return kept.length > 0 ? kept : undefined;
 }
 
 function toSearchWarning(data: Record<string, unknown>): SearchWarning {
@@ -573,6 +661,7 @@ function toPage(data: Record<string, unknown>, url: string): Page {
     description: nonEmpty(data.description),
     author: nonEmpty(data.author),
     publishedAt: timestamp(data.published_at),
+    acquiredAt: timestamp(data.acquired_at),
     truncated: bool(data.truncated),
     totalChars: count(data.total_chars),
     image: nonEmpty(data.image),
@@ -584,6 +673,11 @@ function toPage(data: Record<string, unknown>, url: string): Page {
     stale: bool(data.stale),
     usage: toUsage(data.usage),
     error: record(data.error),
+    id: nonEmpty(data.id),
+    status: nonEmpty(data.status),
+    warnings: Array.isArray(data.warnings)
+      ? data.warnings.filter(isRecord).map(toSearchWarning)
+      : [],
     raw: data,
   });
 }
@@ -615,6 +709,26 @@ function toBillingPrice(data: Record<string, unknown>): BillingPrice {
     unitPrice: toMoney(data.unit_price),
     listUnitPrice: optionalMoney(data.list_unit_price),
     source: nonEmpty(data.source),
+    variants: objects(data.variants).flatMap((entry) => {
+      const policy = nonEmpty(entry.data_policy);
+      const source = nonEmpty(entry.source);
+      if (
+        typeof entry.snippets !== "boolean" ||
+        !policy ||
+        !source ||
+        !isRecord(entry.unit_price)
+      ) {
+        return [];
+      }
+      return [
+        {
+          snippets: entry.snippets,
+          dataPolicy: policy,
+          unitPrice: toMoney(entry.unit_price),
+          source,
+        },
+      ];
+    }),
   };
 }
 
@@ -673,14 +787,29 @@ export function backoffMs(retry: number, random: number = Math.random()): number
 class KeenableRedirectError extends KeenableConnectionError {}
 
 /**
+ * An error the SDK does not retry, even when the API marks it retryable. A
+ * target error other than `target_timeout`: the API has already tried the
+ * site, and a site that is down or answered 429 gains nothing from more reads.
+ * A `payment_*` error: this SDK cannot pay, and an x402 payment may already
+ * have settled. The error keeps the API's `retryable`.
+ */
+function neverRetried(error: KeenableAPIError): boolean {
+  const code = error.code ?? "";
+  if (code.startsWith("payment_")) return true;
+  return error.type === "target_error" && code !== "target_timeout";
+}
+
+/**
  * How long to wait before retrying after `error`, or undefined when it should
- * not be retried. The API's `retryable` decides when it sent one; otherwise
- * 408, 429 and 5xx are retried, and so are network failures and timeouts. A
- * `Retry-After` over a minute is not waited out.
+ * not be retried. A target error other than `target_timeout` and a `payment_*`
+ * error never are (`neverRetried`). Otherwise the API's `retryable` decides
+ * when it sent one; else 408, 429 and 5xx are retried, and so are network
+ * failures and timeouts. A `Retry-After` over a minute is not waited out.
  */
 export function retryDelayMs(error: unknown, retry: number): number | undefined {
   if (!isRetryable(error)) return undefined;
   if (error instanceof KeenableAPIError) {
+    if (neverRetried(error)) return undefined;
     if (error.retryAfterSeconds !== undefined) {
       return error.retryAfterSeconds <= MAX_RETRY_AFTER_WAIT_SECONDS
         ? error.retryAfterSeconds * 1000
@@ -742,36 +871,55 @@ function checkHeaders(name: string, headers: Record<string, string>): Record<str
 }
 
 const SESSION_HEADER = "X-Keenable-Session-Id";
+const CLIENT_MODEL_HEADER = "X-Keenable-Client-Model";
 
 /**
- * The call's options with `sessionId` as the `X-Keenable-Session-Id` header,
- * replacing one of the same name. The value must be printable ASCII (U+0020
- * to U+007E), the one range every HTTP client sends the same way; surrounding
- * spaces are dropped, as the API drops them, and an empty value is unset.
+ * The call's options with `sessionId` as the `X-Keenable-Session-Id` header
+ * and `clientModel` as the `X-Keenable-Client-Model` header, each replacing
+ * one of the same name.
  */
-function withSessionId(options: RequestOptions & { sessionId?: unknown }): RequestOptions {
-  const sessionId = options.sessionId;
-  if (sessionId === undefined || sessionId === null) return options;
-  if (typeof sessionId !== "string" || !/^[\x20-\x7e]*$/.test(sessionId)) {
+function withSessionId(
+  options: RequestOptions & { sessionId?: unknown; clientModel?: unknown },
+): RequestOptions {
+  const withSession = withHeaderOption(options, "sessionId", SESSION_HEADER, options.sessionId);
+  return withHeaderOption(withSession, "clientModel", CLIENT_MODEL_HEADER, options.clientModel);
+}
+
+/**
+ * The call's options with `given` as the `header` header, replacing one of
+ * the same name. The value must be printable ASCII (U+0020 to U+007E), the
+ * one range every HTTP client sends the same way; surrounding spaces are
+ * dropped, as the API drops them, and an empty value is unset.
+ */
+function withHeaderOption(
+  options: RequestOptions,
+  option: string,
+  header: string,
+  given: unknown,
+): RequestOptions {
+  if (given === undefined || given === null) return options;
+  if (typeof given !== "string" || !/^[\x20-\x7e]*$/.test(given)) {
     // The rejected value is not quoted: a BigInt or a circular object cannot
     // be serialized, and the error must be the SDK's own.
-    const kind = typeof sessionId === "string" ? "a string with other characters" : `a ${typeof sessionId}`;
+    const kind = typeof given === "string" ? "a string with other characters" : `a ${typeof given}`;
     throw new KeenableInvalidRequestError(
-      `sessionId must be a string of printable ASCII characters (U+0020 to U+007E), got ${kind}`,
+      `${option} must be a string of printable ASCII characters (U+0020 to U+007E), got ${kind}`,
     );
   }
   // Only spaces can surround a printable ASCII value, so trim() drops just
   // those, in linear time.
-  const value = sessionId.trim();
+  const value = given.trim();
   if (value === "") return options;
-  const headers: Record<string, string> = {};
-  for (const [name, header] of Object.entries(options.headers ?? {})) {
+  // No prototype: an own "__proto__" header must stay a key, for
+  // checkHeaders to see, not hit Object.prototype's setter.
+  const headers: Record<string, string> = Object.create(null) as Record<string, string>;
+  for (const [name, sent] of Object.entries(options.headers ?? {})) {
     // ASCII case folding only, as HTTP compares names: a name that matches
     // only under Unicode folding (a Kelvin sign for K) stays, for
     // checkHeaders to refuse.
-    if (!isSessionHeader(name)) headers[name] = header;
+    if (!isHeaderNamed(name, header)) headers[name] = sent;
   }
-  headers[SESSION_HEADER] = value;
+  headers[header] = value;
   // Read the transport settings rather than spreading options: a spread drops
   // inherited and non-enumerable properties, such as a getter on a class.
   return {
@@ -782,8 +930,8 @@ function withSessionId(options: RequestOptions & { sessionId?: unknown }): Reque
   };
 }
 
-function isSessionHeader(name: string): boolean {
-  return /^[\x00-\x7f]*$/.test(name) && name.toLowerCase() === SESSION_HEADER.toLowerCase();
+function isHeaderNamed(name: string, header: string): boolean {
+  return /^[\x00-\x7f]*$/.test(name) && name.toLowerCase() === header.toLowerCase();
 }
 
 /** The longest delay a JavaScript timer can wait; a longer one fires at once. */
@@ -963,6 +1111,7 @@ export class Keenable {
         .filter(isRecord)
         .map(toSearchResult),
       requestId,
+      id: nonEmpty(data.id),
       warnings: Array.isArray(data.warnings)
         ? data.warnings.filter(isRecord).map(toSearchWarning)
         : [],
@@ -976,11 +1125,45 @@ export class Keenable {
    *
    * `results[i]` is for `urls[i]`: a `Page`, with `error` set when that URL
    * failed. Only the options set are sent, and the API checks their values.
-   * Internal hosts and private addresses are refused before sending.
+   * A single URL for an internal host or private address is refused before
+   * sending. In a batch, a refused URL is not sent: it comes back in its
+   * position with `status: "invalid_url"`, no `id`, and an `error` with code
+   * `private_url_not_allowed` (403) for an internal host or private address,
+   * else `invalid_parameter` (400). The rest are sent in order, and the
+   * call's `status` covers every entry. When a URL was held back, a batch
+   * over the API's limit (20 URLs with a key, 10 without) throws before
+   * sending, and a `target_error` the API raises for every URL sent comes
+   * back as each sent URL's entry instead of throwing. A URL that is empty,
+   * has a control character or surrounding space, or is not a string throws
+   * for the whole call and sends nothing, as does a batch where every URL is
+   * refused.
    */
   async fetch(urls: string | string[], options: FetchOptions = {}): Promise<FetchResponse> {
-    const targets: unknown[] = Array.isArray(urls) ? urls : [urls];
-    targets.forEach(rejectPrivateFetchTarget);
+    // A copy: the caller may change their array while the request is out.
+    const targets: unknown[] = Array.isArray(urls) ? [...urls] : [urls];
+    if (targets.length > 1) targets.forEach((url) => checkFetchString(url));
+    const refusals = targets.map((url) => {
+      try {
+        rejectPrivateFetchTarget(url);
+        return undefined;
+      } catch (error) {
+        return error;
+      }
+    });
+    const refused = refusals.filter((error) => error !== undefined);
+    if (refused.length > 0 && (targets.length === 1 || refused.length === targets.length)) {
+      throw refused[0];
+    }
+    if (refused.length > 0) {
+      // The API sees only the URLs sent, so it can no longer check the count.
+      const limit = this.keyless ? FETCH_KEYLESS_MAX_URLS : FETCH_MAX_URLS;
+      if (targets.length > limit) {
+        throw new KeenableInvalidRequestError(
+          `fetch() takes at most ${limit} URLs ${this.keyless ? "without" : "with"} an API key, got ${targets.length}`,
+        );
+      }
+    }
+    const sendable = targets.filter((_, i) => refusals[i] === undefined) as string[];
     const callOptions = withSessionId(options);
     const content = {
       max_chars: options.maxChars,
@@ -989,7 +1172,7 @@ export class Keenable {
       links: options.links,
       images: options.images,
     };
-    const payload: Record<string, unknown> = { urls: targets };
+    const payload: Record<string, unknown> = { urls: sendable };
     if (Object.values(content).some((value) => value !== undefined)) payload.content = content;
     if (options.maxAgeHours !== undefined) payload.retrieval = { max_age_hours: options.maxAgeHours };
     let body: string;
@@ -1000,15 +1183,67 @@ export class Keenable {
         `could not encode the fetch request: ${err instanceof Error ? err.message : String(err)}. Pass JSON-encodable options.`,
       );
     }
-    const { data, requestId } = await this.request("fetch", { method: "POST", body }, callOptions);
-    const entries: unknown[] = Array.isArray(data.results) ? data.results : [];
-    return {
-      results: entries.flatMap((entry, i) =>
-        isRecord(entry) ? [toPage(entry, String(targets[i] ?? ""))] : [],
-      ),
-      requestId,
-      raw: data,
-    };
+    if (refused.length === 0) {
+      const { data, requestId } = await this.request("fetch", { method: "POST", body }, callOptions);
+      const entries: unknown[] = Array.isArray(data.results) ? data.results : [];
+      const results = entries.flatMap((entry, i) =>
+        isRecord(entry) ? [toPage(entry, String(sendable[i] ?? ""))] : [],
+      );
+      return { results, requestId, id: nonEmpty(data.id), status: nonEmpty(data.status), raw: data };
+    }
+    let served: Page[];
+    let data: Record<string, unknown> = {};
+    let requestId: string | undefined;
+    try {
+      ({ data, requestId } = await this.request("fetch", { method: "POST", body }, callOptions));
+      const entries = data.results;
+      if (!Array.isArray(entries) || entries.length !== sendable.length || !entries.every(isRecord)) {
+        throw new KeenableAPIError(
+          `unexpected response from the Keenable API: ${sendable.length} URLs sent, results ${JSON.stringify(entries)?.slice(0, 200)}`,
+          200,
+          undefined,
+          { requestId },
+        );
+      }
+      served = entries.map((entry, i) => toPage(entry as Record<string, unknown>, sendable[i]!));
+    } catch (error) {
+      // The API raises a target error for the whole call when every URL it
+      // was sent failed with it: it belongs to those URLs, not the call.
+      if (!(error instanceof KeenableAPIError) || error.type !== "target_error") throw error;
+      const pageError: Record<string, unknown> = { status: error.statusCode };
+      for (const [key, value] of Object.entries({
+        error: error.error,
+        message: error.body,
+        type: error.type,
+        code: error.code,
+        fix: error.fix,
+        retryable: error.retryable,
+      })) {
+        if (value !== undefined) pageError[key] = value;
+      }
+      const status = NO_CONTENT_CODES.has(error.code ?? "") ? "no_content" : "failed";
+      served = sendable.map((url) => toPage({ url, status, error: pageError }, url));
+      requestId = error.requestId;
+    }
+    let next = 0;
+    const results = targets.map((url, i) => {
+      const refusal = refusals[i];
+      if (refusal === undefined) return served[next++]!;
+      const message = refusal instanceof Error ? refusal.message : String(refusal);
+      const error =
+        refusal instanceof PrivateTargetError
+          ? { status: 403, error: "Forbidden", type: "permission_error", code: "private_url_not_allowed" }
+          : { status: 400, error: "Invalid parameter", type: "invalid_request_error", code: "invalid_parameter" };
+      return toPage(
+        { url, status: "invalid_url", error: { ...error, message, retryable: false } },
+        String(url),
+      );
+    });
+    const failed = results.filter(
+      (page) => isRecord(page.raw.error) || (typeof page.raw.status === "string" && page.raw.status !== "ok"),
+    ).length;
+    const status = failed === 0 ? "ok" : failed === results.length ? "failed" : "partial";
+    return { results, requestId, id: nonEmpty(data.id), status, raw: data };
   }
 
   /**
@@ -1026,6 +1261,74 @@ export class Keenable {
       requestId,
       raw: data,
     };
+  }
+
+  /**
+   * Tell Keenable whether a search, fetch, session, monitor or delivery
+   * helped, with `POST /v1/feedback`. Resolves to the feedback's `fbk_` id.
+   *
+   * ```ts
+   * const response = await keenable.search("rust async runtimes");
+   * const first = response.results[0]?.id;
+   * await keenable.feedback({ type: "search", id: response.id! }, "negative", {
+   *   results: first ? [{ id: first, rating: "negative" }] : [],
+   *   comment: response.results.length > 0 ? "#1 is from 2019; I asked for this year." : "No results.",
+   * });
+   * ```
+   *
+   * `rating` is the verdict on the target as a whole; for a session, whether
+   * the task was finished with Keenable's help (send it once, at the end).
+   * The same body sent again within 24 hours returns the first id, so a retry
+   * never stores it twice. The API checks every value; this SDK sends them as
+   * given. Organizations with zero data retention cannot send feedback: the
+   * API answers 403 `feedback_zdr_unsupported`.
+   */
+  async feedback(
+    target: FeedbackTarget,
+    rating: FeedbackRating | (string & {}),
+    options: FeedbackOptions = {},
+  ): Promise<string> {
+    if (!isRecord(target)) {
+      throw new KeenableInvalidRequestError(
+        'feedback() needs a target such as { type: "search", id: response.id }',
+      );
+    }
+    let body: string;
+    try {
+      const payload: Record<string, unknown> = { target: wireFields(target, ["type", "id"]), rating };
+      const results: unknown = options.results;
+      if (results !== undefined && results !== null) {
+        if (!Array.isArray(results)) {
+          throw new KeenableInvalidRequestError("results must be an array of { id, rating }");
+        }
+        const labels = (results as unknown[]).map((label) => {
+          if (!isRecord(label)) {
+            throw new KeenableInvalidRequestError("each result must be an object { id, rating }");
+          }
+          return wireFields(label, ["id", "rating"]);
+        });
+        if (labels.length > 0) payload.results = labels;
+      }
+      if (options.comment !== undefined && options.comment !== null && options.comment !== "") {
+        payload.comment = options.comment;
+      }
+      body = JSON.stringify(payload, (_key, value: unknown) => {
+        if (typeof value === "number" && !Number.isFinite(value)) {
+          throw new Error(`${value} is not a JSON number`);
+        }
+        if (value === undefined || typeof value === "function" || typeof value === "symbol") {
+          throw new Error(`a ${typeof value} is not a JSON value`);
+        }
+        return value;
+      });
+    } catch (error) {
+      if (error instanceof KeenableInvalidRequestError) throw error;
+      throw new KeenableInvalidRequestError(
+        `could not encode the feedback request: ${(error as Error).message}. Pass JSON-encodable arguments.`,
+      );
+    }
+    const { data } = await this.request("feedback", { method: "POST", body }, options);
+    return nonEmpty(data.id) ?? "";
   }
 
   /**
@@ -1250,6 +1553,18 @@ function nestedTooDeeply(text: string): boolean {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/**
+ * Only the named fields of a feedback target or label, so other properties
+ * the caller's object carries (a monitor's webhook secret) are never sent.
+ */
+function wireFields(source: object, keys: readonly string[]): Record<string, unknown> {
+  const fields: Record<string, unknown> = {};
+  for (const key of keys) {
+    if (key in source) fields[key] = (source as Record<string, unknown>)[key];
+  }
+  return fields;
 }
 
 /**

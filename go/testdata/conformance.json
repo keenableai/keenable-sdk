@@ -652,6 +652,1214 @@
       "allowed": false
     }
   ],
+  "fetch_batch": [
+    {
+      "name": "every URL allowed is sent as is",
+      "urls": [
+        "https://a.com/",
+        "https://b.com/"
+      ],
+      "key": true,
+      "sent": [
+        "https://a.com/",
+        "https://b.com/"
+      ],
+      "reply_status": 200,
+      "server": {
+        "id": "fch_x",
+        "status": "ok",
+        "results": [
+          {
+            "url": "https://a.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok",
+            "id": "fch_x.1"
+          },
+          {
+            "url": "https://b.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok",
+            "id": "fch_x.2"
+          }
+        ]
+      },
+      "skip": {},
+      "expect": {
+        "error": null,
+        "status": "ok",
+        "results": [
+          {
+            "url": "https://a.com/",
+            "status": "ok",
+            "id": "fch_x.1",
+            "error": null
+          },
+          {
+            "url": "https://b.com/",
+            "status": "ok",
+            "id": "fch_x.2",
+            "error": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "a private URL in a batch is not sent and comes back private_url_not_allowed in its place",
+      "urls": [
+        "https://a.com/",
+        "http://127.0.0.1/admin?token=secret",
+        "https://b.com/"
+      ],
+      "key": true,
+      "sent": [
+        "https://a.com/",
+        "https://b.com/"
+      ],
+      "reply_status": 200,
+      "server": {
+        "id": "fch_x",
+        "status": "ok",
+        "results": [
+          {
+            "url": "https://a.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok",
+            "id": "fch_x.1"
+          },
+          {
+            "url": "https://b.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok",
+            "id": "fch_x.2"
+          }
+        ]
+      },
+      "skip": {},
+      "expect": {
+        "error": null,
+        "status": "partial",
+        "results": [
+          {
+            "url": "https://a.com/",
+            "status": "ok",
+            "id": "fch_x.1",
+            "error": null
+          },
+          {
+            "url": "http://127.0.0.1/admin?token=secret",
+            "status": "invalid_url",
+            "id": null,
+            "error": {
+              "status": 403,
+              "code": "private_url_not_allowed",
+              "type": "permission_error",
+              "retryable": false
+            }
+          },
+          {
+            "url": "https://b.com/",
+            "status": "ok",
+            "id": "fch_x.2",
+            "error": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "an internal host in a batch is private_url_not_allowed",
+      "urls": [
+        "http://localhost:8080/",
+        "https://a.com/"
+      ],
+      "key": true,
+      "sent": [
+        "https://a.com/"
+      ],
+      "reply_status": 200,
+      "server": {
+        "id": "fch_x",
+        "status": "ok",
+        "results": [
+          {
+            "url": "https://a.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok",
+            "id": "fch_x.1"
+          }
+        ]
+      },
+      "skip": {},
+      "expect": {
+        "error": null,
+        "status": "partial",
+        "results": [
+          {
+            "url": "http://localhost:8080/",
+            "status": "invalid_url",
+            "id": null,
+            "error": {
+              "status": 403,
+              "code": "private_url_not_allowed",
+              "type": "permission_error",
+              "retryable": false
+            }
+          },
+          {
+            "url": "https://a.com/",
+            "status": "ok",
+            "id": "fch_x.1",
+            "error": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "a scheme-less URL first keeps its position and is invalid_parameter",
+      "urls": [
+        "example.com",
+        "https://a.com/"
+      ],
+      "key": true,
+      "sent": [
+        "https://a.com/"
+      ],
+      "reply_status": 200,
+      "server": {
+        "id": "fch_x",
+        "status": "ok",
+        "results": [
+          {
+            "url": "https://a.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok",
+            "id": "fch_x.1"
+          }
+        ]
+      },
+      "skip": {},
+      "expect": {
+        "error": null,
+        "status": "partial",
+        "results": [
+          {
+            "url": "example.com",
+            "status": "invalid_url",
+            "id": null,
+            "error": {
+              "status": 400,
+              "code": "invalid_parameter",
+              "type": "invalid_request_error",
+              "retryable": false
+            }
+          },
+          {
+            "url": "https://a.com/",
+            "status": "ok",
+            "id": "fch_x.1",
+            "error": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "an ftp URL last keeps its position and a server refusal keeps its id",
+      "urls": [
+        "https://a.com/",
+        "https://b.com/",
+        "ftp://files.example.com/x"
+      ],
+      "key": true,
+      "sent": [
+        "https://a.com/",
+        "https://b.com/"
+      ],
+      "reply_status": 200,
+      "server": {
+        "id": "fch_x",
+        "status": "partial",
+        "results": [
+          {
+            "url": "https://a.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok",
+            "id": "fch_x.1"
+          },
+          {
+            "url": "https://b.com/",
+            "id": "fch_x.2",
+            "status": "invalid_url",
+            "error": {
+              "status": 400,
+              "error": "Invalid parameter",
+              "type": "invalid_request_error",
+              "code": "invalid_parameter"
+            }
+          }
+        ]
+      },
+      "skip": {},
+      "expect": {
+        "error": null,
+        "status": "partial",
+        "results": [
+          {
+            "url": "https://a.com/",
+            "status": "ok",
+            "id": "fch_x.1",
+            "error": null
+          },
+          {
+            "url": "https://b.com/",
+            "status": "invalid_url",
+            "id": "fch_x.2",
+            "error": {
+              "status": 400,
+              "code": "invalid_parameter",
+              "type": "invalid_request_error"
+            }
+          },
+          {
+            "url": "ftp://files.example.com/x",
+            "status": "invalid_url",
+            "id": null,
+            "error": {
+              "status": 400,
+              "code": "invalid_parameter",
+              "type": "invalid_request_error",
+              "retryable": false
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "a redirected page keeps its final URL and id",
+      "urls": [
+        "https://a.com/",
+        "ftp://files.example.com/x"
+      ],
+      "key": true,
+      "sent": [
+        "https://a.com/"
+      ],
+      "reply_status": 200,
+      "server": {
+        "id": "fch_x",
+        "status": "ok",
+        "results": [
+          {
+            "url": "https://a.com/final",
+            "title": "T",
+            "content": "c",
+            "status": "ok",
+            "id": "fch_x.1"
+          }
+        ]
+      },
+      "skip": {},
+      "expect": {
+        "error": null,
+        "status": "partial",
+        "results": [
+          {
+            "url": "https://a.com/final",
+            "status": "ok",
+            "id": "fch_x.1",
+            "error": null
+          },
+          {
+            "url": "ftp://files.example.com/x",
+            "status": "invalid_url",
+            "id": null,
+            "error": {
+              "status": 400,
+              "code": "invalid_parameter",
+              "type": "invalid_request_error",
+              "retryable": false
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "when the server read nothing and one URL was refused locally the call is failed",
+      "urls": [
+        "https://a.com/",
+        "file:///etc/passwd"
+      ],
+      "key": true,
+      "sent": [
+        "https://a.com/"
+      ],
+      "reply_status": 200,
+      "server": {
+        "id": "fch_x",
+        "status": "failed",
+        "results": [
+          {
+            "url": "https://a.com/",
+            "id": "fch_x.1",
+            "status": "failed",
+            "error": {
+              "status": 502,
+              "error": "Bad Gateway",
+              "type": "target_error",
+              "code": "target_unreachable",
+              "retryable": false
+            }
+          }
+        ]
+      },
+      "skip": {},
+      "expect": {
+        "error": null,
+        "status": "failed",
+        "results": [
+          {
+            "url": "https://a.com/",
+            "status": "failed",
+            "id": "fch_x.1",
+            "error": {
+              "status": 502,
+              "code": "target_unreachable",
+              "type": "target_error",
+              "retryable": false
+            }
+          },
+          {
+            "url": "file:///etc/passwd",
+            "status": "invalid_url",
+            "id": null,
+            "error": {
+              "status": 400,
+              "code": "invalid_parameter",
+              "type": "invalid_request_error",
+              "retryable": false
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "a page whose status is not ok and has no error is a failure",
+      "urls": [
+        "https://a.com/",
+        "ftp://files.example.com/x"
+      ],
+      "key": true,
+      "sent": [
+        "https://a.com/"
+      ],
+      "reply_status": 200,
+      "server": {
+        "id": "fch_x",
+        "status": "failed",
+        "results": [
+          {
+            "url": "https://a.com/",
+            "id": "fch_x.1",
+            "status": "no_content"
+          }
+        ]
+      },
+      "skip": {},
+      "expect": {
+        "error": null,
+        "status": "failed",
+        "results": [
+          {
+            "url": "https://a.com/",
+            "status": "no_content",
+            "id": "fch_x.1",
+            "error": null
+          },
+          {
+            "url": "ftp://files.example.com/x",
+            "status": "invalid_url",
+            "id": null,
+            "error": {
+              "status": 400,
+              "code": "invalid_parameter",
+              "type": "invalid_request_error",
+              "retryable": false
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "a page with an empty error object and no status is a failure",
+      "urls": [
+        "https://a.com/",
+        "ftp://files.example.com/x"
+      ],
+      "key": true,
+      "sent": [
+        "https://a.com/"
+      ],
+      "reply_status": 200,
+      "server": {
+        "results": [
+          {
+            "url": "https://a.com/",
+            "error": {}
+          }
+        ]
+      },
+      "skip": {},
+      "expect": {
+        "error": null,
+        "status": "failed",
+        "results": [
+          {
+            "url": "https://a.com/",
+            "status": null,
+            "id": null,
+            "error": {}
+          },
+          {
+            "url": "ftp://files.example.com/x",
+            "status": "invalid_url",
+            "id": null,
+            "error": {
+              "status": 400,
+              "code": "invalid_parameter",
+              "type": "invalid_request_error",
+              "retryable": false
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "a page with no status and no error from an older server is a success",
+      "urls": [
+        "https://a.com/",
+        "ftp://files.example.com/x"
+      ],
+      "key": true,
+      "sent": [
+        "https://a.com/"
+      ],
+      "reply_status": 200,
+      "server": {
+        "results": [
+          {
+            "url": "https://a.com/",
+            "title": "T",
+            "content": "c"
+          }
+        ]
+      },
+      "skip": {},
+      "expect": {
+        "error": null,
+        "status": "partial",
+        "results": [
+          {
+            "url": "https://a.com/",
+            "status": null,
+            "id": null,
+            "error": null
+          },
+          {
+            "url": "ftp://files.example.com/x",
+            "status": "invalid_url",
+            "id": null,
+            "error": {
+              "status": 400,
+              "code": "invalid_parameter",
+              "type": "invalid_request_error",
+              "retryable": false
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "a target error the API raised for every sent URL goes into each sent URL's place",
+      "urls": [
+        "ftp://files.example.com/x",
+        "https://blocked.example/"
+      ],
+      "key": true,
+      "sent": [
+        "https://blocked.example/"
+      ],
+      "reply_status": 403,
+      "server": {
+        "error": "Upstream forbidden",
+        "message": "The site refused the fetcher.",
+        "type": "target_error",
+        "code": "target_blocked",
+        "retryable": false
+      },
+      "skip": {},
+      "expect": {
+        "error": null,
+        "status": "failed",
+        "results": [
+          {
+            "url": "ftp://files.example.com/x",
+            "status": "invalid_url",
+            "id": null,
+            "error": {
+              "status": 400,
+              "code": "invalid_parameter",
+              "type": "invalid_request_error",
+              "retryable": false
+            }
+          },
+          {
+            "url": "https://blocked.example/",
+            "status": "no_content",
+            "id": null,
+            "error": {
+              "status": 403,
+              "code": "target_blocked",
+              "type": "target_error",
+              "retryable": false
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "a request-wide error with a local refusal still raises",
+      "urls": [
+        "ftp://files.example.com/x",
+        "https://a.com/"
+      ],
+      "key": true,
+      "sent": [
+        "https://a.com/"
+      ],
+      "reply_status": 401,
+      "server": {
+        "error": "Unauthorized",
+        "message": "Invalid API key.",
+        "type": "authentication_error",
+        "code": "invalid_api_key"
+      },
+      "skip": {},
+      "expect": {
+        "error": "auth",
+        "status": null,
+        "results": null
+      }
+    },
+    {
+      "name": "a non-object server entry with a local refusal is an API error",
+      "urls": [
+        "https://a.com/",
+        "ftp://files.example.com/x",
+        "https://b.com/"
+      ],
+      "key": true,
+      "sent": [
+        "https://a.com/",
+        "https://b.com/"
+      ],
+      "reply_status": 200,
+      "server": {
+        "id": "fch_x",
+        "status": "ok",
+        "results": [
+          null,
+          {
+            "url": "https://b.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok",
+            "id": "fch_x.2"
+          }
+        ]
+      },
+      "skip": {},
+      "expect": {
+        "error": "api",
+        "status": null,
+        "results": null
+      }
+    },
+    {
+      "name": "too few server entries with a local refusal is an API error",
+      "urls": [
+        "https://a.com/",
+        "ftp://files.example.com/x",
+        "https://b.com/"
+      ],
+      "key": true,
+      "sent": [
+        "https://a.com/",
+        "https://b.com/"
+      ],
+      "reply_status": 200,
+      "server": {
+        "id": "fch_x",
+        "status": "ok",
+        "results": [
+          {
+            "url": "https://a.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok",
+            "id": "fch_x.1"
+          }
+        ]
+      },
+      "skip": {},
+      "expect": {
+        "error": "api",
+        "status": null,
+        "results": null
+      }
+    },
+    {
+      "name": "too many server entries with a local refusal is an API error",
+      "urls": [
+        "https://a.com/",
+        "ftp://files.example.com/x"
+      ],
+      "key": true,
+      "sent": [
+        "https://a.com/"
+      ],
+      "reply_status": 200,
+      "server": {
+        "id": "fch_x",
+        "status": "ok",
+        "results": [
+          {
+            "url": "https://a.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok",
+            "id": "fch_x.1"
+          },
+          {
+            "url": "https://b.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok",
+            "id": "fch_x.2"
+          }
+        ]
+      },
+      "skip": {},
+      "expect": {
+        "error": "api",
+        "status": null,
+        "results": null
+      }
+    },
+    {
+      "name": "21 URLs with a key are refused even when a refusal would leave 20",
+      "urls": [
+        "https://s0.example.com/",
+        "https://s1.example.com/",
+        "https://s2.example.com/",
+        "https://s3.example.com/",
+        "https://s4.example.com/",
+        "https://s5.example.com/",
+        "https://s6.example.com/",
+        "https://s7.example.com/",
+        "https://s8.example.com/",
+        "https://s9.example.com/",
+        "https://s10.example.com/",
+        "https://s11.example.com/",
+        "https://s12.example.com/",
+        "https://s13.example.com/",
+        "https://s14.example.com/",
+        "https://s15.example.com/",
+        "https://s16.example.com/",
+        "https://s17.example.com/",
+        "https://s18.example.com/",
+        "https://s19.example.com/",
+        "ftp://files.example.com/x"
+      ],
+      "key": true,
+      "sent": null,
+      "reply_status": 200,
+      "server": null,
+      "skip": {},
+      "expect": {
+        "error": "invalid_request",
+        "status": null,
+        "results": null
+      }
+    },
+    {
+      "name": "11 URLs without a key are refused even when a refusal would leave 10",
+      "urls": [
+        "https://s0.example.com/",
+        "https://s1.example.com/",
+        "https://s2.example.com/",
+        "https://s3.example.com/",
+        "https://s4.example.com/",
+        "https://s5.example.com/",
+        "https://s6.example.com/",
+        "https://s7.example.com/",
+        "https://s8.example.com/",
+        "https://s9.example.com/",
+        "ftp://files.example.com/x"
+      ],
+      "key": false,
+      "sent": null,
+      "reply_status": 200,
+      "server": null,
+      "skip": {},
+      "expect": {
+        "error": "invalid_request",
+        "status": null,
+        "results": null
+      }
+    },
+    {
+      "name": "20 URLs with a key and one refused send 19",
+      "urls": [
+        "https://s0.example.com/",
+        "https://s1.example.com/",
+        "https://s2.example.com/",
+        "https://s3.example.com/",
+        "https://s4.example.com/",
+        "https://s5.example.com/",
+        "https://s6.example.com/",
+        "https://s7.example.com/",
+        "https://s8.example.com/",
+        "https://s9.example.com/",
+        "https://s10.example.com/",
+        "https://s11.example.com/",
+        "https://s12.example.com/",
+        "https://s13.example.com/",
+        "https://s14.example.com/",
+        "https://s15.example.com/",
+        "https://s16.example.com/",
+        "https://s17.example.com/",
+        "https://s18.example.com/",
+        "ftp://files.example.com/x"
+      ],
+      "key": true,
+      "sent": [
+        "https://s0.example.com/",
+        "https://s1.example.com/",
+        "https://s2.example.com/",
+        "https://s3.example.com/",
+        "https://s4.example.com/",
+        "https://s5.example.com/",
+        "https://s6.example.com/",
+        "https://s7.example.com/",
+        "https://s8.example.com/",
+        "https://s9.example.com/",
+        "https://s10.example.com/",
+        "https://s11.example.com/",
+        "https://s12.example.com/",
+        "https://s13.example.com/",
+        "https://s14.example.com/",
+        "https://s15.example.com/",
+        "https://s16.example.com/",
+        "https://s17.example.com/",
+        "https://s18.example.com/"
+      ],
+      "reply_status": 200,
+      "server": {
+        "id": "fch_x",
+        "status": "ok",
+        "results": [
+          {
+            "url": "https://s0.example.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok",
+            "id": "fch_x.1"
+          },
+          {
+            "url": "https://s1.example.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok",
+            "id": "fch_x.2"
+          },
+          {
+            "url": "https://s2.example.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok",
+            "id": "fch_x.3"
+          },
+          {
+            "url": "https://s3.example.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok",
+            "id": "fch_x.4"
+          },
+          {
+            "url": "https://s4.example.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok",
+            "id": "fch_x.5"
+          },
+          {
+            "url": "https://s5.example.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok",
+            "id": "fch_x.6"
+          },
+          {
+            "url": "https://s6.example.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok",
+            "id": "fch_x.7"
+          },
+          {
+            "url": "https://s7.example.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok",
+            "id": "fch_x.8"
+          },
+          {
+            "url": "https://s8.example.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok",
+            "id": "fch_x.9"
+          },
+          {
+            "url": "https://s9.example.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok",
+            "id": "fch_x.10"
+          },
+          {
+            "url": "https://s10.example.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok",
+            "id": "fch_x.11"
+          },
+          {
+            "url": "https://s11.example.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok",
+            "id": "fch_x.12"
+          },
+          {
+            "url": "https://s12.example.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok",
+            "id": "fch_x.13"
+          },
+          {
+            "url": "https://s13.example.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok",
+            "id": "fch_x.14"
+          },
+          {
+            "url": "https://s14.example.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok",
+            "id": "fch_x.15"
+          },
+          {
+            "url": "https://s15.example.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok",
+            "id": "fch_x.16"
+          },
+          {
+            "url": "https://s16.example.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok",
+            "id": "fch_x.17"
+          },
+          {
+            "url": "https://s17.example.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok",
+            "id": "fch_x.18"
+          },
+          {
+            "url": "https://s18.example.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok",
+            "id": "fch_x.19"
+          }
+        ]
+      },
+      "skip": {},
+      "expect": {
+        "error": null,
+        "status": "partial",
+        "results": [
+          {
+            "url": "https://s0.example.com/",
+            "status": "ok",
+            "id": "fch_x.1",
+            "error": null
+          },
+          {
+            "url": "https://s1.example.com/",
+            "status": "ok",
+            "id": "fch_x.2",
+            "error": null
+          },
+          {
+            "url": "https://s2.example.com/",
+            "status": "ok",
+            "id": "fch_x.3",
+            "error": null
+          },
+          {
+            "url": "https://s3.example.com/",
+            "status": "ok",
+            "id": "fch_x.4",
+            "error": null
+          },
+          {
+            "url": "https://s4.example.com/",
+            "status": "ok",
+            "id": "fch_x.5",
+            "error": null
+          },
+          {
+            "url": "https://s5.example.com/",
+            "status": "ok",
+            "id": "fch_x.6",
+            "error": null
+          },
+          {
+            "url": "https://s6.example.com/",
+            "status": "ok",
+            "id": "fch_x.7",
+            "error": null
+          },
+          {
+            "url": "https://s7.example.com/",
+            "status": "ok",
+            "id": "fch_x.8",
+            "error": null
+          },
+          {
+            "url": "https://s8.example.com/",
+            "status": "ok",
+            "id": "fch_x.9",
+            "error": null
+          },
+          {
+            "url": "https://s9.example.com/",
+            "status": "ok",
+            "id": "fch_x.10",
+            "error": null
+          },
+          {
+            "url": "https://s10.example.com/",
+            "status": "ok",
+            "id": "fch_x.11",
+            "error": null
+          },
+          {
+            "url": "https://s11.example.com/",
+            "status": "ok",
+            "id": "fch_x.12",
+            "error": null
+          },
+          {
+            "url": "https://s12.example.com/",
+            "status": "ok",
+            "id": "fch_x.13",
+            "error": null
+          },
+          {
+            "url": "https://s13.example.com/",
+            "status": "ok",
+            "id": "fch_x.14",
+            "error": null
+          },
+          {
+            "url": "https://s14.example.com/",
+            "status": "ok",
+            "id": "fch_x.15",
+            "error": null
+          },
+          {
+            "url": "https://s15.example.com/",
+            "status": "ok",
+            "id": "fch_x.16",
+            "error": null
+          },
+          {
+            "url": "https://s16.example.com/",
+            "status": "ok",
+            "id": "fch_x.17",
+            "error": null
+          },
+          {
+            "url": "https://s17.example.com/",
+            "status": "ok",
+            "id": "fch_x.18",
+            "error": null
+          },
+          {
+            "url": "https://s18.example.com/",
+            "status": "ok",
+            "id": "fch_x.19",
+            "error": null
+          },
+          {
+            "url": "ftp://files.example.com/x",
+            "status": "invalid_url",
+            "id": null,
+            "error": {
+              "status": 400,
+              "code": "invalid_parameter",
+              "type": "invalid_request_error",
+              "retryable": false
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "without a key a refused URL is kept local too",
+      "urls": [
+        "https://a.com/",
+        "ftp://files.example.com/x"
+      ],
+      "key": false,
+      "sent": [
+        "https://a.com/"
+      ],
+      "reply_status": 200,
+      "server": {
+        "status": "ok",
+        "results": [
+          {
+            "url": "https://a.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok"
+          }
+        ]
+      },
+      "skip": {},
+      "expect": {
+        "error": null,
+        "status": "partial",
+        "results": [
+          {
+            "url": "https://a.com/",
+            "status": "ok",
+            "id": null,
+            "error": null
+          },
+          {
+            "url": "ftp://files.example.com/x",
+            "status": "invalid_url",
+            "id": null,
+            "error": {
+              "status": 400,
+              "code": "invalid_parameter",
+              "type": "invalid_request_error",
+              "retryable": false
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "every URL refused raises and sends nothing",
+      "urls": [
+        "http://localhost/",
+        "ftp://x.example.com/"
+      ],
+      "key": true,
+      "sent": null,
+      "reply_status": 200,
+      "server": null,
+      "skip": {},
+      "expect": {
+        "error": "invalid_request",
+        "status": null,
+        "results": null
+      }
+    },
+    {
+      "name": "an empty string in a batch raises and sends nothing",
+      "urls": [
+        "https://a.com/",
+        ""
+      ],
+      "key": true,
+      "sent": null,
+      "reply_status": 200,
+      "server": null,
+      "skip": {},
+      "expect": {
+        "error": "invalid_request",
+        "status": null,
+        "results": null
+      }
+    },
+    {
+      "name": "a control character in a batch raises and sends nothing",
+      "urls": [
+        "https://a.com/",
+        "https://b.com/\u0000"
+      ],
+      "key": true,
+      "sent": null,
+      "reply_status": 200,
+      "server": null,
+      "skip": {},
+      "expect": {
+        "error": "invalid_request",
+        "status": null,
+        "results": null
+      }
+    },
+    {
+      "name": "a non-string in a batch raises and sends nothing",
+      "urls": [
+        "https://a.com/",
+        5
+      ],
+      "key": true,
+      "sent": null,
+      "reply_status": 200,
+      "server": null,
+      "skip": {
+        "go": "Go's types cannot hold a number among URLs",
+        "rust": "Rust's types cannot hold a number among URLs"
+      },
+      "expect": {
+        "error": "invalid_request",
+        "status": null,
+        "results": null
+      }
+    }
+  ],
   "base_url": [
     {
       "name": "valid: the default: \"https://api.keenable.ai\"",
@@ -1123,7 +2331,8 @@
       "max_retries": 1,
       "retried": true,
       "wait": "backoff",
-      "kind": null
+      "kind": null,
+      "error_retryable": null
     },
     {
       "name": "502 with no body",
@@ -1133,7 +2342,8 @@
       "max_retries": 1,
       "retried": true,
       "wait": "backoff",
-      "kind": null
+      "kind": null,
+      "error_retryable": null
     },
     {
       "name": "503",
@@ -1143,7 +2353,8 @@
       "max_retries": 1,
       "retried": true,
       "wait": "backoff",
-      "kind": null
+      "kind": null,
+      "error_retryable": null
     },
     {
       "name": "504",
@@ -1153,7 +2364,8 @@
       "max_retries": 1,
       "retried": true,
       "wait": "backoff",
-      "kind": null
+      "kind": null,
+      "error_retryable": null
     },
     {
       "name": "599",
@@ -1163,7 +2375,8 @@
       "max_retries": 1,
       "retried": true,
       "wait": "backoff",
-      "kind": null
+      "kind": null,
+      "error_retryable": null
     },
     {
       "name": "408",
@@ -1173,7 +2386,8 @@
       "max_retries": 1,
       "retried": true,
       "wait": "backoff",
-      "kind": null
+      "kind": null,
+      "error_retryable": null
     },
     {
       "name": "429 without Retry-After",
@@ -1183,7 +2397,8 @@
       "max_retries": 1,
       "retried": true,
       "wait": "backoff",
-      "kind": null
+      "kind": null,
+      "error_retryable": null
     },
     {
       "name": "429 with Retry-After 3",
@@ -1195,7 +2410,8 @@
       "max_retries": 1,
       "retried": true,
       "wait": 3,
-      "kind": null
+      "kind": null,
+      "error_retryable": null
     },
     {
       "name": "429 with Retry-After 60, the most waited out",
@@ -1207,7 +2423,8 @@
       "max_retries": 1,
       "retried": true,
       "wait": 60,
-      "kind": null
+      "kind": null,
+      "error_retryable": null
     },
     {
       "name": "429 with Retry-After 61 is not waited out",
@@ -1219,7 +2436,8 @@
       "max_retries": 1,
       "retried": false,
       "wait": null,
-      "kind": "rate_limit"
+      "kind": "rate_limit",
+      "error_retryable": null
     },
     {
       "name": "429 with Retry-After 0",
@@ -1231,7 +2449,8 @@
       "max_retries": 1,
       "retried": true,
       "wait": 0,
-      "kind": null
+      "kind": null,
+      "error_retryable": null
     },
     {
       "name": "body retry_after_seconds over the header",
@@ -1243,7 +2462,8 @@
       "max_retries": 1,
       "retried": true,
       "wait": 2,
-      "kind": null
+      "kind": null,
+      "error_retryable": null
     },
     {
       "name": "body retry_after_seconds as a fraction",
@@ -1253,7 +2473,8 @@
       "max_retries": 1,
       "retried": true,
       "wait": 0.25,
-      "kind": null
+      "kind": null,
+      "error_retryable": null
     },
     {
       "name": "header over the legacy retryAfter",
@@ -1265,7 +2486,8 @@
       "max_retries": 1,
       "retried": true,
       "wait": 4,
-      "kind": null
+      "kind": null,
+      "error_retryable": null
     },
     {
       "name": "the legacy retryAfter",
@@ -1275,7 +2497,8 @@
       "max_retries": 1,
       "retried": true,
       "wait": 3,
-      "kind": null
+      "kind": null,
+      "error_retryable": null
     },
     {
       "name": "a negative body delay falls through to the header",
@@ -1287,7 +2510,8 @@
       "max_retries": 1,
       "retried": true,
       "wait": 2,
-      "kind": null
+      "kind": null,
+      "error_retryable": null
     },
     {
       "name": "a string body delay falls through to the header",
@@ -1299,7 +2523,8 @@
       "max_retries": 1,
       "retried": true,
       "wait": 2,
-      "kind": null
+      "kind": null,
+      "error_retryable": null
     },
     {
       "name": "a boolean body delay falls through to the header",
@@ -1311,7 +2536,8 @@
       "max_retries": 1,
       "retried": true,
       "wait": 2,
-      "kind": null
+      "kind": null,
+      "error_retryable": null
     },
     {
       "name": "an overflowing body delay falls through to the header",
@@ -1323,7 +2549,8 @@
       "max_retries": 1,
       "retried": true,
       "wait": 2,
-      "kind": null
+      "kind": null,
+      "error_retryable": null
     },
     {
       "name": "a numeric-zone date falls back to backoff",
@@ -1335,7 +2562,8 @@
       "max_retries": 1,
       "retried": true,
       "wait": "backoff",
-      "kind": null
+      "kind": null,
+      "error_retryable": null
     },
     {
       "name": "a zoneless date falls back to backoff",
@@ -1347,7 +2575,8 @@
       "max_retries": 1,
       "retried": true,
       "wait": "backoff",
-      "kind": null
+      "kind": null,
+      "error_retryable": null
     },
     {
       "name": "a past HTTP date is no wait",
@@ -1359,7 +2588,8 @@
       "max_retries": 1,
       "retried": true,
       "wait": 0,
-      "kind": null
+      "kind": null,
+      "error_retryable": null
     },
     {
       "name": "Retry-After 1.5 falls back to backoff",
@@ -1371,7 +2601,8 @@
       "max_retries": 1,
       "retried": true,
       "wait": "backoff",
-      "kind": null
+      "kind": null,
+      "error_retryable": null
     },
     {
       "name": "400",
@@ -1381,7 +2612,8 @@
       "max_retries": 1,
       "retried": false,
       "wait": null,
-      "kind": "api"
+      "kind": "api",
+      "error_retryable": null
     },
     {
       "name": "401",
@@ -1391,7 +2623,8 @@
       "max_retries": 1,
       "retried": false,
       "wait": null,
-      "kind": "auth"
+      "kind": "auth",
+      "error_retryable": null
     },
     {
       "name": "402",
@@ -1401,7 +2634,8 @@
       "max_retries": 1,
       "retried": false,
       "wait": null,
-      "kind": "insufficient_credits"
+      "kind": "insufficient_credits",
+      "error_retryable": null
     },
     {
       "name": "403",
@@ -1411,7 +2645,8 @@
       "max_retries": 1,
       "retried": false,
       "wait": null,
-      "kind": "auth"
+      "kind": "auth",
+      "error_retryable": null
     },
     {
       "name": "404",
@@ -1421,7 +2656,8 @@
       "max_retries": 1,
       "retried": false,
       "wait": null,
-      "kind": "api"
+      "kind": "api",
+      "error_retryable": null
     },
     {
       "name": "409",
@@ -1431,7 +2667,8 @@
       "max_retries": 1,
       "retried": false,
       "wait": null,
-      "kind": "api"
+      "kind": "api",
+      "error_retryable": null
     },
     {
       "name": "422",
@@ -1441,7 +2678,8 @@
       "max_retries": 1,
       "retried": false,
       "wait": null,
-      "kind": "api"
+      "kind": "api",
+      "error_retryable": null
     },
     {
       "name": "retryable false overrides a 500",
@@ -1451,7 +2689,8 @@
       "max_retries": 1,
       "retried": false,
       "wait": null,
-      "kind": "api"
+      "kind": "api",
+      "error_retryable": false
     },
     {
       "name": "retryable true overrides a 400",
@@ -1461,7 +2700,8 @@
       "max_retries": 1,
       "retried": true,
       "wait": "backoff",
-      "kind": null
+      "kind": null,
+      "error_retryable": null
     },
     {
       "name": "retryable true with a delay",
@@ -1471,7 +2711,8 @@
       "max_retries": 1,
       "retried": true,
       "wait": 4,
-      "kind": null
+      "kind": null,
+      "error_retryable": null
     },
     {
       "name": "retryable as a string is ignored",
@@ -1481,7 +2722,8 @@
       "max_retries": 1,
       "retried": false,
       "wait": null,
-      "kind": "api"
+      "kind": "api",
+      "error_retryable": null
     },
     {
       "name": "retryable as a number is ignored",
@@ -1491,7 +2733,8 @@
       "max_retries": 1,
       "retried": true,
       "wait": "backoff",
-      "kind": null
+      "kind": null,
+      "error_retryable": null
     },
     {
       "name": "retryable null is ignored",
@@ -1501,7 +2744,159 @@
       "max_retries": 1,
       "retried": true,
       "wait": "backoff",
-      "kind": null
+      "kind": null,
+      "error_retryable": null
+    },
+    {
+      "name": "target_unreachable is not retried though marked retryable",
+      "status": 502,
+      "headers": {},
+      "body": "{\"type\":\"target_error\",\"code\":\"target_unreachable\",\"retryable\":true}",
+      "max_retries": 1,
+      "retried": false,
+      "wait": null,
+      "kind": "api",
+      "error_retryable": true
+    },
+    {
+      "name": "target_unreachable without a type is not retried",
+      "status": 502,
+      "headers": {},
+      "body": "{\"code\":\"target_unreachable\"}",
+      "max_retries": 1,
+      "retried": false,
+      "wait": null,
+      "kind": "api",
+      "error_retryable": null
+    },
+    {
+      "name": "a target_error with no code is not retried",
+      "status": 502,
+      "headers": {},
+      "body": "{\"type\":\"target_error\"}",
+      "max_retries": 1,
+      "retried": false,
+      "wait": null,
+      "kind": "api",
+      "error_retryable": null
+    },
+    {
+      "name": "the site's 429 is not retried, whatever its Retry-After",
+      "status": 429,
+      "headers": {
+        "Retry-After": "2"
+      },
+      "body": "{\"type\":\"target_error\",\"code\":\"target_rate_limited\",\"retryable\":true}",
+      "max_retries": 1,
+      "retried": false,
+      "wait": null,
+      "kind": "rate_limit",
+      "error_retryable": true
+    },
+    {
+      "name": "content_not_extracted without a type is not retried, though marked retryable",
+      "status": 422,
+      "headers": {},
+      "body": "{\"code\":\"content_not_extracted\",\"retryable\":true}",
+      "max_retries": 1,
+      "retried": false,
+      "wait": null,
+      "kind": "api",
+      "error_retryable": true
+    },
+    {
+      "name": "target_timeout is retried",
+      "status": 504,
+      "headers": {},
+      "body": "{\"type\":\"target_error\",\"code\":\"target_timeout\",\"retryable\":true}",
+      "max_retries": 1,
+      "retried": true,
+      "wait": "backoff",
+      "kind": null,
+      "error_retryable": null
+    },
+    {
+      "name": "target_timeout waits its Retry-After",
+      "status": 504,
+      "headers": {
+        "Retry-After": "3"
+      },
+      "body": "{\"code\":\"target_timeout\"}",
+      "max_retries": 1,
+      "retried": true,
+      "wait": 3,
+      "kind": null,
+      "error_retryable": null
+    },
+    {
+      "name": "target_timeout marked not retryable is not retried",
+      "status": 504,
+      "headers": {},
+      "body": "{\"type\":\"target_error\",\"code\":\"target_timeout\",\"retryable\":false}",
+      "max_retries": 1,
+      "retried": false,
+      "wait": null,
+      "kind": "api",
+      "error_retryable": false
+    },
+    {
+      "name": "payment_facilitator_error is not retried though marked retryable",
+      "status": 502,
+      "headers": {
+        "Retry-After": "2"
+      },
+      "body": "{\"type\":\"api_error\",\"code\":\"payment_facilitator_error\",\"retryable\":true}",
+      "max_retries": 1,
+      "retried": false,
+      "wait": null,
+      "kind": "api",
+      "error_retryable": true
+    },
+    {
+      "name": "payment_verification_unavailable is not retried",
+      "status": 502,
+      "headers": {},
+      "body": "{\"type\":\"api_error\",\"code\":\"payment_verification_unavailable\",\"retryable\":true}",
+      "max_retries": 1,
+      "retried": false,
+      "wait": null,
+      "kind": "api",
+      "error_retryable": true
+    },
+    {
+      "name": "a payment_ code is not retried on a 503",
+      "status": 503,
+      "headers": {},
+      "body": "{\"code\":\"payment_anything\"}",
+      "max_retries": 1,
+      "retried": false,
+      "wait": null,
+      "kind": "api",
+      "error_retryable": null
+    },
+    {
+      "name": "payments_unavailable is not a payment_ code and is retried",
+      "status": 503,
+      "headers": {
+        "Retry-After": "1"
+      },
+      "body": "{\"type\":\"api_error\",\"code\":\"payments_unavailable\",\"retryable\":true}",
+      "max_retries": 1,
+      "retried": true,
+      "wait": 1,
+      "kind": null,
+      "error_retryable": null
+    },
+    {
+      "name": "another code on a 502 is still retried",
+      "status": 502,
+      "headers": {},
+      "body": "{\"type\":\"api_error\",\"code\":\"search_upstream_error\",\"retryable\":true}",
+      "max_retries": 1,
+      "retried": true,
+      "wait": "backoff",
+      "kind": null,
+      "error_retryable": null
     },
     {
       "name": "a non-JSON 500",
@@ -1511,7 +2906,8 @@
       "max_retries": 1,
       "retried": true,
       "wait": "backoff",
-      "kind": null
+      "kind": null,
+      "error_retryable": null
     },
     {
       "name": "a JSON array 500",
@@ -1521,7 +2917,8 @@
       "max_retries": 1,
       "retried": true,
       "wait": "backoff",
-      "kind": null
+      "kind": null,
+      "error_retryable": null
     },
     {
       "name": "a JSON string 400",
@@ -1531,7 +2928,8 @@
       "max_retries": 1,
       "retried": false,
       "wait": null,
-      "kind": "api"
+      "kind": "api",
+      "error_retryable": null
     },
     {
       "name": "no budget",
@@ -1541,7 +2939,8 @@
       "max_retries": 0,
       "retried": false,
       "wait": null,
-      "kind": "api"
+      "kind": "api",
+      "error_retryable": null
     },
     {
       "name": "301 is never followed or retried",
@@ -1553,7 +2952,8 @@
       "max_retries": 1,
       "retried": false,
       "wait": null,
-      "kind": "redirect"
+      "kind": "redirect",
+      "error_retryable": null
     },
     {
       "name": "302 to the same host",
@@ -1565,7 +2965,8 @@
       "max_retries": 1,
       "retried": false,
       "wait": null,
-      "kind": "redirect"
+      "kind": "redirect",
+      "error_retryable": null
     },
     {
       "name": "307 without Location",
@@ -1575,7 +2976,8 @@
       "max_retries": 1,
       "retried": false,
       "wait": null,
-      "kind": "redirect"
+      "kind": "redirect",
+      "error_retryable": null
     },
     {
       "name": "308",
@@ -1587,7 +2989,8 @@
       "max_retries": 1,
       "retried": false,
       "wait": null,
-      "kind": "redirect"
+      "kind": "redirect",
+      "error_retryable": null
     },
     {
       "name": "300",
@@ -1597,7 +3000,8 @@
       "max_retries": 1,
       "retried": false,
       "wait": null,
-      "kind": "redirect"
+      "kind": "redirect",
+      "error_retryable": null
     },
     {
       "name": "304",
@@ -1607,7 +3011,8 @@
       "max_retries": 1,
       "retried": false,
       "wait": null,
-      "kind": "redirect"
+      "kind": "redirect",
+      "error_retryable": null
     }
   ],
   "errors": [
@@ -3325,6 +4730,7 @@
       "body": "{\"query\":\"q\",\"mode\":\"pro\",\"results\":[{\"title\":\"T\",\"url\":\"https://e.com/\",\"snippet\":\"S\",\"description\":\"D\",\"published_at\":\"2024-01-01\",\"acquired_at\":\"2024-02-02\"}]}",
       "expect": {
         "error": null,
+        "id": null,
         "warnings": [],
         "usage": null,
         "query": "q",
@@ -3332,6 +4738,7 @@
         "request_id": null,
         "results": [
           {
+            "id": null,
             "title": "T",
             "url": "https://e.com/",
             "snippet": "S",
@@ -3351,6 +4758,7 @@
       "body": "{}",
       "expect": {
         "error": null,
+        "id": null,
         "warnings": [],
         "usage": null,
         "query": "q",
@@ -3368,6 +4776,7 @@
       "body": "{\"results\":[{\"title\":\"T\",\"url\":\"u\",\"snippet\":\"s\",\"score\":0.9}],\"took_ms\":12,\"debug\":{\"x\":1}}",
       "expect": {
         "error": null,
+        "id": null,
         "warnings": [],
         "usage": null,
         "query": "q",
@@ -3375,6 +4784,7 @@
         "request_id": null,
         "results": [
           {
+            "id": null,
             "title": "T",
             "url": "u",
             "snippet": "s",
@@ -3394,6 +4804,7 @@
       "body": "{\"results\":null}",
       "expect": {
         "error": null,
+        "id": null,
         "warnings": [],
         "usage": null,
         "query": "q",
@@ -3411,6 +4822,7 @@
       "body": "{\"results\":{\"title\":\"T\"}}",
       "expect": {
         "error": null,
+        "id": null,
         "warnings": [],
         "usage": null,
         "query": "q",
@@ -3428,6 +4840,7 @@
       "body": "{\"results\":\"none\"}",
       "expect": {
         "error": null,
+        "id": null,
         "warnings": [],
         "usage": null,
         "query": "q",
@@ -3445,6 +4858,7 @@
       "body": "{\"results\":[1,\"x\",null,[],true,{\"title\":\"kept\"}]}",
       "expect": {
         "error": null,
+        "id": null,
         "warnings": [],
         "usage": null,
         "query": "q",
@@ -3452,6 +4866,7 @@
         "request_id": null,
         "results": [
           {
+            "id": null,
             "title": "kept",
             "url": "",
             "snippet": "",
@@ -3471,6 +4886,7 @@
       "body": "{\"results\":[{\"title\":42,\"url\":{\"href\":\"u\"},\"snippet\":true,\"description\":5,\"published_at\":[\"2024\"],\"acquired_at\":false}]}",
       "expect": {
         "error": null,
+        "id": null,
         "warnings": [],
         "usage": null,
         "query": "q",
@@ -3478,6 +4894,7 @@
         "request_id": null,
         "results": [
           {
+            "id": null,
             "title": "",
             "url": "",
             "snippet": "",
@@ -3497,6 +4914,7 @@
       "body": "{\"results\":[{\"title\":null,\"url\":null,\"snippet\":null,\"description\":null}]}",
       "expect": {
         "error": null,
+        "id": null,
         "warnings": [],
         "usage": null,
         "query": "q",
@@ -3504,6 +4922,7 @@
         "request_id": null,
         "results": [
           {
+            "id": null,
             "title": "",
             "url": "",
             "snippet": "",
@@ -3523,6 +4942,7 @@
       "body": "{\"results\":[{\"title\":0,\"url\":false,\"snippet\":0}]}",
       "expect": {
         "error": null,
+        "id": null,
         "warnings": [],
         "usage": null,
         "query": "q",
@@ -3530,6 +4950,7 @@
         "request_id": null,
         "results": [
           {
+            "id": null,
             "title": "",
             "url": "",
             "snippet": "",
@@ -3549,6 +4970,7 @@
       "body": "{\"results\":[{\"title\":\"  \",\"url\":\"\",\"snippet\":\" \",\"description\":\"  \",\"published_at\":\"\",\"acquired_at\":\" \"}]}",
       "expect": {
         "error": null,
+        "id": null,
         "warnings": [],
         "usage": null,
         "query": "q",
@@ -3556,6 +4978,7 @@
         "request_id": null,
         "results": [
           {
+            "id": null,
             "title": "  ",
             "url": "",
             "snippet": " ",
@@ -3575,6 +4998,7 @@
       "body": "{\"query\":\"normalized q\"}",
       "expect": {
         "error": null,
+        "id": null,
         "warnings": [],
         "usage": null,
         "query": "normalized q",
@@ -3592,6 +5016,7 @@
       "body": "{\"query\":\"  \"}",
       "expect": {
         "error": null,
+        "id": null,
         "warnings": [],
         "usage": null,
         "query": "q",
@@ -3609,6 +5034,7 @@
       "body": "{\"query\":5}",
       "expect": {
         "error": null,
+        "id": null,
         "warnings": [],
         "usage": null,
         "query": "q",
@@ -3626,6 +5052,7 @@
       "body": "{\"mode\":5}",
       "expect": {
         "error": null,
+        "id": null,
         "warnings": [],
         "usage": null,
         "query": "q",
@@ -3643,6 +5070,7 @@
       "body": "{\"mode\":\"\"}",
       "expect": {
         "error": null,
+        "id": null,
         "warnings": [],
         "usage": null,
         "query": "q",
@@ -3662,6 +5090,7 @@
       "body": "{\"request_id\":\"body\"}",
       "expect": {
         "error": null,
+        "id": null,
         "warnings": [],
         "usage": null,
         "query": "q",
@@ -3681,6 +5110,7 @@
       "body": "{\"request_id\":\" \"}",
       "expect": {
         "error": null,
+        "id": null,
         "warnings": [],
         "usage": null,
         "query": "q",
@@ -3700,6 +5130,7 @@
       "body": "{\"request_id\":9}",
       "expect": {
         "error": null,
+        "id": null,
         "warnings": [],
         "usage": null,
         "query": "q",
@@ -3719,12 +5150,119 @@
       "body": "{}",
       "expect": {
         "error": null,
+        "id": null,
         "warnings": [],
         "usage": null,
         "query": "q",
         "mode": null,
         "request_id": null,
         "results": []
+      }
+    },
+    {
+      "name": "the search id and each result's id are the body's",
+      "endpoint": "search",
+      "arg": "q",
+      "status": 200,
+      "headers": {
+        "X-Request-Id": "hdr"
+      },
+      "body": "{\"id\":\"srh_pawn-sip-vector-sad-agua-bower-low-kou\",\"results\":[{\"title\":\"a\",\"url\":\"u1\",\"snippet\":\"x\",\"id\":\"srh_pawn-sip-vector-sad-agua-bower-low-kou.1\"},{\"title\":\"b\",\"url\":\"u2\",\"snippet\":\"y\",\"id\":\"srh_pawn-sip-vector-sad-agua-bower-low-kou.3\"}]}",
+      "expect": {
+        "error": null,
+        "id": "srh_pawn-sip-vector-sad-agua-bower-low-kou",
+        "warnings": [],
+        "usage": null,
+        "query": "q",
+        "mode": null,
+        "request_id": "hdr",
+        "results": [
+          {
+            "id": "srh_pawn-sip-vector-sad-agua-bower-low-kou.1",
+            "title": "a",
+            "url": "u1",
+            "snippet": "x",
+            "description": null,
+            "published_at": null,
+            "acquired_at": null
+          },
+          {
+            "id": "srh_pawn-sip-vector-sad-agua-bower-low-kou.3",
+            "title": "b",
+            "url": "u2",
+            "snippet": "y",
+            "description": null,
+            "published_at": null,
+            "acquired_at": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "the X-Request-Id header is not the id",
+      "endpoint": "search",
+      "arg": "q",
+      "status": 200,
+      "headers": {
+        "X-Request-Id": "hdr"
+      },
+      "body": "{\"results\":[{\"title\":\"a\",\"url\":\"u\",\"snippet\":\"x\"}]}",
+      "expect": {
+        "error": null,
+        "id": null,
+        "warnings": [],
+        "usage": null,
+        "query": "q",
+        "mode": null,
+        "request_id": "hdr",
+        "results": [
+          {
+            "id": null,
+            "title": "a",
+            "url": "u",
+            "snippet": "x",
+            "description": null,
+            "published_at": null,
+            "acquired_at": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "a blank or non-string id is null",
+      "endpoint": "search",
+      "arg": "q",
+      "status": 200,
+      "headers": {},
+      "body": "{\"id\":\" \",\"results\":[{\"title\":\"a\",\"url\":\"u\",\"snippet\":\"x\",\"id\":5},{\"title\":\"b\",\"url\":\"u\",\"snippet\":\"x\",\"id\":\"\"}]}",
+      "expect": {
+        "error": null,
+        "id": null,
+        "warnings": [],
+        "usage": null,
+        "query": "q",
+        "mode": null,
+        "request_id": null,
+        "results": [
+          {
+            "id": null,
+            "title": "a",
+            "url": "u",
+            "snippet": "x",
+            "description": null,
+            "published_at": null,
+            "acquired_at": null
+          },
+          {
+            "id": null,
+            "title": "b",
+            "url": "u",
+            "snippet": "x",
+            "description": null,
+            "published_at": null,
+            "acquired_at": null
+          }
+        ]
       }
     },
     {
@@ -3736,6 +5274,7 @@
       "body": "{\"results\":[]}",
       "expect": {
         "error": null,
+        "id": null,
         "warnings": [],
         "usage": null,
         "query": "q",
@@ -3753,6 +5292,7 @@
       "body": "﻿{\"results\":[{\"title\":\"T\",\"url\":\"u\",\"snippet\":\"s\"}]}",
       "expect": {
         "error": null,
+        "id": null,
         "warnings": [],
         "usage": null,
         "query": "q",
@@ -3760,6 +5300,7 @@
         "request_id": null,
         "results": [
           {
+            "id": null,
             "title": "T",
             "url": "u",
             "snippet": "s",
@@ -3779,6 +5320,7 @@
       "body": "{\"results\":[{\"title\":\"T\",\"url\":\"u\",\"snippet\":\"s\",\"score\":1e400}],\"took\":1e400}",
       "expect": {
         "error": null,
+        "id": null,
         "warnings": [],
         "usage": null,
         "query": "q",
@@ -3786,6 +5328,7 @@
         "request_id": null,
         "results": [
           {
+            "id": null,
             "title": "T",
             "url": "u",
             "snippet": "s",
@@ -3893,6 +5436,7 @@
       "body": "{\"results\":[{\"title\":\"T\",\"url\":\"u\",\"snippet\":\"s\",\"published_at\":\"2024-05-01T12:00:00Z\",\"acquired_at\":\"2024-05-02T00:00:00Z\"}]}",
       "expect": {
         "error": null,
+        "id": null,
         "warnings": [],
         "usage": null,
         "query": "q",
@@ -3900,6 +5444,7 @@
         "request_id": null,
         "results": [
           {
+            "id": null,
             "title": "T",
             "url": "u",
             "snippet": "s",
@@ -3919,6 +5464,7 @@
       "body": "{\"results\":[{\"title\":\"T\",\"url\":\"u\",\"snippet\":\"s\",\"published_at\":1714564800,\"acquired_at\":1714608000.5}]}",
       "expect": {
         "error": null,
+        "id": null,
         "warnings": [],
         "usage": null,
         "query": "q",
@@ -3926,6 +5472,7 @@
         "request_id": null,
         "results": [
           {
+            "id": null,
             "title": "T",
             "url": "u",
             "snippet": "s",
@@ -3945,6 +5492,7 @@
       "body": "{\"results\":[{\"title\":\"T\",\"url\":\"u\",\"snippet\":\"s\",\"published_at\":-1,\"acquired_at\":100000000000000000000}]}",
       "expect": {
         "error": null,
+        "id": null,
         "warnings": [],
         "usage": null,
         "query": "q",
@@ -3952,6 +5500,7 @@
         "request_id": null,
         "results": [
           {
+            "id": null,
             "title": "T",
             "url": "u",
             "snippet": "s",
@@ -3971,6 +5520,7 @@
       "body": "{\"results\":[{\"title\":\"T\",\"url\":\"u\",\"snippet\":\"s\",\"published_at\":0,\"acquired_at\":\"1714564800\"}]}",
       "expect": {
         "error": null,
+        "id": null,
         "warnings": [],
         "usage": null,
         "query": "q",
@@ -3978,6 +5528,7 @@
         "request_id": null,
         "results": [
           {
+            "id": null,
             "title": "T",
             "url": "u",
             "snippet": "s",
@@ -3997,6 +5548,7 @@
       "body": "{\"query\":\"q\",\"results\":[],\"warnings\":[{\"code\":\"deprecated_parameter\",\"path\":\"/safety_mode\",\"message\":\"safety_mode is deprecated and stops working on 2027-03-01. Use moderation.\"}]}",
       "expect": {
         "error": null,
+        "id": null,
         "warnings": [
           {
             "code": "deprecated_parameter",
@@ -4020,6 +5572,7 @@
       "body": "{\"results\":[],\"warnings\":[1,\"x\",null,[],{\"code\":5,\"path\":null},{\"code\":\"c\",\"path\":\"/p\",\"message\":\"m\",\"extra\":true}]}",
       "expect": {
         "error": null,
+        "id": null,
         "warnings": [
           {
             "code": "",
@@ -4048,6 +5601,7 @@
       "body": "{\"results\":[],\"warnings\":{\"code\":\"c\"}}",
       "expect": {
         "error": null,
+        "id": null,
         "warnings": [],
         "usage": null,
         "query": "q",
@@ -4065,6 +5619,7 @@
       "body": "{\"results\":[],\"warnings\":null}",
       "expect": {
         "error": null,
+        "id": null,
         "warnings": [],
         "usage": null,
         "query": "q",
@@ -4082,6 +5637,7 @@
       "body": "{\"query\":\"q\",\"results\":[],\"usage\":{\"sku\":\"search.pro\",\"amount\":1,\"credits\":1,\"paid\":true,\"credits_remaining\":11998,\"cost\":{\"amount\":0.004,\"amount_decimal\":\"0.004\",\"currency\":\"usd\"},\"balance\":{\"amount\":47.992,\"amount_decimal\":\"47.992\",\"currency\":\"usd\"}}}",
       "expect": {
         "error": null,
+        "id": null,
         "warnings": [],
         "usage": {
           "sku": "search.pro",
@@ -4115,6 +5671,7 @@
       "body": "{\"query\":\"q\",\"results\":[],\"usage\":{\"sku\":\"search.pro\",\"amount\":1,\"credits\":1,\"paid\":true,\"cost\":{\"amount\":0.004,\"currency\":\"usd\"},\"balance\":{\"amount\":-4e-10,\"currency\":\"usd\"}}}",
       "expect": {
         "error": null,
+        "id": null,
         "warnings": [],
         "usage": {
           "sku": "search.pro",
@@ -4148,6 +5705,7 @@
       "body": "{\"query\":\"q\",\"results\":[],\"usage\":{\"sku\":\"search.realtime\",\"amount\":1,\"credits\":1,\"paid\":false}}",
       "expect": {
         "error": null,
+        "id": null,
         "warnings": [],
         "usage": {
           "sku": "search.realtime",
@@ -4173,6 +5731,7 @@
       "body": "{\"query\":\"q\",\"results\":[],\"usage\":{\"sku\":\"search.pro\",\"amount\":1,\"credits\":1,\"paid\":true,\"credits_remaining\":5,\"cost\":\"0.004\",\"balance\":[0.004]}}",
       "expect": {
         "error": null,
+        "id": null,
         "warnings": [],
         "usage": {
           "sku": "search.pro",
@@ -4198,6 +5757,7 @@
       "body": "{\"query\":\"q\",\"results\":[],\"usage\":{\"sku\":\"search.pro\",\"amount\":1,\"credits\":1,\"paid\":true,\"cost\":{\"amount\":\"0.004\",\"currency\":\"usd\"},\"balance\":{\"amount\":47.992}}}",
       "expect": {
         "error": null,
+        "id": null,
         "warnings": [],
         "usage": {
           "sku": "search.pro",
@@ -4231,6 +5791,7 @@
       "body": "{\"query\": \"q\", \"results\": [], \"usage\": {\"sku\": \"search.pro\", \"amount\": 1.0, \"credits\": 1, \"paid\": true}}",
       "expect": {
         "error": null,
+        "id": null,
         "warnings": [],
         "usage": {
           "sku": "search.pro",
@@ -4256,12 +5817,184 @@
       "body": "{\"query\":\"q\",\"results\":[],\"usage\":\"1 credit\"}",
       "expect": {
         "error": null,
+        "id": null,
         "warnings": [],
         "usage": null,
         "query": "q",
         "mode": null,
         "request_id": null,
         "results": []
+      }
+    },
+    {
+      "name": "search images: only entries with a URL are kept, blank alt is null",
+      "endpoint": "search",
+      "arg": "q",
+      "status": 200,
+      "headers": {},
+      "body": "{\"query\":\"q\",\"results\":[{\"title\":\"T\",\"url\":\"https://e.com/\",\"snippet\":\"S\",\"images\":[{\"alt\":\"cover\"},{\"url\":\"https://e.com/c.png\",\"alt\":\" \"},{\"url\":\"https://e.com/d.png\",\"alt\":\"D\"},{\"url\":\" \"},5]}]}",
+      "expect": {
+        "error": null,
+        "id": null,
+        "warnings": [],
+        "usage": null,
+        "query": "q",
+        "mode": null,
+        "request_id": null,
+        "results": [
+          {
+            "id": null,
+            "title": "T",
+            "url": "https://e.com/",
+            "snippet": "S",
+            "description": null,
+            "published_at": null,
+            "acquired_at": null,
+            "images": [
+              {
+                "url": "https://e.com/c.png",
+                "alt": null
+              },
+              {
+                "url": "https://e.com/d.png",
+                "alt": "D"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "search images: a list with no usable entry is null, like a missing one",
+      "endpoint": "search",
+      "arg": "q",
+      "status": 200,
+      "headers": {},
+      "body": "{\"query\":\"q\",\"results\":[{\"title\":\"T\",\"url\":\"https://e.com/\",\"snippet\":\"S\",\"images\":[{\"alt\":\"cover\"}]},{\"title\":\"U\",\"url\":\"https://e.com/u\",\"snippet\":\"S\"}]}",
+      "expect": {
+        "error": null,
+        "id": null,
+        "warnings": [],
+        "usage": null,
+        "query": "q",
+        "mode": null,
+        "request_id": null,
+        "results": [
+          {
+            "id": null,
+            "title": "T",
+            "url": "https://e.com/",
+            "snippet": "S",
+            "description": null,
+            "published_at": null,
+            "acquired_at": null,
+            "images": null
+          },
+          {
+            "id": null,
+            "title": "U",
+            "url": "https://e.com/u",
+            "snippet": "S",
+            "description": null,
+            "published_at": null,
+            "acquired_at": null,
+            "images": null
+          }
+        ]
+      }
+    }
+  ],
+  "fetch_ids": [
+    {
+      "name": "the fetch id and each page's id are the body's",
+      "urls": [
+        "https://e.com/a",
+        "https://e.com/b"
+      ],
+      "status": 200,
+      "headers": {
+        "X-Request-Id": "hdr"
+      },
+      "body": "{\"id\":\"fch_pawn-sip-vector-sad-agua-bower-low-kou\",\"results\":[{\"url\":\"https://e.com/a\",\"content\":\"c\",\"id\":\"fch_pawn-sip-vector-sad-agua-bower-low-kou.1\"},{\"url\":\"https://e.com/b\",\"error\":{\"status\":404},\"id\":\"fch_pawn-sip-vector-sad-agua-bower-low-kou.2\"}]}",
+      "expect": {
+        "id": "fch_pawn-sip-vector-sad-agua-bower-low-kou",
+        "request_id": "hdr",
+        "pages": [
+          "fch_pawn-sip-vector-sad-agua-bower-low-kou.1",
+          "fch_pawn-sip-vector-sad-agua-bower-low-kou.2"
+        ]
+      }
+    },
+    {
+      "name": "a page id is kept as sent, whatever its position",
+      "urls": [
+        "https://e.com/a",
+        "https://e.com/b"
+      ],
+      "status": 200,
+      "headers": {},
+      "body": "{\"id\":\"fch_pawn-sip-vector-sad-agua-bower-low-kou\",\"results\":[{\"url\":\"https://e.com/a\",\"content\":\"c\",\"id\":\"fch_pawn-sip-vector-sad-agua-bower-low-kou.7\"},{\"url\":\"https://e.com/b\",\"content\":\"d\",\"id\":\"other\"}]}",
+      "expect": {
+        "id": "fch_pawn-sip-vector-sad-agua-bower-low-kou",
+        "request_id": null,
+        "pages": [
+          "fch_pawn-sip-vector-sad-agua-bower-low-kou.7",
+          "other"
+        ]
+      }
+    },
+    {
+      "name": "a missing page id is null, not built from the fetch id",
+      "urls": [
+        "https://e.com/a",
+        "https://e.com/b"
+      ],
+      "status": 200,
+      "headers": {},
+      "body": "{\"id\":\"fch_pawn-sip-vector-sad-agua-bower-low-kou\",\"results\":[{\"url\":\"https://e.com/a\",\"content\":\"c\"},{\"url\":\"https://e.com/b\",\"error\":{\"status\":404}}]}",
+      "expect": {
+        "id": "fch_pawn-sip-vector-sad-agua-bower-low-kou",
+        "request_id": null,
+        "pages": [
+          null,
+          null
+        ]
+      }
+    },
+    {
+      "name": "the X-Request-Id header is not the fetch id",
+      "urls": [
+        "https://e.com/a"
+      ],
+      "status": 200,
+      "headers": {
+        "X-Request-Id": "hdr"
+      },
+      "body": "{\"results\":[{\"url\":\"https://e.com/a\",\"content\":\"c\"}]}",
+      "expect": {
+        "id": null,
+        "request_id": "hdr",
+        "pages": [
+          null
+        ]
+      }
+    },
+    {
+      "name": "a blank or non-string fetch or page id is null",
+      "urls": [
+        "https://e.com/a",
+        "https://e.com/b"
+      ],
+      "status": 200,
+      "headers": {},
+      "body": "{\"id\":7,\"results\":[{\"url\":\"https://e.com/a\",\"content\":\"c\",\"id\":\" \"},{\"url\":\"https://e.com/b\",\"content\":\"d\",\"id\":[\"x\"]}]}",
+      "expect": {
+        "id": null,
+        "request_id": null,
+        "pages": [
+          null,
+          null
+        ]
       }
     }
   ],
@@ -4839,6 +6572,67 @@
         "request_id": null,
         "billing": null
       }
+    },
+    {
+      "name": "keyed: variants are read and malformed entries skipped (a non-list is none)",
+      "keyed": true,
+      "status": 200,
+      "headers": {},
+      "body": "{\"object\":\"billing\",\"prices\":[{\"sku\":\"search.pro\",\"unit\":\"search\",\"unit_price\":{\"amount\":0.0004,\"amount_decimal\":\"0.0004\",\"currency\":\"usd\"},\"source\":\"contract\",\"variants\":[{\"snippets\":false,\"data_policy\":\"standard\",\"unit_price\":{\"amount\":0.0004,\"amount_decimal\":\"0.0004\",\"currency\":\"usd\"},\"source\":\"contract\"},{\"snippets\":true,\"data_policy\":\"zdr\",\"unit_price\":{\"amount\":0.0021,\"amount_decimal\":\"0.0021\",\"currency\":\"usd\"},\"source\":\"contract\"},{\"snippets\":\"yes\",\"data_policy\":\"standard\",\"unit_price\":{\"amount\":0.1,\"amount_decimal\":\"0.1\",\"currency\":\"usd\"},\"source\":\"list\"},{\"snippets\":true,\"data_policy\":\"\",\"unit_price\":{\"amount\":0.1,\"amount_decimal\":\"0.1\",\"currency\":\"usd\"},\"source\":\"list\"},{\"snippets\":true,\"data_policy\":\"zdr\",\"unit_price\":{\"amount\":0.1,\"amount_decimal\":\"0.1\",\"currency\":\"usd\"},\"source\":\"  \"},{\"snippets\":true,\"data_policy\":\"zdr\",\"source\":\"list\"},\"not an object\"]},{\"sku\":\"fetch\",\"unit\":\"page\",\"unit_price\":{\"amount\":0.001,\"amount_decimal\":\"0.001\",\"currency\":\"usd\"},\"variants\":\"none\"}],\"account\":null}",
+      "expect": {
+        "path": "/v1/billing",
+        "error": null,
+        "request_id": null,
+        "billing": {
+          "prices": [
+            {
+              "sku": "search.pro",
+              "unit": "search",
+              "unit_price": {
+                "amount": 0.0004,
+                "amount_decimal": "0.0004",
+                "currency": "usd"
+              },
+              "list_unit_price": null,
+              "source": "contract",
+              "variants": [
+                {
+                  "snippets": false,
+                  "data_policy": "standard",
+                  "unit_price": {
+                    "amount": 0.0004,
+                    "amount_decimal": "0.0004",
+                    "currency": "usd"
+                  },
+                  "source": "contract"
+                },
+                {
+                  "snippets": true,
+                  "data_policy": "zdr",
+                  "unit_price": {
+                    "amount": 0.0021,
+                    "amount_decimal": "0.0021",
+                    "currency": "usd"
+                  },
+                  "source": "contract"
+                }
+              ]
+            },
+            {
+              "sku": "fetch",
+              "unit": "page",
+              "unit_price": {
+                "amount": 0.001,
+                "amount_decimal": "0.001",
+                "currency": "usd"
+              },
+              "list_unit_price": null,
+              "source": null
+            }
+          ],
+          "account": null
+        }
+      }
     }
   ],
   "identity": [
@@ -5023,6 +6817,839 @@
         "error": "api",
         "request_id": null,
         "identity": null
+      }
+    }
+  ],
+  "feedback": [
+    {
+      "name": "keyed: the body on /v1/feedback and the fbk_ id",
+      "keyed": true,
+      "args": {
+        "target": {
+          "type": "search",
+          "id": "srh_pawn-sip-vector-sad-agua-bower-low-kou"
+        },
+        "rating": "negative",
+        "results": [
+          {
+            "id": "srh_pawn-sip-vector-sad-agua-bower-low-kou.1",
+            "rating": "negative"
+          },
+          {
+            "id": "srh_pawn-sip-vector-sad-agua-bower-low-kou.3",
+            "rating": "positive"
+          }
+        ],
+        "comment": "Asked for the last 7 days; #1 is from 2025."
+      },
+      "status": 202,
+      "headers": {},
+      "body": "{\"id\":\"fbk_lake-mint-oval-rose-tide-pulp-fern-dusk\"}",
+      "expect": {
+        "invalid": false,
+        "path": "/v1/feedback",
+        "sent": {
+          "target": {
+            "type": "search",
+            "id": "srh_pawn-sip-vector-sad-agua-bower-low-kou"
+          },
+          "rating": "negative",
+          "results": [
+            {
+              "id": "srh_pawn-sip-vector-sad-agua-bower-low-kou.1",
+              "rating": "negative"
+            },
+            {
+              "id": "srh_pawn-sip-vector-sad-agua-bower-low-kou.3",
+              "rating": "positive"
+            }
+          ],
+          "comment": "Asked for the last 7 days; #1 is from 2025."
+        },
+        "id": "fbk_lake-mint-oval-rose-tide-pulp-fern-dusk",
+        "error": null
+      },
+      "skip": {}
+    },
+    {
+      "name": "keyless: the same path, not /public, and no key",
+      "keyed": false,
+      "args": {
+        "target": {
+          "type": "session",
+          "id": "run-42"
+        },
+        "rating": "positive",
+        "results": null,
+        "comment": null
+      },
+      "status": 202,
+      "headers": {},
+      "body": "{\"id\":\"fbk_1\"}",
+      "expect": {
+        "invalid": false,
+        "path": "/v1/feedback",
+        "sent": {
+          "target": {
+            "type": "session",
+            "id": "run-42"
+          },
+          "rating": "positive"
+        },
+        "id": "fbk_1",
+        "error": null
+      },
+      "skip": {}
+    },
+    {
+      "name": "null results and comment are left out",
+      "keyed": true,
+      "args": {
+        "target": {
+          "type": "fetch",
+          "id": "fch_cove-dial-gust-hymn-iris-jade-kelp-loom"
+        },
+        "rating": "positive",
+        "results": null,
+        "comment": null
+      },
+      "status": 202,
+      "headers": {},
+      "body": "{\"id\":\"fbk_2\"}",
+      "expect": {
+        "invalid": false,
+        "path": "/v1/feedback",
+        "sent": {
+          "target": {
+            "type": "fetch",
+            "id": "fch_cove-dial-gust-hymn-iris-jade-kelp-loom"
+          },
+          "rating": "positive"
+        },
+        "id": "fbk_2",
+        "error": null
+      },
+      "skip": {}
+    },
+    {
+      "name": "an empty results list and an empty comment are left out",
+      "keyed": true,
+      "args": {
+        "target": {
+          "type": "monitor",
+          "id": "mon_1"
+        },
+        "rating": "negative",
+        "results": [],
+        "comment": ""
+      },
+      "status": 202,
+      "headers": {},
+      "body": "{\"id\":\"fbk_3\"}",
+      "expect": {
+        "invalid": false,
+        "path": "/v1/feedback",
+        "sent": {
+          "target": {
+            "type": "monitor",
+            "id": "mon_1"
+          },
+          "rating": "negative"
+        },
+        "id": "fbk_3",
+        "error": null
+      },
+      "skip": {}
+    },
+    {
+      "name": "a whitespace comment is sent as given",
+      "keyed": true,
+      "args": {
+        "target": {
+          "type": "delivery",
+          "id": "dlv_1"
+        },
+        "rating": "positive",
+        "results": null,
+        "comment": " "
+      },
+      "status": 202,
+      "headers": {},
+      "body": "{\"id\":\"fbk_4\"}",
+      "expect": {
+        "invalid": false,
+        "path": "/v1/feedback",
+        "sent": {
+          "target": {
+            "type": "delivery",
+            "id": "dlv_1"
+          },
+          "rating": "positive",
+          "comment": " "
+        },
+        "id": "fbk_4",
+        "error": null
+      },
+      "skip": {}
+    },
+    {
+      "name": "unknown enum values are sent as given",
+      "keyed": true,
+      "args": {
+        "target": {
+          "type": "query",
+          "id": "x"
+        },
+        "rating": "neutral",
+        "results": [
+          {
+            "id": "x.2",
+            "rating": "mixed"
+          }
+        ],
+        "comment": null
+      },
+      "status": 202,
+      "headers": {},
+      "body": "{\"id\":\"fbk_5\"}",
+      "expect": {
+        "invalid": false,
+        "path": "/v1/feedback",
+        "sent": {
+          "target": {
+            "type": "query",
+            "id": "x"
+          },
+          "rating": "neutral",
+          "results": [
+            {
+              "id": "x.2",
+              "rating": "mixed"
+            }
+          ]
+        },
+        "id": "fbk_5",
+        "error": null
+      },
+      "skip": {}
+    },
+    {
+      "name": "foreign and out-of-range result ids and an empty target id are left to the API",
+      "keyed": true,
+      "args": {
+        "target": {
+          "type": "search",
+          "id": ""
+        },
+        "rating": "negative",
+        "results": [
+          {
+            "id": "other.1",
+            "rating": "negative"
+          },
+          {
+            "id": ".500",
+            "rating": "positive"
+          }
+        ],
+        "comment": null
+      },
+      "status": 202,
+      "headers": {},
+      "body": "{\"id\":\"fbk_6\"}",
+      "expect": {
+        "invalid": false,
+        "path": "/v1/feedback",
+        "sent": {
+          "target": {
+            "type": "search",
+            "id": ""
+          },
+          "rating": "negative",
+          "results": [
+            {
+              "id": "other.1",
+              "rating": "negative"
+            },
+            {
+              "id": ".500",
+              "rating": "positive"
+            }
+          ]
+        },
+        "id": "fbk_6",
+        "error": null
+      },
+      "skip": {}
+    },
+    {
+      "name": "a Time Machine id on a search target is sent as given",
+      "keyed": true,
+      "args": {
+        "target": {
+          "type": "search",
+          "id": "tmc_bark-cliff-dune-elm-fig-gale-hill-ink"
+        },
+        "rating": "positive",
+        "results": [
+          {
+            "id": "tmc_bark-cliff-dune-elm-fig-gale-hill-ink.4",
+            "rating": "positive"
+          }
+        ],
+        "comment": null
+      },
+      "status": 202,
+      "headers": {},
+      "body": "{\"id\":\"fbk_8\"}",
+      "expect": {
+        "invalid": false,
+        "path": "/v1/feedback",
+        "sent": {
+          "target": {
+            "type": "search",
+            "id": "tmc_bark-cliff-dune-elm-fig-gale-hill-ink"
+          },
+          "rating": "positive",
+          "results": [
+            {
+              "id": "tmc_bark-cliff-dune-elm-fig-gale-hill-ink.4",
+              "rating": "positive"
+            }
+          ]
+        },
+        "id": "fbk_8",
+        "error": null
+      },
+      "skip": {}
+    },
+    {
+      "name": "an id with spaces around it is kept as sent",
+      "keyed": true,
+      "args": {
+        "target": {
+          "type": "session",
+          "id": "s"
+        },
+        "rating": "positive",
+        "results": null,
+        "comment": null
+      },
+      "status": 202,
+      "headers": {},
+      "body": "{\"id\":\" fbk_7 \",\"extra\":1}",
+      "expect": {
+        "invalid": false,
+        "path": "/v1/feedback",
+        "sent": {
+          "target": {
+            "type": "session",
+            "id": "s"
+          },
+          "rating": "positive"
+        },
+        "id": " fbk_7 ",
+        "error": null
+      },
+      "skip": {}
+    },
+    {
+      "name": "a numeric id is \"\"",
+      "keyed": true,
+      "args": {
+        "target": {
+          "type": "session",
+          "id": "s"
+        },
+        "rating": "positive",
+        "results": null,
+        "comment": null
+      },
+      "status": 202,
+      "headers": {},
+      "body": "{\"id\":123}",
+      "expect": {
+        "invalid": false,
+        "path": "/v1/feedback",
+        "sent": {
+          "target": {
+            "type": "session",
+            "id": "s"
+          },
+          "rating": "positive"
+        },
+        "id": "",
+        "error": null
+      },
+      "skip": {}
+    },
+    {
+      "name": "a blank id is \"\"",
+      "keyed": true,
+      "args": {
+        "target": {
+          "type": "session",
+          "id": "s"
+        },
+        "rating": "positive",
+        "results": null,
+        "comment": null
+      },
+      "status": 202,
+      "headers": {},
+      "body": "{\"id\":\"   \"}",
+      "expect": {
+        "invalid": false,
+        "path": "/v1/feedback",
+        "sent": {
+          "target": {
+            "type": "session",
+            "id": "s"
+          },
+          "rating": "positive"
+        },
+        "id": "",
+        "error": null
+      },
+      "skip": {}
+    },
+    {
+      "name": "a null id is \"\"",
+      "keyed": true,
+      "args": {
+        "target": {
+          "type": "session",
+          "id": "s"
+        },
+        "rating": "positive",
+        "results": null,
+        "comment": null
+      },
+      "status": 202,
+      "headers": {},
+      "body": "{\"id\":null}",
+      "expect": {
+        "invalid": false,
+        "path": "/v1/feedback",
+        "sent": {
+          "target": {
+            "type": "session",
+            "id": "s"
+          },
+          "rating": "positive"
+        },
+        "id": "",
+        "error": null
+      },
+      "skip": {}
+    },
+    {
+      "name": "an empty object is \"\"",
+      "keyed": false,
+      "args": {
+        "target": {
+          "type": "session",
+          "id": "s"
+        },
+        "rating": "positive",
+        "results": null,
+        "comment": null
+      },
+      "status": 200,
+      "headers": {},
+      "body": "{}",
+      "expect": {
+        "invalid": false,
+        "path": "/v1/feedback",
+        "sent": {
+          "target": {
+            "type": "session",
+            "id": "s"
+          },
+          "rating": "positive"
+        },
+        "id": "",
+        "error": null
+      },
+      "skip": {}
+    },
+    {
+      "name": "a JSON array body is an API error",
+      "keyed": true,
+      "args": {
+        "target": {
+          "type": "session",
+          "id": "s"
+        },
+        "rating": "positive",
+        "results": null,
+        "comment": null
+      },
+      "status": 202,
+      "headers": {},
+      "body": "[]",
+      "expect": {
+        "invalid": false,
+        "path": "/v1/feedback",
+        "sent": {
+          "target": {
+            "type": "session",
+            "id": "s"
+          },
+          "rating": "positive"
+        },
+        "id": null,
+        "error": "api"
+      },
+      "skip": {}
+    },
+    {
+      "name": "403 feedback_zdr_unsupported is the authentication error",
+      "keyed": true,
+      "args": {
+        "target": {
+          "type": "session",
+          "id": "s"
+        },
+        "rating": "positive",
+        "results": null,
+        "comment": null
+      },
+      "status": 403,
+      "headers": {
+        "X-Request-Id": "req-feedback_zdr_unsupported"
+      },
+      "body": "{\"error\":\"Feedback not stored under zero data retention\",\"type\":\"permission_error\",\"code\":\"feedback_zdr_unsupported\",\"message\":\"Feedback was refused because it would be stored: the organization runs under zero data retention, the request asked for it in the X-Keenable-Data-Policy header, or the rated session, search or fetch ran under it.\",\"fix\":\"Feedback is stored, so it is not taken under zero data retention. Nothing was stored. Retrying the same request returns the same 403; send feedback only on sessions, searches and fetches that ran under standard retention.\",\"docs_url\":\"https://docs.keenable.ai/errors#feedback-zdr-unsupported\",\"request_id\":\"req-feedback_zdr_unsupported\",\"retryable\":false}",
+      "expect": {
+        "invalid": false,
+        "path": "/v1/feedback",
+        "sent": {
+          "target": {
+            "type": "session",
+            "id": "s"
+          },
+          "rating": "positive"
+        },
+        "id": null,
+        "error": "auth"
+      },
+      "skip": {}
+    },
+    {
+      "name": "404 feedback_target_not_found is the API error",
+      "keyed": true,
+      "args": {
+        "target": {
+          "type": "monitor",
+          "id": "mon_x"
+        },
+        "rating": "positive",
+        "results": null,
+        "comment": null
+      },
+      "status": 404,
+      "headers": {
+        "X-Request-Id": "req-feedback_target_not_found"
+      },
+      "body": "{\"error\":\"Feedback target not found\",\"type\":\"invalid_request_error\",\"code\":\"feedback_target_not_found\",\"message\":\"Keenable has no record of the target named in target.id: a session with no call in the last 30 days, a search or fetch older than 7 days or never returned, a call made before feedback was on for the organization, or a monitor or delivery that does not exist or does not belong to the caller.\",\"fix\":\"Check target.id: send the id exactly as Keenable returned it (srh_..., fch_..., tmc_..., a session id, mon_... or dlv_...), with the same API key as the rated call, within 7 days of a search or fetch and 30 days of a session's latest call. Retrying the same id returns the same 404.\",\"docs_url\":\"https://docs.keenable.ai/errors#feedback-target-not-found\",\"request_id\":\"req-feedback_target_not_found\",\"retryable\":false}",
+      "expect": {
+        "invalid": false,
+        "path": "/v1/feedback",
+        "sent": {
+          "target": {
+            "type": "monitor",
+            "id": "mon_x"
+          },
+          "rating": "positive"
+        },
+        "id": null,
+        "error": "api"
+      },
+      "skip": {}
+    },
+    {
+      "name": "400 feedback_contains_secret is the API error",
+      "keyed": true,
+      "args": {
+        "target": {
+          "type": "session",
+          "id": "s"
+        },
+        "rating": "negative",
+        "results": null,
+        "comment": "my key is kee_live_0123456789abcdef"
+      },
+      "status": 400,
+      "headers": {
+        "X-Request-Id": "req-feedback_contains_secret"
+      },
+      "body": "{\"error\":\"Feedback contains a secret\",\"type\":\"invalid_request_error\",\"code\":\"feedback_contains_secret\",\"message\":\"The comment, target.id or a result id in results looks like it contains an API key, an access token or another credential.\",\"fix\":\"Remove the key or token from the field that param names (describe the problem without it), then retry. Nothing was stored.\",\"docs_url\":\"https://docs.keenable.ai/errors#feedback-contains-secret\",\"request_id\":\"req-feedback_contains_secret\",\"retryable\":false}",
+      "expect": {
+        "invalid": false,
+        "path": "/v1/feedback",
+        "sent": {
+          "target": {
+            "type": "session",
+            "id": "s"
+          },
+          "rating": "negative",
+          "comment": "my key is kee_live_0123456789abcdef"
+        },
+        "id": null,
+        "error": "api"
+      },
+      "skip": {}
+    },
+    {
+      "name": "503 feedback_unavailable is the API error",
+      "keyed": true,
+      "args": {
+        "target": {
+          "type": "session",
+          "id": "s"
+        },
+        "rating": "positive",
+        "results": null,
+        "comment": null
+      },
+      "status": 503,
+      "headers": {
+        "X-Request-Id": "req-feedback_unavailable",
+        "Retry-After": "1"
+      },
+      "body": "{\"error\":\"Feedback temporarily unavailable\",\"type\":\"api_error\",\"code\":\"feedback_unavailable\",\"message\":\"The feedback could not be stored just now, or the target or its data policy could not be checked.\",\"fix\":\"Nothing was stored. Wait for Retry-After and send the same request again; a repeat of a stored request returns the first id, so retrying is safe.\",\"docs_url\":\"https://docs.keenable.ai/errors#feedback-unavailable\",\"request_id\":\"req-feedback_unavailable\",\"retryable\":true,\"retry_after_seconds\":1}",
+      "expect": {
+        "invalid": false,
+        "path": "/v1/feedback",
+        "sent": {
+          "target": {
+            "type": "session",
+            "id": "s"
+          },
+          "rating": "positive"
+        },
+        "id": null,
+        "error": "api"
+      },
+      "skip": {}
+    },
+    {
+      "name": "429 is the rate-limit error",
+      "keyed": false,
+      "args": {
+        "target": {
+          "type": "session",
+          "id": "s"
+        },
+        "rating": "positive",
+        "results": null,
+        "comment": null
+      },
+      "status": 429,
+      "headers": {},
+      "body": "{\"code\":\"rate_limited\"}",
+      "expect": {
+        "invalid": false,
+        "path": "/v1/feedback",
+        "sent": {
+          "target": {
+            "type": "session",
+            "id": "s"
+          },
+          "rating": "positive"
+        },
+        "id": null,
+        "error": "rate_limit"
+      },
+      "skip": {}
+    },
+    {
+      "name": "refused: a target that is not an object",
+      "keyed": true,
+      "args": {
+        "target": "search",
+        "rating": "positive",
+        "results": null,
+        "comment": null
+      },
+      "status": null,
+      "headers": {},
+      "body": null,
+      "expect": {
+        "invalid": true,
+        "path": null,
+        "sent": null,
+        "id": null,
+        "error": null
+      },
+      "skip": {
+        "go": "typed: target is a FeedbackTarget",
+        "rust": "typed: target is a FeedbackTarget"
+      }
+    },
+    {
+      "name": "refused: results that are not a list",
+      "keyed": true,
+      "args": {
+        "target": {
+          "type": "search",
+          "id": "x"
+        },
+        "rating": "positive",
+        "results": "1:+",
+        "comment": null
+      },
+      "status": null,
+      "headers": {},
+      "body": null,
+      "expect": {
+        "invalid": true,
+        "path": null,
+        "sent": null,
+        "id": null,
+        "error": null
+      },
+      "skip": {
+        "go": "typed: results is a slice",
+        "rust": "typed: results is a Vec"
+      }
+    },
+    {
+      "name": "only a target's type and id and a result's id and rating are sent",
+      "keyed": true,
+      "args": {
+        "target": {
+          "type": "monitor",
+          "id": "mon_1",
+          "query": "q",
+          "webhook": {
+            "url": "https://e.com/hook",
+            "secret": "never-sent"
+          }
+        },
+        "rating": "negative",
+        "results": [
+          {
+            "id": "mon_1.1",
+            "rating": "negative",
+            "title": "T",
+            "note": "never-sent"
+          }
+        ],
+        "comment": null
+      },
+      "status": 202,
+      "headers": {},
+      "body": "{\"id\":\"fbk_9\"}",
+      "expect": {
+        "invalid": false,
+        "path": "/v1/feedback",
+        "sent": {
+          "target": {
+            "type": "monitor",
+            "id": "mon_1"
+          },
+          "rating": "negative",
+          "results": [
+            {
+              "id": "mon_1.1",
+              "rating": "negative"
+            }
+          ]
+        },
+        "id": "fbk_9",
+        "error": null
+      },
+      "skip": {}
+    },
+    {
+      "name": "refused: results that are a number",
+      "keyed": true,
+      "args": {
+        "target": {
+          "type": "search",
+          "id": "x"
+        },
+        "rating": "positive",
+        "results": 1,
+        "comment": null
+      },
+      "status": null,
+      "headers": {},
+      "body": null,
+      "expect": {
+        "invalid": true,
+        "path": null,
+        "sent": null,
+        "id": null,
+        "error": null
+      },
+      "skip": {
+        "go": "typed: results is a slice",
+        "rust": "typed: results is a Vec"
+      }
+    },
+    {
+      "name": "refused: a result that is not an object",
+      "keyed": true,
+      "args": {
+        "target": {
+          "type": "search",
+          "id": "x"
+        },
+        "rating": "positive",
+        "results": [
+          1
+        ],
+        "comment": null
+      },
+      "status": null,
+      "headers": {},
+      "body": null,
+      "expect": {
+        "invalid": true,
+        "path": null,
+        "sent": null,
+        "id": null,
+        "error": null
+      },
+      "skip": {
+        "go": "typed: a result is a FeedbackResultLabel",
+        "rust": "typed: a result is a FeedbackResultLabel"
+      }
+    },
+    {
+      "name": "refused: a NaN result id",
+      "keyed": true,
+      "args": {
+        "target": {
+          "type": "search",
+          "id": "x"
+        },
+        "rating": "positive",
+        "results": [
+          {
+            "id": {
+              "$float": "NaN"
+            },
+            "rating": "positive"
+          }
+        ],
+        "comment": null
+      },
+      "status": null,
+      "headers": {},
+      "body": null,
+      "expect": {
+        "invalid": true,
+        "path": null,
+        "sent": null,
+        "id": null,
+        "error": null
+      },
+      "skip": {
+        "go": "typed: an id is a string",
+        "rust": "typed: an id is a String"
       }
     }
   ],
@@ -5944,6 +8571,30 @@
         "query": "q"
       },
       "skip": {}
+    },
+    {
+      "name": "max_images is sent as given, zero included",
+      "query": "q",
+      "options": {
+        "max_images": 5
+      },
+      "sent": {
+        "query": "q",
+        "max_images": 5
+      },
+      "skip": {}
+    },
+    {
+      "name": "max_images zero is sent",
+      "query": "q",
+      "options": {
+        "max_images": 0
+      },
+      "sent": {
+        "query": "q",
+        "max_images": 0
+      },
+      "skip": {}
     }
   ],
   "session_id": [
@@ -5957,6 +8608,9 @@
       "invalid": false,
       "header": "agent-run-42",
       "path": "/v1/search",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -5969,6 +8623,9 @@
       "invalid": false,
       "header": "agent-run-42",
       "path": "/v1/search/public",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -5981,6 +8638,9 @@
       "invalid": false,
       "header": "agent-run-42",
       "path": "/v1/fetch",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -5993,6 +8653,9 @@
       "invalid": false,
       "header": "agent-run-42",
       "path": "/v1/fetch/public",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6005,6 +8668,9 @@
       "invalid": false,
       "header": null,
       "path": "/v1/search",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6017,6 +8683,9 @@
       "invalid": false,
       "header": null,
       "path": "/v1/fetch",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6029,6 +8698,9 @@
       "invalid": false,
       "header": null,
       "path": "/v1/search",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6041,6 +8713,9 @@
       "invalid": false,
       "header": null,
       "path": "/v1/fetch",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6053,6 +8728,9 @@
       "invalid": false,
       "header": null,
       "path": "/v1/search",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6065,6 +8743,9 @@
       "invalid": false,
       "header": "run 7",
       "path": "/v1/search",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6077,6 +8758,9 @@
       "invalid": false,
       "header": "user:42/run#7?a=b&c=\"d\"",
       "path": "/v1/fetch",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6089,6 +8773,9 @@
       "invalid": false,
       "header": "abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyz",
       "path": "/v1/search",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6103,6 +8790,9 @@
       "invalid": false,
       "header": "from-option",
       "path": "/v1/search",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6117,6 +8807,9 @@
       "invalid": false,
       "header": "from-header",
       "path": "/v1/fetch",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6131,6 +8824,9 @@
       "invalid": false,
       "header": "from-option",
       "path": "/v1/search",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6145,6 +8841,9 @@
       "invalid": false,
       "header": "from-option",
       "path": "/v1/fetch/public",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6159,6 +8858,9 @@
       "invalid": false,
       "header": "from-default",
       "path": "/v1/search/public",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6173,6 +8875,9 @@
       "invalid": false,
       "header": "from-default",
       "path": "/v1/fetch",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6187,6 +8892,9 @@
       "invalid": true,
       "header": null,
       "path": null,
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6201,6 +8909,9 @@
       "invalid": true,
       "header": null,
       "path": null,
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6213,6 +8924,9 @@
       "invalid": true,
       "header": null,
       "path": null,
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6225,6 +8939,9 @@
       "invalid": true,
       "header": null,
       "path": null,
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6237,6 +8954,9 @@
       "invalid": true,
       "header": null,
       "path": null,
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6249,6 +8969,9 @@
       "invalid": true,
       "header": null,
       "path": null,
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6261,6 +8984,9 @@
       "invalid": true,
       "header": null,
       "path": null,
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6273,6 +8999,9 @@
       "invalid": true,
       "header": null,
       "path": null,
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6285,6 +9014,9 @@
       "invalid": true,
       "header": null,
       "path": null,
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6297,6 +9029,9 @@
       "invalid": true,
       "header": null,
       "path": null,
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6309,6 +9044,9 @@
       "invalid": true,
       "header": null,
       "path": null,
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
       "skip": {}
     },
     {
@@ -6321,6 +9059,454 @@
       "invalid": true,
       "header": null,
       "path": null,
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
+      "skip": {
+        "go": "a string",
+        "rust": "an Option<String>"
+      }
+    }
+  ],
+  "client_model": [
+    {
+      "name": "search sends it as the header",
+      "endpoint": "search",
+      "keyed": true,
+      "value": "claude-opus-5-5",
+      "headers": {},
+      "default_headers": {},
+      "invalid": false,
+      "header": "claude-opus-5-5",
+      "path": "/v1/search",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
+      "skip": {}
+    },
+    {
+      "name": "a keyless search sends it too",
+      "endpoint": "search",
+      "keyed": false,
+      "value": "gpt-5.5",
+      "headers": {},
+      "default_headers": {},
+      "invalid": false,
+      "header": "gpt-5.5",
+      "path": "/v1/search/public",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
+      "skip": {}
+    },
+    {
+      "name": "fetch sends it as the header",
+      "endpoint": "fetch",
+      "keyed": true,
+      "value": "gemini-2.5-pro",
+      "headers": {},
+      "default_headers": {},
+      "invalid": false,
+      "header": "gemini-2.5-pro",
+      "path": "/v1/fetch",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
+      "skip": {}
+    },
+    {
+      "name": "a keyless fetch sends it too",
+      "endpoint": "fetch",
+      "keyed": false,
+      "value": "anthropic/claude-sonnet-4.5",
+      "headers": {},
+      "default_headers": {},
+      "invalid": false,
+      "header": "anthropic/claude-sonnet-4.5",
+      "path": "/v1/fetch/public",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
+      "skip": {}
+    },
+    {
+      "name": "search: unset sends no header",
+      "endpoint": "search",
+      "keyed": true,
+      "value": null,
+      "headers": {},
+      "default_headers": {},
+      "invalid": false,
+      "header": null,
+      "path": "/v1/search",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
+      "skip": {}
+    },
+    {
+      "name": "fetch: unset sends no header",
+      "endpoint": "fetch",
+      "keyed": true,
+      "value": null,
+      "headers": {},
+      "default_headers": {},
+      "invalid": false,
+      "header": null,
+      "path": "/v1/fetch",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
+      "skip": {}
+    },
+    {
+      "name": "search: empty is unset",
+      "endpoint": "search",
+      "keyed": true,
+      "value": "",
+      "headers": {},
+      "default_headers": {},
+      "invalid": false,
+      "header": null,
+      "path": "/v1/search",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
+      "skip": {}
+    },
+    {
+      "name": "fetch: empty is unset",
+      "endpoint": "fetch",
+      "keyed": true,
+      "value": "",
+      "headers": {},
+      "default_headers": {},
+      "invalid": false,
+      "header": null,
+      "path": "/v1/fetch",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
+      "skip": {}
+    },
+    {
+      "name": "all spaces is unset",
+      "endpoint": "search",
+      "keyed": true,
+      "value": "   ",
+      "headers": {},
+      "default_headers": {},
+      "invalid": false,
+      "header": null,
+      "path": "/v1/search",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
+      "skip": {}
+    },
+    {
+      "name": "surrounding spaces are dropped",
+      "endpoint": "search",
+      "keyed": true,
+      "value": "  claude-opus-5-5  ",
+      "headers": {},
+      "default_headers": {},
+      "invalid": false,
+      "header": "claude-opus-5-5",
+      "path": "/v1/search",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
+      "skip": {}
+    },
+    {
+      "name": "a placeholder is left to the API",
+      "endpoint": "search",
+      "keyed": true,
+      "value": "unknown",
+      "headers": {},
+      "default_headers": {},
+      "invalid": false,
+      "header": "unknown",
+      "path": "/v1/search",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
+      "skip": {}
+    },
+    {
+      "name": "characters the API ignores are left to it",
+      "endpoint": "fetch",
+      "keyed": true,
+      "value": "my model (v2)",
+      "headers": {},
+      "default_headers": {},
+      "invalid": false,
+      "header": "my model (v2)",
+      "path": "/v1/fetch",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
+      "skip": {}
+    },
+    {
+      "name": "an id over 100 characters is sent unchanged",
+      "endpoint": "search",
+      "keyed": true,
+      "value": "mxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "headers": {},
+      "default_headers": {},
+      "invalid": false,
+      "header": "mxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "path": "/v1/search",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
+      "skip": {}
+    },
+    {
+      "name": "with session_id: search sends both headers and keeps the others",
+      "endpoint": "search",
+      "keyed": true,
+      "value": "claude-opus-5-5",
+      "headers": {
+        "X-Trace": "t1"
+      },
+      "default_headers": {},
+      "invalid": false,
+      "header": "claude-opus-5-5",
+      "path": "/v1/search",
+      "session_id": "run-42",
+      "session_header": "run-42",
+      "sent_headers": {
+        "X-Trace": "t1"
+      },
+      "skip": {}
+    },
+    {
+      "name": "with session_id: a keyless fetch sends both headers and keeps the others",
+      "endpoint": "fetch",
+      "keyed": false,
+      "value": "gpt-5.5",
+      "headers": {
+        "X-Trace": "t2"
+      },
+      "default_headers": {
+        "X-Default": "d",
+        "x-trace": "from-default"
+      },
+      "invalid": false,
+      "header": "gpt-5.5",
+      "path": "/v1/fetch/public",
+      "session_id": "run-43",
+      "session_header": "run-43",
+      "sent_headers": {
+        "X-Trace": "t2",
+        "X-Default": "d"
+      },
+      "skip": {}
+    },
+    {
+      "name": "with session_id: a blank session id sends no session header",
+      "endpoint": "search",
+      "keyed": true,
+      "value": "claude-opus-5-5",
+      "headers": {},
+      "default_headers": {},
+      "invalid": false,
+      "header": "claude-opus-5-5",
+      "path": "/v1/search",
+      "session_id": " ",
+      "session_header": null,
+      "sent_headers": {},
+      "skip": {}
+    },
+    {
+      "name": "it replaces an extra header of the same name",
+      "endpoint": "search",
+      "keyed": true,
+      "value": "from-option",
+      "headers": {
+        "x-keenable-client-model": "from-header"
+      },
+      "default_headers": {},
+      "invalid": false,
+      "header": "from-option",
+      "path": "/v1/search",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
+      "skip": {}
+    },
+    {
+      "name": "an extra header is sent when it is unset",
+      "endpoint": "fetch",
+      "keyed": true,
+      "value": null,
+      "headers": {
+        "X-Keenable-Client-Model": "from-header"
+      },
+      "default_headers": {},
+      "invalid": false,
+      "header": "from-header",
+      "path": "/v1/fetch",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
+      "skip": {}
+    },
+    {
+      "name": "it replaces a default header in any letter case",
+      "endpoint": "fetch",
+      "keyed": false,
+      "value": "from-option",
+      "headers": {},
+      "default_headers": {
+        "x-KEENABLE-client-MODEL": "from-default"
+      },
+      "invalid": false,
+      "header": "from-option",
+      "path": "/v1/fetch/public",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
+      "skip": {}
+    },
+    {
+      "name": "a default header is sent when it is unset",
+      "endpoint": "search",
+      "keyed": false,
+      "value": null,
+      "headers": {},
+      "default_headers": {
+        "X-Keenable-Client-Model": "from-default"
+      },
+      "invalid": false,
+      "header": "from-default",
+      "path": "/v1/search/public",
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
+      "skip": {}
+    },
+    {
+      "name": "search: CRLF is refused",
+      "endpoint": "search",
+      "keyed": true,
+      "value": "gpt-5.5\r\nX-Evil: 1",
+      "headers": {},
+      "default_headers": {},
+      "invalid": true,
+      "header": null,
+      "path": null,
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
+      "skip": {}
+    },
+    {
+      "name": "fetch: CRLF is refused",
+      "endpoint": "fetch",
+      "keyed": true,
+      "value": "gpt-5.5\r\nX-Evil: 1",
+      "headers": {},
+      "default_headers": {},
+      "invalid": true,
+      "header": null,
+      "path": null,
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
+      "skip": {}
+    },
+    {
+      "name": "LF is refused",
+      "endpoint": "search",
+      "keyed": false,
+      "value": "a\nb",
+      "headers": {},
+      "default_headers": {},
+      "invalid": true,
+      "header": null,
+      "path": null,
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
+      "skip": {}
+    },
+    {
+      "name": "NUL is refused",
+      "endpoint": "search",
+      "keyed": true,
+      "value": "a\u0000b",
+      "headers": {},
+      "default_headers": {},
+      "invalid": true,
+      "header": null,
+      "path": null,
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
+      "skip": {}
+    },
+    {
+      "name": "a tab is refused",
+      "endpoint": "fetch",
+      "keyed": true,
+      "value": "a\tb",
+      "headers": {},
+      "default_headers": {},
+      "invalid": true,
+      "header": null,
+      "path": null,
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
+      "skip": {}
+    },
+    {
+      "name": "DEL is refused",
+      "endpoint": "search",
+      "keyed": true,
+      "value": "ab",
+      "headers": {},
+      "default_headers": {},
+      "invalid": true,
+      "header": null,
+      "path": null,
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
+      "skip": {}
+    },
+    {
+      "name": "a non-ASCII letter is refused",
+      "endpoint": "fetch",
+      "keyed": false,
+      "value": "modèle",
+      "headers": {},
+      "default_headers": {},
+      "invalid": true,
+      "header": null,
+      "path": null,
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
+      "skip": {}
+    },
+    {
+      "name": "a number is refused",
+      "endpoint": "search",
+      "keyed": true,
+      "value": 5,
+      "headers": {},
+      "default_headers": {},
+      "invalid": true,
+      "header": null,
+      "path": null,
+      "session_id": null,
+      "session_header": null,
+      "sent_headers": {},
       "skip": {
         "go": "a string",
         "rust": "an Option<String>"

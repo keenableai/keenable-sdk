@@ -19,6 +19,7 @@ import unicodedata
 import warnings
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from os import environ
 from typing import TYPE_CHECKING, Literal, NoReturn, TypedDict, Union
@@ -45,6 +46,13 @@ from .errors import (
     KeenableRateLimitError,
     KeenableTimeoutError,
     RateLimitInfo,
+)
+from .feedback import (
+    FeedbackRating,
+    FeedbackResultLabel,
+    FeedbackTarget,
+    _feedback_id,
+    _feedback_payload,
 )
 from .live_monitors import AsyncMonitors, Monitors
 from .models import Billing, FetchResponse, Identity, SearchResponse
@@ -81,6 +89,8 @@ _SEARCH = "search"
 _FETCH = "fetch"
 # Billing is the one endpoint with a single path for both: the key is optional.
 _BILLING = "billing"
+# Feedback has one path too: keyless calls send it without a key.
+_FEEDBACK = "feedback"
 # The key's identity takes only a key: no /public variant, and keyless it is
 # never sent.
 _AUTH_USER = "auth/user"
@@ -235,6 +245,10 @@ _FETCH_SCHEME = re.compile(r"(?i)https?://")
 _CONTROL_CHARS = re.compile(r"[\x00-\x1f\x7f]")
 
 
+class _PrivateTargetError(KeenableInvalidRequestError):
+    """A fetch target refused as an internal host or a private address."""
+
+
 def _is_blocked_ip(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
     if isinstance(ip, ipaddress.IPv6Address):
         mapped = ip.ipv4_mapped
@@ -290,7 +304,7 @@ def _reject_private_fetch_target(url: object) -> None:
     if not host:
         raise KeenableInvalidRequestError(f"fetch() URL has no host: {url!r}")
     if host in _BLOCKED_HOSTS or host.endswith(".localhost"):
-        raise KeenableInvalidRequestError(f"refusing to fetch internal host {host!r}")
+        raise _PrivateTargetError(f"refusing to fetch internal host {host!r}")
     ip: ipaddress.IPv4Address | ipaddress.IPv6Address | None
     try:
         ip = ipaddress.ip_address(host)
@@ -299,7 +313,7 @@ def _reject_private_fetch_target(url: object) -> None:
         if ip is None:
             return  # A hostname; the backend's SSRF guard is the backstop.
     if _is_blocked_ip(ip):
-        raise KeenableInvalidRequestError(f"refusing to fetch private address {host!r}")
+        raise _PrivateTargetError(f"refusing to fetch private address {host!r}")
 
 
 def _search_payload(
@@ -343,6 +357,32 @@ def _search_payload(
     return payload
 
 
+@dataclass
+class _FetchPlan:
+    urls: list[str]
+    refusals: dict[int, KeenableInvalidRequestError]
+
+    @property
+    def sent(self) -> list[str]:
+        return [u for i, u in enumerate(self.urls) if i not in self.refusals]
+
+
+_FETCH_MAX_URLS = 20
+_FETCH_KEYLESS_MAX_URLS = 10
+
+_NO_CONTENT_CODES = frozenset(
+    {
+        "page_not_found",
+        "target_blocked",
+        "target_paywalled",
+        "target_wrong_page",
+        "content_not_extracted",
+        "target_http_error",
+        "not_stored",
+    }
+)
+
+
 class _FetchUrls(TypedDict):
     urls: list[str]
 
@@ -360,15 +400,39 @@ def _fetch_payload(
     links: int | None,
     images: int | None,
     max_age_hours: float | None,
-) -> _FetchPayload:
-    """The POST /v1/fetch body: only the options set. The API checks their values."""
+    keyless: bool,
+) -> tuple[_FetchPayload, _FetchPlan]:
+    """The POST /v1/fetch body: only the options set. The API checks their values.
+
+    A URL refused by the local rules in a batch is left out of the body and
+    kept in the plan, to come back as its own failed entry. The API sees only
+    the URLs sent, so a batch that lost one is checked against its limit here."""
     listed = _as_list(urls)
     targets: list[str] = []
-    for target in listed if isinstance(listed, list) else [listed]:
-        _reject_private_fetch_target(target)
-        if isinstance(target, str):  # Always, once the check above passed.
-            targets.append(target)
-    payload: _FetchPayload = {"urls": targets}
+    refusals: dict[int, KeenableInvalidRequestError] = {}
+    for index, target in enumerate(listed if isinstance(listed, list) else [listed]):
+        if not isinstance(target, str):
+            _reject_private_fetch_target(target)
+            continue
+        if target == "":
+            raise KeenableInvalidRequestError("fetch() needs a non-empty URL")
+        if _CONTROL_CHARS.search(target) or target[:1] == " " or target[-1:] == " ":
+            _reject_private_fetch_target(target)
+        try:
+            _reject_private_fetch_target(target)
+        except KeenableInvalidRequestError as exc:
+            refusals[index] = exc
+        targets.append(target)
+    if refusals and len(refusals) == len(targets):
+        raise refusals[min(refusals)]
+    limit = _FETCH_KEYLESS_MAX_URLS if keyless else _FETCH_MAX_URLS
+    if refusals and len(targets) > limit:
+        raise KeenableInvalidRequestError(
+            f"fetch() takes at most {limit} URLs per call"
+            f"{' without an API key' if keyless else ''}, got {len(targets)}"
+        )
+    plan = _FetchPlan(targets, refusals)
+    payload: _FetchPayload = {"urls": plan.sent}
     content = {
         name: value
         for name, value in (
@@ -390,30 +454,123 @@ def _fetch_payload(
         raise KeenableInvalidRequestError(
             f"could not encode the fetch request: {exc}. Pass JSON-encodable arguments."
         ) from exc
-    return payload
+    return payload, plan
+
+
+def _refusal_entry(url: str, refusal: KeenableInvalidRequestError) -> JSONObject:
+    private = isinstance(refusal, _PrivateTargetError)
+    return {
+        "url": url,
+        "status": "invalid_url",
+        "error": {
+            "status": 403 if private else 400,
+            "error": "Forbidden" if private else "Invalid parameter",
+            "message": str(refusal),
+            "type": "permission_error" if private else "invalid_request_error",
+            "code": "private_url_not_allowed" if private else "invalid_parameter",
+            "retryable": False,
+        },
+    }
+
+
+def _page_failed(entry: JSONObject) -> bool:
+    status = entry.get("status")
+    return isinstance(entry.get("error"), dict) or (
+        isinstance(status, str) and status != "ok"
+    )
+
+
+def _merge_fetch(
+    body: JSONObject, plan: _FetchPlan, request_id: str | None
+) -> JSONObject:
+    """The server's body with a failed ``invalid_url`` entry for each URL that
+    was not sent, in its position, and ``status`` recomputed over all entries.
+
+    The server's entries are matched to the URLs sent by position, so with a
+    refusal the answer must hold exactly one object per URL sent."""
+    if not plan.refusals:
+        return body
+    raw = body.get("results")
+    server = [e for e in raw if isinstance(e, dict)] if isinstance(raw, list) else []
+    sent = len(plan.urls) - len(plan.refusals)
+    if not isinstance(raw, list) or len(raw) != sent or len(server) != sent:
+        raise KeenableAPIError(
+            f"Unexpected fetch response from the Keenable API: expected "
+            f"{sent} result objects, one per URL sent",
+            200,
+            request_id=request_id,
+        )
+    entries = iter(server)
+    merged: list[JSONObject] = [
+        _refusal_entry(url, plan.refusals[index])
+        if index in plan.refusals
+        else next(entries)
+        for index, url in enumerate(plan.urls)
+    ]
+    failed = sum(1 for entry in merged if _page_failed(entry))
+    status = "ok" if failed == 0 else "failed" if failed == len(merged) else "partial"
+    merged_body: JSONObject = dict(body)
+    merged_body["results"] = list(merged)
+    merged_body["status"] = status
+    return merged_body
+
+
+def _target_error_body(error: KeenableAPIError, plan: _FetchPlan) -> JSONObject:
+    """The body for a batch with refusals whose sent URLs all failed with one
+    target error, which the API raised for the whole call: that error in each
+    sent URL's place."""
+    page_error: JSONObject = {
+        "status": error.status_code,
+        "error": error.error or "",
+        "message": error.body,
+        "type": error.type,
+        "code": error.code,
+        "fix": error.fix,
+        "retryable": error.retryable,
+    }
+    status = "no_content" if error.code in _NO_CONTENT_CODES else "failed"
+    results: list[JSONValue] = [
+        {"url": url, "status": status, "error": dict(page_error)} for url in plan.sent
+    ]
+    return {"results": results}
+
+
+def _is_target_error(error: KeenableAPIError, plan: _FetchPlan) -> bool:
+    return bool(plan.refusals) and error.type == "target_error"
 
 
 _SESSION_HEADER = "X-Keenable-Session-Id"
+_CLIENT_MODEL_HEADER = "X-Keenable-Client-Model"
 
 
-def _session_headers(
-    extra_headers: Mapping[str, str] | None, session_id: str | None
+def _option_header(
+    extra_headers: Mapping[str, str] | None,
+    option: str,
+    header: str,
+    given: str | None,
 ) -> Mapping[str, str] | None:
-    """The call's headers with ``session_id`` as ``X-Keenable-Session-Id``.
+    """The call's headers with the option ``given`` sent as ``header``.
 
     The value must be printable ASCII (U+0020 to U+007E), the one range every
     HTTP client sends the same way; surrounding spaces are dropped, as the API
     drops them, and an empty value is unset. It replaces a header of the same
     name from ``default_headers`` or ``extra_headers``.
     """
-    if session_id is None:
+    if given is None:
         return extra_headers
-    if not isinstance(session_id, str) or any(not " " <= c <= "~" for c in session_id):
-        raise KeenableInvalidRequestError(
-            "session_id must be a string of printable ASCII characters "
-            f"(U+0020 to U+007E), got {session_id!r}"
+    if not isinstance(given, str) or any(not " " <= c <= "~" for c in given):
+        # Name the kind, never repr() the value: repr can raise (a huge int)
+        # or run caller code, and the error must be the SDK's own.
+        kind = (
+            "a string with other characters"
+            if isinstance(given, str)
+            else f"a {type(given).__name__}"
         )
-    value = session_id.strip(" ")
+        raise KeenableInvalidRequestError(
+            f"{option} must be a string of printable ASCII characters "
+            f"(U+0020 to U+007E), got {kind}"
+        )
+    value = given.strip(" ")
     if not value:
         return extra_headers
     headers = {
@@ -423,13 +580,22 @@ def _session_headers(
         # also match a Kelvin sign for K, and drop a name the transport check
         # must refuse.
         if not (
-            isinstance(name, str)
-            and name.isascii()
-            and name.lower() == _SESSION_HEADER.lower()
+            isinstance(name, str) and name.isascii() and name.lower() == header.lower()
         )
     }
-    headers[_SESSION_HEADER] = value
+    headers[header] = value
     return headers
+
+
+def _session_headers(
+    extra_headers: Mapping[str, str] | None,
+    session_id: str | None,
+    client_model: str | None = None,
+) -> Mapping[str, str] | None:
+    """The call's headers with ``session_id`` as ``X-Keenable-Session-Id``
+    and ``client_model`` as ``X-Keenable-Client-Model``."""
+    headers = _option_header(extra_headers, "session_id", _SESSION_HEADER, session_id)
+    return _option_header(headers, "client_model", _CLIENT_MODEL_HEADER, client_model)
 
 
 def _as_list(value: object) -> object:
@@ -1211,15 +1377,32 @@ def _is_retryable(error: BaseException) -> bool:
 def _retry_delay(error: Exception, retry: int) -> float | None:
     """Seconds to wait before retrying after ``error``, or None not to retry.
 
-    Whether to retry is :func:`_is_retryable`. A ``Retry-After`` over a minute
-    is not waited out.
+    A target error other than ``target_timeout`` and a ``payment_*`` error are
+    never retried (see ``_never_retried``). Otherwise whether to retry is
+    :func:`_is_retryable`. A ``Retry-After`` over a minute is not waited out.
     """
     if not _is_retryable(error):
+        return None
+    if isinstance(error, KeenableAPIError) and _never_retried(error):
         return None
     if isinstance(error, KeenableAPIError) and error.retry_after_seconds is not None:
         wait = float(error.retry_after_seconds)
         return wait if wait <= _MAX_RETRY_AFTER_WAIT else None
     return _backoff(retry)
+
+
+def _never_retried(error: KeenableAPIError) -> bool:
+    """An error the SDK does not retry, even when the API marks it retryable.
+
+    A target error other than ``target_timeout``: the API has already tried
+    the site, and a site that is down or answered 429 gains nothing from more
+    reads. A ``payment_*`` error: this SDK cannot pay, and an x402 payment may
+    already have settled. The error keeps the API's ``retryable``.
+    """
+    code = error.code or ""
+    if code.startswith("payment_"):
+        return True
+    return error.type == "target_error" and code != "target_timeout"
 
 
 def _rate_limited(error: Exception) -> bool:
@@ -1422,8 +1605,11 @@ class Keenable(_BaseClient):
         max_retries: How many times to retry a failed request (default 2,
             ``0`` turns retries off). Connection errors, timeouts, 408, 429
             and 5xx are retried, unless the API says the error is not
-            retryable. The wait is the API's ``Retry-After`` when it sent one,
-            else exponential backoff from 0.5 s to 8 s with jitter. A
+            retryable. A target error other than ``target_timeout`` and a
+            ``payment_*`` error are never retried, even when the API marks
+            them retryable; the error keeps the API's ``retryable``. The wait
+            is the API's ``Retry-After`` when it sent one, else exponential
+            backoff from 0.5 s to 8 s with jitter. A
             ``Retry-After`` over 60 s (such as the keyless hourly cap) is not
             waited out: the error is raised at once.
         default_headers: Headers sent with every request.
@@ -1592,7 +1778,9 @@ class Keenable(_BaseClient):
         objective: str | None = None,
         disable_cards: bool | None = None,
         moderation: Literal["moderate", "strict"] | None = None,
+        max_images: int | None = None,
         session_id: str | None = None,
+        client_model: str | None = None,
         timeout: float | httpx.Timeout | None = None,
         max_retries: int | None = None,
         extra_headers: Mapping[str, str] | None = None,
@@ -1647,11 +1835,23 @@ class Keenable(_BaseClient):
                 ``query_time``; the API rejects it there. With ``mode`` unset,
                 the organization's default mode must be ``"pro"`` or
                 ``"realtime"``; set ``mode`` explicitly to be sure.
+            max_images: How many images to return per result, 0 to 25. Each
+                result's ``images`` then holds up to that many ``{"url",
+                "alt"}`` entries. ``None`` (the default) sends nothing, so
+                the API default applies.
             session_id: Your own ID for grouping related requests, such as
                 one agent run's searches and fetches. Sent as the
                 ``X-Keenable-Session-Id`` header. Printable ASCII; the API
                 keeps the first 128 characters. To send it on every call, put
                 the header in ``default_headers``.
+            client_model: The exact, versioned ID of the model making the
+                call, such as ``"claude-opus-5-5"``, ``"gpt-5.5"``,
+                ``"gemini-2.5-pro"`` or ``"anthropic/claude-sonnet-4.5"``.
+                Sent as the ``X-Keenable-Client-Model`` header, for Keenable's
+                analytics only: it does not change the results or the price.
+                Printable ASCII; leave it out if you don't know the exact ID
+                (the API ignores placeholders and bare family names such as
+                ``"unknown"`` or ``"claude"``, and still answers).
             timeout: Deadline in seconds (or an ``httpx.Timeout``) for each
                 attempt of this call. ``None`` keeps the client's timeout.
             max_retries: Retry budget for this call; ``0`` turns retries off.
@@ -1676,8 +1876,9 @@ class Keenable(_BaseClient):
             objective=objective,
             disable_cards=disable_cards,
             moderation=moderation,
+            max_images=max_images,
         )
-        headers = _session_headers(extra_headers, session_id)
+        headers = _session_headers(extra_headers, session_id, client_model)
         body, request_id = self._request(
             _SEARCH,
             json=payload,
@@ -1698,6 +1899,7 @@ class Keenable(_BaseClient):
         images: int | None = None,
         max_age_hours: float | None = None,
         session_id: str | None = None,
+        client_model: str | None = None,
         timeout: float | httpx.Timeout | None = None,
         max_retries: int | None = None,
         extra_headers: Mapping[str, str] | None = None,
@@ -1711,7 +1913,19 @@ class Keenable(_BaseClient):
         Args:
             urls: ``http`` or ``https`` URLs; a lone string is one URL.
                 Internal hosts and private addresses are refused before a
-                request is sent.
+                request is sent. In a batch, a refused URL is not sent: it
+                comes back in its position as an entry with ``status``
+                ``"invalid_url"``, no ``id``, and ``error`` set as the API
+                would (code ``private_url_not_allowed`` for a private
+                target, else ``invalid_parameter``); the rest are sent, and
+                the response ``status`` covers every entry. The call raises,
+                sending nothing, when every URL is refused, when one is
+                empty, has a control character or surrounding space, or is
+                not a string, and, when a URL was held back, when the batch
+                is longer than the API allows (20 URLs, 10 without a key).
+                With a URL held back, an error the API raises because every
+                sent page failed the same way (``type`` ``"target_error"``)
+                comes back as each sent URL's entry instead.
             max_chars: The most characters of content per page.
             prompt: Up to 2,000 characters; each page's ``content`` is then
                 only an LLM's answer to it.
@@ -1726,23 +1940,38 @@ class Keenable(_BaseClient):
                 age, or reads live when there is none.
             session_id: Your own ID for grouping related requests, as in
                 :meth:`search`.
+            client_model: The exact ID of the model making the call, as in
+                :meth:`search`.
             timeout: Deadline for each attempt of this call, as in
                 :meth:`search`.
             max_retries: Retry budget for this call, as in :meth:`search`.
             extra_headers: Headers for this call, over ``default_headers``.
         """
-        payload = _fetch_payload(
-            urls, max_chars, prompt, schema, links, images, max_age_hours
+        payload, plan = _fetch_payload(
+            urls,
+            max_chars,
+            prompt,
+            schema,
+            links,
+            images,
+            max_age_hours,
+            self.keyless,
         )
-        headers = _session_headers(extra_headers, session_id)
-        body, request_id = self._request(
-            _FETCH,
-            json=payload,
-            timeout=timeout,
-            max_retries=max_retries,
-            extra_headers=headers,
-        )
-        return FetchResponse._from_json(body, payload["urls"], request_id)
+        headers = _session_headers(extra_headers, session_id, client_model)
+        try:
+            body, request_id = self._request(
+                _FETCH,
+                json=payload,
+                timeout=timeout,
+                max_retries=max_retries,
+                extra_headers=headers,
+            )
+        except KeenableAPIError as error:
+            if not _is_target_error(error, plan):
+                raise
+            body, request_id = _target_error_body(error, plan), error.request_id
+        merged = _merge_fetch(body, plan, request_id)
+        return FetchResponse._from_json(merged, plan.urls, request_id)
 
     def billing(
         self,
@@ -1769,6 +1998,74 @@ class Keenable(_BaseClient):
             extra_headers=extra_headers,
         )
         return Billing._from_json(body, request_id)
+
+    def feedback(
+        self,
+        target: FeedbackTarget | Mapping[str, object],
+        rating: FeedbackRating | str,
+        *,
+        results: Sequence[FeedbackResultLabel | Mapping[str, object]] | None = None,
+        comment: str | None = None,
+        timeout: float | httpx.Timeout | None = None,
+        max_retries: int | None = None,
+        extra_headers: Mapping[str, str] | None = None,
+    ) -> str:
+        """Tell Keenable whether a search, fetch, session, monitor or delivery
+        helped, with ``POST /v1/feedback``. Returns the feedback's ``fbk_`` id.
+
+        Example::
+
+            response = keenable.search("rust async runtimes")
+            first = response[0].id if len(response) else None
+            labels = [{"id": first, "rating": "negative"}] if first else None
+            keenable.feedback(
+                {"type": "search", "id": response.id},
+                "negative",
+                results=labels,
+                comment="#1 is from 2019." if len(response) else "No results.",
+            )
+
+        The same body sent again within 24 hours returns the first id, so a
+        retry never stores it twice. The API checks every value; this SDK
+        sends them as given, and ``None``, an empty ``results`` and ``""``
+        are left out. Organizations with zero data retention cannot send
+        feedback: the API answers 403 ``feedback_zdr_unsupported``.
+
+        Args:
+            target: ``{"type": ..., "id": ...}``. ``type`` is ``"search"``
+                (``id`` is that response's ``srh_`` id), ``"fetch"`` (its
+                ``fch_`` id; a Time Machine ``tmc_`` id works for either),
+                ``"session"`` (your ``session_id``), ``"monitor"`` (``mon_``)
+                or ``"delivery"`` (``dlv_``).
+            rating: ``"positive"`` or ``"negative"``: did the target, as a
+                whole, give you what you needed. For a session, did you
+                finish the task with Keenable's help (send it once, at the
+                end).
+            results: Up to 100 ``{"id": ..., "rating": ...}`` verdicts on
+                single results, for search, fetch and delivery targets, each
+                id at most once. ``id`` is a result's ``id`` from that
+                target: :attr:`SearchResult.id`, :attr:`Page.id` (a fetch),
+                or a delivery result's ``id``. A verdict judges the result as
+                shown: was the page relevant at that rank, and were the
+                title and snippet right; say in ``comment`` which part was
+                wrong. A result left out is not judged.
+            comment: Up to 2,000 characters on what went wrong or right.
+                Never put keys or other secrets in it: the API refuses
+                them (``feedback_contains_secret``).
+            timeout: Deadline for each attempt of this call, as in
+                :meth:`search`.
+            max_retries: Retry budget for this call, as in :meth:`search`.
+            extra_headers: Headers for this call, over ``default_headers``.
+        """
+        payload = _feedback_payload(target, rating, results, comment)
+        body, _ = self._request(
+            _FEEDBACK,
+            json=payload,
+            timeout=timeout,
+            max_retries=max_retries,
+            extra_headers=extra_headers,
+        )
+        return _feedback_id(body)
 
     def identity(
         self,
@@ -1963,7 +2260,9 @@ class AsyncKeenable(_BaseClient):
         objective: str | None = None,
         disable_cards: bool | None = None,
         moderation: Literal["moderate", "strict"] | None = None,
+        max_images: int | None = None,
         session_id: str | None = None,
+        client_model: str | None = None,
         timeout: float | httpx.Timeout | None = None,
         max_retries: int | None = None,
         extra_headers: Mapping[str, str] | None = None,
@@ -1984,8 +2283,9 @@ class AsyncKeenable(_BaseClient):
             objective=objective,
             disable_cards=disable_cards,
             moderation=moderation,
+            max_images=max_images,
         )
-        headers = _session_headers(extra_headers, session_id)
+        headers = _session_headers(extra_headers, session_id, client_model)
         body, request_id = await self._request(
             _SEARCH,
             json=payload,
@@ -2006,23 +2306,37 @@ class AsyncKeenable(_BaseClient):
         images: int | None = None,
         max_age_hours: float | None = None,
         session_id: str | None = None,
+        client_model: str | None = None,
         timeout: float | httpx.Timeout | None = None,
         max_retries: int | None = None,
         extra_headers: Mapping[str, str] | None = None,
     ) -> FetchResponse:
         """Read pages as markdown. See :meth:`Keenable.fetch` for the arguments."""
-        payload = _fetch_payload(
-            urls, max_chars, prompt, schema, links, images, max_age_hours
+        payload, plan = _fetch_payload(
+            urls,
+            max_chars,
+            prompt,
+            schema,
+            links,
+            images,
+            max_age_hours,
+            self.keyless,
         )
-        headers = _session_headers(extra_headers, session_id)
-        body, request_id = await self._request(
-            _FETCH,
-            json=payload,
-            timeout=timeout,
-            max_retries=max_retries,
-            extra_headers=headers,
-        )
-        return FetchResponse._from_json(body, payload["urls"], request_id)
+        headers = _session_headers(extra_headers, session_id, client_model)
+        try:
+            body, request_id = await self._request(
+                _FETCH,
+                json=payload,
+                timeout=timeout,
+                max_retries=max_retries,
+                extra_headers=headers,
+            )
+        except KeenableAPIError as error:
+            if not _is_target_error(error, plan):
+                raise
+            body, request_id = _target_error_body(error, plan), error.request_id
+        merged = _merge_fetch(body, plan, request_id)
+        return FetchResponse._from_json(merged, plan.urls, request_id)
 
     async def billing(
         self,
@@ -2039,6 +2353,29 @@ class AsyncKeenable(_BaseClient):
             extra_headers=extra_headers,
         )
         return Billing._from_json(body, request_id)
+
+    async def feedback(
+        self,
+        target: FeedbackTarget | Mapping[str, object],
+        rating: FeedbackRating | str,
+        *,
+        results: Sequence[FeedbackResultLabel | Mapping[str, object]] | None = None,
+        comment: str | None = None,
+        timeout: float | httpx.Timeout | None = None,
+        max_retries: int | None = None,
+        extra_headers: Mapping[str, str] | None = None,
+    ) -> str:
+        """Rate a search, fetch, session, monitor or delivery and return the
+        ``fbk_`` id. See :meth:`Keenable.feedback`."""
+        payload = _feedback_payload(target, rating, results, comment)
+        body, _ = await self._request(
+            _FEEDBACK,
+            json=payload,
+            timeout=timeout,
+            max_retries=max_retries,
+            extra_headers=extra_headers,
+        )
+        return _feedback_id(body)
 
     async def identity(
         self,

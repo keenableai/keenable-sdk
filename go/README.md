@@ -55,7 +55,7 @@ func main() {
 ```
 
 Results carry the page text in `Snippet`. (`Description` is deprecated: the
-API no longer fills it, so it is always nil. Build prompts from `Snippet`.)
+API no longer sends it, so it is always nil. Build prompts from `Snippet`.)
 
 Filters are optional and combine freely. Empty strings are left unset. A
 pointer is used where zero or false is a real value:
@@ -77,12 +77,14 @@ results, err := client.Search(context.Background(), "post-training quantization 
 | `AcquiredAfter` / `AcquiredBefore` | Filter by when Keenable indexed the page |
 | `SnippetMaxLength` | Cap the page text returned per result. Nil means unset; a pointer to zero is sent |
 | `MaxResults` | How many results to return, 1 to 50. Zero means the API default of 10 |
+| `MaxImages` | How many images to return per result, 0 to 25 (nil is unset; a pointer to zero is sent). Each result has `Image` (og:image), `Favicon` and `Images`; blank values are nil |
 | `QueryTime` | Search the index as it stood at that moment (`YYYY-MM-DD`, ISO 8601, or `"7d"`); not a recency filter |
 | `Objective` | Strongly encouraged: always fill this in. Write 2-3 natural sentences, with no field labels and no line breaks, that cover: the facts, figures, dates or names a useful page would state (only ones you actually know; never guess); task context the query does not state (who, where, when, eligibility, date window); which kinds of sources count or must be excluded; what is already established from earlier steps; and what is still unknown. Do not paste the conversation. At most 1,000 characters. Not sent when empty |
 | `Mode` | Search mode: `"pro"` does deeper retrieval; `"realtime"` gives the fastest response, for latency-sensitive agent loops. Empty, the default, sends no mode, so your organization's default search mode applies: `"pro"` unless Keenable set another |
 | `DisableCards` | `true` returns ordinary web pages in place of Keenable's cards (results Keenable writes for prices, exchange rates or company facts, whose URLs expire after one day). False, the default, is not sent. Works in `"pro"` and `"realtime"` modes; with `Mode` unset, the organization's default mode must be `"pro"` or `"realtime"`, so set `Mode` explicitly to be sure. In the next release after `v0.1.1` |
 | `Moderation` | Filter unsafe results: `"moderate"` or `"strict"`. Empty, the default, is no moderation and is not sent. Works in `"pro"` and `"realtime"` modes, and not when the query is a URL (the API answers 400). With `Mode` unset, the organization's default mode must be `"pro"` or `"realtime"`; set `Mode` explicitly to be sure. |
 | `SessionID` | Your own ID for grouping related requests, such as one agent run's searches and fetches. Sent as the `X-Keenable-Session-Id` header, never in the body. Printable ASCII; surrounding spaces are dropped, and empty means unset. The API keeps the first 128 characters. To send it on every call, put the header in `Options.Headers` |
+| `ClientModel` | The exact, versioned ID of the model making the call, such as `claude-opus-5-5`, `gpt-5.5`, `gemini-2.5-pro` or `anthropic/claude-sonnet-4.5`. Sent as the `X-Keenable-Client-Model` header, never in the body, for Keenable's analytics only: it does not change the results or the price. Printable ASCII; surrounding spaces are dropped, and empty means unset. Leave it out if you don't know the exact ID: the API ignores placeholders and bare family names such as `unknown` or `claude` |
 
 Always pass `Objective`. Keep the query short but keep its essential search terms: retrieval
 reads only the query, and `Objective` only helps rank what it finds:
@@ -193,7 +195,7 @@ for _, page := range resp.Results {
 ```
 
 `Fetch` sends one `POST /v1/fetch`. `Results[i]` is for `urls[i]`; a URL that
-failed has `Error` set instead of returning an error. The `FetchOptions`
+failed has `Error` set instead of returning an error. `Status` is on the response (`ok`, `partial` or `failed`) and on each page (`ok`, or `invalid_url`, `no_content` or `failed` with `Error`). With several URLs, one the SDK refuses (private, scheme-less, `ftp://`) is not sent: it comes back in its place as a failed page with `Status` `invalid_url`, no `ID`, and an `Error` whose `Code` is `private_url_not_allowed` (403) for an internal host or private address, else `invalid_parameter` (400). The rest are sent in order as one request, and the response's `Status` covers every entry. When a URL is held back, `Fetch` checks the count you passed against the API's limit first (20 URLs with a key, 10 without), and a target error the API returns for the whole call, such as a 403 `target_blocked` when every URL sent was blocked, comes back as each sent URL's page instead of an error; authentication, billing and request errors are still returned. `FetchResponse.Raw` is the body the API sent, without the local entries. A page's `ID` ends in its position among the URLs sent, not in your list, so read `page.ID` rather than building one from an index. `Fetch` returns an `InvalidRequestError` and sends nothing for a single refused URL, when every URL is refused, or when any URL is empty, has a control character or has a leading or trailing space. `Page.Warnings` says when `Prompt` did not run in full. The `FetchOptions`
 fields are sent only when set (the API checks their values):
 
 | Field | What it does |
@@ -205,6 +207,7 @@ fields are sent only when set (the API checks their values):
 | `Images` | The most images per page to return, in `page.Images` |
 | `MaxAgeHours` | Use a stored copy only if younger than this many hours; `0` reads every page live; `-1` reads only the stored copy, never the live page (no stored copy: a 404 error entry) |
 | `SessionID` | Your own ID for grouping related requests, such as one agent run's searches and fetches. Sent as the `X-Keenable-Session-Id` header, never in the body. Printable ASCII; surrounding spaces are dropped, and empty means unset. The API keeps the first 128 characters. To send it on every call, put the header in `Options.Headers` |
+| `ClientModel` | The exact, versioned ID of the model making the call, such as `claude-opus-5-5`, `gpt-5.5`, `gemini-2.5-pro` or `anthropic/claude-sonnet-4.5`. Sent as the `X-Keenable-Client-Model` header, never in the body, for Keenable's analytics only: it does not change the results or the price. Printable ASCII; surrounding spaces are dropped, and empty means unset. Leave it out if you don't know the exact ID: the API ignores placeholders and bare family names such as `unknown` or `claude` |
 
 Internal hosts and private addresses are refused before a request is sent:
 `localhost` and names under `.localhost`, `metadata.google.internal`, and IP
@@ -227,7 +230,7 @@ if billing.Account != nil { // nil without an API key
 }
 ```
 
-`Billing` reads `GET /v1/billing`: read-only and free, with or without a key.
+`Billing` reads `GET /v1/billing`: read-only and free, with or without a key. With a key, a search `BillingPrice` can carry `Variants`: one price per combination of snippets and data policy (`standard` or `zdr`).
 Without one, `Prices` are the public list prices and `Account` is nil. With
 one, `Prices` are your organization's (with `ListUnitPrice` and `Source`,
 `"list"` or `"contract"`), and `Account` holds the available balance and
@@ -248,6 +251,51 @@ fmt.Println(total.FloatString(9))
 ```
 
 `opts` is a `*RequestOptions` and may be nil.
+
+## Feedback
+
+Tell Keenable whether a search, fetch, session, monitor or delivery helped.
+Every `SearchResponse` and `FetchResponse` carries `ID`: `srh_` for a search,
+`fch_` for a fetch, then eight lowercase words, such as
+`srh_pawn-sip-vector-sad-agua-bower-low-kou` (a different value from
+`RequestID`). Pass it as the target. Each `SearchResult` and fetched `Page`
+carries its own `ID` too, `<response id>.<n>` with `n` its rank (or the place
+of its URL in the fetch) from 1; pass it to label that result:
+
+```go
+resp, err := client.Search(ctx, "rust async runtimes this year", nil)
+if err != nil {
+	log.Fatal(err)
+}
+opts := &keenable.FeedbackOptions{Comment: "No results."}
+// Label the first result when there is one; an empty search is rated by its ID alone.
+if len(resp.Results) > 0 {
+	opts.Results = []keenable.FeedbackResultLabel{{ID: resp.Results[0].ID, Rating: keenable.FeedbackNegative}}
+	opts.Comment = "#1 is from 2019; I asked for this year."
+}
+id, err := client.Feedback(ctx,
+	keenable.FeedbackTarget{Type: keenable.FeedbackTargetSearch, ID: resp.ID},
+	keenable.FeedbackNegative, opts)
+```
+
+`Feedback` sends `POST /v1/feedback`, with or without a key, and returns the
+feedback's `fbk_` id. `opts` may be nil.
+
+| Argument | What it is |
+|---|---|
+| `target` | `FeedbackTarget{Type, ID}`: `FeedbackTargetSearch` with that search's `srh_` `ID` or `FeedbackTargetFetch` with that fetch's `fch_` `ID` (a Time Machine `tmc_` id works for either), `FeedbackTargetSession` with your `SessionID` (send it once, at the end of the task), `FeedbackTargetMonitor` with a `mon_` id, or `FeedbackTargetDelivery` with a `dlv_` id |
+| `rating` | `FeedbackPositive` or `FeedbackNegative`: did the target, as a whole, give you what you needed |
+| `opts.Results` | Up to 100 `FeedbackResultLabel{ID, Rating}` verdicts on single results, for search, fetch and delivery. `ID` is the result's `ID`: `SearchResult.ID`, `Page.ID`, or a delivery result's id; each at most once |
+| `opts.Comment` | Up to 2,000 characters on what went wrong or right |
+
+`FeedbackTargetType` and `FeedbackRating` are string types, so a value the API
+adds later can be sent before this SDK names it.
+A result id names the result as shown (the page at that rank, with the title and snippet Keenable generated), not the URL, so the same page in two searches has two ids. A verdict judges it as shown: was the page relevant at that rank, and were the title and snippet right; say in the comment which part was wrong. A result left out is not judged, never negative. The same body sent again
+within 24 hours returns the first id, so retrying is safe. The API checks every
+value and the SDK sends them as given; enum values it doesn't know yet are sent
+too. Organizations with zero data retention cannot send feedback: the API
+answers 403 `feedback_zdr_unsupported`, an `AuthError`. Never put keys or other secrets in
+`comment`: the API refuses them (`feedback_contains_secret`).
 
 ## Key identity
 
@@ -295,6 +343,18 @@ whichever the model picked and returns text ready for the tool message. Both
 tools render the same numbered, citable block, so the model can cite a fetched
 page the way it cites a search result. Arguments may be a JSON string,
 `[]byte`, `json.RawMessage`, or `map[string]any`.
+
+`AnthropicTools` is the same two tools in the Anthropic Messages shape (`name`,
+`description`, `input_schema`) and `GeminiTools` in the Gemini Interactions
+shape (`type: "function"`, `name`, `description`, `parameters`). Both marshal
+to the JSON those APIs take. Pass an Anthropic `tool_use` block's `Input`
+(`json.RawMessage`) or a Gemini Interactions `FunctionCallStep`'s `Arguments`
+(`map[string]any`) to `RunToolCall` as it comes; `generateContent`'s
+`FunctionCall.Args` works the same way. For Gemini's `generateContent`, make a function
+declaration of `Name`, `Description` and `Parameters`, the last as
+`ParametersJsonSchema` (it is JSON Schema, not Gemini's `Schema`). Each of
+`Tools`, `AnthropicTools` and `GeminiTools` has its own copy of the schemas, so
+changing one in place leaves the others as they are.
 
 The model may set `site`, `exclude_domains`, `published_after`, `objective`,
 `disable_cards` and `moderation` on search. The other filters stay on
@@ -438,7 +498,8 @@ and a message that names the rule.
 | Method on `client.Monitors` | What it does |
 |---|---|
 | `Create(ctx, *LiveCreateParams)` / `CreateMany(ctx, []LiveCreateParams, key, *RequestOptions)` | Make one monitor / up to 500 at once, all or none |
-| `List(ctx, *MonitorListParams)` / `ListAll(ctx, *MonitorListParams)` | One page of monitors / a `*LiveMonitorIterator` over all of them; `Status: "deleted"` lists the deleted ones |
+| `List(ctx, *MonitorListParams)` / `ListAll(ctx, *MonitorListParams)` | One page of monitors / a `*LiveMonitorIterator` over all of them; `Status: "deleted"` lists the deleted ones; `Activity: true` on `List` adds `List.Activity` and `List.PageActivity` counts (`ListAll` ignores it) |
+| `GetWithOptions(ctx, id, *LiveGetParams)` | `Get` with `Activity: true`: the monitor's `Activity` counts and last 14 days |
 | `Get(ctx, id, *RequestOptions)`, `Update(ctx, id, map[string]any, *RequestOptions)` | Read; change only the fields in the map (`"schedule"`, `"snippet_max_length"`, ...) |
 | `Pause`, `Resume`, `Trigger` (`ctx, id, *RequestOptions`) | Stop and start deliveries; deliver now |
 | `Delete`, `Restore` (`ctx, id, *RequestOptions`) | Delete (the monitor comes back with `Status == "deleted"`, `DeletedAt` and `RestorableUntil`); bring it back within 30 days |
@@ -545,8 +606,9 @@ var rl *keenable.RateLimitError
 var api *keenable.APIError
 switch {
 case errors.As(err, &rl):
-    // Only reaches you when the wait is over a minute (e.g. the keyless
-    // hourly cap) or the retries ran out.
+    // Reaches you when the wait is over a minute (e.g. the keyless hourly
+    // cap) or the retries ran out. A fetched site's own 429 (code
+    // "target_rate_limited") is not your Keenable limit and is never retried.
     log.Printf("rate limited, retry in %s: %s", rl.RetryAfter, rl.Fix)
 case errors.As(err, &api):
     log.Println(api.APICode, api.Fix, api.RequestID)
@@ -582,7 +644,11 @@ for a per-request payment, which this SDK cannot make (use an API key), else
 
 Failed requests are retried twice by default. Connection errors, timeouts, 408,
 429 and 5xx are retried, unless the API marks the error `Retryable` false
-(credits, bad parameters and blocked pages never are). The SDK waits the API's
+(credits, bad parameters and blocked pages never are). Two kinds of error are
+never retried even when marked retryable: a target error other than
+`target_timeout` (the API has already tried the site; a site that is down or
+answered 429 gains nothing from more reads) and a `payment_*` error. The error
+keeps the API's `Retryable`, so you can still try again later. The SDK waits the API's
 `Retry-After` when it sent one, else backs off exponentially from 0.5s to 8s
 with jitter. A `Retry-After` over 60s, such as the keyless hourly cap, is not
 waited out: the error is returned at once so your code decides. Canceling
@@ -616,6 +682,10 @@ A header whose name is not an HTTP token, or whose value has a CR, LF or NUL, is
 an `InvalidRequestError` too, before anything is sent. `X-API-Key`
 always comes from `APIKey`. `SearchResponse.RequestID` and `FetchResponse.RequestID`
 carry the API's request id; quote it when reporting a problem.
+`SearchResponse.ID` and `FetchResponse.ID` are the response's own id, such as
+`srh_pawn-sip-vector-sad-agua-bower-low-kou` (`fch_` for a fetch), a different
+value from `RequestID`; each `SearchResult.ID` and `Page.ID` is that id, a dot
+and its position from 1 (`srh_pawn-sip-vector-sad-agua-bower-low-kou.1`).
 `SearchResponse.Warnings` lists what the request should change, such as a
 deprecated parameter it used; it is nil otherwise.
 

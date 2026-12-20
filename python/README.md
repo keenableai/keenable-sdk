@@ -15,6 +15,9 @@ reference for all four languages is at [docs.keenable.ai/sdks](https://docs.keen
 pip install keenable
 ```
 
+Every class and method is listed in the
+[API reference](https://keenableai.github.io/keenable-sdk/python/).
+
 ## Search
 
 ```python
@@ -30,7 +33,10 @@ for result in results:
 ```
 
 Results carry the page text in `snippet`. (`description` is deprecated: the
-API no longer fills it, so it is always `None`. Build prompts from `snippet`.)
+API no longer sends it, so it is always `None`, and the key is missing from
+`result.raw`. Build prompts from `snippet`.) Each result also has `image` (the
+page's `og:image`) and `favicon`, both `None` when the page has none, and
+`images` when you pass `max_images`.
 
 Filters are optional and combine freely:
 
@@ -51,12 +57,14 @@ results = keenable.search(
 | `acquired_after` / `acquired_before` | Filter by when Keenable indexed the page |
 | `snippet_max_length` | Cap the page text returned per result |
 | `max_results` | How many results to return, 1 to 50 (default 10) |
+| `max_images` | How many images to return per result, 0 to 25; each result's `images` is then a list of `{"url", "alt"}`. Not sent when `None` |
 | `query_time` | Search the index as it stood at that moment (`YYYY-MM-DD`, ISO 8601, or `"7d"`); not a recency filter |
 | `objective` | Strongly encouraged: always fill this in. Write 2-3 natural sentences, with no field labels and no line breaks, that cover: the facts, figures, dates or names a useful page would state (only ones you actually know; never guess); task context the query does not state (who, where, when, eligibility, date window); which kinds of sources count or must be excluded; what is already established from earlier steps; and what is still unknown. Do not paste the conversation. At most 1,000 characters. Not sent when empty |
 | `mode` | Search mode: `"pro"` does deeper retrieval; `"realtime"` gives the fastest response, for latency-sensitive agent loops. `None`, the default, sends no mode, so your organization's default search mode applies: `"pro"` unless Keenable set another |
 | `disable_cards` | `True` returns ordinary web pages in place of Keenable's cards (results Keenable writes for prices, exchange rates or company facts, whose URLs expire after one day). Default `False`, which is not sent; any other value raises `KeenableInvalidRequestError`. Works in `"pro"` and `"realtime"` modes; with `mode` unset, the organization's default mode must be `"pro"` or `"realtime"`, so set `mode` explicitly to be sure. In the next release after 0.1.3 |
 | `moderation` | Filter unsafe results: `"moderate"` or `"strict"`. `None`, the default, is no moderation and is not sent. Works in `"pro"` and `"realtime"` modes, and not when the query is a URL (the API answers 400). With `mode` unset, the organization's default mode must be `"pro"` or `"realtime"`; set `mode` explicitly to be sure. |
 | `session_id` | Your own ID for grouping related requests, such as one agent run's searches and fetches. Sent as the `X-Keenable-Session-Id` header, never in the body. Printable ASCII; surrounding spaces are dropped, and `None` or `""` is unset. The API keeps the first 128 characters. To send it on every call, put the header in `default_headers` |
+| `client_model` | The exact, versioned ID of the model making the call, such as `claude-opus-5-5`, `gpt-5.5`, `gemini-2.5-pro` or `anthropic/claude-sonnet-4.5`. Sent as the `X-Keenable-Client-Model` header, never in the body, for Keenable's analytics only: it does not change the results or the price. Printable ASCII; surrounding spaces are dropped, and `None` or `""` is unset. Leave it out if you don't know the exact ID: the API ignores placeholders and bare family names such as `unknown` or `claude` |
 
 Always pass `objective`. Keep `query` short but keep its essential search terms: retrieval
 reads only `query`, and `objective` only helps rank what it finds:
@@ -159,8 +167,20 @@ for page in response.results:
 ```
 
 `fetch()` sends one `POST /v1/fetch`. `results[i]` is for `urls[i]`; a URL
-that failed has `error` set instead of raising. Optional arguments, sent only
-when set (the API checks their values):
+that failed has `error` set instead of raising. In a batch, a URL the SDK
+refuses before sending (a private address, no `http(s)://` scheme, `ftp://`)
+is not sent: it comes back in its position with `status` `"invalid_url"`, no
+`id`, and `error` set as the API would set it (`error.code` is
+`private_url_not_allowed` for a private address or internal host, else
+`invalid_parameter`), the rest are sent, and the response `status` covers
+every entry. When every sent page fails the same way and the API answers the
+whole call with that target error (such as a 403 `target_blocked`), each sent
+URL gets that error as its entry instead of the call raising; any other error
+still raises. The call raises `KeenableInvalidRequestError` and sends nothing
+when every URL is refused, when one is empty, has a control character or
+surrounding space, or is not a string, or, when a URL was held back, when the
+batch is longer than the API allows (20 URLs, 10 without a key). Optional
+arguments, sent only when set (the API checks their values):
 
 | Option | What it does |
 |---|---|
@@ -171,6 +191,7 @@ when set (the API checks their values):
 | `images` | The most images per page to return, in `page.images` |
 | `max_age_hours` | Use a stored copy only if younger than this many hours; `0` reads every page live; `-1` reads only the stored copy, never the live page (no stored copy: a 404 error entry) |
 | `session_id` | Your own ID for grouping related requests, such as one agent run's searches and fetches. Sent as the `X-Keenable-Session-Id` header, never in the body. Printable ASCII; surrounding spaces are dropped, and `None` or `""` is unset. The API keeps the first 128 characters. To send it on every call, put the header in `default_headers` |
+| `client_model` | The exact, versioned ID of the model making the call, such as `claude-opus-5-5`, `gpt-5.5`, `gemini-2.5-pro` or `anthropic/claude-sonnet-4.5`. Sent as the `X-Keenable-Client-Model` header, never in the body, for Keenable's analytics only: it does not change the results or the price. Printable ASCII; surrounding spaces are dropped, and `None` or `""` is unset. Leave it out if you don't know the exact ID: the API ignores placeholders and bare family names such as `unknown` or `claude` |
 
 ## Billing
 
@@ -185,7 +206,10 @@ if billing.account:  # None without an API key
 `billing()` reads `GET /v1/billing`: read-only and free, with or without a key.
 Without one, `prices` are the public list prices and `account` is `None`. With
 one, `prices` are your organization's (with `list_unit_price` and `source`,
-`"list"` or `"contract"`), and `account` holds the available balance and
+`"list"` or `"contract"`; a search SKU whose price depends on snippets or zero
+data retention also has `variants`, a list of `BillingPriceVariant` with
+`snippets`, `data_policy` (`"standard"` or `"zdr"`), `unit_price` and `source`,
+empty otherwise), and `account` holds the available balance and
 `billing_url`, the console page for adding funds. Amounts are numbers in US
 dollars (`Money.amount`, a `float` such as `0.004`, up to nine decimal places,
 negative for an account in debt). `Money.amount_decimal` is the same amount as
@@ -197,6 +221,45 @@ from decimal import Decimal
 
 total = sum(Decimal(p.unit_price.amount_decimal) for p in billing.prices)
 ```
+
+## Feedback
+
+Tell Keenable whether a search, fetch, session, monitor or delivery helped.
+Every search and fetch response carries `id`: `srh_` for a search, `fch_` for
+a fetch, then eight lowercase words, such as
+`srh_pawn-sip-vector-sad-agua-bower-low-kou` (a different value from
+`request_id`). Pass it as the target. Each search result and each fetched page
+carries its own `id` too, `<response id>.<n>` with `n` its rank (or the place
+of its URL in the fetch) from 1; pass it to label that result:
+
+```python
+response = keenable.search("rust async runtimes this year")
+# Label the first result when there is one; an empty search is rated by its id alone.
+first = response[0].id if len(response) else None
+feedback_id = keenable.feedback(
+    {"type": "search", "id": response.id},
+    "negative",
+    results=[{"id": first, "rating": "negative"}] if first else None,
+    comment="#1 is from 2019." if len(response) else "No results.",
+)
+```
+
+`feedback(target, rating, results=None, comment=None)` sends `POST
+/v1/feedback`, with or without a key, and returns the feedback's `fbk_` id.
+
+| Argument | What it is |
+|---|---|
+| `target` | `{"type", "id"}`: `"search"` with that search's `srh_` id or `"fetch"` with that fetch's `fch_` id (a Time Machine `tmc_` id works for either), `"session"` with your `session_id` (send it once, at the end of the task), `"monitor"` with a `mon_` id, or `"delivery"` with a `dlv_` id (`FeedbackTarget`) |
+| `rating` | `"positive"` or `"negative"`: did the target, as a whole, give you what you needed (`FeedbackRating`) |
+| `results` | Up to 100 `{"id", "rating"}` verdicts on single results, for search, fetch and delivery (`FeedbackResultLabel`). `id` is the result's `id`: `SearchResult.id`, `Page.id`, or a delivery result's `id`; each at most once |
+| `comment` | Up to 2,000 characters on what went wrong or right |
+
+A result id names the result as shown (the page at that rank, with the title and snippet Keenable generated), not the URL, so the same page in two searches has two ids. A verdict judges it as shown: was the page relevant at that rank, and were the title and snippet right; say in the comment which part was wrong. A result left out is not judged, never negative. The same body sent again
+within 24 hours returns the first id, so retrying is safe. The API checks every
+value and the SDK sends them as given; enum values it doesn't know yet are sent
+too. Organizations with zero data retention cannot send feedback: the API
+answers 403 `feedback_zdr_unsupported`. Never put keys or other secrets in
+`comment`: the API refuses them (`feedback_contains_secret`).
 
 ## Key identity
 
@@ -237,6 +300,39 @@ whichever the model picked and returns text ready for the `tool` message. Both
 tools render the same numbered, citable block, so the model can cite a fetched
 page the way it cites a search result. `arun_tool_call` is the async
 counterpart, for use with `AsyncKeenable`.
+
+The same two tools come in Anthropic's and Gemini's shapes, and
+`run_tool_call` takes their calls as they come: the name and the decoded
+arguments dict.
+
+```python
+from keenable import ANTHROPIC_TOOLS, GEMINI_TOOLS
+
+# Anthropic Messages API: name, description, input_schema.
+response = anthropic.messages.create(..., tools=ANTHROPIC_TOOLS)
+for block in response.content:
+    if block.type == "tool_use":
+        text = run_tool_call(keenable, block.name, block.input)
+
+# Gemini Interactions API: type "function", name, description, parameters.
+interaction = genai.interactions.create(..., tools=GEMINI_TOOLS)
+for step in interaction.steps or []:
+    if step.type == "function_call":
+        text = run_tool_call(keenable, step.name, step.arguments)
+```
+
+For Gemini's `generate_content`, make a function declaration of each
+`GEMINI_TOOLS` entry's `name`, `description` and `parameters`, the last as
+`parameters_json_schema` (it is JSON Schema, not Gemini's `Schema`).
+
+Each of `TOOLS`, `ANTHROPIC_TOOLS` and `GEMINI_TOOLS` has its own copy of the
+schemas, so changing one in place leaves the others as they are.
+
+They are typed as Keenable's own TypedDicts (`ToolDefinition`,
+`AnthropicToolDefinition`, `GeminiToolDefinition`). The provider SDKs' tool
+param types have extra optional keys, so a type checker wants a `cast` when you
+pass them there, for example
+`cast("list[anthropic.types.ToolParam]", ANTHROPIC_TOOLS)`.
 
 The model may set `site`, `exclude_domains`, `published_after`, `objective`,
 `disable_cards` and `moderation` on search. The other filters stay on
@@ -358,8 +454,8 @@ that names the rule.
 | Method | What it does |
 |---|---|
 | `create(search, **fields, idempotency_key)` / `create_many(monitors, *, idempotency_key)` | Make one monitor / up to 500 at once, all or none |
-| `list(*, status, name, metadata)` / `list_all(...)` | One page of monitors / an iterator over all of them; `status="deleted"` lists the deleted ones |
-| `get(id)`, `update(id, **fields)` | Read; change only the fields passed |
+| `list(*, status, name, metadata, activity)` / `list_all(...)` | One page of monitors / an iterator over all of them (it takes no `activity`: it yields monitors only, so it cannot return the counts); `status="deleted"` lists the deleted ones; `activity=True` adds `page_activity` (a `LivePageActivity` for each monitor on the page: `deliveries_7d`, `last_matches`, `days`) and, on the first page, `activity` (a `LiveActivity`: `active`, `empty`, `with_matches`, `by_importance`) |
+| `get(id, *, activity)`, `update(id, **fields)` | Read, with `activity=True` adding `monitor.activity` (counts over seven days and `days`, the last 14 UTC days as `LiveDay`: `date`, `deliveries`, `results`, `spend`; `days` is empty on a server that predates it); change only the fields passed |
 | `pause(id)`, `resume(id)`, `trigger(id)` | Stop and start deliveries; deliver now |
 | `delete(id)`, `restore(id)` | Delete (the monitor comes back with `status == "deleted"`, `deleted_at` and `restorable_until`); bring it back within 30 days |
 | `update_many(selector, changes)`, `delete_many(selector)` | Change or delete the monitors a selector names: `{"ids": [...]}` or `{"filter": {"status", "name", "metadata"}}` |
@@ -448,8 +544,9 @@ keenable = Keenable()
 try:
     results = keenable.search("wafer scale engine")
 except KeenableRateLimitError as err:
-    # Only reaches you when the wait is over a minute (e.g. the keyless
-    # hourly cap) or the retries ran out.
+    # Reaches you when the wait is over a minute (e.g. the keyless hourly
+    # cap) or the retries ran out. A fetched site's own 429 (code
+    # "target_rate_limited") is not your Keenable limit and is never retried.
     print(f"rate limited, retry in {err.retry_after_seconds}s:", err.fix)
 except KeenableAPIError as err:
     print(err.code, err.fix, err.request_id)
@@ -480,7 +577,11 @@ refused us) is a plain `KeenableAPIError`, not a `KeenableAuthError`.
 
 Failed requests are retried twice by default. Connection errors, timeouts, 408,
 429 and 5xx are retried, unless the API marks the error `retryable: false`
-(credits, bad parameters and blocked pages never are). The SDK waits the API's
+(credits, bad parameters and blocked pages never are). Two kinds of error are
+never retried even when marked retryable: a target error other than
+`target_timeout` (the API has already tried the site; a site that is down or
+answered 429 gains nothing from more reads) and a `payment_*` error. The error
+keeps the API's `retryable`, so you can still try again later. The SDK waits the API's
 `Retry-After` when it sent one, else backs off exponentially from 0.5 s to 8 s
 with jitter. A `Retry-After` over 60 s, such as the keyless hourly cap, is not
 waited out: the error is raised at once so your code decides.
@@ -507,7 +608,13 @@ keenable.fetch(["https://example.com"], timeout=60, extra_headers={"X-Trace": "a
 
 Every call takes `timeout`, `max_retries` and `extra_headers`, which override
 the client's settings for that call. Results carry `request_id` (quote it when
-reporting a problem). A search response's `warnings` lists what the request
+reporting a problem). A search or fetch response also has its own `id`, such as
+`srh_pawn-sip-vector-sad-agua-bower-low-kou` (`fch_` for a fetch), and each
+result or page has `id`, the response id, a dot and its position from 1 among
+the URLs sent (`srh_pawn-sip-vector-sad-agua-bower-low-kou.1`); it is a
+different value from `request_id`. A URL the SDK held back in a batch is not
+sent, so it has no `id` and the pages after it count from a lower number: read
+`page.id` rather than building one from a page's index. A search response's `warnings` lists what the request
 should change, such as a deprecated parameter it used; it is empty otherwise. Redirects are never followed, so the API key cannot leak
 to another host.
 
@@ -524,6 +631,15 @@ e.g. for a proxy) and `client_source`. Building an integration on top of this SD
 `client_source="Your Integration"` so your traffic is attributed to you rather
 than to the bare SDK.
 
+## API reference
+
+The [API reference](https://keenableai.github.io/keenable-sdk/python/) is
+generated from the docstrings with [pdoc](https://pdoc.dev) and published on
+pushes to `main` only. To build it locally (from `python/`):
+
+```bash
+uv run --group dev pdoc keenable keenable.live_monitors --docformat google --no-show-source -o api-docs
+```
 ## Community
 
 Questions, feedback and news: join the [Keenable Discord](https://discord.gg/be3QybVZ2P)

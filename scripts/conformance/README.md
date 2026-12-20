@@ -20,7 +20,7 @@ The rules the cases encode:
 
 ## fetch() targets (`fetch_url`)
 
-A refused URL raises the invalid-request error and sends nothing. In order:
+A refused URL raises the invalid-request error and sends nothing. In a batch of several URLs, rules 2 to 7 refuse one URL, not the call: see Batches (`fetch_batch`) below. Rule 1 still refuses the whole call. In order:
 
 1. The URL is a string with no control character (U+0000 to U+001F, U+007F) and
    no leading or trailing space.
@@ -59,6 +59,44 @@ A refused URL raises the invalid-request error and sends nothing. In order:
    library, whose idea of "private" differs by language and version.
 7. Any other hostname is allowed; the API's own guard is the backstop.
 
+## Batches (`fetch_batch`)
+
+Only URLs the rules above allow leave the process. In a `fetch()` of several
+URLs:
+
+- Rule 1 (not a string, empty, a control character, surrounding space) is a
+  mistake in the call, not in one URL: it raises the invalid-request error and
+  sends nothing. So does a batch where every URL is refused.
+- A URL refused by rules 2 to 7 is not sent. It comes back in its own position
+  as an entry with status `invalid_url`, no `id`, and an error built from the
+  backend catalog, `retryable` false: `private_url_not_allowed` (403,
+  `permission_error`) for rules 5 and 6, `invalid_parameter` (400,
+  `invalid_request_error`) for the others. The message is the SDK's own.
+- The rest are sent in order as one request. The API sees only those, so when
+  a URL was held back the SDK checks the caller's count against the API's
+  limit itself first: 20 URLs with a key, 10 without. A batch that is too long
+  raises the invalid-request error and sends nothing, as the API would have
+  refused it.
+- The answer must hold exactly one object per URL sent; anything else is the
+  API error, since its entries can't be matched to the URLs. Entries are never
+  compacted or matched by URL: a redirected page keeps its final URL.
+- The API answers a whole call with one error when every URL it was sent
+  failed the same way. When that error's `type` is `target_error` (a 403
+  `target_blocked`, say), it belongs to the sent URLs, not to the call: each
+  sent URL gets an entry with that error, status `no_content` for the codes
+  the API reads as no content (`page_not_found`, `target_blocked`,
+  `target_paywalled`, `target_wrong_page`, `content_not_extracted`,
+  `target_http_error`, `not_stored`), else `failed`, and no `id`. Any other
+  error (authentication, billing, a bad option) is raised as usual.
+- The call's `status` is recomputed over every entry: a page has failed when
+  its `error` is an object, or when its `status` is a string other than `ok`.
+  `ok` when none failed, `failed` when all did, else `partial`.
+- Server entries keep their own ids. A page id's suffix counts the URLs sent,
+  not the caller's list, so read a page's `id` rather than building one from
+  its index.
+- `raw` (where an SDK keeps the response body) is the body the API sent,
+  without the local entries.
+
 ## Base URLs (`base_url`)
 
 Surrounding whitespace and trailing slashes are dropped. The URL must be
@@ -90,9 +128,23 @@ until it, rounded up and at least 0. Both kinds are capped at a year.
 
 ## Retries (`retry`)
 
-The API's boolean `retryable` decides when present. Otherwise 408, 429 and 5xx
-are retried. A retried error waits its Retry-After when it has one, unless that
-is over 60 seconds (then the error is raised at once), else exponential backoff.
+Two kinds of error are never retried, even when the API marks them
+`retryable`:
+
+- an error whose type is `target_error`, other than `target_timeout`. The type
+  is the error's parsed `type`: the body's when it sent one, else the type the
+  SDK derives from the code and status (see `derivedType` in
+  `scripts/error-contract/sync.ts`), so `page_not_found` and
+  `content_not_extracted` count too. The API has already tried the site, and a
+  site that is down or answered 429 gains nothing from more reads;
+- a code that starts with `payment_`. These SDKs cannot pay, and an x402
+  payment may already have settled.
+
+The error keeps the API's `retryable`, so the caller can still try again later.
+For any other error the API's boolean `retryable` decides when present.
+Otherwise 408, 429 and 5xx are retried. A retried error waits its Retry-After
+when it has one, unless that is over 60 seconds (then the error is raised at
+once), else exponential backoff.
 Connection errors and timeouts are retried. A 3xx is never followed, whatever
 the host, and becomes a connection error that is not retried: the request is
 sent once, to the configured host, and the key goes nowhere else. This holds
@@ -135,10 +187,21 @@ dropped. A number below 1, past `253402300799` (the end of the year 9999, so a
 millisecond value too) or not finite is null, as is a boolean or any other
 type. A search echoes the query the API sent back when it is such a string,
 else the query asked. The request id is the body's, else the trimmed
-`X-Request-Id` header.
+`X-Request-Id` header. The search `id` (`srh_` and eight words) and each
+result's `id` (`<search id>.<n>`) are the body's, read like an optional text
+field; they are a different value from the request id, never read from
+`X-Request-Id` and never built by the SDK.
 `warnings` is the body's list, each object entry kept as `code`, `path` and
 `message`, each the string sent or `""`; any other entry is skipped, and a
 missing or non-list `warnings` is empty.
+
+## Fetch ids (`fetch_ids`)
+
+A fetch's `id` (`fch_` and eight words) and each page's `id` follow the same
+rule as the search ids above: the body's, read like an optional text field,
+never from `X-Request-Id`. A page id is never built by the SDK: a page without
+one has none, even when the fetch has an id, and a page id is kept as sent
+whatever its suffix says about its position.
 
 ## Billing (`billing`)
 
@@ -171,6 +234,32 @@ bodies (not a JSON object is an API error), with these fields:
   ignored.
 - `prices` keeps its object entries and is empty when not a list.
 - The request id follows the success-body rule above.
+
+## Feedback (`feedback`)
+
+`feedback()` sends `POST /v1/feedback`, keyed or keyless: feedback has no
+`/public` variant, and the key is sent only when the client has one. The body
+is `target` and `rating` as given, plus `results` and `comment` as given
+unless they are null, an empty list or `""`, which are left out (Go cannot
+tell an empty value from an unset one, so the others match it). Only a
+target's `type` and `id` and a result's `id` and `rating` are sent: other keys
+the caller's object holds (a monitor's webhook secret, when a monitor object is
+passed as the target) never leave the SDK. The SDKs check
+no values: unknown enum values, out-of-range positions and long comments go to
+the API. They refuse, with the invalid-request error and nothing sent, only
+what cannot be the body's shape: a target that is not an object, results that
+are not a list (Python takes any sequence but a string), a result that is not an object,
+or a value JSON cannot encode (`NaN`; in TypeScript also a function, symbol or
+`undefined`; in Python also a lone surrogate, which UTF-8 cannot encode). Go and Rust types cannot express those and skip them. The returned
+id is the body's `id` when a string with more than whitespace, kept as sent,
+else `""`; a body that is not a JSON object is an API error. Errors map as in
+Errors above: 403 `feedback_zdr_unsupported` is the authentication error, and
+404 `feedback_target_not_found`, 400 `feedback_contains_secret` and 503
+`feedback_unavailable` are the API error. A case with `catalog` takes its
+reply (status, headers and body) from that code's case in the error-contract
+fixture, so these replies are the backend catalog's. `sync.ts` fails when a
+case's `error` is not the class the catalog maps the code to, or when a
+`feedback_` code in the catalog has no case.
 
 ## Key identity (`identity`)
 
@@ -247,6 +336,23 @@ query parameter where those exist).
   Unicode folding (a Kelvin sign for K) is not replaced, and as an invalid
   header name it makes the call the invalid-request error. When it is unset, such a header is
   sent as given, which is how to send one session ID on every call.
+
+## client_model (`client_model`)
+
+`client_model` on `search()` and `fetch()` (`clientModel`, `ClientModel`) is
+the exact, versioned ID of the model making the call, such as
+`claude-opus-5-5` or `gpt-5.5`, for Keenable's analytics. It is sent as the
+`X-Keenable-Client-Model` header and never in the body, and is checked exactly
+like `session_id`: printable ASCII or the invalid-request error, surrounding
+spaces dropped, empty or all-space unset, and it replaces a header of the same
+name (ASCII case folding) from the default or the call's headers. The SDKs
+check nothing more: the API's length limit, character set and handling of
+placeholders (`unknown`) and bare family names (`claude`) are the API's, which
+ignores such values and still answers the request, so they are sent as given,
+one over 100 characters too. With `session_id` set as well, both headers are
+sent, and the headers a case lists in `sent_headers` arrive once, unchanged. A
+blank session id is unset, as above: it adds no session header of its own and
+leaves a default or per-call session header in place.
 
 ## The whole-attempt deadline (`deadline`)
 

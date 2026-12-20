@@ -1,8 +1,9 @@
-"""Ready-made tool definitions for OpenAI-compatible tool calling.
+"""Ready-made tool definitions for tool calling, in three formats.
 
-Every major inference API (Cerebras, OpenAI, and anything speaking the same
-schema) takes tools in this shape, so these constants can be passed straight
-into a ``chat.completions.create(tools=...)`` call:
+``TOOLS`` is the OpenAI-compatible Chat Completions shape that most inference
+APIs (Cerebras, OpenAI, Mistral, Ollama, vLLM and anything speaking the same
+schema) take, so it can be passed straight into a
+``chat.completions.create(tools=...)`` call:
 
     from keenable import Keenable, TOOLS, run_tool_call
 
@@ -10,14 +11,23 @@ into a ``chat.completions.create(tools=...)`` call:
     ...
     output = run_tool_call(keenable, tool_call.function.name,
                            tool_call.function.arguments)
+
+``ANTHROPIC_TOOLS`` is the same two tools in the Anthropic Messages shape
+(``name``, ``description``, ``input_schema``), and ``GEMINI_TOOLS`` in the
+Gemini Interactions API shape (``type: "function"``, ``name``, ``description``,
+``parameters``). ``run_tool_call`` takes a call from any of them: the name,
+and the arguments as a JSON string or a decoded dict (an Anthropic
+``tool_use`` block's ``input``, a Gemini ``function_call``'s ``arguments``).
 """
 
 from __future__ import annotations
 
+import copy
 import json
-from typing import Any, Callable, NamedTuple
+from typing import Any, Callable, Literal, NamedTuple, TypedDict
 
 from ._filters import tool_filter_kwargs, tool_properties
+from ._json import JSONValue
 from .client import AsyncKeenable, Keenable, _is_retryable
 from .errors import (
     KeenableAPIError,
@@ -28,15 +38,64 @@ from .errors import (
 from .models import DEFAULT_CONTEXT_MAX_CHARS, FetchError, FetchResponse, Page
 
 __all__ = [
-    "SEARCH_TOOL",
+    "ANTHROPIC_TOOLS",
     "FETCH_TOOL",
+    "GEMINI_TOOLS",
+    "SEARCH_TOOL",
     "TOOLS",
-    "run_tool_call",
+    "AnthropicToolDefinition",
+    "GeminiToolDefinition",
+    "JSONValue",
+    "ToolDefinition",
+    "ToolFunction",
+    "ToolInputSchema",
     "arun_tool_call",
+    "run_tool_call",
     "tool_error_result",
 ]
 
-SEARCH_TOOL: dict[str, Any] = {
+
+class ToolInputSchema(TypedDict):
+    """The JSON Schema of a tool's arguments: always an object."""
+
+    type: Literal["object"]
+    properties: dict[str, dict[str, JSONValue]]
+    required: list[str]
+
+
+class ToolFunction(TypedDict):
+    """The function half of a :class:`ToolDefinition`."""
+
+    name: str
+    description: str
+    parameters: ToolInputSchema
+
+
+class ToolDefinition(TypedDict):
+    """An OpenAI-compatible function tool."""
+
+    type: Literal["function"]
+    function: ToolFunction
+
+
+class AnthropicToolDefinition(TypedDict):
+    """A tool in the Anthropic Messages API shape."""
+
+    name: str
+    description: str
+    input_schema: ToolInputSchema
+
+
+class GeminiToolDefinition(TypedDict):
+    """A function tool in the Gemini Interactions API shape."""
+
+    type: Literal["function"]
+    name: str
+    description: str
+    parameters: ToolInputSchema
+
+
+SEARCH_TOOL: ToolDefinition = {
     "type": "function",
     "function": {
         "name": "keenable_search",
@@ -63,7 +122,7 @@ SEARCH_TOOL: dict[str, Any] = {
     },
 }
 
-FETCH_TOOL: dict[str, Any] = {
+FETCH_TOOL: ToolDefinition = {
     "type": "function",
     "function": {
         "name": "keenable_fetch",
@@ -115,7 +174,40 @@ FETCH_TOOL: dict[str, Any] = {
     },
 }
 
-TOOLS: list[dict[str, Any]] = [SEARCH_TOOL, FETCH_TOOL]
+TOOLS: list[ToolDefinition] = [SEARCH_TOOL, FETCH_TOOL]
+
+ANTHROPIC_TOOLS: list[AnthropicToolDefinition] = [
+    {
+        "name": tool["function"]["name"],
+        "description": tool["function"]["description"],
+        "input_schema": copy.deepcopy(tool["function"]["parameters"]),
+    }
+    for tool in TOOLS
+]
+"""``TOOLS`` in the Anthropic Messages API shape, for ``messages.create``.
+
+Pass each ``tool_use`` block's ``name`` and ``input`` to :func:`run_tool_call`.
+Each schema is a copy, so changing it leaves ``TOOLS`` and ``GEMINI_TOOLS``
+alone.
+"""
+
+GEMINI_TOOLS: list[GeminiToolDefinition] = [
+    {
+        "type": "function",
+        "name": tool["function"]["name"],
+        "description": tool["function"]["description"],
+        "parameters": copy.deepcopy(tool["function"]["parameters"]),
+    }
+    for tool in TOOLS
+]
+"""``TOOLS`` in the Gemini Interactions API shape, for ``interactions.create``.
+
+Pass each ``function_call`` step's ``name`` and ``arguments`` to
+:func:`run_tool_call`. For ``generate_content``, make a function declaration
+of each entry's ``name``, ``description`` and ``parameters`` as
+``parameters_json_schema``. Each schema is a copy, so changing it leaves
+``TOOLS`` and ``ANTHROPIC_TOOLS`` alone.
+"""
 
 
 class _Call(NamedTuple):
@@ -333,7 +425,9 @@ def run_tool_call(
         name: The tool name the model chose (``keenable_search`` or
             ``keenable_fetch``).
         arguments: The model's arguments, as the raw JSON string from the API
-            or an already-decoded dict.
+            (OpenAI-compatible ``function.arguments``) or an already-decoded
+            dict (an Anthropic ``tool_use`` block's ``input``, a Gemini
+            ``function_call``'s ``arguments``).
         allow_url: The host's URL policy for ``keenable_fetch``, asked about
             each URL before anything is sent. A URL it does not return
             ``True`` for is not fetched and comes back to the model as a
@@ -343,7 +437,9 @@ def run_tool_call(
             URL.
 
     Returns:
-        Text ready to be attached to a ``role="tool"`` message, rendered as the
+        Text ready to be sent back as the tool result (a ``role="tool"``
+        message, an Anthropic ``tool_result`` block, a Gemini
+        ``function_result``), rendered as the
         same numbered, citable block for both tools. A URL that failed while
         others were read becomes an error block; if none was read, its error
         is raised. Hand a raised error back to the model with

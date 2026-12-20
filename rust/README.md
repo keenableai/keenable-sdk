@@ -104,11 +104,13 @@ for result in &results {
 | `acquired_after` / `acquired_before` | Filter by when Keenable indexed the page |
 | `snippet_max_length` | Cap the page text returned per result, 180 to 10000 characters |
 | `max_results` | How many results to return, 1 to 50. The API default is 10 |
+| `max_images` | How many images to return for each result, 0 to 25, in `result.images` (`url`, `alt`). `None` sends nothing. Every result also has `image` (its `og:image`) and `favicon`; a blank value reads as `None` |
 | `query_time` | Search the index as it stood at that moment (`YYYY-MM-DD`, ISO 8601, or `"7d"`); not a recency filter |
 | `objective` | Strongly encouraged: always fill this in. Write 2-3 natural sentences, with no field labels and no line breaks, that cover: the facts, figures, dates or names a useful page would state (only ones you actually know; never guess); task context the query does not state (who, where, when, eligibility, date window); which kinds of sources count or must be excluded; what is already established from earlier steps; and what is still unknown. Do not paste the conversation. At most 1,000 characters. |
 | `disable_cards` | `true` returns ordinary web pages in place of Keenable's cards. Works in `"pro"` and `"realtime"` modes; with `mode` unset, the organization's default mode must be `"pro"` or `"realtime"`, so set `mode` explicitly to be sure. |
 | `moderation` | Filter unsafe results: `"moderate"` or `"strict"`. `None` is no moderation. Works in `"pro"` and `"realtime"` modes, and not when the query is a URL (the API answers 400). With `mode` unset, the organization's default mode must be `"pro"` or `"realtime"`; set `mode` explicitly to be sure. |
 | `session_id` | Your own ID for grouping related requests, such as one agent run's searches and fetches. Sent as the `X-Keenable-Session-Id` header, never in the body. Printable ASCII; surrounding spaces are dropped, and `None` or `""` is unset. The API keeps the first 128 characters. To send it on every call, put the header in `Options::headers` |
+| `client_model` | The exact, versioned ID of the model making the call, such as `claude-opus-5-5`, `gpt-5.5`, `gemini-2.5-pro` or `anthropic/claude-sonnet-4.5`. Sent as the `X-Keenable-Client-Model` header, never in the body, for Keenable's analytics only: it does not change the results or the price. Printable ASCII; surrounding spaces are dropped, and `None` or `""` is unset. Leave it out if you don't know the exact ID: the API ignores placeholders and bare family names such as `unknown` or `claude` |
 | `request` | This call's timeout, retry budget and headers (`RequestOptions`) |
 
 Always pass `objective`. Keep the query short but keep its essential search terms: retrieval
@@ -184,9 +186,22 @@ it), `schema` (each page's answer is in `page.structured`), `links`,
 `images` and `max_age_hours` (`Some(0.0)` reads every page live, `Some(-1.0)`
 only the stored copy, never the live page), sent only when set; the API
 checks their values. `session_id` groups the call with your other requests, as on
-search; it is sent as the `X-Keenable-Session-Id` header.
+search; it is sent as the `X-Keenable-Session-Id` header. `client_model` names
+the model making the call, as on search; it is sent as the
+`X-Keenable-Client-Model` header.
 
-Internal hosts and private addresses are refused before a request is sent:
+A page has `status` (`ok`; `invalid_url`, `no_content` or `failed` when `error` is set) and the response has `status` (`ok`, `partial` or `failed`). `page.warnings` (`code`, `path`, `message`) is empty unless `prompt` did not run in full: `prompt_input_truncated` or `prompt_answer_truncated`.
+
+A search or fetch response has its own `id`, such as
+`srh_pawn-sip-vector-sad-agua-bower-low-kou` (`fch_` for a fetch), a different
+value from `request_id`. Each search result and page has `id`, that id, a dot
+and its position from 1 (`srh_pawn-sip-vector-sad-agua-bower-low-kou.1`); a
+failed page has one too. A page's position counts the URLs sent to the API, so
+in a batch with a URL refused here it can differ from its index in `results`,
+and a refused URL has no id: rate a page with its own `id`, never one built
+from its index.
+
+With one URL, an internal host or private address is refused before a request is sent. In a batch, such a URL is not sent: it comes back in its position as a failed entry (`status` `invalid_url`, no `id`) with the API's error for it, `private_url_not_allowed` (403) for an internal host or private address and `invalid_parameter` (400) for a URL that is not a public http(s) URL, while the rest are read, and the call's `status` is recomputed over every entry. `raw` stays the body the API sent, without those entries. When a URL is held back, the batch must still fit the API's limit of 20 URLs (10 without a key). If the API fails the call with a target error that every URL sent hit (a 403 `target_blocked`, say), each sent URL gets that error as its entry instead of the call returning `Err`; any other error is returned. The call fails locally, sending nothing, when every URL is refused or a URL is empty, has a control character or has a leading or trailing space. The refused ranges are:
 `localhost` and names under `.localhost`, `metadata.google.internal`, and IP
 addresses in private, loopback, link-local, carrier-grade NAT, documentation,
 benchmarking, multicast and reserved ranges, however the address is spelled.
@@ -209,12 +224,67 @@ read-only and free, with or without a key. Without one, `prices` are the public
 list prices and `account` is `None`. With one, `prices` are your
 organization's (with `list_unit_price` and `source`, `"list"` or
 `"contract"`), and `account` holds the available balance and `billing_url`,
-the console page for adding funds. Amounts are numbers in US dollars
+the console page for adding funds. On a search SKU whose price depends on snippets or zero data retention, `price.variants` lists one `BillingPriceVariant` (`snippets`, `data_policy` `"standard"` or `"zdr"`, `unit_price`, `source`) for each combination; it is empty otherwise. Amounts are numbers in US dollars
 (`Money::amount`, an `f64` such as `0.004`, up to nine decimal places,
 negative for an account in debt). `Money::amount_decimal` is the same amount
 as an exact decimal string (`"0.004"`); add amounts with it (with a decimal
 crate such as `rust_decimal`, or as integer nano-dollars), not with the
 float, when they must match a bill.
+
+## Feedback
+
+Tell Keenable whether a search, fetch, session, monitor or delivery helped.
+Pass a search's or fetch's `id` as the target: `srh_` for a search, `fch_` for
+a fetch, then eight lowercase words, such as
+`srh_pawn-sip-vector-sad-agua-bower-low-kou` (a different value from
+`request_id`). Each search result and each fetched page carries its own `id`
+too, `<response id>.<n>` with `n` its rank (or the place of its URL in the
+fetch) from 1; pass it to label that result:
+
+```rust
+use keenable::{FeedbackOptions, FeedbackResultLabel, FeedbackTarget};
+
+let response = client.search("rust async runtimes this year").await?;
+let target = FeedbackTarget::search(response.id.clone().unwrap_or_default());
+// Label the first result when there is one; an empty search is rated by its id alone.
+let results: Vec<FeedbackResultLabel> = response
+    .results
+    .first()
+    .and_then(|r| r.id.clone())
+    .map(FeedbackResultLabel::negative)
+    .into_iter()
+    .collect();
+let comment = if response.results.is_empty() {
+    "No results."
+} else {
+    "#1 is from 2019; I asked for this year."
+};
+let feedback_id = client
+    .feedback_with(&target, "negative", &FeedbackOptions {
+        results,
+        comment: Some(comment.into()),
+        ..Default::default()
+    })
+    .await?;
+```
+
+`feedback(&target, rating)` (or `feedback_with(&target, rating,
+&FeedbackOptions)`) sends `POST /v1/feedback`, with or without a key, and
+returns the feedback's `fbk_` id.
+
+| Argument | What it is |
+|---|---|
+| `target` | A `FeedbackTarget`: `FeedbackTarget::search` with that search's `srh_` id or `::fetch` with that fetch's `fch_` id (a Time Machine `tmc_` id works for either), `::session` with your session id (send it once, at the end of the task), `::monitor` with a `mon_` id, `::delivery` with a `dlv_` id, or `FeedbackTarget::new(type, id)` for any type |
+| `rating` | `"positive"` or `"negative"` (`feedback_ratings`): did the target, as a whole, give you what you needed |
+| `results` | Up to 100 `FeedbackResultLabel { id, rating }` verdicts on single results, for search, fetch and delivery. `id` is the result's `id`: `SearchResult::id`, `Page::id`, or a delivery result's id; each at most once. Empty is not sent |
+| `comment` | Up to 2,000 characters on what went wrong or right. `None` or `""` is not sent |
+
+A result id names the result as shown (the page at that rank, with the title and snippet Keenable generated), not the URL, so the same page in two searches has two ids. A verdict judges it as shown: was the page relevant at that rank, and were the title and snippet right; say in the comment which part was wrong. A result left out is not judged, never negative. The same body sent again
+within 24 hours returns the first id, so retrying is safe. The API checks every
+value and the SDK sends them as given, including types and ratings it doesn't
+know yet. Organizations with zero data retention cannot send feedback: the API
+answers 403 `feedback_zdr_unsupported` (`Error::Auth`). Never put keys or other
+secrets in `comment`: the API refuses them (`feedback_contains_secret`).
 
 ## Key identity
 
@@ -253,8 +323,20 @@ let content = match client.run_tool_call(&call.name, &call.arguments).await {
 a stable `error` code, the API's own `message`, and, when set, `status`,
 `retryable`, `retry_after_seconds`, `fix` and `request_id`.
 
-`arguments` is the JSON text the model sent, or a `serde_json::Value`. The
-model may set `site`, `exclude_domains`, `published_after`, `objective`,
+
+`arguments` is the JSON text the model sent, or a `serde_json::Value`.
+
+`keenable::anthropic_tools()` returns the same two tools in the Anthropic
+Messages shape (`name`, `description`, `input_schema`) and
+`keenable::gemini_tools()` in the Gemini Interactions shape (`type:
+"function"`, `name`, `description`, `parameters`). Serialize them the same
+way, and pass an Anthropic `tool_use` block's `input` or a Gemini function
+call's `arguments` to `run_tool_call` as a `serde_json::Value`. For Gemini's
+`generateContent`, send `name`, `description` and `parameters` as a function
+declaration, the last as `parametersJsonSchema` (it is JSON Schema, not
+Gemini's `Schema`).
+
+The model may set `site`, `exclude_domains`, `published_after`, `objective`,
 `disable_cards` and `moderation` on search.
 
 On fetch the model sets `urls` (1 to 20) and may set `max_chars` (per page),
@@ -291,7 +373,11 @@ let content = match client
 ## Retries
 
 Connection errors, timeouts, 408, 429 and 5xx are retried, unless the API says
-the error is not retryable. The wait is the API's Retry-After when it sent
+the error is not retryable. Two kinds of error are never retried even when
+marked retryable: a target error other than `target_timeout` (the API has
+already tried the site; a site that is down or answered 429 gains nothing from
+more reads) and a `payment_*` error. The error keeps the API's `retryable`, so
+you can still try again later. The wait is the API's Retry-After when it sent
 one, else exponential backoff from 0.5 s up to 8 s with jitter. A Retry-After
 longer than 60 s (such as the keyless hourly cap) is not waited out: the error
 is returned at once. A redirect is never followed or retried, so the API key
@@ -389,8 +475,8 @@ field; one that breaks a rule returns `Error::Api` with status 400, code
 | Method on `client.monitors()` | What it does |
 |---|---|
 | `create(&LiveCreateParams, key)` / `create_many(&[LiveCreateParams], key)` | Make one monitor / up to 500 at once, all or none |
-| `list(&MonitorListParams)` / `list_all(&MonitorListParams)` | One page of monitors / a `LivePager` over all of them; status `deleted` lists the deleted ones |
-| `get(id)`, `update(id, Map)` | Read; change only the fields in the map (`"schedule"`, `"snippet_max_length"`, ...) |
+| `list(&MonitorListParams)` / `list_all(&MonitorListParams)` | One page of monitors / a `LivePager` over all of them; status `deleted` lists the deleted ones; `activity: true` on `list` (not `list_all`; `get_with` takes it too) adds `list.page_activity` (per monitor: `deliveries_7d`, `last_matches`, `days`) and, on the first page, `list.activity` (the organization's totals) |
+| `get(id)`, `get_with(id, &LiveGetParams)`, `update(id, Map)` | Read (with `activity: true`, `monitor.activity` has the counts over the past seven days and `days`, the last 14 UTC days); change only the fields in the map (`"schedule"`, `"snippet_max_length"`, ...) |
 | `pause(id)`, `resume(id)`, `trigger(id)` | Stop and start deliveries; deliver now |
 | `delete(id)`, `restore(id)` | Delete (the monitor comes back with status `deleted`, `deleted_at` and `restorable_until`); bring it back within 30 days |
 | `update_many(selector, changes)`, `delete_many(selector)` | Change or delete the monitors a selector names: `{"ids": [...]}` or `{"filter": {"status", "name", "metadata"}}` |
@@ -454,7 +540,7 @@ Every call returns `keenable::Error`:
 
 | Variant | When |
 |---|---|
-| `Error::RateLimit` | HTTP 429, rate limit exceeded |
+| `Error::RateLimit` | HTTP 429: your rate limit, or, with `code` `target_rate_limited`, the fetched site's own limit (never retried) |
 | `Error::Auth` | HTTP 401 or 403, key rejected |
 | `Error::InsufficientCredits` | HTTP 402, out of credits |
 | `Error::Api` | Any other non-2xx response |

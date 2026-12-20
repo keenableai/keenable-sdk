@@ -10,7 +10,7 @@ export interface SearchResult {
    */
   snippet: string;
   /**
-   * @deprecated Always empty: the API no longer fills it. Read `snippet`.
+   * @deprecated Always empty: the API no longer sends it. Read `snippet`.
    * Kept for compatibility; see https://docs.keenable.ai/versioning.
    */
   description?: string;
@@ -22,6 +22,18 @@ export interface SearchResult {
   publishedAt?: string;
   /** ISO-8601 timestamp of when Keenable indexed the page, in the same form as `publishedAt`. */
   acquiredAt?: string;
+  /**
+   * This result's id: the search's `id`, a dot and the result's rank from 1,
+   * such as "srh_pawn-sip-vector-sad-agua-bower-low-kou.1". Undefined when
+   * the API sent none.
+   */
+  id?: string;
+  /** The page's `og:image`, when it has one. */
+  image?: string;
+  /** The page's favicon URL, when it has one. */
+  favicon?: string;
+  /** Up to `maxImages` images from the page, when `maxImages` was asked for. */
+  images?: { url: string; alt: string | null }[];
   /** The unmodified JSON object, so new API fields stay reachable. */
   raw: Record<string, unknown>;
 }
@@ -92,6 +104,8 @@ export interface SearchOptions extends RequestOptions {
   acquiredBefore?: string;
   /** Cap the characters of page text returned per result. */
   snippetMaxLength?: number;
+  /** How many images to return per result, 0 to 25; each result's `images` then holds up to that many. */
+  maxImages?: number;
   /** How many results to return, 1 to 50. The API default is 10. */
   maxResults?: number;
   /**
@@ -135,6 +149,17 @@ export interface SearchOptions extends RequestOptions {
    * put the header in the client's `defaultHeaders`.
    */
   sessionId?: string;
+  /**
+   * The exact, versioned ID of the model making the call, such as
+   * `"claude-opus-5-5"`, `"gpt-5.5"`, `"gemini-2.5-pro"` or
+   * `"anthropic/claude-sonnet-4.5"`. Sent as the `X-Keenable-Client-Model`
+   * header, for Keenable's analytics only: it does not change the results or
+   * the price. Printable ASCII; surrounding spaces are dropped and an empty
+   * value is unset. Leave it out if you don't know the exact ID: the API
+   * ignores placeholders and bare family names such as `"unknown"` or
+   * `"claude"`, and still answers.
+   */
+  clientModel?: string;
 }
 
 /** Optional arguments for `fetch()`. The API checks their values. */
@@ -165,6 +190,17 @@ export interface FetchOptions extends RequestOptions {
    * put the header in the client's `defaultHeaders`.
    */
   sessionId?: string;
+  /**
+   * The exact, versioned ID of the model making the call, such as
+   * `"claude-opus-5-5"`, `"gpt-5.5"`, `"gemini-2.5-pro"` or
+   * `"anthropic/claude-sonnet-4.5"`. Sent as the `X-Keenable-Client-Model`
+   * header, for Keenable's analytics only: it does not change the results or
+   * the price. Printable ASCII; surrounding spaces are dropped and an empty
+   * value is unset. Leave it out if you don't know the exact ID: the API
+   * ignores placeholders and bare family names such as `"unknown"` or
+   * `"claude"`, and still answers.
+   */
+  clientModel?: string;
 }
 
 /** Options for rendering results into a prompt block. */
@@ -210,6 +246,9 @@ export interface KeenableOptions {
    *
    * Connection errors, timeouts, 408, 429 and 5xx are retried, unless the API
    * says the error is not retryable (its `retryable` field decides when sent).
+   * A target error other than `target_timeout` and a `payment_*` error are
+   * never retried, even when the API marks them retryable; the error keeps the
+   * API's `retryable`, so you can still try again later yourself.
    * The wait is the API's `Retry-After` when it sent one, else exponential
    * backoff from 0.5 s up to 8 s with jitter. A `Retry-After` longer than 60 s
    * (such as the keyless hourly cap) is not waited out: the error is thrown
@@ -264,6 +303,24 @@ export interface BillingPrice {
    * organization has its own. Only with an API key.
    */
   source?: string;
+  /**
+   * Prices of a search SKU by snippets and data policy. Only with an API key,
+   * and only on a SKU whose price depends on them; empty otherwise. Malformed
+   * entries are skipped.
+   */
+  variants: BillingPriceVariant[];
+}
+
+/** The price of one search for one combination of snippets and data policy. */
+export interface BillingPriceVariant {
+  /** Whether the search returns snippets. */
+  snippets: boolean;
+  /** `"zdr"` when zero data retention applies to the search, else `"standard"`. */
+  dataPolicy: "standard" | "zdr" | (string & {});
+  /** The price of one search in this combination. */
+  unitPrice: Money;
+  /** `"list"` when `unitPrice` is the public list price, `"contract"` otherwise. */
+  source: "list" | "contract" | (string & {});
 }
 
 /** The organization's balance, from `billing()`. */
@@ -310,4 +367,47 @@ export interface Identity {
   /** The API's id for this request. Quote it when reporting a problem. */
   requestId?: string;
   raw: Record<string, unknown>;
+}
+
+/** What `feedback()` rates. The API may add types: any string is sent. */
+export type FeedbackTargetType = "search" | "fetch" | "session" | "monitor" | "delivery";
+
+/** A verdict. The API may add values: any string is sent. */
+export type FeedbackRating = "positive" | "negative";
+
+/**
+ * The search, fetch, session, monitor or delivery being rated. `id` is a
+ * search's `srh_` id or a fetch's `fch_` id (a Time Machine `tmc_` id for
+ * either), your `sessionId`, a monitor's `mon_` id or
+ * a delivery's `dlv_` id.
+ */
+export interface FeedbackTarget {
+  type: FeedbackTargetType | (string & {});
+  id: string;
+}
+
+/**
+ * A verdict on one result, named by its `id`: a search result's or fetched
+ * page's `id` (`<target id>.<n>`) or a delivery result's `id`. It judges the
+ * result as shown: was the page relevant at that rank, and were the title and
+ * snippet right. A result left out is not judged.
+ */
+export interface FeedbackResultLabel {
+  id: string;
+  rating: FeedbackRating | (string & {});
+}
+
+/** Optional arguments to `feedback()`. */
+export interface FeedbackOptions extends RequestOptions {
+  /**
+   * Up to 100 verdicts on single results, for search, fetch and delivery
+   * targets. Each id at most once. Empty is unset.
+   */
+  results?: FeedbackResultLabel[] | null;
+  /**
+   * Up to 2,000 characters on what went wrong or right. Never put keys or
+   * other secrets in it: the API refuses them (`feedback_contains_secret`).
+   * `""` is unset.
+   */
+  comment?: string | null;
 }

@@ -85,7 +85,9 @@ type Options struct {
 	//
 	// Connection errors, timeouts, 408, 429 and 5xx are retried, unless the
 	// API says the error is not retryable (APIError.Retryable decides when
-	// sent). The wait is the API's Retry-After when it sent one, else
+	// sent). A target error other than target_timeout and a payment_* error
+	// are never retried, even when the API marks them retryable; the error
+	// keeps the API's Retryable, so you can still try again later yourself. The wait is the API's Retry-After when it sent one, else
 	// exponential backoff from 0.5s up to 8s with jitter. A Retry-After
 	// longer than 60s is not waited out: the error is returned at once. A
 	// canceled ctx stops the wait.
@@ -185,6 +187,16 @@ type FetchOptions struct {
 	// unset. The API keeps the first 128 characters. To send it on every
 	// call, put the header in Options.Headers.
 	SessionID string
+	// ClientModel is the exact, versioned ID of the model making the call,
+	// such as "claude-opus-5-5", "gpt-5.5", "gemini-2.5-pro" or
+	// "anthropic/claude-sonnet-4.5". It is sent as the
+	// X-Keenable-Client-Model header, replacing one of that name in Headers,
+	// for Keenable's analytics only: it does not change the results or the
+	// price. Printable ASCII only (anything else is an [InvalidRequestError]);
+	// surrounding spaces are dropped, and empty means unset. Leave it empty if
+	// you don't know the exact ID: the API ignores placeholders and bare
+	// family names such as "unknown" or "claude", and still answers.
+	ClientModel string
 }
 
 // body is the POST /v1/fetch request, unset options and empty groups left out.
@@ -222,18 +234,33 @@ func (o *FetchOptions) body(urls []string) map[string]any {
 // FetchOptions.SessionID are sent in.
 const sessionHeader = "X-Keenable-Session-Id"
 
+// clientModelHeader is the header SearchOptions.ClientModel and
+// FetchOptions.ClientModel are sent in.
+const clientModelHeader = "X-Keenable-Client-Model"
+
 // withSessionID returns the call's options with sessionID as the
-// X-Keenable-Session-Id header, replacing one of that name. The value must be
-// printable ASCII (U+0020 to U+007E), the one range every HTTP client sends
-// the same way; surrounding spaces are dropped, as the API drops them, and an
-// empty value is unset.
-func withSessionID(req *RequestOptions, sessionID string) (*RequestOptions, error) {
-	for i := 0; i < len(sessionID); i++ {
-		if sessionID[i] < 0x20 || sessionID[i] > 0x7e {
-			return nil, &InvalidRequestError{msg: fmt.Sprintf("SessionID must be printable ASCII (U+0020 to U+007E), got %q", sessionID)}
+// X-Keenable-Session-Id header and clientModel as the X-Keenable-Client-Model
+// header, each replacing one of that name.
+func withSessionID(req *RequestOptions, sessionID, clientModel string) (*RequestOptions, error) {
+	req, err := withHeaderOption(req, "SessionID", sessionHeader, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	return withHeaderOption(req, "ClientModel", clientModelHeader, clientModel)
+}
+
+// withHeaderOption returns the call's options with given as the header
+// header, replacing one of that name. The value must be printable ASCII
+// (U+0020 to U+007E), the one range every HTTP client sends the same way;
+// surrounding spaces are dropped, as the API drops them, and an empty value
+// is unset.
+func withHeaderOption(req *RequestOptions, option, header, given string) (*RequestOptions, error) {
+	for i := 0; i < len(given); i++ {
+		if given[i] < 0x20 || given[i] > 0x7e {
+			return nil, &InvalidRequestError{msg: fmt.Sprintf("%s must be printable ASCII (U+0020 to U+007E), got %q", option, given)}
 		}
 	}
-	value := strings.Trim(sessionID, " ")
+	value := strings.Trim(given, " ")
 	if value == "" {
 		return req, nil
 	}
@@ -246,23 +273,22 @@ func withSessionID(req *RequestOptions, sessionID string) (*RequestOptions, erro
 		// ASCII case folding only, as HTTP compares names: strings.EqualFold
 		// would also match a Kelvin sign for K, and drop a name checkHeaders
 		// must refuse.
-		if !isSessionHeader(k) {
+		if !asciiEqualFold(k, header) {
 			headers[k] = v
 		}
 	}
-	headers[sessionHeader] = value
+	headers[header] = value
 	out.Headers = headers
 	return &out, nil
 }
 
-// isSessionHeader reports whether name is X-Keenable-Session-Id in any ASCII
-// letter case.
-func isSessionHeader(name string) bool {
-	if len(name) != len(sessionHeader) {
+// asciiEqualFold reports whether name is header in any ASCII letter case.
+func asciiEqualFold(name, header string) bool {
+	if len(name) != len(header) {
 		return false
 	}
 	for i := 0; i < len(name); i++ {
-		a, b := name[i], sessionHeader[i]
+		a, b := name[i], header[i]
 		if 'A' <= a && a <= 'Z' {
 			a += 'a' - 'A'
 		}
@@ -375,7 +401,7 @@ func (c *Client) Search(ctx context.Context, query string, opts *SearchOptions) 
 	}
 	var req *RequestOptions
 	if opts != nil {
-		if req, err = withSessionID(&opts.RequestOptions, opts.SessionID); err != nil {
+		if req, err = withSessionID(&opts.RequestOptions, opts.SessionID, opts.ClientModel); err != nil {
 			return nil, err
 		}
 	}
@@ -398,10 +424,29 @@ func requestID(data map[string]any, header string) string {
 
 // Fetch reads pages as markdown with POST /v1/fetch. Results[i] is for
 // urls[i]: a [Page], with Error set when that URL failed. Internal hosts and
-// private addresses are refused here, before a request is sent.
+// private addresses are refused here, before a request is sent. With several
+// URLs, one that is refused is not sent: it comes back in its place as a
+// failed Page with Status "invalid_url", no ID, and an Error with Code
+// "private_url_not_allowed" (403) for an internal host or private address,
+// else "invalid_parameter" (400). The rest are sent in order, and the
+// response's Status covers every entry. When a URL was held back, the
+// caller's count is checked against the API's limit (20 URLs with a key, 10
+// without) before anything is sent, and a target error the API returns for
+// the whole call (such as a 403 target_blocked) comes back as each sent
+// URL's entry instead of an error. A single URL, or a batch where every URL
+// is refused, returns the [InvalidRequestError]; so does any URL that is
+// empty, has a control character or has a leading or trailing space, and
+// nothing is sent.
 func (c *Client) Fetch(ctx context.Context, urls []string) (*FetchResponse, error) {
 	return c.FetchWithOptions(ctx, urls, nil)
 }
+
+// The API's batch limits, checked here only when a refused URL is held
+// back: the API then sees fewer URLs than the caller passed.
+const (
+	fetchMaxURLs        = 20
+	fetchKeylessMaxURLs = 10
+)
 
 // FetchWithOptions is [Client.Fetch] with the options in [FetchOptions] and
 // per-call settings. opts may be nil.
@@ -412,39 +457,165 @@ func (c *Client) FetchWithOptions(ctx context.Context, urls []string, opts *Fetc
 	if err := requireContext(ctx); err != nil {
 		return nil, err
 	}
-	for _, u := range urls {
-		if err := rejectPrivateFetchTarget(u); err != nil {
-			return nil, err
+	refused, err := refusedFetchTargets(urls)
+	if err != nil {
+		return nil, err
+	}
+	sendURLs := urls
+	if len(refused) > 0 {
+		limit, with := fetchMaxURLs, "with an API key"
+		if c.Keyless() {
+			limit, with = fetchKeylessMaxURLs, "without an API key"
+		}
+		if len(urls) > limit {
+			return nil, &InvalidRequestError{msg: fmt.Sprintf("fetch() takes at most %d URLs per call %s, got %d. Split the batch.", limit, with, len(urls))}
+		}
+		sendURLs = make([]string, 0, len(urls)-len(refused))
+		for i, u := range urls {
+			if refused[i] == nil {
+				sendURLs = append(sendURLs, u)
+			}
 		}
 	}
-	body, err := json.Marshal(opts.body(urls))
+	body, err := json.Marshal(opts.body(sendURLs))
 	if err != nil {
 		return nil, &InvalidRequestError{msg: "could not encode the fetch request: " + err.Error()}
 	}
 	var req *RequestOptions
 	if opts != nil {
-		if req, err = withSessionID(&opts.RequestOptions, opts.SessionID); err != nil {
+		if req, err = withSessionID(&opts.RequestOptions, opts.SessionID, opts.ClientModel); err != nil {
 			return nil, err
 		}
 	}
 	data, id, err := c.do(ctx, http.MethodPost, "fetch", body, nil, req)
 	if err != nil {
+		if len(refused) > 0 {
+			if page, ok := targetErrorPage(err); ok {
+				return mergeTargetError(urls, refused, page), nil
+			}
+		}
 		return nil, err
 	}
-	resp := &FetchResponse{RequestID: requestID(data, id), Raw: data}
+	resp := &FetchResponse{RequestID: requestID(data, id), ID: stringField(data, "id"), Status: asString(data["status"]), Raw: data}
 	entries, _ := data["results"].([]any)
-	for i, entry := range entries {
-		obj, ok := entry.(map[string]any)
-		if !ok {
+	if len(refused) == 0 {
+		for i, entry := range entries {
+			if obj, ok := entry.(map[string]any); ok {
+				fallback := ""
+				if i < len(urls) {
+					fallback = urls[i]
+				}
+				resp.Results = append(resp.Results, *pageFromJSON(obj, fallback))
+			}
+		}
+		return resp, nil
+	}
+	objects := make([]map[string]any, 0, len(entries))
+	for _, entry := range entries {
+		if obj, ok := entry.(map[string]any); ok {
+			objects = append(objects, obj)
+		}
+	}
+	if _, isList := data["results"].([]any); !isList || len(entries) != len(sendURLs) || len(objects) != len(entries) {
+		return nil, &APIError{
+			StatusCode: http.StatusOK,
+			RequestID:  resp.RequestID,
+			code:       CodeAPI,
+			msg:        fmt.Sprintf("Unexpected response from the Keenable API: %d URLs were sent but the results are not %d objects. Retry the request. If it keeps failing, confirm KEENABLE_API_URL.", len(sendURLs), len(sendURLs)),
+		}
+	}
+	next := 0
+	failed := 0
+	for i, u := range urls {
+		if refusal := refused[i]; refusal != nil {
+			resp.Results = append(resp.Results, refusal.page(u))
+			failed++
 			continue
 		}
-		asked := ""
-		if i < len(urls) {
-			asked = urls[i]
+		obj := objects[next]
+		next++
+		if pageFailed(obj) {
+			failed++
 		}
-		resp.Results = append(resp.Results, *pageFromJSON(obj, asked))
+		resp.Results = append(resp.Results, *pageFromJSON(obj, u))
 	}
+	resp.Status = batchStatus(failed, len(urls))
 	return resp, nil
+}
+
+// noContentCodes are the codes the API reads as a page with no content.
+var noContentCodes = map[string]struct{}{
+	"page_not_found":        {},
+	"target_blocked":        {},
+	"target_paywalled":      {},
+	"target_wrong_page":     {},
+	"content_not_extracted": {},
+	"target_http_error":     {},
+	"not_stored":            {},
+}
+
+// targetErrorPage is a Page-shaped copy of an error the API returned for
+// the whole call when it is about the fetched sites (type target_error),
+// not about the request.
+func targetErrorPage(err error) (Page, bool) {
+	var api *APIError
+	if !errors.As(err, &api) || api.Type != TypeTargetError {
+		return Page{}, false
+	}
+	status := "failed"
+	if _, ok := noContentCodes[api.APICode]; ok {
+		status = "no_content"
+	}
+	return Page{Status: status, Error: &FetchError{
+		Status:    api.StatusCode,
+		Error:     api.Title,
+		Code:      api.APICode,
+		Type:      api.Type,
+		Message:   api.Body,
+		Fix:       api.Fix,
+		Retryable: api.Retryable,
+	}}, true
+}
+
+// mergeTargetError gives every sent URL the API's target error and every
+// refused URL its own entry. No page was read, so the call failed.
+func mergeTargetError(urls []string, refused map[int]*fetchRefusal, sent Page) *FetchResponse {
+	resp := &FetchResponse{Status: "failed"}
+	for i, u := range urls {
+		if refusal := refused[i]; refusal != nil {
+			resp.Results = append(resp.Results, refusal.page(u))
+			continue
+		}
+		page := sent
+		page.URL = u
+		e := *sent.Error
+		page.Error = &e
+		resp.Results = append(resp.Results, page)
+	}
+	return resp
+}
+
+// pageFailed is the rule every SDK uses on an entry the API sent: an error
+// object, or a status other than "ok", is a failure; an entry with neither
+// (an older server) is a page.
+func pageFailed(entry map[string]any) bool {
+	if _, ok := entry["error"].(map[string]any); ok {
+		return true
+	}
+	status, ok := entry["status"].(string)
+	return ok && status != "ok"
+}
+
+// batchStatus is "ok" when no entry failed, "failed" when every entry did and
+// "partial" otherwise.
+func batchStatus(failed, total int) string {
+	switch {
+	case failed == 0:
+		return "ok"
+	case failed == total:
+		return "failed"
+	}
+	return "partial"
 }
 
 func requireClient(c *Client) error {
@@ -485,16 +656,33 @@ func backoff(retry int, jitter float64) time.Duration {
 	return time.Duration(float64(d) * (1 - 0.25*jitter))
 }
 
+// neverRetried reports an error the SDK does not retry, even when the API
+// marks it retryable. A target error other than target_timeout: the API has
+// already tried the site, and a site that is down or answered 429 gains
+// nothing from more reads. A payment_* error: this SDK cannot pay, and an
+// x402 payment may already have settled. The error keeps the API's Retryable.
+func neverRetried(api *APIError) bool {
+	if strings.HasPrefix(api.APICode, "payment_") {
+		return true
+	}
+	return api.Type == TypeTargetError && api.APICode != "target_timeout"
+}
+
 // retryDelay is how long to wait before retrying after err, and false when it
-// should not be retried. The API's Retryable decides when it sent one;
-// otherwise 408, 429 and 5xx are retried, and so are network failures and
-// timeouts. A Retry-After over a minute is not waited out.
+// should not be retried. A target error other than target_timeout and a
+// payment_* error never are (neverRetried). Otherwise the API's Retryable
+// decides when it sent one; else 408, 429 and 5xx are retried, and so are
+// network failures and timeouts. A Retry-After over a minute is not waited
+// out.
 func retryDelay(err error, retry int, jitter float64) (time.Duration, bool) {
 	if !isRetryable(err) {
 		return 0, false
 	}
 	var api *APIError
 	if errors.As(err, &api) {
+		if neverRetried(api) {
+			return 0, false
+		}
 		if api.retryAfterSet {
 			if api.RetryAfter > maxRetryAfterWait {
 				return 0, false
@@ -922,25 +1110,83 @@ var blockedHosts = map[string]struct{}{
 	"metadata.google.internal": {},
 }
 
+// fetchRefusal is why one URL of a batch was not sent. private marks the
+// internal-host and private-address rules, which the API answers with
+// private_url_not_allowed; the others are invalid_parameter.
+type fetchRefusal struct {
+	err     *InvalidRequestError
+	private bool
+}
+
+// page is the failed entry for a URL that was not sent, built from the
+// backend catalog's entry for the refusal.
+func (r *fetchRefusal) page(u string) Page {
+	no := false
+	e := &FetchError{Status: 400, Error: "Invalid parameter", Code: "invalid_parameter", Type: "invalid_request_error", Message: r.err.msg, Retryable: &no}
+	if r.private {
+		e.Status, e.Error, e.Code, e.Type = 403, "Forbidden", "private_url_not_allowed", "permission_error"
+	}
+	return Page{URL: u, Status: "invalid_url", Error: e}
+}
+
+// refusedFetchTargets maps the index of each refused URL to its refusal.
+// It returns an error, and the caller sends nothing, when a URL is malformed
+// (empty, a control character, a leading or trailing space), and when every
+// URL is refused (the first refusal), a single URL included.
+func refusedFetchTargets(urls []string) (map[int]*fetchRefusal, error) {
+	for _, u := range urls {
+		if malformedFetchURL(u) {
+			return nil, rejectPrivateFetchTarget(u)
+		}
+	}
+	refused := map[int]*fetchRefusal{}
+	for i, u := range urls {
+		if refusal := checkFetchTarget(u); refusal != nil {
+			refused[i] = refusal
+		}
+	}
+	if len(refused) == 0 {
+		return nil, nil
+	}
+	if len(refused) == len(urls) {
+		return nil, refused[0].err
+	}
+	return refused, nil
+}
+
+// malformedFetchURL is rule 1: an empty string, a control character, or a
+// leading or trailing space.
+func malformedFetchURL(raw string) bool {
+	return raw == "" || strings.ContainsFunc(raw, func(r rune) bool { return r < 0x20 || r == 0x7f }) || strings.Trim(raw, " ") != raw
+}
+
 // rejectPrivateFetchTarget refuses obviously internal fetch targets before a
 // request leaves the process. The API enforces this too. Stopping here keeps
 // an internal hostname out of an outbound request. The rules are the same in
 // every SDK: scripts/conformance/README.md.
 func rejectPrivateFetchTarget(raw string) error {
+	if refusal := checkFetchTarget(raw); refusal != nil {
+		return refusal.err
+	}
+	return nil
+}
+
+// checkFetchTarget is the refusal for raw, or nil when it may be sent.
+func checkFetchTarget(raw string) *fetchRefusal {
 	notHTTP := &InvalidRequestError{msg: fmt.Sprintf("fetch() needs an http(s) URL, got %q. Use an https URL on the public internet.", raw)}
 	// Parsers disagree on what control characters and surrounding spaces
 	// mean (WHATWG deletes a tab, Go refuses it), so none is accepted.
 	if strings.ContainsFunc(raw, func(r rune) bool { return r < 0x20 || r == 0x7f }) || strings.Trim(raw, " ") != raw {
-		return notHTTP
+		return &fetchRefusal{err: notHTTP}
 	}
 	// Exactly "scheme://": a WHATWG parser reads https:host, https:/host and
 	// https:///host all as https://host/, which Go reads as hostless.
 	sep := strings.Index(raw, "://")
 	if sep < 0 {
-		return notHTTP
+		return &fetchRefusal{err: notHTTP}
 	}
 	if scheme := raw[:sep]; !strings.EqualFold(scheme, "http") && !strings.EqualFold(scheme, "https") {
-		return notHTTP
+		return &fetchRefusal{err: notHTTP}
 	}
 	authority := raw[sep+3:]
 	if end := strings.IndexAny(authority, "/?#"); end >= 0 {
@@ -949,22 +1195,22 @@ func rejectPrivateFetchTarget(raw string) error {
 	// A WHATWG parser reads a backslash as a slash and Go does not, so they
 	// would disagree on the host.
 	if strings.Contains(authority, `\`) {
-		return &InvalidRequestError{msg: fmt.Sprintf("fetch() URL has a backslash in its host: %q. Pass an https URL with a public host.", raw)}
+		return &fetchRefusal{err: &InvalidRequestError{msg: fmt.Sprintf("fetch() URL has a backslash in its host: %q. Pass an https URL with a public host.", raw)}}
 	}
 	u, err := url.Parse(raw)
 	if err != nil {
-		return notHTTP
+		return &fetchRefusal{err: notHTTP}
 	}
 	folded := foldHost(u.Hostname())
 	if hasEmptyLabel(folded) {
-		return &InvalidRequestError{msg: fmt.Sprintf("fetch() URL has an empty label in its host (two dots in a row, or a leading dot): %q. Pass an https URL with a public host.", raw)}
+		return &fetchRefusal{err: &InvalidRequestError{msg: fmt.Sprintf("fetch() URL has an empty label in its host (two dots in a row, or a leading dot): %q. Pass an https URL with a public host.", raw)}}
 	}
 	host := fetchHost(u.Hostname())
 	if host == "" {
-		return &InvalidRequestError{msg: fmt.Sprintf("fetch() URL has no host: %q. Pass an https URL with a public host.", raw)}
+		return &fetchRefusal{err: &InvalidRequestError{msg: fmt.Sprintf("fetch() URL has no host: %q. Pass an https URL with a public host.", raw)}}
 	}
 	if _, blocked := blockedHosts[host]; blocked || strings.HasSuffix(host, ".localhost") {
-		return &InvalidRequestError{msg: fmt.Sprintf("refusing to fetch internal host %q. Pass a public http(s) URL.", host)}
+		return &fetchRefusal{err: &InvalidRequestError{msg: fmt.Sprintf("refusing to fetch internal host %q. Pass a public http(s) URL.", host)}, private: true}
 	}
 	addr, err := netip.ParseAddr(host)
 	if err != nil {
@@ -974,7 +1220,7 @@ func rejectPrivateFetchTarget(raw string) error {
 		}
 	}
 	if isNonPublic(addr) {
-		return &InvalidRequestError{msg: fmt.Sprintf("refusing to fetch private address %q. Pass a public http(s) URL.", host)}
+		return &fetchRefusal{err: &InvalidRequestError{msg: fmt.Sprintf("refusing to fetch private address %q. Pass a public http(s) URL.", host)}, private: true}
 	}
 	return nil
 }

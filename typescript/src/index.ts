@@ -36,12 +36,32 @@ export {
   WebhookVerificationError,
 } from "./errors.js";
 export type { KeenableAPIErrorDetails, KeenableErrorType, RateLimitInfo } from "./errors.js";
-export { FETCH_TOOL, SEARCH_TOOL, TOOLS, runToolCall, toolErrorResult } from "./tools.js";
-export type { ToolCallOptions, ToolDefinition } from "./tools.js";
+export {
+  ANTHROPIC_TOOLS,
+  FETCH_TOOL,
+  GEMINI_TOOLS,
+  SEARCH_TOOL,
+  TOOLS,
+  runToolCall,
+  toolErrorResult,
+} from "./tools.js";
+export type {
+  AnthropicToolDefinition,
+  GeminiToolDefinition,
+  ToolCallOptions,
+  ToolDefinition,
+  ToolInputSchema,
+} from "./tools.js";
 export type {
   Billing,
   BillingAccount,
   BillingPrice,
+  FeedbackOptions,
+  FeedbackRating,
+  FeedbackResultLabel,
+  FeedbackTarget,
+  FeedbackTargetType,
+  BillingPriceVariant,
   Identity,
   Money,
   KeenableOptions,
