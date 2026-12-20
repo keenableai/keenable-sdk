@@ -29,6 +29,8 @@ interface Case {
   body: Record<string, unknown>;
   expect: {
     kind: "auth" | "rate_limit" | "insufficient_credits" | "api";
+    code: string | null;
+    type: string | null;
     retryable: boolean | null;
     retry_after_seconds: number | null;
   };
@@ -129,8 +131,14 @@ const inBackoff = (wait: number | undefined, retry: number) => {
 describe("the retry decision for every code the API documents", () => {
   it.each(CASES.map((c) => [c.name, c] as const))("%s", async (_name, c) => {
     const outcome = await run([res(c.status, c.body, c.headers), ok()], { maxRetries: 1 });
+    const code = c.expect.code ?? "";
+    // Never retried, whatever the API says (conformance rule).
+    const neverRetried =
+      code.startsWith("payment_") ||
+      (c.expect.type === "target_error" && code !== "target_timeout");
     const retryable =
-      c.expect.retryable ?? (c.status === 408 || c.status === 429 || c.status >= 500);
+      !neverRetried &&
+      (c.expect.retryable ?? (c.status === 408 || c.status === 429 || c.status >= 500));
     const after = c.expect.retry_after_seconds;
 
     if (!retryable || (after !== null && after > 60)) {

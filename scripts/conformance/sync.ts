@@ -101,6 +101,9 @@ function retries(): Obj[] {
   return (load("retry.json").cases as Obj[]).map((item) => {
     const name = item.name as string;
     if (item.retried === false && typeof item.kind !== "string") fail(`retry ${name}: needs a kind`);
+    if ("error_retryable" in item && (item.retried !== false || item.kind === "redirect")) {
+      fail(`retry ${name}: error_retryable needs an API error that was not retried`);
+    }
     return {
       name,
       status: item.status as number,
@@ -110,6 +113,7 @@ function retries(): Obj[] {
       retried: item.retried as boolean,
       wait: (item.wait as Json) ?? null,
       kind: (item.kind as string | undefined) ?? null,
+      error_retryable: (item.error_retryable as boolean | null | undefined) ?? null,
     };
   });
 }
