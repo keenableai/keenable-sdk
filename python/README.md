@@ -506,7 +506,7 @@ that names the rule.
 | `pause(id)`, `resume(id)`, `trigger(id)` | Stop and start deliveries; deliver now |
 | `delete(id)`, `restore(id)` | Delete (the monitor comes back with `status == "deleted"`, `deleted_at` and `restorable_until`); bring it back within 30 days |
 | `update_many(selector, changes)`, `delete_many(selector)` | Change or delete the monitors a selector names: `{"ids": [...]}` or `{"filter": {"status", "name", "metadata"}}` |
-| `deliveries(id, *, after)` | The deliveries after `after`, oldest first |
+| `deliveries(id, *, after, before, order, limit)` | The deliveries of the last 10 days after `after`, oldest first; with `order="desc"`, newest first, before `before` |
 | `delivery_page(id, delivery_id, cursor)` | The next results of one delivery |
 
 `AsyncKeenable().monitors` has the same methods, awaitable (`list_all` is an

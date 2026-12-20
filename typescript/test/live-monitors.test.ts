@@ -490,3 +490,22 @@ it("listAll follows the cursor and yields only monitors", async () => {
   expect(new URL(urls[1]!).searchParams.get("cursor")).toBe("c1");
   for (const u of urls) expect(new URL(u).searchParams.has("activity")).toBe(false);
 });
+
+it("sends order and before on the deliveries list, and nothing when not given", async () => {
+  const urls: string[] = [];
+  const client = new Keenable({
+    apiKey: "test",
+    fetch: async (url) => {
+      urls.push(String(url));
+      return Response.json({ data: [], has_more: false });
+    },
+  });
+  await client.monitors.deliveries("m", { order: "desc", before: "dlv_42", limit: 5 });
+  await client.monitors.deliveries("m");
+  const first = new URL(urls[0]!);
+  expect(first.pathname).toBe("/v2/monitors/m/deliveries");
+  expect(Object.fromEntries(first.searchParams)).toEqual({ order: "desc", before: "dlv_42", limit: "5" });
+  expect(new URL(urls[1]!).search).toBe("");
+  // @ts-expect-error order is "asc" or "desc"
+  await client.monitors.deliveries("m", { order: "newest" });
+});

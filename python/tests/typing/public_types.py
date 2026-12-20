@@ -37,6 +37,9 @@ def pages_keep_their_item_type(client: Keenable) -> None:
     page: ListPage[LiveMonitor] = client.monitors.list()
     print(page)
     assert_type(client.monitors.deliveries("m"), ListPage[LiveDelivery])
+    newest = client.monitors.deliveries("m", order="desc", before="dlv_9")
+    assert_type(newest, ListPage[LiveDelivery])
+    client.monitors.deliveries("m", order="newest")  # type: ignore[arg-type]
     assert_type(client.monitors_v1.list(), MonitorList)
     assert_type(client.monitors_v1.deliveries("m"), DeliveryList)
 

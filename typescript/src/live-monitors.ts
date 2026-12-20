@@ -4,6 +4,20 @@ import { objects, toMoney } from "./internal.js";
 import { newKey, segment, type MonitorCall, type Send } from "./monitors.js";
 
 export type LiveImportance = "regular" | "notable" | "major";
+
+/** The order of `deliveries()`: `"asc"` oldest first, `"desc"` newest first. */
+export type LiveDeliveryOrder = "asc" | "desc";
+
+/** The query of `deliveries()`. */
+export interface LiveDeliveriesParams {
+  /** With `order: "asc"` (the default): the id of the last delivery you got, such as `dlv_42`. */
+  after?: string;
+  /** With `order: "desc"`: the id of the last delivery you got; the page lists older ones. */
+  before?: string;
+  /** `"asc"` (the default) lists oldest first, `"desc"` newest first. */
+  order?: LiveDeliveryOrder;
+  limit?: number;
+}
 export type LiveEvent =
   | "monitor.delivered"
   | "monitor.created"
@@ -467,13 +481,21 @@ export class LiveMonitors {
   async delete(id: string, options: RequestOptions = {}): Promise<LiveMonitor> {
     return this.call("DELETE", path(id), options);
   }
+  /**
+   * A monitor's deliveries of the last 10 days. By default (`order: "asc"`)
+   * oldest first: page with `after`, the id of the last delivery you got.
+   * With `order: "desc"` newest first: page with `before`. The API refuses
+   * `after` with `"desc"` and `before` without it (`400 invalid_request`).
+   */
   async deliveries(
     id: string,
-    params: RequestOptions & { after?: string; limit?: number } = {},
+    params: RequestOptions & LiveDeliveriesParams = {},
   ): Promise<LivePage<LiveDelivery>> {
-    const { after, limit, ...options } = params;
+    const { after, before, order, limit, ...options } = params;
     const q: Record<string, string> = {};
     if (after !== undefined) q.after = after;
+    if (before !== undefined) q.before = before;
+    if (order !== undefined) q.order = order;
     if (limit !== undefined) q.limit = String(limit);
     return livePage(
       await this.wire("GET", path(id, "/deliveries"), options, undefined, q),

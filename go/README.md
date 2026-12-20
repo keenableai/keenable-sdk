@@ -547,7 +547,7 @@ and a message that names the rule.
 | `Pause`, `Resume`, `Trigger` (`ctx, id, *RequestOptions`) | Stop and start deliveries; deliver now |
 | `Delete`, `Restore` (`ctx, id, *RequestOptions`) | Delete (the monitor comes back with `Status == "deleted"`, `DeletedAt` and `RestorableUntil`); bring it back within 30 days |
 | `UpdateMany(ctx, LiveBulkSelector, map[string]any, *RequestOptions)`, `DeleteMany(ctx, LiveBulkSelector, *RequestOptions)` | Change or delete the monitors a selector names: `IDs` or `Filter` (`status`, `name`, `metadata`) |
-| `Deliveries(ctx, id, *LiveDeliveryParams)` | The deliveries after `After`, oldest first |
+| `Deliveries(ctx, id, *LiveDeliveryParams)` | The deliveries of the last 10 days after `After`, oldest first; with `Order: "desc"`, newest first, before `Before` |
 | `DeliveryPage(ctx, id, deliveryID, cursor, *RequestOptions)` | The next results of one delivery |
 
 Reads, and `Create` and `CreateMany`, are retried like a search: the creates

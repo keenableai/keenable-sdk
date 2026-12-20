@@ -498,7 +498,7 @@ status 400, `code === "invalid_request"` and a message that names the rule.
 | `pause(id)`, `resume(id)`, `trigger(id)` | Stop and start deliveries; deliver now |
 | `delete(id)`, `restore(id)` | Delete (the monitor comes back with `status: "deleted"`, `deletedAt` and `restorableUntil`); bring it back within 30 days |
 | `updateMany(selector, changes)`, `deleteMany(selector)` | Change or delete the monitors a selector names: `{ ids }` or `{ filter: { status, name, metadata } }` |
-| `deliveries(id, { after })` | The deliveries after `after`, oldest first |
+| `deliveries(id, { after, before, order, limit })` | The deliveries of the last 10 days after `after`, oldest first; with `order: "desc"`, newest first, before `before` |
 | `deliveryPage(id, deliveryId, cursor)` | The next results of one delivery |
 
 Every call also takes `signal`, `timeoutMs`, `maxRetries` and `headers`. Reads,

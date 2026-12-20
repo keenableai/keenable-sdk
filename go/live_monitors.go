@@ -349,11 +349,19 @@ type LiveDelivery struct {
 	WebhookStatusCode *int         `json:"webhook_status_code"`
 }
 
-// LiveDeliveryParams reads the deliveries after After, a delivery ID such as
-// "dlv_123".
+// LiveDeliveryParams lists a monitor's deliveries of the last 10 days. By
+// default (Order "" or "asc") oldest first: page with After, the ID of the
+// last delivery you got, such as "dlv_123". With Order "desc" newest first:
+// page with Before. The API refuses After with "desc" and Before without it
+// (400 invalid_request).
 type LiveDeliveryParams struct {
 	RequestOptions
 	After string
+	// Before is, with Order "desc", the ID of the last delivery you got; the
+	// page lists the deliveries older than it.
+	Before string
+	// Order is "asc" (oldest first, the default) or "desc" (newest first).
+	Order string
 	Limit int
 }
 
@@ -502,6 +510,12 @@ func (m *LiveMonitorsService) Deliveries(ctx context.Context, id string, p *Live
 	q := url.Values{}
 	if p.After != "" {
 		q.Set("after", p.After)
+	}
+	if p.Before != "" {
+		q.Set("before", p.Before)
+	}
+	if p.Order != "" {
+		q.Set("order", p.Order)
 	}
 	if p.Limit != 0 {
 		q.Set("limit", strconv.Itoa(p.Limit))

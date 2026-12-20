@@ -334,6 +334,45 @@ pub struct LiveGetParams {
     pub activity: bool,
 }
 
+/// The order of [`LiveMonitors::deliveries_with`].
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum LiveDeliveryOrder {
+    /// Oldest first, paged with `after` (the API's default).
+    #[default]
+    Asc,
+    /// Newest first, paged with `before`.
+    Desc,
+}
+
+impl LiveDeliveryOrder {
+    /// The query value: `"asc"` or `"desc"`.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Asc => "asc",
+            Self::Desc => "desc",
+        }
+    }
+}
+
+/// The arguments to [`LiveMonitors::deliveries_with`]: a monitor's
+/// deliveries of the last 10 days. Oldest first by default, paged with
+/// `after`, the ID of the last delivery you got; with
+/// [`LiveDeliveryOrder::Desc`] newest first, paged with `before`. The API
+/// refuses `after` with `Desc` and `before` without it (400
+/// `invalid_request`).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct LiveDeliveriesParams {
+    /// The ID of the last delivery you got, such as `dlv_42`, oldest first.
+    pub after: Option<String>,
+    /// With [`LiveDeliveryOrder::Desc`]: the ID of the last delivery you got;
+    /// the page lists the deliveries older than it.
+    pub before: Option<String>,
+    /// `None` sends no order: oldest first.
+    pub order: Option<LiveDeliveryOrder>,
+    /// The most deliveries in one page.
+    pub limit: Option<u32>,
+}
+
 /// A v2 monitor returned by the API.
 #[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct LiveMonitor {
@@ -585,18 +624,40 @@ impl<'a> LiveMonitors<'a> {
         call.body = Some(Value::Object(fields));
         self.0.send_version(call, "v2").await
     }
-    /// Read deliveries after the last processed ID, such as `dlv_123`.
+    /// Read deliveries after the last processed ID, such as `dlv_123`,
+    /// oldest first. [`LiveMonitors::deliveries_with`] also reads them
+    /// newest first.
     pub async fn deliveries(
         &self,
         id: &str,
         after: Option<&str>,
         limit: Option<u32>,
     ) -> Result<List<LiveDelivery>> {
+        let p = LiveDeliveriesParams {
+            after: after.map(str::to_owned),
+            limit,
+            ..LiveDeliveriesParams::default()
+        };
+        self.deliveries_with(id, &p).await
+    }
+    /// [`LiveMonitors::deliveries`] with the options in
+    /// [`LiveDeliveriesParams`], such as newest first.
+    pub async fn deliveries_with(
+        &self,
+        id: &str,
+        p: &LiveDeliveriesParams,
+    ) -> Result<List<LiveDelivery>> {
         let mut call = Call::new(Method::GET, monitor_path(id, &["deliveries"])?, true);
-        if let Some(s) = after {
-            call.query.push(("after".into(), s.into()));
+        if let Some(s) = &p.after {
+            call.query.push(("after".into(), s.clone()));
         }
-        if let Some(n) = limit {
+        if let Some(s) = &p.before {
+            call.query.push(("before".into(), s.clone()));
+        }
+        if let Some(o) = p.order {
+            call.query.push(("order".into(), o.as_str().into()));
+        }
+        if let Some(n) = p.limit {
             call.query.push(("limit".into(), n.to_string()));
         }
         call.check = Some(page_rows);

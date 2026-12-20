@@ -466,6 +466,42 @@ def test_deliveries_accept_an_empty_page():
     assert page.data == [] and page.has_more is False
 
 
+def test_deliveries_send_order_and_before():
+    calls = []
+
+    def handle(req):
+        calls.append(req)
+        return httpx.Response(200, json={"data": [], "has_more": False})
+
+    with httpx.Client(transport=httpx.MockTransport(handle)) as hc:
+        monitors = Keenable(api_key="test", client=hc).monitors
+        monitors.deliveries("m", order="desc", before="dlv_42", limit=5)
+        monitors.deliveries("m")
+    assert dict(calls[0].url.params) == {
+        "order": "desc",
+        "before": "dlv_42",
+        "limit": "5",
+    }
+    assert calls[0].url.path == "/v2/monitors/m/deliveries"
+    assert dict(calls[1].url.params) == {}
+
+
+def test_async_deliveries_send_order_and_before():
+    calls = []
+
+    async def run():
+        def handle(req):
+            calls.append(req)
+            return httpx.Response(200, json={"data": [], "has_more": False})
+
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handle)) as hc:
+            monitors = AsyncKeenable(api_key="test", client=hc).monitors
+            await monitors.deliveries("m", order="asc", after="dlv_7")
+
+    asyncio.run(run())
+    assert dict(calls[0].url.params) == {"order": "asc", "after": "dlv_7"}
+
+
 @pytest.mark.parametrize(
     "body",
     [{"has_more": True}, {"data": None, "has_more": True}, {"data": {"id": "m"}}],

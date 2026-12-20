@@ -507,6 +507,24 @@ func TestLiveDeliveryCursorAndRestore(t *testing.T) {
 	}
 }
 
+func TestLiveDeliveriesSendOrderAndBefore(t *testing.T) {
+	empty := mreply{200, map[string]any{"data": []any{}, "has_more": false}}
+	c, seen := monitorServer(t, "key", empty, empty)
+	if _, err := c.Monitors.Deliveries(context.Background(), "m", &keenable.LiveDeliveryParams{Order: "desc", Before: "dlv_42", Limit: 5}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Monitors.Deliveries(context.Background(), "m", nil); err != nil {
+		t.Fatal(err)
+	}
+	got := (*seen)[0].Query
+	if (*seen)[0].Path != "/v2/monitors/m/deliveries" || got.Get("order") != "desc" || got.Get("before") != "dlv_42" || got.Get("limit") != "5" || got.Has("after") || len(got) != 3 {
+		t.Fatalf("query %v", got)
+	}
+	if len((*seen)[1].Query) != 0 {
+		t.Fatalf("default query %v", (*seen)[1].Query)
+	}
+}
+
 func TestLiveDeliveriesRefuseAPageWithoutADataList(t *testing.T) {
 	for _, body := range []map[string]any{{"has_more": true}, {"data": nil, "has_more": true}, {"data": map[string]any{"id": "dlv_1"}}} {
 		c, _ := monitorServer(t, "key", mreply{200, body})
