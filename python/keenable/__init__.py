@@ -33,6 +33,9 @@ from .feedback import (
     FeedbackTargetType,
 )
 from .live_monitors import (
+    Activity as LiveActivity,
+)
+from .live_monitors import (
     AsyncMonitors as AsyncLiveMonitors,
 )
 from .live_monitors import (
@@ -40,6 +43,9 @@ from .live_monitors import (
 )
 from .live_monitors import (
     BulkUpdateResult as LiveBulkUpdateResult,
+)
+from .live_monitors import (
+    Day as LiveDay,
 )
 from .live_monitors import (
     Delivery as LiveDelivery,
@@ -54,7 +60,13 @@ from .live_monitors import (
     MonitorFields as LiveMonitorFields,
 )
 from .live_monitors import (
+    MonitorList as LiveMonitorList,
+)
+from .live_monitors import (
     Monitors as LiveMonitors,
+)
+from .live_monitors import (
+    PageActivity as LivePageActivity,
 )
 from .live_monitors import (
     Result as LiveResult,
@@ -87,6 +99,7 @@ from .models import (
     BillingAccount,
     BillingBalance,
     BillingPrice,
+    BillingPriceVariant,
     FetchError,
     FetchResponse,
     Identity,
@@ -138,6 +151,7 @@ from .tools import (
     ToolInputSchema,
     arun_tool_call,
     run_tool_call,
+    tool_error_result,
 )
 from .webhooks import (
     DEFAULT_WEBHOOK_TOLERANCE,
@@ -155,6 +169,7 @@ __all__ = [
     "BillingAccount",
     "BillingBalance",
     "BillingPrice",
+    "BillingPriceVariant",
     "BulkResult",
     "DEFAULT_BASE_URL",
     "DEFAULT_CONTEXT_MAX_CHARS",
@@ -186,6 +201,10 @@ __all__ = [
     "KeenableTimeoutError",
     "ListPage",
     "AsyncLiveMonitors",
+    "LiveActivity",
+    "LiveDay",
+    "LiveMonitorList",
+    "LivePageActivity",
     "LiveBulkDeleteResult",
     "LiveBulkUpdateResult",
     "LiveDelivery",
@@ -240,6 +259,7 @@ __all__ = [
     "WebhookVerificationError",
     "arun_tool_call",
     "run_tool_call",
+    "tool_error_result",
     "verify_webhook",
     "__version__",
 ]

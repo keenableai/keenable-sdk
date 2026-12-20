@@ -17,6 +17,7 @@ import {
   KeenableRateLimitError,
   KeenableTimeoutError,
   runToolCall,
+  toolErrorResult,
   verifyWebhook,
   WebhookVerificationError,
 } from "../src/index.js";
@@ -26,6 +27,7 @@ import type {
   FeedbackTarget,
   Identity,
   KeenableOptions,
+  FetchError,
   FetchResponse,
   Money,
   SearchOptions,
@@ -62,6 +64,27 @@ interface HeaderOptionCase {
 
 interface Fixture {
   fetch_url: { name: string; url: string; allowed: boolean; param: string | null }[];
+  fetch_batch: {
+    name: string;
+    urls: Json[];
+    key: boolean;
+    sent: string[] | null;
+    reply_status: number;
+    server: Json;
+    skip?: Record<string, string>;
+    expect: {
+      error: string | null;
+      status: string | null;
+      results:
+        | {
+            url: string;
+            status: string | null;
+            id: string | null;
+            error: Record<string, Json> | null;
+          }[]
+        | null;
+    };
+  }[];
   base_url: { name: string; base_url: string; valid: boolean; param: string | null }[];
   retry_after: { now: string; cases: { name: string; value: string; seconds: number | null }[] };
   retry: (Reply & {
@@ -70,6 +93,7 @@ interface Fixture {
     retried: boolean;
     wait: number | "backoff" | null;
     kind: string | null;
+    error_retryable: boolean | null;
   })[];
   errors: (Reply & { name: string; expect: Record<string, Json> })[];
   responses: (Reply & {
@@ -123,6 +147,34 @@ interface Fixture {
   session_id: HeaderOptionCase[];
   client_model: HeaderOptionCase[];
   tool_call: { name: string; arguments: string; sent: Json; invalid: boolean }[];
+  tool_fetch: {
+    name: string;
+    urls: string[];
+    refuse: string[];
+    results: Json[];
+    sent: string[] | null;
+    blocks: string[];
+    invalid: boolean;
+  }[];
+  tool_error: {
+    name: string;
+    status: number | null;
+    headers: Record<string, string>;
+    json: string | null;
+    tool: string;
+    arguments: string;
+    expect: Record<string, Json>;
+  }[];
+  tool_search: {
+    name: string;
+    arguments: string;
+    query: string;
+    policy: boolean;
+    refuse: string[];
+    asked: string[];
+    invalid: boolean;
+  }[];
+  search_reply: string;
   deadline: {
     slack: number;
     cases: {
@@ -264,6 +316,53 @@ function expectInvalid(error: unknown, param: string | null): void {
   expect((error as KeenableInvalidRequestError).param ?? null).toBe(param);
 }
 
+describe("fetch batches", () => {
+  const ERROR_KEYS: Record<string, keyof FetchError> = {
+    status: "status",
+    code: "code",
+    type: "type",
+    retryable: "retryable",
+  };
+  const cases = FIXTURE.fetch_batch.filter((c) => !("typescript" in (c.skip ?? {})));
+  it.each(cases.map((c) => [c.name, c] as const))("%s", async (_name, c) => {
+    const reply: Reply = { status: c.reply_status, headers: {}, body: JSON.stringify(c.server) };
+    const outcome = await call([reply], { maxRetries: 0, ...(c.key ? {} : { apiKey: "" }) }, (client) =>
+      client.fetch(c.urls as unknown as string[]),
+    );
+    if (c.sent === null) {
+      expect(outcome.requests).toHaveLength(0);
+    } else {
+      expect(outcome.requests).toHaveLength(1);
+      const sent = outcome.requests[0]!;
+      expect(sent.url.endsWith(c.key ? "/v1/fetch" : "/v1/fetch/public")).toBe(true);
+      expect(JSON.parse(String(sent.init.body)).urls).toEqual(c.sent);
+    }
+    if (c.expect.error !== null) {
+      const kind = c.expect.error === "invalid_request" ? KeenableInvalidRequestError : KINDS[c.expect.error]!;
+      expect(outcome.error).toBeInstanceOf(kind);
+      return;
+    }
+    expect(outcome.error).toBeUndefined();
+    const r = outcome.result as FetchResponse;
+    expect(r.status).toBe(c.expect.status);
+    expect(r.results).toHaveLength(c.expect.results!.length);
+    c.expect.results!.forEach((want, i) => {
+      const page = r.results[i]!;
+      expect(page.url).toBe(want.url);
+      expect(page.status ?? null).toBe(want.status);
+      expect(page.id ?? null).toBe(want.id);
+      if (want.error === null) {
+        expect(page.error).toBeUndefined();
+        return;
+      }
+      expect(page.error).toBeDefined();
+      for (const [key, value] of Object.entries(want.error)) {
+        expect(page.error![ERROR_KEYS[key]!] ?? null).toEqual(value);
+      }
+    });
+  });
+});
+
 describe("base URLs", () => {
   it.each(FIXTURE.base_url.map((c) => [c.name, c] as const))("%s", (_name, c) => {
     const build = () => new Keenable({ baseUrl: c.base_url, fetch: globalThis.fetch });
@@ -333,6 +432,7 @@ describe("the retry decision", () => {
         expect((outcome.error as Error).message).toContain("redirect");
       } else {
         expect((outcome.error as Error).constructor).toBe(kind);
+        expect((outcome.error as KeenableAPIError).retryable).toBe(c.error_retryable ?? undefined);
       }
       expect(outcome.requests).toHaveLength(1);
       expect(waits).toEqual([]);
@@ -409,7 +509,7 @@ describe("success bodies", () => {
       mode: r.mode ?? null,
       request_id: r.requestId ?? null,
       id: r.id ?? null,
-      results: r.results.map((x) => ({
+      results: r.results.map((x, i) => ({
         title: x.title,
         url: x.url,
         snippet: x.snippet,
@@ -417,6 +517,7 @@ describe("success bodies", () => {
         published_at: x.publishedAt ?? null,
         acquired_at: x.acquiredAt ?? null,
         id: x.id ?? null,
+        ...("images" in ((c.expect.results as Record<string, Json>[])[i] ?? {}) && { images: x.images ?? null }),
       })),
       warnings: r.warnings.map((w) => ({ code: w.code, path: w.path, message: w.message })),
       usage: r.usage
@@ -463,6 +564,14 @@ describe("billing", () => {
         unit_price: money(p.unitPrice),
         list_unit_price: p.listUnitPrice ? money(p.listUnitPrice) : null,
         source: p.source ?? null,
+        ...(p.variants.length > 0 && {
+          variants: p.variants.map((v) => ({
+            snippets: v.snippets,
+            data_policy: v.dataPolicy,
+            unit_price: money(v.unitPrice),
+            source: v.source,
+          })),
+        }),
       })),
       account: b.account && {
         balance: {
@@ -757,6 +866,68 @@ describe("tool calls", () => {
     } else {
       expect(outcome.error).toBeUndefined();
       expect(JSON.parse(String(outcome.requests[0]?.init.body))).toEqual(c.sent);
+    }
+  });
+});
+
+describe("tool results", () => {
+  it.each(FIXTURE.tool_fetch.map((c) => [c.name, c] as const))("fetch: %s", async (_name, c) => {
+    const reply: Reply = { status: 200, headers: {}, body: JSON.stringify({ results: c.results }) };
+    const outcome = await call([reply], {}, (client) =>
+      runToolCall(client, "keenable_fetch", { urls: c.urls }, {
+        allowUrl: (url) => !c.refuse.includes(url),
+      }),
+    );
+    if (c.invalid) {
+      expect(outcome.error).toBeInstanceOf(KeenableInvalidRequestError);
+      expect(outcome.requests).toHaveLength(0);
+      return;
+    }
+    expect(outcome.error).toBeUndefined();
+    expect(JSON.parse(String(outcome.requests[0]?.init.body)).urls).toEqual(c.sent);
+    const blocks = String(outcome.result).split("\n\n");
+    for (const block of c.blocks) expect(blocks).toContain(block);
+  });
+
+  it.each(FIXTURE.tool_search.map((c) => [c.name, c] as const))("search: %s", async (_name, c) => {
+    const reply: Reply = { status: 200, headers: {}, body: FIXTURE.search_reply };
+    const asked: string[] = [];
+    const allowUrl = (url: string) => {
+      asked.push(url);
+      return !c.refuse.includes(url);
+    };
+    const outcome = await call([reply], {}, (client) =>
+      runToolCall(client, "keenable_search", c.arguments, c.policy ? { allowUrl } : {}),
+    );
+    expect(asked).toEqual(c.asked);
+    if (c.invalid) {
+      expect(outcome.error).toBeInstanceOf(KeenableInvalidRequestError);
+      expect((outcome.error as Error).message).toBe(
+        c.asked.length === 0
+          ? "keenable_search: this URL query is not one the SDK would fetch; search with words instead"
+          : "keenable_search: the host's URL policy does not allow this URL; search with words instead",
+      );
+      expect(outcome.requests).toHaveLength(0);
+      return;
+    }
+    expect(outcome.error).toBeUndefined();
+    expect(outcome.requests).toHaveLength(1);
+    expect(JSON.parse(String(outcome.requests[0]?.init.body)).query).toBe(c.query);
+  });
+
+  it.each(FIXTURE.tool_error.map((c) => [c.name, c] as const))("error: %s", async (_name, c) => {
+    const reply: Reply = { status: c.status ?? 200, headers: c.headers, body: c.json ?? "" };
+    const outcome = await call([reply], { maxRetries: 0 }, (client) =>
+      runToolCall(client, c.tool, c.arguments),
+    );
+    expect(outcome.error).toBeDefined();
+    const result = JSON.parse(toolErrorResult(outcome.error)) as Record<string, Json>;
+    if ("message" in c.expect) {
+      expect(result).toEqual(c.expect);
+    } else {
+      const { message, ...rest } = result;
+      expect(typeof message === "string" && message.trim() !== "").toBe(true);
+      expect(rest).toEqual(c.expect);
     }
   });
 });

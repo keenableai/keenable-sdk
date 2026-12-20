@@ -9,13 +9,15 @@ import {
   KeenableConnectionError,
   KeenableInvalidRequestError,
   KeenableRateLimitError,
+  KeenableTimeoutError,
   FETCH_TOOL,
   runToolCall,
   SEARCH_TOOL,
+  toolErrorResult,
   TOOLS,
   VERSION,
 } from "../src/index.js";
-import type { KeenableOptions } from "../src/index.js";
+import type { KeenableOptions, ToolCallOptions } from "../src/index.js";
 
 // Canonical agent-facing objective description, shared with the Keenable MCP tool and the docs tool definitions.
 const CANONICAL_OBJECTIVE_DESCRIPTION =
@@ -636,7 +638,143 @@ describe("runToolCall", () => {
       retrieval: { max_age_hours: 0 },
     });
     expect(out.startsWith("[1] Example Domain (https://example.com/)")).toBe(true);
-    expect(out.endsWith("\n\n[2] https://e.com/x - failed: Not found")).toBe(true);
+    expect(out.endsWith("\n\n[2] https://e.com/x - failed: Not found (status: 404)")).toBe(true);
+  });
+
+  it("passes the caller's signal to search and fetch", async () => {
+    const { client } = mockClient((_url, init) => slowJson(FETCH_BODY, 100, init.signal));
+    for (const [name, args] of [
+      ["keenable_search", { query: "q" }],
+      ["keenable_fetch", { urls: ["https://example.com"] }],
+    ] as const) {
+      const caller = new AbortController();
+      setTimeout(() => caller.abort(new Error("stopped")), 5);
+      // Bug: runToolCall took no options, so a host's Stop could not reach the request.
+      await expect(
+        runToolCall(client, name, args, { signal: caller.signal, maxRetries: 0 }),
+      ).rejects.toThrow();
+    }
+  });
+
+  it("sends nothing when the signal is already aborted", async () => {
+    const { client, seen } = mockClient(routed);
+    const caller = new AbortController();
+    caller.abort(new Error("gone"));
+    await expect(
+      runToolCall(client, "keenable_fetch", { urls: ["https://example.com"] }, { signal: caller.signal }),
+    ).rejects.toThrow("gone");
+    expect(seen).toHaveLength(0);
+  });
+
+  it("reads transport settings from an options instance's getters, and nothing else", async () => {
+    const caller = new AbortController();
+    caller.abort(new Error("gone"));
+    class Settings {
+      get signal(): AbortSignal {
+        return caller.signal;
+      }
+    }
+    const { client, seen } = mockClient(routed);
+    for (const [name, args] of [
+      ["keenable_search", { query: "q" }],
+      ["keenable_fetch", { urls: ["https://example.com"] }],
+    ] as const) {
+      // Bug: a spread dropped the inherited signal, and the request was sent.
+      await expect(runToolCall(client, name, args, new Settings())).rejects.toThrow("gone");
+    }
+    expect(seen).toHaveLength(0);
+
+    // A host's shared settings may carry other fields: only the model's arguments shape the call.
+    const shared = { timeoutMs: 5_000, prompt: "host prompt", site: "host.example" } as ToolCallOptions;
+    await runToolCall(client, "keenable_fetch", { urls: ["https://example.com"] }, shared);
+    await runToolCall(client, "keenable_search", { query: "q" }, shared);
+    expect(JSON.parse(String(seen[0]?.init.body))).toEqual({ urls: ["https://example.com"] });
+    expect(JSON.parse(String(seen[1]?.init.body)).site).toBeUndefined();
+  });
+
+  it("keeps its own copy of the URL list while the fetch is out", async () => {
+    const urls = ["https://example.com", "https://e.com/x"];
+    const failed = { url: "https://e.com/x", error: { status: 404, error: "Not found" } };
+    const { client } = mockClient(() => {
+      urls.length = 0;
+      return json({ results: [PAGE_BODY, failed] });
+    });
+    const out = await runToolCall(client, "keenable_fetch", { urls }, { allowUrl: () => true });
+    expect(out.startsWith("[1] Example Domain (https://example.com/)")).toBe(true);
+    expect(out).toContain("[2] https://e.com/x - failed: Not found (status: 404)");
+  });
+
+  it("checks the whole list before the policy, so a refused entry hides no mistake", async () => {
+    const { client, seen } = mockClient(routed);
+    const asked: string[] = [];
+    const allowUrl = (url: string): boolean => (asked.push(url), url === "https://example.com");
+    await expect(
+      runToolCall(client, "keenable_fetch", { urls: ["https://example.com", "https://e.com/\u0001"] }, { allowUrl }),
+    ).rejects.toBeInstanceOf(KeenableInvalidRequestError);
+    const many = Array.from({ length: 11 }, (_, i) => `https://e.com/${i}`);
+    await expect(runToolCall(client, "keenable_fetch", { urls: many }, { allowUrl })).rejects.toThrow(
+      "at most 10 URLs without an API key",
+    );
+    expect(asked).toEqual([]);
+    expect(seen).toHaveLength(0);
+  });
+
+  it("tells a missing result apart from a refused URL", async () => {
+    const { client } = mockClient(() => json({ results: [PAGE_BODY] }));
+    const out = await runToolCall(
+      client,
+      "keenable_fetch",
+      { urls: ["https://example.com", "https://e.com/x", "https://e.com/y"] },
+      { allowUrl: (url) => url !== "https://e.com/y" },
+    );
+    expect(out).toContain(
+      "\n\n[2] https://e.com/x - failed: the Keenable API returned no result for the URL\n\n",
+    );
+    expect(out).toMatch(/\n\n\[3\] https:\/\/e\.com\/y - failed: .*code: url_not_allowed/);
+  });
+
+  it("decides a URL query's policy check from the exclude_domains list it sends", async () => {
+    const query = "https://evil.example/x";
+    for (const [excludeDomains, sentList, askedFor] of [
+      [new Set(["a.com"]), ["a.com"], []],
+      [new Set(), [], [query]],
+      [[], [], [query]],
+    ] as const) {
+      const { client, seen } = mockClient(() => json(SEARCH_BODY));
+      const asked: string[] = [];
+      await runToolCall(
+        client,
+        "keenable_search",
+        { query, exclude_domains: excludeDomains },
+        { allowUrl: (url) => (asked.push(url), true) },
+      );
+      expect(asked).toEqual(askedFor);
+      expect(seen).toHaveLength(1);
+      expect(JSON.parse(String(seen[0]?.init.body)).exclude_domains).toEqual(sentList);
+    }
+  });
+
+  it("renders a failed page whose code is not a string", async () => {
+    const { client } = mockClient(() =>
+      json({ results: [{ url: "https://e.com/x", error: { status: 503, error: "Unavailable", code: 42 } }] }),
+    );
+    const error = await runToolCall(client, "keenable_fetch", { urls: ["https://e.com/x"] }).catch(
+      (e: unknown) => e,
+    );
+    const result = JSON.parse(toolErrorResult(error)) as Record<string, unknown>;
+    expect(result.status).toBe(503);
+    expect(result.retryable).toBe(true);
+    expect(typeof result.error).toBe("string");
+  });
+
+  it("renders any error as a tool result for the model", () => {
+    expect(JSON.parse(toolErrorResult(new KeenableTimeoutError("no answer within 30s")))).toEqual({
+      error: "timeout",
+      message: "no answer within 30s",
+      retryable: true,
+    });
+    expect(JSON.parse(toolErrorResult(new Error("boom")))).toEqual({ error: "tool_error", message: "boom" });
+    expect(JSON.parse(toolErrorResult("plain"))).toEqual({ error: "tool_error", message: "plain" });
   });
 
   it("names urls for a target the fetch tool refuses", async () => {

@@ -133,6 +133,121 @@ async fn fetch_url() {
     report("fetch_url", failures);
 }
 
+#[tokio::test]
+async fn fetch_batch() {
+    let fixture = fixture();
+    let mut failures = Vec::new();
+    for case in cases(&fixture, "fetch_batch") {
+        if skipped(case).is_some() {
+            continue;
+        }
+        let body = serde_json::to_string(&case["server"]).unwrap();
+        let status = case["reply_status"].as_u64().unwrap() as u16;
+        let server = start(Script::Replies(vec![Reply::new(status, &body)])).await;
+        let client = if case["key"].as_bool().unwrap() {
+            keyed(&server)
+        } else {
+            crate::test_hooks::start_recording();
+            Client::with_options(Options {
+                api_key: Some(String::new()),
+                base_url: Some(server.base_url.clone()),
+                ..Default::default()
+            })
+            .unwrap()
+        };
+        let urls: Vec<&str> = case["urls"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|u| u.as_str().unwrap())
+            .collect();
+        let want = &case["expect"];
+        let got = client
+            .fetch_with(
+                urls,
+                &FetchOptions {
+                    request: RequestOptions {
+                        max_retries: Some(0),
+                        ..Default::default()
+                    },
+                    ..Default::default()
+                },
+            )
+            .await;
+        let requests = server.requests();
+        let sent = match requests.as_slice() {
+            [] => Value::Null,
+            [one] => serde_json::from_slice::<Value>(&one.body)
+                .map(|b| b["urls"].clone())
+                .unwrap_or(Value::Null),
+            _ => Value::from("more than one request"),
+        };
+        let path_ok = match requests.as_slice() {
+            [one] => {
+                one.path
+                    == if case["key"].as_bool().unwrap() {
+                        "/v1/fetch"
+                    } else {
+                        "/v1/fetch/public"
+                    }
+            }
+            _ => true,
+        };
+        let problem = match (got, want["error"].as_str()) {
+            (Err(e), Some("invalid_request")) => (!matches!(e, Error::InvalidRequest(_))
+                || !requests.is_empty())
+            .then(|| format!("{e:?} requests={}", requests.len())),
+            (Err(e), Some(kind)) => (!kind_matches(&e, kind) || sent != case["sent"])
+                .then(|| format!("{e:?} sent {sent}")),
+            (Ok(r), None) => {
+                let pages: Vec<Value> = r
+                    .results
+                    .iter()
+                    .zip(
+                        want["results"]
+                            .as_array()
+                            .unwrap()
+                            .iter()
+                            .map(Some)
+                            .chain(std::iter::repeat(None)),
+                    )
+                    .map(|(p, w)| {
+                        let error = match (&p.error, w.map(|w| &w["error"])) {
+                            (None, _) => Value::Null,
+                            (Some(e), Some(Value::Object(keys))) => {
+                                let all = serde_json::json!({
+                                    "status": e.status,
+                                    "code": e.code,
+                                    "type": e.error_type,
+                                    "retryable": e.retryable,
+                                });
+                                keys.keys()
+                                    .map(|k| (k.clone(), all[k].clone()))
+                                    .collect::<Map<String, Value>>()
+                                    .into()
+                            }
+                            (Some(_), _) => Value::from("an error"),
+                        };
+                        serde_json::json!({
+                            "url": p.url, "status": p.status, "id": p.id, "error": error,
+                        })
+                    })
+                    .collect();
+                (sent != case["sent"]
+                    || !path_ok
+                    || Value::from(pages.clone()) != want["results"]
+                    || r.status.as_deref() != want["status"].as_str())
+                .then(|| format!("sent {sent} results {pages:?} status {:?}", r.status))
+            }
+            (got, _) => Some(format!("{got:?}")),
+        };
+        if let Some(p) = problem {
+            failures.push(format!("{}: {p}, want {want}", name(case)));
+        }
+    }
+    report("fetch_batch", failures);
+}
+
 #[test]
 fn base_url() {
     let fixture = fixture();
@@ -212,7 +327,12 @@ async fn retry() {
         } else {
             let kind = case["kind"].as_str().unwrap();
             match &got {
-                Err(e) if n == 1 && waits.is_empty() && kind_matches(e, kind) => None,
+                Err(e) if n == 1 && waits.is_empty() && kind_matches(e, kind) => {
+                    let want = case["error_retryable"].as_bool();
+                    let have = e.api_error().and_then(|api| api.retryable);
+                    (kind != "redirect" && have != want)
+                        .then(|| format!("retryable {have:?}, want {want:?}"))
+                }
                 _ => Some(format!("{got:?} requests={n} waits={waits:?}, want {kind}")),
             }
         };
@@ -371,6 +491,27 @@ async fn responses() {
                             })
                         })
                         .collect();
+                // Every result the SDK returned is compared, so an extra one
+                // fails; the expected entry only says whether to read images.
+                let results: Vec<Value> = results
+                    .into_iter()
+                    .zip(&r.results)
+                    .enumerate()
+                    .map(|(i, (mut got, x))| {
+                        if want["results"]
+                            .get(i)
+                            .and_then(|w| w.get("images"))
+                            .is_some()
+                        {
+                            got["images"] = x.images.as_ref().map_or(Value::Null, |imgs| {
+                                imgs.iter()
+                                    .map(|i| serde_json::json!({"url": i.url, "alt": i.alt}))
+                                    .collect()
+                            });
+                        }
+                        got
+                    })
+                    .collect();
                 got.insert("results".into(), results.into());
                 let warnings: Vec<Value> = r
                     .warnings
@@ -464,6 +605,15 @@ async fn billing() {
                 (Ok(b), None) => {
                     let mut got = serde_json::to_value(&b).unwrap();
                     let request_id = got.as_object_mut().unwrap().remove("request_id");
+                    for price in got["prices"].as_array_mut().unwrap() {
+                        let price = price.as_object_mut().unwrap();
+                        if price
+                            .get("variants")
+                            .is_some_and(|v| v == &serde_json::json!([]))
+                        {
+                            price.remove("variants");
+                        }
+                    }
                     (as_floats(&got) != as_floats(&want["billing"])
                         || request_id.as_ref() != Some(&want["request_id"]))
                     .then(|| format!("got {got} with request id {request_id:?}"))
@@ -741,6 +891,7 @@ async fn search_body() {
                 "snippet_max_length" => opts.snippet_max_length = v.as_u64().map(|n| n as u32),
                 "max_results" => opts.max_results = v.as_u64().map(|n| n as u32),
                 "disable_cards" => opts.disable_cards = v.as_bool().unwrap(),
+                "max_images" => opts.max_images = v.as_u64().map(|n| n as u32),
                 "moderation" => opts.moderation = opt_string(v),
                 other => failures.push(format!("{}: no Rust mapping for {other}", name(case))),
             }
@@ -901,6 +1052,169 @@ async fn tool_call() {
         }
     }
     report("tool_call", failures);
+}
+
+#[tokio::test]
+async fn tool_fetch() {
+    let fixture = fixture();
+    let mut failures = Vec::new();
+    for case in cases(&fixture, "tool_fetch") {
+        let body = serde_json::json!({"results": case["results"]}).to_string();
+        let server = start(Script::Replies(vec![Reply::new(200, &body)])).await;
+        let refuse: Vec<String> = case["refuse"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|u| u.as_str().unwrap().to_string())
+            .collect();
+        let opts = crate::ToolCallOptions::default()
+            .allow_url(move |url| !refuse.iter().any(|r| r == url));
+        let got = keyed(&server)
+            .run_tool_call_with(
+                "keenable_fetch",
+                serde_json::json!({"urls": case["urls"]}),
+                &opts,
+            )
+            .await;
+        let mut problems = Vec::new();
+        if case["invalid"].as_bool().unwrap() {
+            if !is_invalid(&got) || server.count() != 0 {
+                problems.push(format!("{got:?}, {} request(s)", server.count()));
+            }
+        } else {
+            match &got {
+                Ok(text) => {
+                    let sent = &only_body(&server)["urls"];
+                    if *sent != case["sent"] {
+                        problems.push(format!("sent {sent}"));
+                    }
+                    let blocks: Vec<&str> = text.split("\n\n").collect();
+                    for want in case["blocks"].as_array().unwrap() {
+                        let want = want.as_str().unwrap();
+                        if !blocks.contains(&want) {
+                            problems.push(format!("no block {want:?} in {text:?}"));
+                        }
+                    }
+                }
+                Err(e) => problems.push(format!("{e:?}")),
+            }
+        }
+        if !problems.is_empty() {
+            failures.push(format!("{}: {}", name(case), problems.join("; ")));
+        }
+    }
+    report("tool_fetch", failures);
+}
+
+#[tokio::test]
+async fn tool_search() {
+    let fixture = fixture();
+    let reply = fixture["search_reply"].as_str().unwrap().to_string();
+    let mut failures = Vec::new();
+    for case in cases(&fixture, "tool_search") {
+        let server = start(Script::Replies(vec![Reply::new(200, &reply)])).await;
+        let refuse: Vec<String> = case["refuse"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|u| u.as_str().unwrap().to_string())
+            .collect();
+        let asked = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+        let mut opts = crate::ToolCallOptions::default();
+        if case["policy"].as_bool().unwrap() {
+            let seen = asked.clone();
+            opts = opts.allow_url(move |url| {
+                seen.lock().unwrap().push(url.to_string());
+                !refuse.iter().any(|r| r == url)
+            });
+        }
+        let got = keyed(&server)
+            .run_tool_call_with(
+                "keenable_search",
+                case["arguments"].as_str().unwrap(),
+                &opts,
+            )
+            .await;
+        let mut problems = Vec::new();
+        let asked = asked.lock().unwrap().clone();
+        let want_asked: Vec<&str> = case["asked"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|u| u.as_str().unwrap())
+            .collect();
+        if asked != want_asked {
+            problems.push(format!("asked {asked:?}"));
+        }
+        if case["invalid"].as_bool().unwrap() {
+            let want = if want_asked.is_empty() {
+                "keenable_search: this URL query is not one the SDK would fetch; search with words instead"
+            } else {
+                "keenable_search: the host's URL policy does not allow this URL; search with words instead"
+            };
+            let message_ok = matches!(&got, Err(crate::Error::InvalidRequest(e)) if e.msg == want);
+            if !is_invalid(&got) || !message_ok || server.count() != 0 {
+                problems.push(format!("{got:?}, {} request(s)", server.count()));
+            }
+        } else if let Err(e) = &got {
+            problems.push(format!("{e:?}"));
+        } else if only_body(&server)["query"] != case["query"] {
+            problems.push(format!("sent {}", only_body(&server)));
+        }
+        if !problems.is_empty() {
+            failures.push(format!("{}: {}", name(case), problems.join("; ")));
+        }
+    }
+    report("tool_search", failures);
+}
+
+#[tokio::test]
+async fn tool_error() {
+    let fixture = fixture();
+    let mut failures = Vec::new();
+    for case in cases(&fixture, "tool_error") {
+        let mut reply = Reply::new(
+            case["status"].as_u64().unwrap_or(200) as u16,
+            case["json"].as_str().unwrap_or(""),
+        );
+        for (k, v) in case["headers"].as_object().into_iter().flatten() {
+            reply = reply.header(k, v.as_str().unwrap());
+        }
+        let server = start(Script::Replies(vec![reply])).await;
+        let client = Client::with_options(Options {
+            api_key: Some("k".into()),
+            base_url: Some(server.base_url.clone()),
+            max_retries: Some(0),
+            ..Default::default()
+        })
+        .unwrap();
+        let got = client
+            .run_tool_call(
+                case["tool"].as_str().unwrap(),
+                case["arguments"].as_str().unwrap(),
+            )
+            .await;
+        let Err(err) = got else {
+            failures.push(format!("{}: no error", name(case)));
+            continue;
+        };
+        let text = crate::tool_error_result(&err);
+        let Ok(Value::Object(mut result)) = serde_json::from_str::<Value>(&text) else {
+            failures.push(format!("{}: not a JSON object: {text}", name(case)));
+            continue;
+        };
+        let want = case["expect"].as_object().unwrap();
+        if !want.contains_key("message") {
+            match result.remove("message") {
+                Some(Value::String(m)) if !m.trim().is_empty() => {}
+                other => failures.push(format!("{}: message {other:?}", name(case))),
+            }
+        }
+        if &result != want {
+            failures.push(format!("{}: got {text}", name(case)));
+        }
+    }
+    report("tool_error", failures);
 }
 
 #[tokio::test]

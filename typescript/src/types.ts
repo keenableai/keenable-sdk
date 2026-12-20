@@ -10,7 +10,7 @@ export interface SearchResult {
    */
   snippet: string;
   /**
-   * @deprecated Always empty: the API no longer fills it. Read `snippet`.
+   * @deprecated Always empty: the API no longer sends it. Read `snippet`.
    * Kept for compatibility; see https://docs.keenable.ai/versioning.
    */
   description?: string;
@@ -28,6 +28,12 @@ export interface SearchResult {
    * the API sent none.
    */
   id?: string;
+  /** The page's `og:image`, when it has one. */
+  image?: string;
+  /** The page's favicon URL, when it has one. */
+  favicon?: string;
+  /** Up to `maxImages` images from the page, when `maxImages` was asked for. */
+  images?: { url: string; alt: string | null }[];
   /** The unmodified JSON object, so new API fields stay reachable. */
   raw: Record<string, unknown>;
 }
@@ -98,6 +104,8 @@ export interface SearchOptions extends RequestOptions {
   acquiredBefore?: string;
   /** Cap the characters of page text returned per result. */
   snippetMaxLength?: number;
+  /** How many images to return per result, 0 to 25; each result's `images` then holds up to that many. */
+  maxImages?: number;
   /** How many results to return, 1 to 50. The API default is 10. */
   maxResults?: number;
   /**
@@ -238,6 +246,9 @@ export interface KeenableOptions {
    *
    * Connection errors, timeouts, 408, 429 and 5xx are retried, unless the API
    * says the error is not retryable (its `retryable` field decides when sent).
+   * A target error other than `target_timeout` and a `payment_*` error are
+   * never retried, even when the API marks them retryable; the error keeps the
+   * API's `retryable`, so you can still try again later yourself.
    * The wait is the API's `Retry-After` when it sent one, else exponential
    * backoff from 0.5 s up to 8 s with jitter. A `Retry-After` longer than 60 s
    * (such as the keyless hourly cap) is not waited out: the error is thrown
@@ -292,6 +303,24 @@ export interface BillingPrice {
    * organization has its own. Only with an API key.
    */
   source?: string;
+  /**
+   * Prices of a search SKU by snippets and data policy. Only with an API key,
+   * and only on a SKU whose price depends on them; empty otherwise. Malformed
+   * entries are skipped.
+   */
+  variants: BillingPriceVariant[];
+}
+
+/** The price of one search for one combination of snippets and data policy. */
+export interface BillingPriceVariant {
+  /** Whether the search returns snippets. */
+  snippets: boolean;
+  /** `"zdr"` when zero data retention applies to the search, else `"standard"`. */
+  dataPolicy: "standard" | "zdr" | (string & {});
+  /** The price of one search in this combination. */
+  unitPrice: Money;
+  /** `"list"` when `unitPrice` is the public list price, `"contract"` otherwise. */
+  source: "list" | "contract" | (string & {});
 }
 
 /** The organization's balance, from `billing()`. */

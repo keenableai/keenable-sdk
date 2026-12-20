@@ -48,9 +48,10 @@ pub use feedback::{
     feedback_ratings, feedback_types, FeedbackOptions, FeedbackResultLabel, FeedbackTarget,
 };
 pub use models::{
-    AnswerError, Billing, BillingAccount, BillingBalance, BillingPrice, ContextOptions, FetchError,
-    FetchResponse, Identity, Money, Page, PageImage, PageLink, SearchResponse, SearchResult,
-    SearchWarning, Usage, DEFAULT_CONTEXT_MAX_CHARS, DEFAULT_CONTEXT_MAX_SNIPPET_CHARS,
+    AnswerError, Billing, BillingAccount, BillingBalance, BillingPrice, BillingPriceVariant,
+    ContextOptions, FetchError, FetchResponse, Identity, Money, Page, PageImage, PageLink,
+    SearchResponse, SearchResult, SearchWarning, Usage, DEFAULT_CONTEXT_MAX_CHARS,
+    DEFAULT_CONTEXT_MAX_SNIPPET_CHARS,
 };
 pub use monitors::{
     BulkFilter, BulkResult, DeliveryList, List, Monitor, MonitorBulkParams, MonitorCreateParams,
@@ -62,9 +63,9 @@ pub use monitors::{
     MonitorWebhook, MonitorWebhookParams, Monitors, ResultList, RunList, VersionList,
 };
 pub use tools::{
-    anthropic_tools, fetch_tool, gemini_tools, run_tool_call, search_tool, tools,
-    AnthropicToolDefinition, GeminiToolDefinition, ToolArguments, ToolDefinition, ToolFunction,
-    FETCH_TOOL_NAME, SEARCH_TOOL_NAME,
+    anthropic_tools, fetch_tool, gemini_tools, run_tool_call, search_tool, tool_error_result,
+    tools, AnthropicToolDefinition, GeminiToolDefinition, ToolArguments, ToolCallOptions,
+    ToolDefinition, ToolFunction, FETCH_TOOL_NAME, SEARCH_TOOL_NAME,
 };
 pub use webhooks::{
     verify_webhook, verify_webhook_with, WebhookEvent, WebhookEventData, WebhookOptions,

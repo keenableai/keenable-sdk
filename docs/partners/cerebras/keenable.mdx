@@ -174,7 +174,7 @@ The SDK ships OpenAI-compatible definitions for `keenable_search` and
 import os
 
 from cerebras.cloud.sdk import Cerebras
-from keenable import Keenable, KeenableError, TOOLS, run_tool_call
+from keenable import Keenable, KeenableError, TOOLS, run_tool_call, tool_error_result
 
 keenable = Keenable(api_key=os.environ.get("KEENABLE_API_KEY"))
 cerebras = Cerebras(api_key=os.environ.get("CEREBRAS_API_KEY"))
@@ -187,31 +187,46 @@ messages = [
     {"role": "user", "content": "What did Cerebras announce most recently, and when?"},
 ]
 
-while True:
-    completion = cerebras.chat.completions.create(
-        model="gpt-oss-120b", messages=messages, tools=TOOLS
-    )
-    message = completion.choices[0].message
+MAX_TOOL_ROUNDS = 8  # stop a model that keeps calling tools
 
-    if not getattr(message, "tool_calls", None):
+for round_ in range(MAX_TOOL_ROUNDS + 1):
+    # After the last tool round, ask once more with tool_choice "none", so the
+    # model answers from what its tool calls found.
+    tool_choice = "auto" if round_ < MAX_TOOL_ROUNDS else "none"
+    completion = cerebras.chat.completions.create(
+        model="gpt-oss-120b", messages=messages, tools=TOOLS, tool_choice=tool_choice
+    )
+    choice = completion.choices[0]
+    message = choice.message
+
+    # Any finish but "stop" or "tool_calls", such as "length", means the turn
+    # was cut off: a tool call in it may be half written, so run none of them.
+    finished = choice.finish_reason in ("stop", "tool_calls")
+    if not finished or not message.tool_calls or tool_choice == "none":
+        if not finished:
+            print(f"[finish_reason: {choice.finish_reason}]")
         print(message.content)
         break
 
     messages.append(message.model_dump())
     for call in message.tool_calls:
         try:
-            output = run_tool_call(keenable, call.function.name, call.function.arguments)
+            output = run_tool_call(
+                keenable, call.function.name, call.function.arguments
+            )
         except KeenableError as exc:
-            # Hand the failure back so the model can try another source rather
-            # than the run dying on one bad URL.
-            output = f"Tool call failed: {exc}"
+            # Hand the failure to the model with its code and whether a retry
+            # can help, so it can retry, fix its arguments or try another source.
+            output = tool_error_result(exc)
 
-        messages.append({"role": "tool", "tool_call_id": call.id, "content": output})
+        messages.append(
+            {"role": "tool", "tool_call_id": call.id, "content": output}
+        )
 ```
 
 ```javascript Node.js theme={null}
 import Cerebras from '@cerebras/cerebras_cloud_sdk';
-import { Keenable, KeenableError, TOOLS, runToolCall } from 'keenable';
+import { Keenable, TOOLS, runToolCall, toolErrorResult } from 'keenable';
 
 const keenable = new Keenable({ apiKey: process.env['KEENABLE_API_KEY'] });
 const cerebras = new Cerebras({ apiKey: process.env['CEREBRAS_API_KEY'] });
@@ -224,28 +239,39 @@ const messages = [
   { role: 'user', content: 'What did Cerebras announce most recently, and when?' },
 ];
 
-while (true) {
+const MAX_TOOL_ROUNDS = 8; // stop a model that keeps calling tools
+
+for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
+  // After the last tool round, ask once more with tool_choice "none", so the
+  // model answers from what its tool calls found.
+  const toolChoice = round < MAX_TOOL_ROUNDS ? 'auto' : 'none';
   const completion = await cerebras.chat.completions.create({
     model: 'gpt-oss-120b',
     messages,
     tools: TOOLS,
+    tool_choice: toolChoice,
   });
-  const message = completion.choices[0].message;
+  const choice = completion.choices[0];
+  const message = choice.message;
 
-  if (!message.tool_calls?.length) {
+  // Any finish but "stop" or "tool_calls", such as "length", means the turn
+  // was cut off: a tool call in it may be half written, so run none of them.
+  const finished = choice.finish_reason === 'stop' || choice.finish_reason === 'tool_calls';
+  if (!finished || !message.tool_calls?.length || toolChoice === 'none') {
+    if (!finished) console.log(`[finish_reason: ${choice.finish_reason}]`);
     console.log(message.content);
     break;
   }
 
   messages.push(message);
-  for (const call of message.tool_calls) {
+  for (const call of message.tool_calls ?? []) {
     let output;
     try {
       output = await runToolCall(keenable, call.function.name, call.function.arguments);
     } catch (error) {
-      // Hand the failure back so the model can try another source rather than
-      // the run dying on one bad URL.
-      output = `Tool call failed: ${error instanceof KeenableError ? error.message : error}`;
+      // Hand the failure to the model with its code and whether a retry can
+      // help, so it can retry, fix its arguments or try another source.
+      output = toolErrorResult(error);
     }
 
     messages.push({ role: 'tool', tool_call_id: call.id, content: output });
@@ -268,7 +294,7 @@ alive.
 
 | Exception (Python / Node) | When |
 |---|---|
-| `KeenableRateLimitError` | HTTP 429, your account's rate limit |
+| `KeenableRateLimitError` | HTTP 429: your account's rate limit, or, with `code` `target_rate_limited`, the fetched site's own limit (never retried) |
 | `KeenableAuthError` | HTTP 401/403, the key was rejected |
 | `KeenableInsufficientCreditsError` | HTTP 402, no credits left; retrying will not help |
 | `KeenableAPIError` | Any other non-2xx response; carries `status_code` |
@@ -278,7 +304,9 @@ alive.
 The SDK retries for you, so don't wrap calls in your own retry loop. It retries
 connection errors, timeouts, 408, 429 and 5xx twice by default (`max_retries`,
 `maxRetries` in Node), unless the API marks the error `retryable: false`, and
-waits the API's `Retry-After` between attempts. What reaches your code is an
+waits the API's `Retry-After` between attempts. It never retries a target error
+other than `target_timeout` (the API has already tried the site) or a
+`payment_*` error. What reaches your code is an
 error the retries could not fix, or a 429 whose wait is over 60 seconds, such
 as the keyless hourly cap. API errors carry `code`, `fix`, `retryable` and
 `retry_after_seconds` (`retryAfterSeconds` in Node) so the agent can decide

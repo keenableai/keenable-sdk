@@ -43,10 +43,12 @@ export {
   SEARCH_TOOL,
   TOOLS,
   runToolCall,
+  toolErrorResult,
 } from "./tools.js";
 export type {
   AnthropicToolDefinition,
   GeminiToolDefinition,
+  ToolCallOptions,
   ToolDefinition,
   ToolInputSchema,
 } from "./tools.js";
@@ -59,6 +61,7 @@ export type {
   FeedbackResultLabel,
   FeedbackTarget,
   FeedbackTargetType,
+  BillingPriceVariant,
   Identity,
   Money,
   KeenableOptions,

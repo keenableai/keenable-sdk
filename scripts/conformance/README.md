@@ -31,7 +31,7 @@ argument is at fault. The `fetch_url`, `base_url` and `options` cases give the
 
 ## fetch() targets (`fetch_url`)
 
-A refused URL raises the invalid-request error and sends nothing. In order:
+A refused URL raises the invalid-request error and sends nothing. In a batch of several URLs, rules 2 to 7 refuse one URL, not the call: see Batches (`fetch_batch`) below. Rule 1 still refuses the whole call. In order:
 
 1. The URL is a string with no control character (U+0000 to U+001F, U+007F) and
    no leading or trailing space.
@@ -70,6 +70,44 @@ A refused URL raises the invalid-request error and sends nothing. In order:
    library, whose idea of "private" differs by language and version.
 7. Any other hostname is allowed; the API's own guard is the backstop.
 
+## Batches (`fetch_batch`)
+
+Only URLs the rules above allow leave the process. In a `fetch()` of several
+URLs:
+
+- Rule 1 (not a string, empty, a control character, surrounding space) is a
+  mistake in the call, not in one URL: it raises the invalid-request error and
+  sends nothing. So does a batch where every URL is refused.
+- A URL refused by rules 2 to 7 is not sent. It comes back in its own position
+  as an entry with status `invalid_url`, no `id`, and an error built from the
+  backend catalog, `retryable` false: `private_url_not_allowed` (403,
+  `permission_error`) for rules 5 and 6, `invalid_parameter` (400,
+  `invalid_request_error`) for the others. The message is the SDK's own.
+- The rest are sent in order as one request. The API sees only those, so when
+  a URL was held back the SDK checks the caller's count against the API's
+  limit itself first: 20 URLs with a key, 10 without. A batch that is too long
+  raises the invalid-request error and sends nothing, as the API would have
+  refused it.
+- The answer must hold exactly one object per URL sent; anything else is the
+  API error, since its entries can't be matched to the URLs. Entries are never
+  compacted or matched by URL: a redirected page keeps its final URL.
+- The API answers a whole call with one error when every URL it was sent
+  failed the same way. When that error's `type` is `target_error` (a 403
+  `target_blocked`, say), it belongs to the sent URLs, not to the call: each
+  sent URL gets an entry with that error, status `no_content` for the codes
+  the API reads as no content (`page_not_found`, `target_blocked`,
+  `target_paywalled`, `target_wrong_page`, `content_not_extracted`,
+  `target_http_error`, `not_stored`), else `failed`, and no `id`. Any other
+  error (authentication, billing, a bad option) is raised as usual.
+- The call's `status` is recomputed over every entry: a page has failed when
+  its `error` is an object, or when its `status` is a string other than `ok`.
+  `ok` when none failed, `failed` when all did, else `partial`.
+- Server entries keep their own ids. A page id's suffix counts the URLs sent,
+  not the caller's list, so read a page's `id` rather than building one from
+  its index.
+- `raw` (where an SDK keeps the response body) is the body the API sent,
+  without the local entries.
+
 ## Base URLs (`base_url`)
 
 Surrounding whitespace and trailing slashes are dropped. The URL must be
@@ -101,9 +139,23 @@ until it, rounded up and at least 0. Both kinds are capped at a year.
 
 ## Retries (`retry`)
 
-The API's boolean `retryable` decides when present. Otherwise 408, 429 and 5xx
-are retried. A retried error waits its Retry-After when it has one, unless that
-is over 60 seconds (then the error is raised at once), else exponential backoff.
+Two kinds of error are never retried, even when the API marks them
+`retryable`:
+
+- an error whose type is `target_error`, other than `target_timeout`. The type
+  is the error's parsed `type`: the body's when it sent one, else the type the
+  SDK derives from the code and status (see `derivedType` in
+  `scripts/error-contract/sync.ts`), so `page_not_found` and
+  `content_not_extracted` count too. The API has already tried the site, and a
+  site that is down or answered 429 gains nothing from more reads;
+- a code that starts with `payment_`. These SDKs cannot pay, and an x402
+  payment may already have settled.
+
+The error keeps the API's `retryable`, so the caller can still try again later.
+For any other error the API's boolean `retryable` decides when present.
+Otherwise 408, 429 and 5xx are retried. A retried error waits its Retry-After
+when it has one, unless that is over 60 seconds (then the error is raised at
+once), else exponential backoff.
 Connection errors and timeouts are retried. A 3xx is never followed, whatever
 the host, and becomes a connection error that is not retried: the request is
 sent once, to the configured host, and the key goes nowhere else. This holds
@@ -354,6 +406,107 @@ sent as the model gave it for the API to judge; `""` and null are unset.
 Arguments JSON
 cannot encode (`NaN`, `Infinity`) are the invalid-request error and send
 nothing.
+
+## Tool results (`tool_fetch`, `tool_error`, `tool_search`)
+
+What a model gets back when a tool call fails, so it can decide whether to retry,
+change its arguments or try another source.
+
+A page of a `keenable_fetch` call that failed while others were read is the block
+`[n] <url> - failed: <message>`, where `<message>` is the page error's `message`,
+else its `error`, else `the page could not be read`. Then, when any is set,
+` (status: <status>, code: <code>, retryable: <true|false>)` with only the parts
+that are set, in that order. Then ` Fix: <fix>` when the error has a `fix`.
+
+A URL that was sent but has no entry in the API's `results` is the block
+`[n] <url> - failed: the Keenable API returned no result for the URL`. Entries
+are matched to URLs by their position in the API's `results` list: an entry
+that is not an object (`null`, say) leaves its URL without a page, and never
+moves a later page into its slot.
+
+The runner works on a copy of the model's URL list, taken once, for the policy,
+the request and the numbering, so a caller changing its list while the call is
+out changes nothing.
+
+`allowUrl` / `allow_url` / `AllowURL` (the host's URL policy) is asked about each
+URL before sending. A refused URL is not sent and keeps its number:
+`[n] <url> - failed: the host's URL policy does not allow this URL (code: url_not_allowed, retryable: false)`.
+When every URL is refused, nothing is sent and the call raises the invalid-request
+error, like a call with no URLs. Before asking the policy, the runner checks the
+whole list as `fetch()` would (`fetch_batch`): any URL that breaks rule 1 (not a
+string, empty, a control character, surrounding space), or more URLs than the
+API takes (20 with a key, 10 without), raises the invalid-request error with
+nothing sent and the policy not asked. Otherwise a refused entry could hide a
+mistake in the call, and only the allowed URLs would reach the API's count.
+
+A `keenable_search` call can reach a site too: when its query is a single URL and
+`exclude_domains` is empty, the API fetches that page instead of searching
+(`extractUrlFromQuery` in keenable-backend-ts `src/services/search.service.ts`).
+So with a URL policy set (`tool_search`), the tool runner asks it about such a
+query before sending, and a refused one raises the invalid-request error with
+nothing sent. The query counts as a URL when, after trimming whitespace:
+
+1. it has no whitespace and contains a `.`;
+2. without a leading `site:` (any case), it starts with `http://` or `https://`
+   (any case), or the part before the first `?` or `#` contains `/` or `\`;
+3. its host (the text after the scheme up to the first `/`, `\`, `?` or `#`)
+   may have a dot: a `.`, a `%` (any percent-encoding, which the API decodes,
+   such as `%2e` or `%E3%80%82`), or any non-ASCII character, since the API
+   maps Unicode dots such as `。` to `.`; and
+4. the `exclude_domains` the tool sends is unset or an empty list (`""` and null
+   are unset; a lone string is a one-entry list). The decision uses the same
+   list the request carries, converted once, so an iterable passed in decoded
+   arguments cannot read as empty to one and not to the other.
+
+Whitespace is exactly what JavaScript's `\s` matches, as the API's check uses
+it: tab, line feed, vertical tab, form feed, carriage return, space, U+00A0,
+U+1680, U+2000 to U+200A, U+2028, U+2029, U+202F, U+205F, U+3000 and U+FEFF.
+Nothing else (not U+001C to U+001F, not U+0085), or a query the API fetches
+could pass as a phrase.
+
+That URL is the query without `site:`, with `https://` in front when it has no
+scheme. It first goes through the `fetch()` target check (`fetch_url`): a URL
+whose host has a `%` (percent-encoding, which URL parsers decode differently),
+or that check refuses (a backslash in the host, which URL parsers read as
+different hosts, a private address, a control character), raises the
+invalid-request error
+`keenable_search: this URL query is not one the SDK would fetch; search with words instead`,
+with nothing sent and the policy not asked. Only a URL it allows goes to the
+policy, so the policy and the API read the same host. These rules are wider than the API's own check, which parses
+the URL: the SDK does not parse it, so a query the API would fetch is never
+missed, at the cost of asking about some that it would search. Without a policy
+nothing changes.
+
+The tool error result (`toolErrorResult` / `tool_error_result` / `ToolErrorResult`)
+renders an error raised by a tool call as a JSON object with these keys, in this
+order, leaving out the ones that are unset:
+
+- `error`: for an API error its `code`, else its `type`; `invalid_request` for the
+  invalid-request error; `timeout` for a timeout and `connection` for another
+  connection error, a refused redirect included; `tool_error` for anything else.
+- `message`: for a 402 the SDK's own 402 message (the API's text links to
+  billing or checkout pages, which the SDK does not pass on): for an HTTP 402
+  the one the client chose; for a failed page with status 402, the payment
+  text when its `code` starts with `payment_`, else the insufficient-credits
+  text; for another API
+  error its `body` (the API's own message), else its `error` title, else the
+  error's message; otherwise the error's own message
+  (in Go and Rust, without the ` (<code>)` suffix their error text adds).
+- `status`: an API error's HTTP status; left out for a failed page whose error
+  has no status (never `0`).
+- `retryable`: whether sending the request again can succeed, after waiting
+  `retry_after_seconds` when it is set (however long: the client's 60-second
+  cap on waiting is about blocking the caller, not about whether a retry
+  helps). Never for a `payment_*` code or a target error other than
+  `target_timeout` (the client's never-retried rule, whatever the API's
+  `retryable`); a failed page's error gets its `type` from its status and code
+  as an HTTP error does, so a page's `target_unreachable` without a `type` is a
+  target error too. Else an API error's
+  `retryable`, else 408, 429 and 5xx are retryable; a connection error is
+  retryable unless it is a refused redirect; the invalid-request error is not.
+- `retry_after_seconds` and `request_id`: an API error's, when set; a failed
+  page's error, raised when every URL failed, takes the request id of the
+  fetch response it came in. `fix`: an API error's, when set, except on a 402.
 
 ## Webhook verification (`webhook`)
 

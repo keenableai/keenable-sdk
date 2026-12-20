@@ -77,6 +77,11 @@ SEARCH_FILTERS: tuple[Filter, ...] = (
         json_type="integer",
     ),
     Filter(
+        "max_images",
+        "Optional. How many images to return per result, 0 to 25.",
+        json_type="integer",
+    ),
+    Filter(
         "query_time",
         "Optional. Search the index as it stood at this moment: pages newer "
         "than it are excluded. Not a recency filter (use published_after for "

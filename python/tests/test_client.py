@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from collections.abc import Iterator
 from typing import Any
@@ -15,12 +16,15 @@ from keenable import (
     TOOLS,
     AsyncKeenable,
     Keenable,
+    KeenableAPIError,
     KeenableAuthError,
     KeenableInvalidRequestError,
     KeenableRateLimitError,
+    KeenableTimeoutError,
     SearchWarning,
     arun_tool_call,
     run_tool_call,
+    tool_error_result,
 )
 
 SEARCH_BODY: dict[str, Any] = {
@@ -634,7 +638,189 @@ def test_fetch_tool_reads_several_urls_and_keeps_a_failed_one_as_a_block() -> No
         "retrieval": {"max_age_hours": 0},
     }
     assert out.startswith("[1] Example Domain (https://example.com/)")
-    assert out.endswith("\n\n[2] https://e.com/x - failed: Not found")
+    assert out.endswith("\n\n[2] https://e.com/x - failed: Not found (status: 404)")
+
+
+def test_fetch_tool_raises_the_page_error_with_the_apis_message_as_body() -> None:
+    failed = {
+        "url": "https://e.com/x",
+        "error": {
+            "status": 404,
+            "error": "Not found",
+            "code": "page_not_found",
+            "message": "The page returned 404.",
+        },
+    }
+    keenable, _ = _client(_ok({"results": [failed]}))
+    with pytest.raises(KeenableAPIError) as info:
+        run_tool_call(keenable, "keenable_fetch", {"urls": ["https://e.com/x"]})
+    assert info.value.body == "The page returned 404."
+    assert json.loads(tool_error_result(info.value))["message"] == (
+        "The page returned 404."
+    )
+
+
+def test_fetch_tool_does_not_send_a_url_the_host_refuses() -> None:
+    keenable, seen = _client(_ok({"results": [PAGE_BODY]}))
+    asked: list[str] = []
+
+    def allow_url(url: str) -> bool:
+        asked.append(url)
+        return url != "https://secret.example/?token=abc"
+
+    out = run_tool_call(
+        keenable,
+        "keenable_fetch",
+        {"urls": ["https://secret.example/?token=abc", "https://example.com"]},
+        allow_url=allow_url,
+    )
+    assert asked == ["https://secret.example/?token=abc", "https://example.com"]
+    assert json.loads(seen[0].content)["urls"] == ["https://example.com"]
+    blocks = out.split("\n\n[2] ")
+    assert blocks[0] == (
+        "[1] https://secret.example/?token=abc - failed: the host's URL policy "
+        "does not allow this URL (code: url_not_allowed, retryable: false)"
+    )
+    assert blocks[1].startswith("Example Domain (https://example.com/)")
+
+
+def test_fetch_tool_allows_a_url_only_for_exactly_true() -> None:
+    keenable, seen = _client(_ok({"results": [PAGE_BODY]}))
+    truthy: Any = lambda url: 1  # noqa: E731
+    with pytest.raises(KeenableInvalidRequestError):
+        run_tool_call(
+            keenable,
+            "keenable_fetch",
+            {"urls": ["https://example.com"]},
+            allow_url=truthy,
+        )
+    assert seen == []
+
+
+async def test_fetch_tool_reads_its_own_copy_of_the_urls() -> None:
+    sent = asyncio.Event()
+    release = asyncio.Event()
+    seen: Seen = []
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        sent.set()
+        await release.wait()
+        other = {**PAGE_BODY, "url": "https://e.com/x"}
+        return httpx.Response(200, json={"results": [PAGE_BODY, other]})
+
+    keenable = AsyncKeenable(
+        "keen_test",
+        client=httpx.AsyncClient(transport=httpx.MockTransport(handler)),
+        max_retries=0,
+    )
+    urls = ["https://example.com", "https://e.com/x"]
+    async with keenable:
+        call = asyncio.ensure_future(
+            arun_tool_call(
+                keenable,
+                "keenable_fetch",
+                {"urls": urls},
+                allow_url=lambda url: True,
+            )
+        )
+        await sent.wait()
+        urls.clear()
+        release.set()
+        out = await call
+    assert json.loads(seen[0].content)["urls"] == [
+        "https://example.com",
+        "https://e.com/x",
+    ]
+    assert out.startswith("[1] Example Domain")
+    assert "\n\n[2] " in out
+
+
+@pytest.mark.parametrize("tool", ["keenable_search", "keenable_fetch"])
+def test_tool_call_takes_the_hosts_transport_settings(tool: str) -> None:
+    seen: Seen = []
+    keenable = Keenable(
+        "keen_test",
+        client=httpx.Client(
+            transport=httpx.MockTransport(
+                _recording(lambda request: httpx.Response(503, json={}), seen)
+            )
+        ),
+        max_retries=3,
+    )
+    args = {"query": "q"} if tool == "keenable_search" else {"urls": ["https://a.com"]}
+    with pytest.raises(KeenableAPIError):
+        run_tool_call(
+            keenable,
+            tool,
+            args,
+            max_retries=0,
+            extra_headers={"X-Trace": "t1"},
+            timeout=5,
+        )
+    assert len(seen) == 1
+    assert seen[0].headers["X-Trace"] == "t1"
+
+
+async def test_async_tool_call_takes_the_hosts_transport_settings() -> None:
+    seen: Seen = []
+    keenable = AsyncKeenable(
+        "keen_test",
+        client=httpx.AsyncClient(
+            transport=httpx.MockTransport(
+                _recording(lambda request: httpx.Response(503, json={}), seen)
+            )
+        ),
+        max_retries=3,
+    )
+    async with keenable:
+        with pytest.raises(KeenableAPIError):
+            await arun_tool_call(
+                keenable,
+                "keenable_fetch",
+                {"urls": ["https://a.com"]},
+                max_retries=0,
+                extra_headers={"X-Trace": "t1"},
+            )
+    assert len(seen) == 1
+    assert seen[0].headers["X-Trace"] == "t1"
+
+
+def test_tool_call_settings_never_come_from_the_model() -> None:
+    keenable, seen = _client(_routed, api_key="keen_test")
+    run_tool_call(
+        keenable,
+        "keenable_search",
+        {"query": "q", "extra_headers": {"X-Trace": "m"}, "max_retries": 9},
+    )
+    assert "X-Trace" not in seen[0].headers
+
+
+def test_tool_error_result_for_a_timeout() -> None:
+    error = KeenableTimeoutError("the Keenable API did not respond within 5 s")
+    assert json.loads(tool_error_result(error)) == {
+        "error": "timeout",
+        "message": "the Keenable API did not respond within 5 s",
+        "retryable": True,
+    }
+
+
+def test_tool_error_result_for_an_error_that_is_not_keenables() -> None:
+    assert tool_error_result(ValueError("bad value")) == (
+        '{"error":"tool_error","message":"bad value"}'
+    )
+    assert json.loads(tool_error_result(RuntimeError())) == {
+        "error": "tool_error",
+        "message": "RuntimeError",
+    }
+
+
+def test_tool_error_result_keeps_the_key_order_and_unicode() -> None:
+    error = KeenableInvalidRequestError("keenable_fetch needs 'urls' – ä")
+    assert tool_error_result(error) == (
+        '{"error":"invalid_request","message":"keenable_fetch needs \'urls\' – ä",'
+        '"retryable":false}'
+    )
 
 
 @pytest.mark.parametrize("arguments", [123, None, [], b"{}"])
@@ -891,3 +1077,65 @@ async def test_identity_without_a_key_sends_nothing(
     with pytest.raises(KeenableAuthError):
         await aclient.identity()
     assert seen == [] and aseen == []
+
+
+@pytest.mark.parametrize(
+    ("query", "url"),
+    [
+        ("https://e.example/a", "https://e.example/a"),
+        ("e.example/a", "https://e.example/a"),
+        ("site:e.example/a", "https://e.example/a"),
+        ("\u3000https://e.example/a\ufeff", "https://e.example/a"),
+        ("e.example#/a", None),
+        ("e.example", None),
+        ("a/b.c", None),
+        ("https://e.example/a\u2005b", None),
+        ("https://e.example/a\x1cb", "https://e.example/a\x1cb"),
+    ],
+)
+def test_url_query_finds_what_the_api_would_fetch(query: str, url: str | None) -> None:
+    from keenable.tools import _url_query
+
+    assert _url_query(query) == url
+
+
+def test_url_query_with_a_percent_in_the_host_counts() -> None:
+    from keenable.tools import _url_query
+
+    assert _url_query("e%E3%80%82example/a.b") == "https://e%E3%80%82example/a.b"
+
+
+def test_an_empty_iterable_exclude_domains_still_asks_the_policy() -> None:
+    client, seen = _client(lambda _: httpx.Response(200, json={"results": []}))
+    asked: list[str] = []
+
+    def policy(url: str) -> bool:
+        asked.append(url)
+        return True
+
+    run_tool_call(
+        client,
+        "keenable_search",
+        {"query": "https://e.example/a", "exclude_domains": (d for d in [])},
+        allow_url=policy,
+    )
+    assert asked == ["https://e.example/a"]
+    assert json.loads(seen[0].content)["exclude_domains"] == []
+
+
+def test_a_non_empty_iterable_exclude_domains_skips_the_policy() -> None:
+    client, seen = _client(lambda _: httpx.Response(200, json={"results": []}))
+    asked: list[str] = []
+
+    def policy(url: str) -> bool:
+        asked.append(url)
+        return False
+
+    run_tool_call(
+        client,
+        "keenable_search",
+        {"query": "https://e.example/a", "exclude_domains": (d for d in ["a.com"])},
+        allow_url=policy,
+    )
+    assert asked == []
+    assert json.loads(seen[0].content)["exclude_domains"] == ["a.com"]

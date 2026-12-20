@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"os"
 	"reflect"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -57,6 +58,9 @@ type conformance struct {
 		Retried    bool              `json:"retried"`
 		Wait       json.RawMessage   `json:"wait"`
 		Kind       *string           `json:"kind"`
+		// ErrorRetryable is the Retryable a returned API error must carry
+		// (nil: none).
+		ErrorRetryable *bool `json:"error_retryable"`
 	} `json:"retry"`
 	Errors []struct {
 		Name    string            `json:"name"`
@@ -97,6 +101,25 @@ type conformance struct {
 		Body     string            `json:"body"`
 		Expect   map[string]any    `json:"expect"`
 	} `json:"responses"`
+	FetchBatch []struct {
+		Name        string            `json:"name"`
+		URLs        []any             `json:"urls"`
+		Sent        *[]string         `json:"sent"`
+		Key         bool              `json:"key"`
+		ReplyStatus int               `json:"reply_status"`
+		Server      json.RawMessage   `json:"server"`
+		Skip        map[string]string `json:"skip"`
+		Expect      struct {
+			Error   *string `json:"error"`
+			Status  *string `json:"status"`
+			Results []struct {
+				URL    string          `json:"url"`
+				Status *string         `json:"status"`
+				ID     *string         `json:"id"`
+				Error  *map[string]any `json:"error"`
+			} `json:"results"`
+		} `json:"expect"`
+	} `json:"fetch_batch"`
 	FetchIDs []struct {
 		Name    string            `json:"name"`
 		URLs    []string          `json:"urls"`
@@ -175,7 +198,35 @@ type conformance struct {
 		Sent      map[string]any `json:"sent"`
 		Invalid   bool           `json:"invalid"`
 	} `json:"tool_call"`
-	Deadline struct {
+	ToolFetch []struct {
+		Name    string            `json:"name"`
+		URLs    []string          `json:"urls"`
+		Refuse  []string          `json:"refuse"`
+		Results []json.RawMessage `json:"results"`
+		Sent    []string          `json:"sent"`
+		Blocks  []string          `json:"blocks"`
+		Invalid bool              `json:"invalid"`
+	} `json:"tool_fetch"`
+	ToolError []struct {
+		Name      string            `json:"name"`
+		Status    *int              `json:"status"`
+		Headers   map[string]string `json:"headers"`
+		JSON      *string           `json:"json"`
+		Tool      string            `json:"tool"`
+		Arguments string            `json:"arguments"`
+		Expect    map[string]any    `json:"expect"`
+	} `json:"tool_error"`
+	ToolSearch []struct {
+		Name      string   `json:"name"`
+		Arguments string   `json:"arguments"`
+		Query     string   `json:"query"`
+		Policy    bool     `json:"policy"`
+		Refuse    []string `json:"refuse"`
+		Asked     []string `json:"asked"`
+		Invalid   bool     `json:"invalid"`
+	} `json:"tool_search"`
+	SearchReply string `json:"search_reply"`
+	Deadline    struct {
 		Slack float64 `json:"slack"`
 		Cases []struct {
 			Name     string            `json:"name"`
@@ -394,6 +445,12 @@ func TestConformanceRetry(t *testing.T) {
 					t.Fatalf("err=%v requests=%d waits=%v", err, n.Load(), waits)
 				}
 				assertKind(t, err, *tc.Kind)
+				if *tc.Kind != "redirect" {
+					api := apiErrorFrom(t, err)
+					if !reflect.DeepEqual(api.Retryable, tc.ErrorRetryable) {
+						t.Fatalf("retryable %v, want %v", api.Retryable, tc.ErrorRetryable)
+					}
+				}
 				return
 			}
 			if err != nil || n.Load() != 2 || len(waits) != 1 {
@@ -546,6 +603,19 @@ func TestConformanceResponses(t *testing.T) {
 					r.ID != deref(optional(w["id"])) {
 					t.Fatalf("result %d: got %+v, want %v", i, r, w)
 				}
+				if wantImages, named := w["images"]; named {
+					var got any
+					if r.Images != nil {
+						list := []any{}
+						for _, img := range r.Images {
+							list = append(list, map[string]any{"url": img.URL, "alt": anyString(img.Alt)})
+						}
+						got = list
+					}
+					if !reflect.DeepEqual(got, wantImages) {
+						t.Fatalf("result %d images: got %#v, want %#v", i, got, wantImages)
+					}
+				}
 			}
 			warnings := want["warnings"].([]any)
 			if len(resp.Warnings) != len(warnings) {
@@ -560,6 +630,121 @@ func TestConformanceResponses(t *testing.T) {
 			}
 			if gotUsage, wantUsage := usageJSON(resp.Usage), want["usage"]; !reflect.DeepEqual(gotUsage, wantUsage) {
 				t.Fatalf("usage: got %#v, want %#v", gotUsage, wantUsage)
+			}
+		})
+	}
+}
+
+func anyString(s *string) any {
+	if s == nil {
+		return nil
+	}
+	return *s
+}
+
+func TestConformanceFetchBatch(t *testing.T) {
+	for _, tc := range loadConformance(t).FetchBatch {
+		t.Run(tc.Name, func(t *testing.T) {
+			skipKnown(t, tc.Name)
+			if why, ok := tc.Skip["go"]; ok {
+				t.Skip(why)
+			}
+			urls := make([]string, len(tc.URLs))
+			for i, u := range tc.URLs {
+				s, ok := u.(string)
+				if !ok {
+					t.Fatalf("url %d is %T", i, u)
+				}
+				urls[i] = s
+			}
+			body := "{}"
+			if len(tc.Server) > 0 && string(tc.Server) != "null" {
+				body = string(tc.Server)
+			}
+			var c *keenable.Client
+			var seen *[]captured
+			if tc.Key {
+				key := "k"
+				c, seen = start(t, raw(tc.ReplyStatus, body), &keenable.Options{APIKey: &key})
+			} else {
+				c, seen = startKeyless(t, raw(tc.ReplyStatus, body), nil)
+			}
+			resp, err := c.Fetch(context.Background(), urls)
+			if tc.Sent == nil {
+				if len(*seen) != 0 {
+					t.Fatalf("%d requests were sent", len(*seen))
+				}
+			} else {
+				if len(*seen) != 1 {
+					t.Fatalf("requests=%d", len(*seen))
+				}
+				if want := map[bool]string{true: "/v1/fetch", false: "/v1/fetch/public"}[tc.Key]; (*seen)[0].Path != want {
+					t.Fatalf("path %s, want %s", (*seen)[0].Path, want)
+				}
+				var sent struct {
+					URLs []string `json:"urls"`
+				}
+				if jerr := json.Unmarshal((*seen)[0].Body, &sent); jerr != nil {
+					t.Fatal(jerr)
+				}
+				if !reflect.DeepEqual(sent.URLs, *tc.Sent) {
+					t.Fatalf("sent %v, want %v", sent.URLs, *tc.Sent)
+				}
+			}
+			if tc.Expect.Error != nil {
+				if *tc.Expect.Error == "invalid_request" {
+					if !isInvalid(err) {
+						t.Fatalf("want invalid_request, got %v", err)
+					}
+					return
+				}
+				kind := *tc.Expect.Error
+				if kind == "api" {
+					kind = ""
+				}
+				assertKind(t, err, kind)
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if resp.Status != deref(tc.Expect.Status) || len(resp.Results) != len(tc.Expect.Results) {
+				t.Fatalf("status %q with %d results, want %q with %d", resp.Status, len(resp.Results), deref(tc.Expect.Status), len(tc.Expect.Results))
+			}
+			for i, want := range tc.Expect.Results {
+				page := resp.Results[i]
+				if page.URL != want.URL || page.Status != deref(want.Status) || page.ID != deref(want.ID) {
+					t.Fatalf("result %d: got [%s %q %q], want [%s %v %v]", i, page.URL, page.Status, page.ID, want.URL, want.Status, want.ID)
+				}
+				if want.Error == nil {
+					if page.Error != nil {
+						t.Fatalf("result %d: unexpected error %+v", i, page.Error)
+					}
+					continue
+				}
+				if page.Error == nil {
+					t.Fatalf("result %d: no error, want %v", i, *want.Error)
+				}
+				for k, v := range *want.Error {
+					var got any
+					switch k {
+					case "status":
+						got = float64(page.Error.Status)
+					case "code":
+						got = page.Error.Code
+					case "type":
+						got = page.Error.Type
+					case "retryable":
+						if page.Error.Retryable != nil {
+							got = *page.Error.Retryable
+						}
+					default:
+						t.Fatalf("unknown error key %s", k)
+					}
+					if got != v {
+						t.Fatalf("result %d: error %s = %v, want %v", i, k, got, v)
+					}
+				}
 			}
 		})
 	}
@@ -921,6 +1106,9 @@ func TestConformanceSearchBody(t *testing.T) {
 					opts.MaxResults = int(v.(float64))
 				case "disable_cards":
 					opts.DisableCards = v.(bool)
+				case "max_images":
+					n := int(v.(float64))
+					opts.MaxImages = &n
 				case "moderation":
 					opts.Moderation = str
 				default:
@@ -1077,6 +1265,131 @@ func TestConformanceToolCall(t *testing.T) {
 			}
 			if !reflect.DeepEqual(sent, tc.Sent) {
 				t.Fatalf("sent %v, want %v", sent, tc.Sent)
+			}
+		})
+	}
+}
+
+func TestConformanceToolFetch(t *testing.T) {
+	for _, tc := range loadConformance(t).ToolFetch {
+		t.Run(tc.Name, func(t *testing.T) {
+			skipKnown(t, tc.Name)
+			body, _ := json.Marshal(map[string]any{"results": tc.Results})
+			key := "k"
+			c, seen := start(t, raw(200, string(body)), &keenable.Options{APIKey: &key})
+			out, err := keenable.RunToolCallWith(context.Background(), c, "keenable_fetch",
+				map[string]any{"urls": tc.URLs}, keenable.ToolCallOptions{
+					AllowURL: func(url string) bool { return !slices.Contains(tc.Refuse, url) },
+				})
+			if tc.Invalid {
+				if !isInvalid(err) || len(*seen) != 0 {
+					t.Fatalf("err=%v requests=%d", err, len(*seen))
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			var sent struct {
+				URLs []string `json:"urls"`
+			}
+			if err := json.Unmarshal(one(t, seen).Body, &sent); err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(sent.URLs, tc.Sent) {
+				t.Fatalf("sent %v, want %v", sent.URLs, tc.Sent)
+			}
+			blocks := strings.Split(out, "\n\n")
+			for _, want := range tc.Blocks {
+				if !slices.Contains(blocks, want) {
+					t.Errorf("no block %q in:\n%s", want, out)
+				}
+			}
+		})
+	}
+}
+
+func TestConformanceToolError(t *testing.T) {
+	for _, tc := range loadConformance(t).ToolError {
+		t.Run(tc.Name, func(t *testing.T) {
+			skipKnown(t, tc.Name)
+			status := 200
+			if tc.Status != nil {
+				status = *tc.Status
+			}
+			body := ""
+			if tc.JSON != nil {
+				body = *tc.JSON
+			}
+			var headers []string
+			for k, v := range tc.Headers {
+				headers = append(headers, k, v)
+			}
+			c, _ := counted(t, nil, raw(status, body, headers...))
+			_, err := keenable.RunToolCall(context.Background(), c, tc.Tool, tc.Arguments)
+			if err == nil {
+				t.Fatal("no error")
+			}
+			var got map[string]any
+			if err := json.Unmarshal([]byte(keenable.ToolErrorResult(err)), &got); err != nil {
+				t.Fatal(err)
+			}
+			if _, ok := tc.Expect["message"]; !ok {
+				if m, _ := got["message"].(string); strings.TrimSpace(m) == "" {
+					t.Errorf("message %v, want a non-empty string", got["message"])
+				}
+				delete(got, "message")
+			}
+			if !reflect.DeepEqual(got, tc.Expect) {
+				t.Fatalf("got %v, want %v", got, tc.Expect)
+			}
+		})
+	}
+}
+
+func TestConformanceToolSearch(t *testing.T) {
+	fixture := loadConformance(t)
+	for _, tc := range fixture.ToolSearch {
+		t.Run(tc.Name, func(t *testing.T) {
+			skipKnown(t, tc.Name)
+			key := "k"
+			c, seen := start(t, raw(200, fixture.SearchReply), &keenable.Options{APIKey: &key})
+			asked := []string{}
+			var opts keenable.ToolCallOptions
+			if tc.Policy {
+				opts.AllowURL = func(url string) bool {
+					asked = append(asked, url)
+					return !slices.Contains(tc.Refuse, url)
+				}
+			}
+			_, err := keenable.RunToolCallWith(context.Background(), c, "keenable_search", tc.Arguments, opts)
+			if !reflect.DeepEqual(asked, tc.Asked) {
+				t.Fatalf("asked %q, want %q", asked, tc.Asked)
+			}
+			if tc.Invalid {
+				if !isInvalid(err) || len(*seen) != 0 {
+					t.Fatalf("err=%v requests=%d", err, len(*seen))
+				}
+				want := "keenable_search: the host's URL policy does not allow this URL; search with words instead"
+				if len(tc.Asked) == 0 {
+					want = "keenable_search: this URL query is not one the SDK would fetch; search with words instead"
+				}
+				if !strings.Contains(err.Error(), want) {
+					t.Fatalf("err %q, want %q", err, want)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			var sent struct {
+				Query string `json:"query"`
+			}
+			if err := json.Unmarshal(one(t, seen).Body, &sent); err != nil {
+				t.Fatal(err)
+			}
+			if sent.Query != tc.Query {
+				t.Fatalf("sent query %q, want %q", sent.Query, tc.Query)
 			}
 		})
 	}

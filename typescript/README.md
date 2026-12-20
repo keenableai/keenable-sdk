@@ -44,7 +44,7 @@ for (const result of results) {
 ```
 
 Results carry the page text in `snippet`. (`description` is deprecated: the
-API no longer fills it, so it is always `undefined`. Build prompts from
+API no longer sends it, so it is always `undefined`. Build prompts from
 `snippet`.)
 
 Filters are optional and combine freely:
@@ -65,6 +65,7 @@ const results = await keenable.search("post-training quantization results", {
 | `acquiredAfter` / `acquiredBefore` | Filter by when Keenable indexed the page |
 | `snippetMaxLength` | Cap the page text returned per result |
 | `maxResults` | How many results to return, 1 to 50 (default 10) |
+| `maxImages` | How many images to return per result, 0 to 25; each result's `images` is a list of `{ url, alt }`, and `image` and `favicon` are set when the page has them |
 | `queryTime` | Search the index as it stood at that moment (`YYYY-MM-DD`, ISO 8601, or `"7d"`); not a recency filter |
 | `objective` | Strongly encouraged: always fill this in. Write 2-3 natural sentences, with no field labels and no line breaks, that cover: the facts, figures, dates or names a useful page would state (only ones you actually know; never guess); task context the query does not state (who, where, when, eligibility, date window); which kinds of sources count or must be excluded; what is already established from earlier steps; and what is still unknown. Do not paste the conversation. At most 1,000 characters. Not sent when empty |
 | `mode` | Search mode: `"pro"` does deeper retrieval; `"realtime"` gives the fastest response, for latency-sensitive agent loops. Unset, the default, sends no mode, so your organization's default search mode applies: `"pro"` unless Keenable set another |
@@ -186,7 +187,18 @@ for (const page of response.results) {
 ```
 
 `fetch()` sends one `POST /v1/fetch`. `results[i]` is for `urls[i]`; a URL
-that failed has `error` set instead of throwing. `FetchOptions`, next to the
+that failed has `error` set instead of throwing. In a batch, a URL the SDK
+refuses locally (an internal host or private address, no `http(s)://` scheme)
+is not sent: it comes back in its position with `status: "invalid_url"`, no
+`id`, and `error` (code `private_url_not_allowed`, 403, for an internal host or
+private address, else `invalid_parameter`, 400), and `response.status` covers
+every entry. With a URL held back, a batch over the API's limit (20 URLs with a
+key, 10 without) throws before sending, and a `target_error` the API raises for
+every URL sent (such as a 403 `target_blocked`) comes back as each sent URL's
+entry instead of throwing. An empty string, a control
+character or surrounding space, or a non-string among the URLs throws
+`KeenableInvalidRequestError` and sends nothing, as does a batch where every URL
+is refused. `FetchOptions`, next to the
 per-request ones, are sent only when set (the API checks their values):
 
 | Option | What it does |
@@ -292,17 +304,29 @@ The SDK ships OpenAI-compatible tool definitions, so any inference API that
 speaks that schema can call Keenable directly:
 
 ```ts
-import { Keenable, TOOLS, runToolCall } from "keenable";
+import OpenAI from "openai";
+import { Keenable, TOOLS, runToolCall, toolErrorResult } from "keenable";
 
+const openai = new OpenAI();
 const keenable = new Keenable();
-const completion = await client.chat.completions.create({ model, messages, tools: TOOLS });
+const messages: OpenAI.ChatCompletionMessageParam[] = [
+  { role: "user", content: "What changed in the latest MCP specification?" },
+];
 
-for (const call of completion.choices[0].message.tool_calls ?? []) {
-  messages.push({
-    role: "tool",
-    tool_call_id: call.id,
-    content: await runToolCall(keenable, call.function.name, call.function.arguments),
-  });
+const completion = await openai.chat.completions.create({ model: "gpt-4.1", messages, tools: TOOLS });
+const message = completion.choices[0].message;
+messages.push(message);
+
+for (const call of message.tool_calls ?? []) {
+  if (call.type !== "function") continue;
+  let content: string;
+  try {
+    content = await runToolCall(keenable, call.function.name, call.function.arguments);
+  } catch (error) {
+    // Hand the failure to the model, so it can retry, change its arguments or try another source.
+    content = toolErrorResult(error);
+  }
+  messages.push({ role: "tool", tool_call_id: call.id, content });
 }
 ```
 
@@ -346,9 +370,69 @@ The model may set `site`, `exclude_domains`, `published_after`, `objective`,
 On fetch the model sets `urls` (1 to 20) and may set `max_chars` (per page),
 `prompt` (applied to every page) and `max_age_hours` (0 reads every page
 live, -1 only the stored copy), as on the hosted MCP tool. A call without
-`urls` is an invalid request. Each page comes back as its own numbered block. A URL
-that failed while others were read becomes a `[n] <url> - failed: <reason>`
-block; `runToolCall` throws its error only when no URL could be read.
+`urls` is an invalid request. Each page comes back as its own numbered block.
+
+### When a tool call fails
+
+A URL that failed while others were read becomes a block with the page's
+status, error code, whether a retry can help, and what to do:
+
+```text
+[2] https://example.com/gone - failed: The page returned 404. (status: 404, code: page_not_found, retryable: false) Fix: Check the URL, or search for the page.
+```
+
+`runToolCall` throws only when no URL could be read, or the call itself
+failed. `toolErrorResult(error)` turns that error into the tool result for the
+model, as JSON. `retryable` is whether sending the call again can succeed,
+after waiting `retry_after_seconds` however long (the SDK's own 60-second cap
+on waiting doesn't change it): never for a `payment_*` error or a target error
+other than `target_timeout`, whatever the API says. A 402 carries the SDK's own message and no `fix`, as
+the API's text links to billing or checkout pages:
+
+```json
+{"error":"rate_limit_per_second","message":"Too many requests per second.","status":429,"retryable":true,"retry_after_seconds":2,"fix":"Wait, then retry.","request_id":"req_1"}
+```
+
+### Options: stop a call, and limit which URLs it fetches
+
+`runToolCall` takes options as a fourth argument: the usual request options,
+such as `signal`, and `allowUrl`, your URL policy for the URLs a call would
+make Keenable read.
+
+A model that has private data in its context, and reads pages someone else
+wrote, can be talked into fetching a URL that carries that data in its query
+string. `allowUrl` is asked about every URL before anything is sent. A refused
+URL is not fetched, and the model gets a failed block with code
+`url_not_allowed`.
+
+A `keenable_search` query that is a single URL, such as
+`https://example.com/x` or `example.com/x` (and no `exclude_domains`), is
+fetched by Keenable instead of searched, so `allowUrl` is asked about it too,
+with `https://` in front when the query has none. A refused one throws
+`KeenableInvalidRequestError` and sends nothing. Before the policy is asked,
+the URL goes through the same checks as `fetch()`: one it refuses, such as a
+percent-encoded host or a backslash in the host (which URL parsers read as
+different hosts) or a
+private address, throws `KeenableInvalidRequestError` without asking the
+policy. The check is deliberately
+wide, so the policy may be asked about text that is not a valid URL: refuse
+what you cannot parse. Only `true` allows:
+
+```ts
+const stop = new AbortController();
+const allowed = new Set(["docs.python.org", "developer.mozilla.org"]);
+
+const content = await runToolCall(keenable, call.function.name, call.function.arguments, {
+  signal: stop.signal, // stop.abort() also stops this call and its retries
+  allowUrl: (url) => {
+    try {
+      return allowed.has(new URL(url).hostname);
+    } catch {
+      return false; // not a URL this policy can read
+    }
+  },
+});
+```
 
 ## Monitors
 
@@ -495,8 +579,9 @@ try {
   const results = await keenable.search("wafer scale engine");
 } catch (err) {
   if (err instanceof KeenableRateLimitError) {
-    // Only reaches you when the wait is over a minute (e.g. the keyless
-    // hourly cap) or the retries ran out.
+    // Reaches you when the wait is over a minute (e.g. the keyless hourly
+    // cap) or the retries ran out. A fetched site's own 429 (code
+    // "target_rate_limited") is not your Keenable limit and is never retried.
     console.log(`rate limited, retry in ${err.retryAfterSeconds}s:`, err.fix);
   } else if (err instanceof KeenableAPIError) {
     console.log(err.code, err.fix, err.requestId);
@@ -531,7 +616,11 @@ us) is a plain `KeenableAPIError`, not a `KeenableAuthError`.
 
 Failed requests are retried twice by default. Connection errors, timeouts, 408,
 429 and 5xx are retried, unless the API marks the error `retryable: false`
-(credits, bad parameters and blocked pages never are). The SDK waits the API's
+(credits, bad parameters and blocked pages never are). Two kinds of error are
+never retried even when marked retryable: a target error other than
+`target_timeout` (the API has already tried the site; a site that is down or
+answered 429 gains nothing from more reads) and a `payment_*` error. The error
+keeps the API's `retryable`, so you can still try again later. The SDK waits the API's
 `Retry-After` when it sent one, else backs off exponentially from 0.5 s to 8 s
 with jitter. A `Retry-After` over 60 s, such as the keyless hourly cap, is not
 waited out: the error is thrown at once so your code decides.
@@ -555,8 +644,11 @@ override the client's settings for that call. Results carry `requestId` (quote
 it when reporting a problem). A search or fetch response also has its own
 `id`, such as `srh_pawn-sip-vector-sad-agua-bower-low-kou` (`fch_` for a
 fetch), and each result or page has `id`, the response id, a dot and its
-position from 1 (`srh_pawn-sip-vector-sad-agua-bower-low-kou.1`); it is a
-different value from `requestId`. A search response's `warnings` lists what the
+position from 1 among what the API was sent
+(`srh_pawn-sip-vector-sad-agua-bower-low-kou.1`); it is a different value from
+`requestId`. A URL refused locally in a batch is not sent and has no `id`, so
+a page's suffix can differ from its index in `results`: use `page.id` rather
+than building one from the index. A search response's `warnings` lists what the
 request should change, such as a deprecated parameter it used; it is empty
 otherwise. Redirects are never followed, so the API key
 cannot leak to another host.

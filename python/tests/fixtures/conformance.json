@@ -782,6 +782,1214 @@
       "param": "url"
     }
   ],
+  "fetch_batch": [
+    {
+      "name": "every URL allowed is sent as is",
+      "urls": [
+        "https://a.com/",
+        "https://b.com/"
+      ],
+      "key": true,
+      "sent": [
+        "https://a.com/",
+        "https://b.com/"
+      ],
+      "reply_status": 200,
+      "server": {
+        "id": "fch_x",
+        "status": "ok",
+        "results": [
+          {
+            "url": "https://a.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok",
+            "id": "fch_x.1"
+          },
+          {
+            "url": "https://b.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok",
+            "id": "fch_x.2"
+          }
+        ]
+      },
+      "skip": {},
+      "expect": {
+        "error": null,
+        "status": "ok",
+        "results": [
+          {
+            "url": "https://a.com/",
+            "status": "ok",
+            "id": "fch_x.1",
+            "error": null
+          },
+          {
+            "url": "https://b.com/",
+            "status": "ok",
+            "id": "fch_x.2",
+            "error": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "a private URL in a batch is not sent and comes back private_url_not_allowed in its place",
+      "urls": [
+        "https://a.com/",
+        "http://127.0.0.1/admin?token=secret",
+        "https://b.com/"
+      ],
+      "key": true,
+      "sent": [
+        "https://a.com/",
+        "https://b.com/"
+      ],
+      "reply_status": 200,
+      "server": {
+        "id": "fch_x",
+        "status": "ok",
+        "results": [
+          {
+            "url": "https://a.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok",
+            "id": "fch_x.1"
+          },
+          {
+            "url": "https://b.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok",
+            "id": "fch_x.2"
+          }
+        ]
+      },
+      "skip": {},
+      "expect": {
+        "error": null,
+        "status": "partial",
+        "results": [
+          {
+            "url": "https://a.com/",
+            "status": "ok",
+            "id": "fch_x.1",
+            "error": null
+          },
+          {
+            "url": "http://127.0.0.1/admin?token=secret",
+            "status": "invalid_url",
+            "id": null,
+            "error": {
+              "status": 403,
+              "code": "private_url_not_allowed",
+              "type": "permission_error",
+              "retryable": false
+            }
+          },
+          {
+            "url": "https://b.com/",
+            "status": "ok",
+            "id": "fch_x.2",
+            "error": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "an internal host in a batch is private_url_not_allowed",
+      "urls": [
+        "http://localhost:8080/",
+        "https://a.com/"
+      ],
+      "key": true,
+      "sent": [
+        "https://a.com/"
+      ],
+      "reply_status": 200,
+      "server": {
+        "id": "fch_x",
+        "status": "ok",
+        "results": [
+          {
+            "url": "https://a.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok",
+            "id": "fch_x.1"
+          }
+        ]
+      },
+      "skip": {},
+      "expect": {
+        "error": null,
+        "status": "partial",
+        "results": [
+          {
+            "url": "http://localhost:8080/",
+            "status": "invalid_url",
+            "id": null,
+            "error": {
+              "status": 403,
+              "code": "private_url_not_allowed",
+              "type": "permission_error",
+              "retryable": false
+            }
+          },
+          {
+            "url": "https://a.com/",
+            "status": "ok",
+            "id": "fch_x.1",
+            "error": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "a scheme-less URL first keeps its position and is invalid_parameter",
+      "urls": [
+        "example.com",
+        "https://a.com/"
+      ],
+      "key": true,
+      "sent": [
+        "https://a.com/"
+      ],
+      "reply_status": 200,
+      "server": {
+        "id": "fch_x",
+        "status": "ok",
+        "results": [
+          {
+            "url": "https://a.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok",
+            "id": "fch_x.1"
+          }
+        ]
+      },
+      "skip": {},
+      "expect": {
+        "error": null,
+        "status": "partial",
+        "results": [
+          {
+            "url": "example.com",
+            "status": "invalid_url",
+            "id": null,
+            "error": {
+              "status": 400,
+              "code": "invalid_parameter",
+              "type": "invalid_request_error",
+              "retryable": false
+            }
+          },
+          {
+            "url": "https://a.com/",
+            "status": "ok",
+            "id": "fch_x.1",
+            "error": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "an ftp URL last keeps its position and a server refusal keeps its id",
+      "urls": [
+        "https://a.com/",
+        "https://b.com/",
+        "ftp://files.example.com/x"
+      ],
+      "key": true,
+      "sent": [
+        "https://a.com/",
+        "https://b.com/"
+      ],
+      "reply_status": 200,
+      "server": {
+        "id": "fch_x",
+        "status": "partial",
+        "results": [
+          {
+            "url": "https://a.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok",
+            "id": "fch_x.1"
+          },
+          {
+            "url": "https://b.com/",
+            "id": "fch_x.2",
+            "status": "invalid_url",
+            "error": {
+              "status": 400,
+              "error": "Invalid parameter",
+              "type": "invalid_request_error",
+              "code": "invalid_parameter"
+            }
+          }
+        ]
+      },
+      "skip": {},
+      "expect": {
+        "error": null,
+        "status": "partial",
+        "results": [
+          {
+            "url": "https://a.com/",
+            "status": "ok",
+            "id": "fch_x.1",
+            "error": null
+          },
+          {
+            "url": "https://b.com/",
+            "status": "invalid_url",
+            "id": "fch_x.2",
+            "error": {
+              "status": 400,
+              "code": "invalid_parameter",
+              "type": "invalid_request_error"
+            }
+          },
+          {
+            "url": "ftp://files.example.com/x",
+            "status": "invalid_url",
+            "id": null,
+            "error": {
+              "status": 400,
+              "code": "invalid_parameter",
+              "type": "invalid_request_error",
+              "retryable": false
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "a redirected page keeps its final URL and id",
+      "urls": [
+        "https://a.com/",
+        "ftp://files.example.com/x"
+      ],
+      "key": true,
+      "sent": [
+        "https://a.com/"
+      ],
+      "reply_status": 200,
+      "server": {
+        "id": "fch_x",
+        "status": "ok",
+        "results": [
+          {
+            "url": "https://a.com/final",
+            "title": "T",
+            "content": "c",
+            "status": "ok",
+            "id": "fch_x.1"
+          }
+        ]
+      },
+      "skip": {},
+      "expect": {
+        "error": null,
+        "status": "partial",
+        "results": [
+          {
+            "url": "https://a.com/final",
+            "status": "ok",
+            "id": "fch_x.1",
+            "error": null
+          },
+          {
+            "url": "ftp://files.example.com/x",
+            "status": "invalid_url",
+            "id": null,
+            "error": {
+              "status": 400,
+              "code": "invalid_parameter",
+              "type": "invalid_request_error",
+              "retryable": false
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "when the server read nothing and one URL was refused locally the call is failed",
+      "urls": [
+        "https://a.com/",
+        "file:///etc/passwd"
+      ],
+      "key": true,
+      "sent": [
+        "https://a.com/"
+      ],
+      "reply_status": 200,
+      "server": {
+        "id": "fch_x",
+        "status": "failed",
+        "results": [
+          {
+            "url": "https://a.com/",
+            "id": "fch_x.1",
+            "status": "failed",
+            "error": {
+              "status": 502,
+              "error": "Bad Gateway",
+              "type": "target_error",
+              "code": "target_unreachable",
+              "retryable": false
+            }
+          }
+        ]
+      },
+      "skip": {},
+      "expect": {
+        "error": null,
+        "status": "failed",
+        "results": [
+          {
+            "url": "https://a.com/",
+            "status": "failed",
+            "id": "fch_x.1",
+            "error": {
+              "status": 502,
+              "code": "target_unreachable",
+              "type": "target_error",
+              "retryable": false
+            }
+          },
+          {
+            "url": "file:///etc/passwd",
+            "status": "invalid_url",
+            "id": null,
+            "error": {
+              "status": 400,
+              "code": "invalid_parameter",
+              "type": "invalid_request_error",
+              "retryable": false
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "a page whose status is not ok and has no error is a failure",
+      "urls": [
+        "https://a.com/",
+        "ftp://files.example.com/x"
+      ],
+      "key": true,
+      "sent": [
+        "https://a.com/"
+      ],
+      "reply_status": 200,
+      "server": {
+        "id": "fch_x",
+        "status": "failed",
+        "results": [
+          {
+            "url": "https://a.com/",
+            "id": "fch_x.1",
+            "status": "no_content"
+          }
+        ]
+      },
+      "skip": {},
+      "expect": {
+        "error": null,
+        "status": "failed",
+        "results": [
+          {
+            "url": "https://a.com/",
+            "status": "no_content",
+            "id": "fch_x.1",
+            "error": null
+          },
+          {
+            "url": "ftp://files.example.com/x",
+            "status": "invalid_url",
+            "id": null,
+            "error": {
+              "status": 400,
+              "code": "invalid_parameter",
+              "type": "invalid_request_error",
+              "retryable": false
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "a page with an empty error object and no status is a failure",
+      "urls": [
+        "https://a.com/",
+        "ftp://files.example.com/x"
+      ],
+      "key": true,
+      "sent": [
+        "https://a.com/"
+      ],
+      "reply_status": 200,
+      "server": {
+        "results": [
+          {
+            "url": "https://a.com/",
+            "error": {}
+          }
+        ]
+      },
+      "skip": {},
+      "expect": {
+        "error": null,
+        "status": "failed",
+        "results": [
+          {
+            "url": "https://a.com/",
+            "status": null,
+            "id": null,
+            "error": {}
+          },
+          {
+            "url": "ftp://files.example.com/x",
+            "status": "invalid_url",
+            "id": null,
+            "error": {
+              "status": 400,
+              "code": "invalid_parameter",
+              "type": "invalid_request_error",
+              "retryable": false
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "a page with no status and no error from an older server is a success",
+      "urls": [
+        "https://a.com/",
+        "ftp://files.example.com/x"
+      ],
+      "key": true,
+      "sent": [
+        "https://a.com/"
+      ],
+      "reply_status": 200,
+      "server": {
+        "results": [
+          {
+            "url": "https://a.com/",
+            "title": "T",
+            "content": "c"
+          }
+        ]
+      },
+      "skip": {},
+      "expect": {
+        "error": null,
+        "status": "partial",
+        "results": [
+          {
+            "url": "https://a.com/",
+            "status": null,
+            "id": null,
+            "error": null
+          },
+          {
+            "url": "ftp://files.example.com/x",
+            "status": "invalid_url",
+            "id": null,
+            "error": {
+              "status": 400,
+              "code": "invalid_parameter",
+              "type": "invalid_request_error",
+              "retryable": false
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "a target error the API raised for every sent URL goes into each sent URL's place",
+      "urls": [
+        "ftp://files.example.com/x",
+        "https://blocked.example/"
+      ],
+      "key": true,
+      "sent": [
+        "https://blocked.example/"
+      ],
+      "reply_status": 403,
+      "server": {
+        "error": "Upstream forbidden",
+        "message": "The site refused the fetcher.",
+        "type": "target_error",
+        "code": "target_blocked",
+        "retryable": false
+      },
+      "skip": {},
+      "expect": {
+        "error": null,
+        "status": "failed",
+        "results": [
+          {
+            "url": "ftp://files.example.com/x",
+            "status": "invalid_url",
+            "id": null,
+            "error": {
+              "status": 400,
+              "code": "invalid_parameter",
+              "type": "invalid_request_error",
+              "retryable": false
+            }
+          },
+          {
+            "url": "https://blocked.example/",
+            "status": "no_content",
+            "id": null,
+            "error": {
+              "status": 403,
+              "code": "target_blocked",
+              "type": "target_error",
+              "retryable": false
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "a request-wide error with a local refusal still raises",
+      "urls": [
+        "ftp://files.example.com/x",
+        "https://a.com/"
+      ],
+      "key": true,
+      "sent": [
+        "https://a.com/"
+      ],
+      "reply_status": 401,
+      "server": {
+        "error": "Unauthorized",
+        "message": "Invalid API key.",
+        "type": "authentication_error",
+        "code": "invalid_api_key"
+      },
+      "skip": {},
+      "expect": {
+        "error": "auth",
+        "status": null,
+        "results": null
+      }
+    },
+    {
+      "name": "a non-object server entry with a local refusal is an API error",
+      "urls": [
+        "https://a.com/",
+        "ftp://files.example.com/x",
+        "https://b.com/"
+      ],
+      "key": true,
+      "sent": [
+        "https://a.com/",
+        "https://b.com/"
+      ],
+      "reply_status": 200,
+      "server": {
+        "id": "fch_x",
+        "status": "ok",
+        "results": [
+          null,
+          {
+            "url": "https://b.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok",
+            "id": "fch_x.2"
+          }
+        ]
+      },
+      "skip": {},
+      "expect": {
+        "error": "api",
+        "status": null,
+        "results": null
+      }
+    },
+    {
+      "name": "too few server entries with a local refusal is an API error",
+      "urls": [
+        "https://a.com/",
+        "ftp://files.example.com/x",
+        "https://b.com/"
+      ],
+      "key": true,
+      "sent": [
+        "https://a.com/",
+        "https://b.com/"
+      ],
+      "reply_status": 200,
+      "server": {
+        "id": "fch_x",
+        "status": "ok",
+        "results": [
+          {
+            "url": "https://a.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok",
+            "id": "fch_x.1"
+          }
+        ]
+      },
+      "skip": {},
+      "expect": {
+        "error": "api",
+        "status": null,
+        "results": null
+      }
+    },
+    {
+      "name": "too many server entries with a local refusal is an API error",
+      "urls": [
+        "https://a.com/",
+        "ftp://files.example.com/x"
+      ],
+      "key": true,
+      "sent": [
+        "https://a.com/"
+      ],
+      "reply_status": 200,
+      "server": {
+        "id": "fch_x",
+        "status": "ok",
+        "results": [
+          {
+            "url": "https://a.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok",
+            "id": "fch_x.1"
+          },
+          {
+            "url": "https://b.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok",
+            "id": "fch_x.2"
+          }
+        ]
+      },
+      "skip": {},
+      "expect": {
+        "error": "api",
+        "status": null,
+        "results": null
+      }
+    },
+    {
+      "name": "21 URLs with a key are refused even when a refusal would leave 20",
+      "urls": [
+        "https://s0.example.com/",
+        "https://s1.example.com/",
+        "https://s2.example.com/",
+        "https://s3.example.com/",
+        "https://s4.example.com/",
+        "https://s5.example.com/",
+        "https://s6.example.com/",
+        "https://s7.example.com/",
+        "https://s8.example.com/",
+        "https://s9.example.com/",
+        "https://s10.example.com/",
+        "https://s11.example.com/",
+        "https://s12.example.com/",
+        "https://s13.example.com/",
+        "https://s14.example.com/",
+        "https://s15.example.com/",
+        "https://s16.example.com/",
+        "https://s17.example.com/",
+        "https://s18.example.com/",
+        "https://s19.example.com/",
+        "ftp://files.example.com/x"
+      ],
+      "key": true,
+      "sent": null,
+      "reply_status": 200,
+      "server": null,
+      "skip": {},
+      "expect": {
+        "error": "invalid_request",
+        "status": null,
+        "results": null
+      }
+    },
+    {
+      "name": "11 URLs without a key are refused even when a refusal would leave 10",
+      "urls": [
+        "https://s0.example.com/",
+        "https://s1.example.com/",
+        "https://s2.example.com/",
+        "https://s3.example.com/",
+        "https://s4.example.com/",
+        "https://s5.example.com/",
+        "https://s6.example.com/",
+        "https://s7.example.com/",
+        "https://s8.example.com/",
+        "https://s9.example.com/",
+        "ftp://files.example.com/x"
+      ],
+      "key": false,
+      "sent": null,
+      "reply_status": 200,
+      "server": null,
+      "skip": {},
+      "expect": {
+        "error": "invalid_request",
+        "status": null,
+        "results": null
+      }
+    },
+    {
+      "name": "20 URLs with a key and one refused send 19",
+      "urls": [
+        "https://s0.example.com/",
+        "https://s1.example.com/",
+        "https://s2.example.com/",
+        "https://s3.example.com/",
+        "https://s4.example.com/",
+        "https://s5.example.com/",
+        "https://s6.example.com/",
+        "https://s7.example.com/",
+        "https://s8.example.com/",
+        "https://s9.example.com/",
+        "https://s10.example.com/",
+        "https://s11.example.com/",
+        "https://s12.example.com/",
+        "https://s13.example.com/",
+        "https://s14.example.com/",
+        "https://s15.example.com/",
+        "https://s16.example.com/",
+        "https://s17.example.com/",
+        "https://s18.example.com/",
+        "ftp://files.example.com/x"
+      ],
+      "key": true,
+      "sent": [
+        "https://s0.example.com/",
+        "https://s1.example.com/",
+        "https://s2.example.com/",
+        "https://s3.example.com/",
+        "https://s4.example.com/",
+        "https://s5.example.com/",
+        "https://s6.example.com/",
+        "https://s7.example.com/",
+        "https://s8.example.com/",
+        "https://s9.example.com/",
+        "https://s10.example.com/",
+        "https://s11.example.com/",
+        "https://s12.example.com/",
+        "https://s13.example.com/",
+        "https://s14.example.com/",
+        "https://s15.example.com/",
+        "https://s16.example.com/",
+        "https://s17.example.com/",
+        "https://s18.example.com/"
+      ],
+      "reply_status": 200,
+      "server": {
+        "id": "fch_x",
+        "status": "ok",
+        "results": [
+          {
+            "url": "https://s0.example.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok",
+            "id": "fch_x.1"
+          },
+          {
+            "url": "https://s1.example.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok",
+            "id": "fch_x.2"
+          },
+          {
+            "url": "https://s2.example.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok",
+            "id": "fch_x.3"
+          },
+          {
+            "url": "https://s3.example.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok",
+            "id": "fch_x.4"
+          },
+          {
+            "url": "https://s4.example.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok",
+            "id": "fch_x.5"
+          },
+          {
+            "url": "https://s5.example.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok",
+            "id": "fch_x.6"
+          },
+          {
+            "url": "https://s6.example.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok",
+            "id": "fch_x.7"
+          },
+          {
+            "url": "https://s7.example.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok",
+            "id": "fch_x.8"
+          },
+          {
+            "url": "https://s8.example.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok",
+            "id": "fch_x.9"
+          },
+          {
+            "url": "https://s9.example.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok",
+            "id": "fch_x.10"
+          },
+          {
+            "url": "https://s10.example.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok",
+            "id": "fch_x.11"
+          },
+          {
+            "url": "https://s11.example.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok",
+            "id": "fch_x.12"
+          },
+          {
+            "url": "https://s12.example.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok",
+            "id": "fch_x.13"
+          },
+          {
+            "url": "https://s13.example.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok",
+            "id": "fch_x.14"
+          },
+          {
+            "url": "https://s14.example.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok",
+            "id": "fch_x.15"
+          },
+          {
+            "url": "https://s15.example.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok",
+            "id": "fch_x.16"
+          },
+          {
+            "url": "https://s16.example.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok",
+            "id": "fch_x.17"
+          },
+          {
+            "url": "https://s17.example.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok",
+            "id": "fch_x.18"
+          },
+          {
+            "url": "https://s18.example.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok",
+            "id": "fch_x.19"
+          }
+        ]
+      },
+      "skip": {},
+      "expect": {
+        "error": null,
+        "status": "partial",
+        "results": [
+          {
+            "url": "https://s0.example.com/",
+            "status": "ok",
+            "id": "fch_x.1",
+            "error": null
+          },
+          {
+            "url": "https://s1.example.com/",
+            "status": "ok",
+            "id": "fch_x.2",
+            "error": null
+          },
+          {
+            "url": "https://s2.example.com/",
+            "status": "ok",
+            "id": "fch_x.3",
+            "error": null
+          },
+          {
+            "url": "https://s3.example.com/",
+            "status": "ok",
+            "id": "fch_x.4",
+            "error": null
+          },
+          {
+            "url": "https://s4.example.com/",
+            "status": "ok",
+            "id": "fch_x.5",
+            "error": null
+          },
+          {
+            "url": "https://s5.example.com/",
+            "status": "ok",
+            "id": "fch_x.6",
+            "error": null
+          },
+          {
+            "url": "https://s6.example.com/",
+            "status": "ok",
+            "id": "fch_x.7",
+            "error": null
+          },
+          {
+            "url": "https://s7.example.com/",
+            "status": "ok",
+            "id": "fch_x.8",
+            "error": null
+          },
+          {
+            "url": "https://s8.example.com/",
+            "status": "ok",
+            "id": "fch_x.9",
+            "error": null
+          },
+          {
+            "url": "https://s9.example.com/",
+            "status": "ok",
+            "id": "fch_x.10",
+            "error": null
+          },
+          {
+            "url": "https://s10.example.com/",
+            "status": "ok",
+            "id": "fch_x.11",
+            "error": null
+          },
+          {
+            "url": "https://s11.example.com/",
+            "status": "ok",
+            "id": "fch_x.12",
+            "error": null
+          },
+          {
+            "url": "https://s12.example.com/",
+            "status": "ok",
+            "id": "fch_x.13",
+            "error": null
+          },
+          {
+            "url": "https://s13.example.com/",
+            "status": "ok",
+            "id": "fch_x.14",
+            "error": null
+          },
+          {
+            "url": "https://s14.example.com/",
+            "status": "ok",
+            "id": "fch_x.15",
+            "error": null
+          },
+          {
+            "url": "https://s15.example.com/",
+            "status": "ok",
+            "id": "fch_x.16",
+            "error": null
+          },
+          {
+            "url": "https://s16.example.com/",
+            "status": "ok",
+            "id": "fch_x.17",
+            "error": null
+          },
+          {
+            "url": "https://s17.example.com/",
+            "status": "ok",
+            "id": "fch_x.18",
+            "error": null
+          },
+          {
+            "url": "https://s18.example.com/",
+            "status": "ok",
+            "id": "fch_x.19",
+            "error": null
+          },
+          {
+            "url": "ftp://files.example.com/x",
+            "status": "invalid_url",
+            "id": null,
+            "error": {
+              "status": 400,
+              "code": "invalid_parameter",
+              "type": "invalid_request_error",
+              "retryable": false
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "without a key a refused URL is kept local too",
+      "urls": [
+        "https://a.com/",
+        "ftp://files.example.com/x"
+      ],
+      "key": false,
+      "sent": [
+        "https://a.com/"
+      ],
+      "reply_status": 200,
+      "server": {
+        "status": "ok",
+        "results": [
+          {
+            "url": "https://a.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok"
+          }
+        ]
+      },
+      "skip": {},
+      "expect": {
+        "error": null,
+        "status": "partial",
+        "results": [
+          {
+            "url": "https://a.com/",
+            "status": "ok",
+            "id": null,
+            "error": null
+          },
+          {
+            "url": "ftp://files.example.com/x",
+            "status": "invalid_url",
+            "id": null,
+            "error": {
+              "status": 400,
+              "code": "invalid_parameter",
+              "type": "invalid_request_error",
+              "retryable": false
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "every URL refused raises and sends nothing",
+      "urls": [
+        "http://localhost/",
+        "ftp://x.example.com/"
+      ],
+      "key": true,
+      "sent": null,
+      "reply_status": 200,
+      "server": null,
+      "skip": {},
+      "expect": {
+        "error": "invalid_request",
+        "status": null,
+        "results": null
+      }
+    },
+    {
+      "name": "an empty string in a batch raises and sends nothing",
+      "urls": [
+        "https://a.com/",
+        ""
+      ],
+      "key": true,
+      "sent": null,
+      "reply_status": 200,
+      "server": null,
+      "skip": {},
+      "expect": {
+        "error": "invalid_request",
+        "status": null,
+        "results": null
+      }
+    },
+    {
+      "name": "a control character in a batch raises and sends nothing",
+      "urls": [
+        "https://a.com/",
+        "https://b.com/\u0000"
+      ],
+      "key": true,
+      "sent": null,
+      "reply_status": 200,
+      "server": null,
+      "skip": {},
+      "expect": {
+        "error": "invalid_request",
+        "status": null,
+        "results": null
+      }
+    },
+    {
+      "name": "a non-string in a batch raises and sends nothing",
+      "urls": [
+        "https://a.com/",
+        5
+      ],
+      "key": true,
+      "sent": null,
+      "reply_status": 200,
+      "server": null,
+      "skip": {
+        "go": "Go's types cannot hold a number among URLs",
+        "rust": "Rust's types cannot hold a number among URLs"
+      },
+      "expect": {
+        "error": "invalid_request",
+        "status": null,
+        "results": null
+      }
+    }
+  ],
   "base_url": [
     {
       "name": "valid: the default: \"https://api.keenable.ai\"",
@@ -1280,7 +2488,8 @@
       "max_retries": 1,
       "retried": true,
       "wait": "backoff",
-      "kind": null
+      "kind": null,
+      "error_retryable": null
     },
     {
       "name": "502 with no body",
@@ -1290,7 +2499,8 @@
       "max_retries": 1,
       "retried": true,
       "wait": "backoff",
-      "kind": null
+      "kind": null,
+      "error_retryable": null
     },
     {
       "name": "503",
@@ -1300,7 +2510,8 @@
       "max_retries": 1,
       "retried": true,
       "wait": "backoff",
-      "kind": null
+      "kind": null,
+      "error_retryable": null
     },
     {
       "name": "504",
@@ -1310,7 +2521,8 @@
       "max_retries": 1,
       "retried": true,
       "wait": "backoff",
-      "kind": null
+      "kind": null,
+      "error_retryable": null
     },
     {
       "name": "599",
@@ -1320,7 +2532,8 @@
       "max_retries": 1,
       "retried": true,
       "wait": "backoff",
-      "kind": null
+      "kind": null,
+      "error_retryable": null
     },
     {
       "name": "408",
@@ -1330,7 +2543,8 @@
       "max_retries": 1,
       "retried": true,
       "wait": "backoff",
-      "kind": null
+      "kind": null,
+      "error_retryable": null
     },
     {
       "name": "429 without Retry-After",
@@ -1340,7 +2554,8 @@
       "max_retries": 1,
       "retried": true,
       "wait": "backoff",
-      "kind": null
+      "kind": null,
+      "error_retryable": null
     },
     {
       "name": "429 with Retry-After 3",
@@ -1352,7 +2567,8 @@
       "max_retries": 1,
       "retried": true,
       "wait": 3,
-      "kind": null
+      "kind": null,
+      "error_retryable": null
     },
     {
       "name": "429 with Retry-After 60, the most waited out",
@@ -1364,7 +2580,8 @@
       "max_retries": 1,
       "retried": true,
       "wait": 60,
-      "kind": null
+      "kind": null,
+      "error_retryable": null
     },
     {
       "name": "429 with Retry-After 61 is not waited out",
@@ -1376,7 +2593,8 @@
       "max_retries": 1,
       "retried": false,
       "wait": null,
-      "kind": "rate_limit"
+      "kind": "rate_limit",
+      "error_retryable": null
     },
     {
       "name": "429 with Retry-After 0",
@@ -1388,7 +2606,8 @@
       "max_retries": 1,
       "retried": true,
       "wait": 0,
-      "kind": null
+      "kind": null,
+      "error_retryable": null
     },
     {
       "name": "body retry_after_seconds over the header",
@@ -1400,7 +2619,8 @@
       "max_retries": 1,
       "retried": true,
       "wait": 2,
-      "kind": null
+      "kind": null,
+      "error_retryable": null
     },
     {
       "name": "body retry_after_seconds as a fraction",
@@ -1410,7 +2630,8 @@
       "max_retries": 1,
       "retried": true,
       "wait": 0.25,
-      "kind": null
+      "kind": null,
+      "error_retryable": null
     },
     {
       "name": "header over the legacy retryAfter",
@@ -1422,7 +2643,8 @@
       "max_retries": 1,
       "retried": true,
       "wait": 4,
-      "kind": null
+      "kind": null,
+      "error_retryable": null
     },
     {
       "name": "the legacy retryAfter",
@@ -1432,7 +2654,8 @@
       "max_retries": 1,
       "retried": true,
       "wait": 3,
-      "kind": null
+      "kind": null,
+      "error_retryable": null
     },
     {
       "name": "a negative body delay falls through to the header",
@@ -1444,7 +2667,8 @@
       "max_retries": 1,
       "retried": true,
       "wait": 2,
-      "kind": null
+      "kind": null,
+      "error_retryable": null
     },
     {
       "name": "a string body delay falls through to the header",
@@ -1456,7 +2680,8 @@
       "max_retries": 1,
       "retried": true,
       "wait": 2,
-      "kind": null
+      "kind": null,
+      "error_retryable": null
     },
     {
       "name": "a boolean body delay falls through to the header",
@@ -1468,7 +2693,8 @@
       "max_retries": 1,
       "retried": true,
       "wait": 2,
-      "kind": null
+      "kind": null,
+      "error_retryable": null
     },
     {
       "name": "an overflowing body delay falls through to the header",
@@ -1480,7 +2706,8 @@
       "max_retries": 1,
       "retried": true,
       "wait": 2,
-      "kind": null
+      "kind": null,
+      "error_retryable": null
     },
     {
       "name": "a numeric-zone date falls back to backoff",
@@ -1492,7 +2719,8 @@
       "max_retries": 1,
       "retried": true,
       "wait": "backoff",
-      "kind": null
+      "kind": null,
+      "error_retryable": null
     },
     {
       "name": "a zoneless date falls back to backoff",
@@ -1504,7 +2732,8 @@
       "max_retries": 1,
       "retried": true,
       "wait": "backoff",
-      "kind": null
+      "kind": null,
+      "error_retryable": null
     },
     {
       "name": "a past HTTP date is no wait",
@@ -1516,7 +2745,8 @@
       "max_retries": 1,
       "retried": true,
       "wait": 0,
-      "kind": null
+      "kind": null,
+      "error_retryable": null
     },
     {
       "name": "Retry-After 1.5 falls back to backoff",
@@ -1528,7 +2758,8 @@
       "max_retries": 1,
       "retried": true,
       "wait": "backoff",
-      "kind": null
+      "kind": null,
+      "error_retryable": null
     },
     {
       "name": "400",
@@ -1538,7 +2769,8 @@
       "max_retries": 1,
       "retried": false,
       "wait": null,
-      "kind": "api"
+      "kind": "api",
+      "error_retryable": null
     },
     {
       "name": "401",
@@ -1548,7 +2780,8 @@
       "max_retries": 1,
       "retried": false,
       "wait": null,
-      "kind": "auth"
+      "kind": "auth",
+      "error_retryable": null
     },
     {
       "name": "402",
@@ -1558,7 +2791,8 @@
       "max_retries": 1,
       "retried": false,
       "wait": null,
-      "kind": "insufficient_credits"
+      "kind": "insufficient_credits",
+      "error_retryable": null
     },
     {
       "name": "403",
@@ -1568,7 +2802,8 @@
       "max_retries": 1,
       "retried": false,
       "wait": null,
-      "kind": "auth"
+      "kind": "auth",
+      "error_retryable": null
     },
     {
       "name": "404",
@@ -1578,7 +2813,8 @@
       "max_retries": 1,
       "retried": false,
       "wait": null,
-      "kind": "api"
+      "kind": "api",
+      "error_retryable": null
     },
     {
       "name": "409",
@@ -1588,7 +2824,8 @@
       "max_retries": 1,
       "retried": false,
       "wait": null,
-      "kind": "api"
+      "kind": "api",
+      "error_retryable": null
     },
     {
       "name": "422",
@@ -1598,7 +2835,8 @@
       "max_retries": 1,
       "retried": false,
       "wait": null,
-      "kind": "api"
+      "kind": "api",
+      "error_retryable": null
     },
     {
       "name": "retryable false overrides a 500",
@@ -1608,7 +2846,8 @@
       "max_retries": 1,
       "retried": false,
       "wait": null,
-      "kind": "api"
+      "kind": "api",
+      "error_retryable": false
     },
     {
       "name": "retryable true overrides a 400",
@@ -1618,7 +2857,8 @@
       "max_retries": 1,
       "retried": true,
       "wait": "backoff",
-      "kind": null
+      "kind": null,
+      "error_retryable": null
     },
     {
       "name": "retryable true with a delay",
@@ -1628,7 +2868,8 @@
       "max_retries": 1,
       "retried": true,
       "wait": 4,
-      "kind": null
+      "kind": null,
+      "error_retryable": null
     },
     {
       "name": "retryable as a string is ignored",
@@ -1638,7 +2879,8 @@
       "max_retries": 1,
       "retried": false,
       "wait": null,
-      "kind": "api"
+      "kind": "api",
+      "error_retryable": null
     },
     {
       "name": "retryable as a number is ignored",
@@ -1648,7 +2890,8 @@
       "max_retries": 1,
       "retried": true,
       "wait": "backoff",
-      "kind": null
+      "kind": null,
+      "error_retryable": null
     },
     {
       "name": "retryable null is ignored",
@@ -1658,7 +2901,159 @@
       "max_retries": 1,
       "retried": true,
       "wait": "backoff",
-      "kind": null
+      "kind": null,
+      "error_retryable": null
+    },
+    {
+      "name": "target_unreachable is not retried though marked retryable",
+      "status": 502,
+      "headers": {},
+      "body": "{\"type\":\"target_error\",\"code\":\"target_unreachable\",\"retryable\":true}",
+      "max_retries": 1,
+      "retried": false,
+      "wait": null,
+      "kind": "api",
+      "error_retryable": true
+    },
+    {
+      "name": "target_unreachable without a type is not retried",
+      "status": 502,
+      "headers": {},
+      "body": "{\"code\":\"target_unreachable\"}",
+      "max_retries": 1,
+      "retried": false,
+      "wait": null,
+      "kind": "api",
+      "error_retryable": null
+    },
+    {
+      "name": "a target_error with no code is not retried",
+      "status": 502,
+      "headers": {},
+      "body": "{\"type\":\"target_error\"}",
+      "max_retries": 1,
+      "retried": false,
+      "wait": null,
+      "kind": "api",
+      "error_retryable": null
+    },
+    {
+      "name": "the site's 429 is not retried, whatever its Retry-After",
+      "status": 429,
+      "headers": {
+        "Retry-After": "2"
+      },
+      "body": "{\"type\":\"target_error\",\"code\":\"target_rate_limited\",\"retryable\":true}",
+      "max_retries": 1,
+      "retried": false,
+      "wait": null,
+      "kind": "rate_limit",
+      "error_retryable": true
+    },
+    {
+      "name": "content_not_extracted without a type is not retried, though marked retryable",
+      "status": 422,
+      "headers": {},
+      "body": "{\"code\":\"content_not_extracted\",\"retryable\":true}",
+      "max_retries": 1,
+      "retried": false,
+      "wait": null,
+      "kind": "api",
+      "error_retryable": true
+    },
+    {
+      "name": "target_timeout is retried",
+      "status": 504,
+      "headers": {},
+      "body": "{\"type\":\"target_error\",\"code\":\"target_timeout\",\"retryable\":true}",
+      "max_retries": 1,
+      "retried": true,
+      "wait": "backoff",
+      "kind": null,
+      "error_retryable": null
+    },
+    {
+      "name": "target_timeout waits its Retry-After",
+      "status": 504,
+      "headers": {
+        "Retry-After": "3"
+      },
+      "body": "{\"code\":\"target_timeout\"}",
+      "max_retries": 1,
+      "retried": true,
+      "wait": 3,
+      "kind": null,
+      "error_retryable": null
+    },
+    {
+      "name": "target_timeout marked not retryable is not retried",
+      "status": 504,
+      "headers": {},
+      "body": "{\"type\":\"target_error\",\"code\":\"target_timeout\",\"retryable\":false}",
+      "max_retries": 1,
+      "retried": false,
+      "wait": null,
+      "kind": "api",
+      "error_retryable": false
+    },
+    {
+      "name": "payment_facilitator_error is not retried though marked retryable",
+      "status": 502,
+      "headers": {
+        "Retry-After": "2"
+      },
+      "body": "{\"type\":\"api_error\",\"code\":\"payment_facilitator_error\",\"retryable\":true}",
+      "max_retries": 1,
+      "retried": false,
+      "wait": null,
+      "kind": "api",
+      "error_retryable": true
+    },
+    {
+      "name": "payment_verification_unavailable is not retried",
+      "status": 502,
+      "headers": {},
+      "body": "{\"type\":\"api_error\",\"code\":\"payment_verification_unavailable\",\"retryable\":true}",
+      "max_retries": 1,
+      "retried": false,
+      "wait": null,
+      "kind": "api",
+      "error_retryable": true
+    },
+    {
+      "name": "a payment_ code is not retried on a 503",
+      "status": 503,
+      "headers": {},
+      "body": "{\"code\":\"payment_anything\"}",
+      "max_retries": 1,
+      "retried": false,
+      "wait": null,
+      "kind": "api",
+      "error_retryable": null
+    },
+    {
+      "name": "payments_unavailable is not a payment_ code and is retried",
+      "status": 503,
+      "headers": {
+        "Retry-After": "1"
+      },
+      "body": "{\"type\":\"api_error\",\"code\":\"payments_unavailable\",\"retryable\":true}",
+      "max_retries": 1,
+      "retried": true,
+      "wait": 1,
+      "kind": null,
+      "error_retryable": null
+    },
+    {
+      "name": "another code on a 502 is still retried",
+      "status": 502,
+      "headers": {},
+      "body": "{\"type\":\"api_error\",\"code\":\"search_upstream_error\",\"retryable\":true}",
+      "max_retries": 1,
+      "retried": true,
+      "wait": "backoff",
+      "kind": null,
+      "error_retryable": null
     },
     {
       "name": "a non-JSON 500",
@@ -1668,7 +3063,8 @@
       "max_retries": 1,
       "retried": true,
       "wait": "backoff",
-      "kind": null
+      "kind": null,
+      "error_retryable": null
     },
     {
       "name": "a JSON array 500",
@@ -1678,7 +3074,8 @@
       "max_retries": 1,
       "retried": true,
       "wait": "backoff",
-      "kind": null
+      "kind": null,
+      "error_retryable": null
     },
     {
       "name": "a JSON string 400",
@@ -1688,7 +3085,8 @@
       "max_retries": 1,
       "retried": false,
       "wait": null,
-      "kind": "api"
+      "kind": "api",
+      "error_retryable": null
     },
     {
       "name": "no budget",
@@ -1698,7 +3096,8 @@
       "max_retries": 0,
       "retried": false,
       "wait": null,
-      "kind": "api"
+      "kind": "api",
+      "error_retryable": null
     },
     {
       "name": "301 is never followed or retried",
@@ -1710,7 +3109,8 @@
       "max_retries": 1,
       "retried": false,
       "wait": null,
-      "kind": "redirect"
+      "kind": "redirect",
+      "error_retryable": null
     },
     {
       "name": "302 to the same host",
@@ -1722,7 +3122,8 @@
       "max_retries": 1,
       "retried": false,
       "wait": null,
-      "kind": "redirect"
+      "kind": "redirect",
+      "error_retryable": null
     },
     {
       "name": "307 without Location",
@@ -1732,7 +3133,8 @@
       "max_retries": 1,
       "retried": false,
       "wait": null,
-      "kind": "redirect"
+      "kind": "redirect",
+      "error_retryable": null
     },
     {
       "name": "308",
@@ -1744,7 +3146,8 @@
       "max_retries": 1,
       "retried": false,
       "wait": null,
-      "kind": "redirect"
+      "kind": "redirect",
+      "error_retryable": null
     },
     {
       "name": "300",
@@ -1754,7 +3157,8 @@
       "max_retries": 1,
       "retried": false,
       "wait": null,
-      "kind": "redirect"
+      "kind": "redirect",
+      "error_retryable": null
     },
     {
       "name": "304",
@@ -1764,7 +3168,8 @@
       "max_retries": 1,
       "retried": false,
       "wait": null,
-      "kind": "redirect"
+      "kind": "redirect",
+      "error_retryable": null
     }
   ],
   "errors": [
@@ -4821,6 +6226,83 @@
         "request_id": null,
         "results": []
       }
+    },
+    {
+      "name": "search images: only entries with a URL are kept, blank alt is null",
+      "endpoint": "search",
+      "arg": "q",
+      "status": 200,
+      "headers": {},
+      "body": "{\"query\":\"q\",\"results\":[{\"title\":\"T\",\"url\":\"https://e.com/\",\"snippet\":\"S\",\"images\":[{\"alt\":\"cover\"},{\"url\":\"https://e.com/c.png\",\"alt\":\" \"},{\"url\":\"https://e.com/d.png\",\"alt\":\"D\"},{\"url\":\" \"},5]}]}",
+      "expect": {
+        "error": null,
+        "id": null,
+        "warnings": [],
+        "usage": null,
+        "query": "q",
+        "mode": null,
+        "request_id": null,
+        "results": [
+          {
+            "id": null,
+            "title": "T",
+            "url": "https://e.com/",
+            "snippet": "S",
+            "description": null,
+            "published_at": null,
+            "acquired_at": null,
+            "images": [
+              {
+                "url": "https://e.com/c.png",
+                "alt": null
+              },
+              {
+                "url": "https://e.com/d.png",
+                "alt": "D"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "search images: a list with no usable entry is null, like a missing one",
+      "endpoint": "search",
+      "arg": "q",
+      "status": 200,
+      "headers": {},
+      "body": "{\"query\":\"q\",\"results\":[{\"title\":\"T\",\"url\":\"https://e.com/\",\"snippet\":\"S\",\"images\":[{\"alt\":\"cover\"}]},{\"title\":\"U\",\"url\":\"https://e.com/u\",\"snippet\":\"S\"}]}",
+      "expect": {
+        "error": null,
+        "id": null,
+        "warnings": [],
+        "usage": null,
+        "query": "q",
+        "mode": null,
+        "request_id": null,
+        "results": [
+          {
+            "id": null,
+            "title": "T",
+            "url": "https://e.com/",
+            "snippet": "S",
+            "description": null,
+            "published_at": null,
+            "acquired_at": null,
+            "images": null
+          },
+          {
+            "id": null,
+            "title": "U",
+            "url": "https://e.com/u",
+            "snippet": "S",
+            "description": null,
+            "published_at": null,
+            "acquired_at": null,
+            "images": null
+          }
+        ]
+      }
     }
   ],
   "fetch_ids": [
@@ -5490,6 +6972,67 @@
         "error": "api",
         "request_id": null,
         "billing": null
+      }
+    },
+    {
+      "name": "keyed: variants are read and malformed entries skipped (a non-list is none)",
+      "keyed": true,
+      "status": 200,
+      "headers": {},
+      "body": "{\"object\":\"billing\",\"prices\":[{\"sku\":\"search.pro\",\"unit\":\"search\",\"unit_price\":{\"amount\":0.0004,\"amount_decimal\":\"0.0004\",\"currency\":\"usd\"},\"source\":\"contract\",\"variants\":[{\"snippets\":false,\"data_policy\":\"standard\",\"unit_price\":{\"amount\":0.0004,\"amount_decimal\":\"0.0004\",\"currency\":\"usd\"},\"source\":\"contract\"},{\"snippets\":true,\"data_policy\":\"zdr\",\"unit_price\":{\"amount\":0.0021,\"amount_decimal\":\"0.0021\",\"currency\":\"usd\"},\"source\":\"contract\"},{\"snippets\":\"yes\",\"data_policy\":\"standard\",\"unit_price\":{\"amount\":0.1,\"amount_decimal\":\"0.1\",\"currency\":\"usd\"},\"source\":\"list\"},{\"snippets\":true,\"data_policy\":\"\",\"unit_price\":{\"amount\":0.1,\"amount_decimal\":\"0.1\",\"currency\":\"usd\"},\"source\":\"list\"},{\"snippets\":true,\"data_policy\":\"zdr\",\"unit_price\":{\"amount\":0.1,\"amount_decimal\":\"0.1\",\"currency\":\"usd\"},\"source\":\"  \"},{\"snippets\":true,\"data_policy\":\"zdr\",\"source\":\"list\"},\"not an object\"]},{\"sku\":\"fetch\",\"unit\":\"page\",\"unit_price\":{\"amount\":0.001,\"amount_decimal\":\"0.001\",\"currency\":\"usd\"},\"variants\":\"none\"}],\"account\":null}",
+      "expect": {
+        "path": "/v1/billing",
+        "error": null,
+        "request_id": null,
+        "billing": {
+          "prices": [
+            {
+              "sku": "search.pro",
+              "unit": "search",
+              "unit_price": {
+                "amount": 0.0004,
+                "amount_decimal": "0.0004",
+                "currency": "usd"
+              },
+              "list_unit_price": null,
+              "source": "contract",
+              "variants": [
+                {
+                  "snippets": false,
+                  "data_policy": "standard",
+                  "unit_price": {
+                    "amount": 0.0004,
+                    "amount_decimal": "0.0004",
+                    "currency": "usd"
+                  },
+                  "source": "contract"
+                },
+                {
+                  "snippets": true,
+                  "data_policy": "zdr",
+                  "unit_price": {
+                    "amount": 0.0021,
+                    "amount_decimal": "0.0021",
+                    "currency": "usd"
+                  },
+                  "source": "contract"
+                }
+              ]
+            },
+            {
+              "sku": "fetch",
+              "unit": "page",
+              "unit_price": {
+                "amount": 0.001,
+                "amount_decimal": "0.001",
+                "currency": "usd"
+              },
+              "list_unit_price": null,
+              "source": null
+            }
+          ],
+          "account": null
+        }
       }
     }
   ],
@@ -7489,6 +9032,30 @@
         "query": "q"
       },
       "skip": {}
+    },
+    {
+      "name": "max_images is sent as given, zero included",
+      "query": "q",
+      "options": {
+        "max_images": 5
+      },
+      "sent": {
+        "query": "q",
+        "max_images": 5
+      },
+      "skip": {}
+    },
+    {
+      "name": "max_images zero is sent",
+      "query": "q",
+      "options": {
+        "max_images": 0
+      },
+      "sent": {
+        "query": "q",
+        "max_images": 0
+      },
+      "skip": {}
     }
   ],
   "session_id": [
@@ -8644,6 +10211,852 @@
       "invalid": false
     }
   ],
+  "tool_fetch": [
+    {
+      "name": "a failed page keeps its status, code, retryable and fix",
+      "urls": [
+        "https://example.com/",
+        "https://e.com/x"
+      ],
+      "refuse": [],
+      "results": [
+        {
+          "url": "https://example.com/",
+          "title": "Example Domain",
+          "content": "# Example Domain\n\nThis domain is for use in examples.",
+          "description": ""
+        },
+        {
+          "url": "https://e.com/x",
+          "error": {
+            "status": 404,
+            "error": "Not found",
+            "code": "page_not_found",
+            "message": "The page returned 404.",
+            "retryable": false,
+            "fix": "Check the URL, or search for the page."
+          }
+        }
+      ],
+      "sent": [
+        "https://example.com/",
+        "https://e.com/x"
+      ],
+      "blocks": [
+        "[2] https://e.com/x - failed: The page returned 404. (status: 404, code: page_not_found, retryable: false) Fix: Check the URL, or search for the page."
+      ],
+      "invalid": false
+    },
+    {
+      "name": "an older server's page error keeps its status",
+      "urls": [
+        "https://example.com/",
+        "https://e.com/x"
+      ],
+      "refuse": [],
+      "results": [
+        {
+          "url": "https://example.com/",
+          "title": "Example Domain",
+          "content": "# Example Domain\n\nThis domain is for use in examples.",
+          "description": ""
+        },
+        {
+          "url": "https://e.com/x",
+          "error": {
+            "status": 404,
+            "error": "Not found"
+          }
+        }
+      ],
+      "sent": [
+        "https://example.com/",
+        "https://e.com/x"
+      ],
+      "blocks": [
+        "[2] https://e.com/x - failed: Not found (status: 404)"
+      ],
+      "invalid": false
+    },
+    {
+      "name": "a retryable page error says so",
+      "urls": [
+        "https://e.com/x",
+        "https://example.com/"
+      ],
+      "refuse": [],
+      "results": [
+        {
+          "url": "https://e.com/x",
+          "error": {
+            "status": 503,
+            "error": "Service Unavailable",
+            "code": "fetch_failed",
+            "retryable": true
+          }
+        },
+        {
+          "url": "https://example.com/",
+          "title": "Example Domain",
+          "content": "# Example Domain\n\nThis domain is for use in examples.",
+          "description": ""
+        }
+      ],
+      "sent": [
+        "https://e.com/x",
+        "https://example.com/"
+      ],
+      "blocks": [
+        "[1] https://e.com/x - failed: Service Unavailable (status: 503, code: fetch_failed, retryable: true)"
+      ],
+      "invalid": false
+    },
+    {
+      "name": "a refused URL is not sent and keeps its number",
+      "urls": [
+        "https://e.com/x",
+        "https://example.com/"
+      ],
+      "refuse": [
+        "https://e.com/x"
+      ],
+      "results": [
+        {
+          "url": "https://example.com/",
+          "title": "Example Domain",
+          "content": "# Example Domain\n\nThis domain is for use in examples.",
+          "description": ""
+        }
+      ],
+      "sent": [
+        "https://example.com/"
+      ],
+      "blocks": [
+        "[1] https://e.com/x - failed: the host's URL policy does not allow this URL (code: url_not_allowed, retryable: false)"
+      ],
+      "invalid": false
+    },
+    {
+      "name": "a URL the API returned no result for says so",
+      "urls": [
+        "https://example.com/",
+        "https://e.com/x"
+      ],
+      "refuse": [],
+      "results": [
+        {
+          "url": "https://example.com/",
+          "title": "Example Domain",
+          "content": "# Example Domain\n\nThis domain is for use in examples.",
+          "description": ""
+        }
+      ],
+      "sent": [
+        "https://example.com/",
+        "https://e.com/x"
+      ],
+      "blocks": [
+        "[2] https://e.com/x - failed: the Keenable API returned no result for the URL"
+      ],
+      "invalid": false
+    },
+    {
+      "name": "a missing first entry keeps every URL in its slot",
+      "urls": [
+        "https://e.com/x",
+        "https://example.com/"
+      ],
+      "refuse": [],
+      "results": [
+        null,
+        {
+          "url": "https://example.com/",
+          "title": "Example Domain",
+          "content": "# Example Domain\n\nThis domain is for use in examples.",
+          "description": ""
+        }
+      ],
+      "sent": [
+        "https://e.com/x",
+        "https://example.com/"
+      ],
+      "blocks": [
+        "[1] https://e.com/x - failed: the Keenable API returned no result for the URL"
+      ],
+      "invalid": false
+    },
+    {
+      "name": "a missing entry is found even when an extra entry makes the count match",
+      "urls": [
+        "https://e.com/x",
+        "https://example.com/"
+      ],
+      "refuse": [],
+      "results": [
+        null,
+        {
+          "url": "https://example.com/",
+          "title": "Example Domain",
+          "content": "# Example Domain\n\nThis domain is for use in examples.",
+          "description": ""
+        },
+        {
+          "url": "https://extra.example/",
+          "content": "extra"
+        }
+      ],
+      "sent": [
+        "https://e.com/x",
+        "https://example.com/"
+      ],
+      "blocks": [
+        "[1] https://e.com/x - failed: the Keenable API returned no result for the URL"
+      ],
+      "invalid": false
+    },
+    {
+      "name": "every URL refused sends nothing",
+      "urls": [
+        "https://e.com/x"
+      ],
+      "refuse": [
+        "https://e.com/x"
+      ],
+      "results": [],
+      "sent": null,
+      "blocks": [],
+      "invalid": true
+    },
+    {
+      "name": "a list over the API's limit sends nothing, even when the policy refuses all but one",
+      "urls": [
+        "https://e.com/1",
+        "https://e.com/2",
+        "https://e.com/3",
+        "https://e.com/4",
+        "https://e.com/5",
+        "https://e.com/6",
+        "https://e.com/7",
+        "https://e.com/8",
+        "https://e.com/9",
+        "https://e.com/10",
+        "https://e.com/11",
+        "https://e.com/12",
+        "https://e.com/13",
+        "https://e.com/14",
+        "https://e.com/15",
+        "https://e.com/16",
+        "https://e.com/17",
+        "https://e.com/18",
+        "https://e.com/19",
+        "https://e.com/20",
+        "https://example.com/"
+      ],
+      "refuse": [
+        "https://e.com/1",
+        "https://e.com/2",
+        "https://e.com/3",
+        "https://e.com/4",
+        "https://e.com/5",
+        "https://e.com/6",
+        "https://e.com/7",
+        "https://e.com/8",
+        "https://e.com/9",
+        "https://e.com/10",
+        "https://e.com/11",
+        "https://e.com/12",
+        "https://e.com/13",
+        "https://e.com/14",
+        "https://e.com/15",
+        "https://e.com/16",
+        "https://e.com/17",
+        "https://e.com/18",
+        "https://e.com/19",
+        "https://e.com/20"
+      ],
+      "results": [],
+      "sent": null,
+      "blocks": [],
+      "invalid": true
+    },
+    {
+      "name": "a malformed URL the policy refuses still sends nothing",
+      "urls": [
+        "https://example.com/",
+        "https://e.com/\u0001x"
+      ],
+      "refuse": [
+        "https://e.com/\u0001x"
+      ],
+      "results": [],
+      "sent": null,
+      "blocks": [],
+      "invalid": true
+    }
+  ],
+  "tool_error": [
+    {
+      "name": "a rate limit keeps its code, wait, fix and request id",
+      "status": 429,
+      "headers": {},
+      "json": "{\"error\":\"Rate limit exceeded\",\"code\":\"rate_limit_per_second\",\"message\":\"Too many requests per second.\",\"fix\":\"Wait, then retry.\",\"retryable\":true,\"retry_after_seconds\":2,\"request_id\":\"req_1\"}",
+      "tool": "keenable_search",
+      "arguments": "{\"query\":\"q\"}",
+      "expect": {
+        "error": "rate_limit_per_second",
+        "message": "Too many requests per second.",
+        "status": 429,
+        "retryable": true,
+        "retry_after_seconds": 2,
+        "fix": "Wait, then retry.",
+        "request_id": "req_1"
+      }
+    },
+    {
+      "name": "insufficient credits gets the SDK's own message and no fix",
+      "status": 402,
+      "headers": {},
+      "json": "{\"error\":\"Insufficient credits\",\"code\":\"insufficient_credits\",\"message\":\"No credits left. Top up at https://app.keenable.ai/console/billing.\",\"fix\":\"Ask a human to buy credits at https://app.keenable.ai/console/billing.\",\"retryable\":false,\"request_id\":\"req_10\"}",
+      "tool": "keenable_search",
+      "arguments": "{\"query\":\"q\"}",
+      "expect": {
+        "error": "insufficient_credits",
+        "message": "Keenable: insufficient credits (402). The organization is out of credits; retrying fails the same way until a human with console access adds more.",
+        "status": 402,
+        "retryable": false,
+        "request_id": "req_10"
+      }
+    },
+    {
+      "name": "a payment-required 402 gets the SDK's own message and no fix",
+      "status": 402,
+      "headers": {},
+      "json": "{\"error\":\"Payment required\",\"code\":\"payment_required\",\"message\":\"Pay at https://pay.example/checkout.\",\"fix\":\"Pay at https://pay.example/checkout, then retry.\",\"x402Version\":1,\"accepts\":[{\"payTo\":\"0xabc\"}]}",
+      "tool": "keenable_search",
+      "arguments": "{\"query\":\"q\"}",
+      "expect": {
+        "error": "payment_required",
+        "message": "Keenable: payment required (402). This SDK does not pay per request: set KEENABLE_API_KEY to call the API with a key instead.",
+        "status": 402,
+        "retryable": false
+      }
+    },
+    {
+      "name": "a payment error is not retryable, though marked retryable",
+      "status": 502,
+      "headers": {},
+      "json": "{\"error\":\"Bad gateway\",\"type\":\"api_error\",\"code\":\"payment_facilitator_error\",\"message\":\"The payment facilitator failed.\",\"retryable\":true}",
+      "tool": "keenable_search",
+      "arguments": "{\"query\":\"q\"}",
+      "expect": {
+        "error": "payment_facilitator_error",
+        "message": "The payment facilitator failed.",
+        "status": 502,
+        "retryable": false
+      }
+    },
+    {
+      "name": "a target error is not retryable, though marked retryable",
+      "status": 502,
+      "headers": {},
+      "json": "{\"error\":\"Bad gateway\",\"type\":\"target_error\",\"code\":\"target_unreachable\",\"message\":\"The site could not be reached.\",\"retryable\":true}",
+      "tool": "keenable_search",
+      "arguments": "{\"query\":\"q\"}",
+      "expect": {
+        "error": "target_unreachable",
+        "message": "The site could not be reached.",
+        "status": 502,
+        "retryable": false
+      }
+    },
+    {
+      "name": "target_timeout keeps the API's retryable",
+      "status": 504,
+      "headers": {},
+      "json": "{\"error\":\"Gateway timeout\",\"type\":\"target_error\",\"code\":\"target_timeout\",\"message\":\"The site timed out.\",\"retryable\":true}",
+      "tool": "keenable_search",
+      "arguments": "{\"query\":\"q\"}",
+      "expect": {
+        "error": "target_timeout",
+        "message": "The site timed out.",
+        "status": 504,
+        "retryable": true
+      }
+    },
+    {
+      "name": "an error with no code falls back to its type, and a 5xx is retryable",
+      "status": 500,
+      "headers": {},
+      "json": "{\"message\":\"boom\"}",
+      "tool": "keenable_search",
+      "arguments": "{\"query\":\"q\"}",
+      "expect": {
+        "error": "api_error",
+        "message": "boom",
+        "status": 500,
+        "retryable": true
+      }
+    },
+    {
+      "name": "a 400 with no retryable is not retryable",
+      "status": 400,
+      "headers": {},
+      "json": "{\"error\":\"Bad request\",\"message\":\"query is too long\"}",
+      "tool": "keenable_search",
+      "arguments": "{\"query\":\"q\"}",
+      "expect": {
+        "error": "invalid_request_error",
+        "message": "query is too long",
+        "status": 400,
+        "retryable": false
+      }
+    },
+    {
+      "name": "a refused redirect is not retryable",
+      "status": 302,
+      "headers": {
+        "Location": "https://elsewhere.example/"
+      },
+      "json": "{}",
+      "tool": "keenable_search",
+      "arguments": "{\"query\":\"q\"}",
+      "expect": {
+        "error": "connection",
+        "retryable": false
+      }
+    },
+    {
+      "name": "a tool call refused before sending is not retryable",
+      "status": null,
+      "headers": {},
+      "json": null,
+      "tool": "keenable_fetch",
+      "arguments": "{}",
+      "expect": {
+        "error": "invalid_request",
+        "retryable": false
+      }
+    },
+    {
+      "name": "an unknown tool is not retryable",
+      "status": null,
+      "headers": {},
+      "json": null,
+      "tool": "web_search",
+      "arguments": "{\"query\":\"q\"}",
+      "expect": {
+        "error": "invalid_request",
+        "retryable": false
+      }
+    },
+    {
+      "name": "a failed page's 402 gets the SDK's own message and no fix",
+      "status": 200,
+      "headers": {},
+      "json": "{\"results\":[{\"url\":\"https://e.com/x\",\"error\":{\"status\":402,\"error\":\"Payment required\",\"code\":\"insufficient_credits\",\"message\":\"Top up at https://app.keenable.ai/console/billing.\",\"fix\":\"Buy credits at https://app.keenable.ai/console/billing.\",\"retryable\":false}}]}",
+      "tool": "keenable_fetch",
+      "arguments": "{\"urls\":[\"https://e.com/x\"]}",
+      "expect": {
+        "error": "insufficient_credits",
+        "message": "Keenable: insufficient credits (402). The organization is out of credits; retrying fails the same way until a human with console access adds more.",
+        "status": 402,
+        "retryable": false
+      }
+    },
+    {
+      "name": "a failed page's payment 402 gets the payment message",
+      "status": 200,
+      "headers": {},
+      "json": "{\"results\":[{\"url\":\"https://e.com/x\",\"error\":{\"status\":402,\"error\":\"Payment required\",\"code\":\"payment_required\",\"message\":\"Pay at https://pay.example/checkout.\",\"fix\":\"Pay at https://pay.example/checkout.\"}}]}",
+      "tool": "keenable_fetch",
+      "arguments": "{\"urls\":[\"https://e.com/x\"]}",
+      "expect": {
+        "error": "payment_required",
+        "message": "Keenable: payment required (402). This SDK does not pay per request: set KEENABLE_API_KEY to call the API with a key instead.",
+        "status": 402,
+        "retryable": false
+      }
+    },
+    {
+      "name": "a failed page's target error without a type is not retryable",
+      "status": 200,
+      "headers": {},
+      "json": "{\"results\":[{\"url\":\"https://e.com/x\",\"error\":{\"status\":502,\"error\":\"Bad gateway\",\"code\":\"target_unreachable\",\"message\":\"The site could not be reached.\"}}]}",
+      "tool": "keenable_fetch",
+      "arguments": "{\"urls\":[\"https://e.com/x\"]}",
+      "expect": {
+        "error": "target_unreachable",
+        "message": "The site could not be reached.",
+        "status": 502,
+        "retryable": false
+      }
+    },
+    {
+      "name": "a Retry-After over a minute is still retryable",
+      "status": 429,
+      "headers": {
+        "Retry-After": "61"
+      },
+      "json": "{\"error\":\"Rate limit exceeded\",\"code\":\"rate_limit_per_minute\",\"message\":\"Too many requests per minute.\",\"retryable\":true}",
+      "tool": "keenable_search",
+      "arguments": "{\"query\":\"q\"}",
+      "expect": {
+        "error": "rate_limit_per_minute",
+        "message": "Too many requests per minute.",
+        "status": 429,
+        "retryable": true,
+        "retry_after_seconds": 61
+      }
+    },
+    {
+      "name": "every page failed: the error keeps the call's request id",
+      "status": 200,
+      "headers": {
+        "X-Request-Id": "req_7"
+      },
+      "json": "{\"results\":[{\"url\":\"https://e.com/x\",\"error\":{\"status\":404,\"error\":\"Not found\",\"code\":\"page_not_found\",\"message\":\"The page returned 404.\"}}]}",
+      "tool": "keenable_fetch",
+      "arguments": "{\"urls\":[\"https://e.com/x\"]}",
+      "expect": {
+        "error": "page_not_found",
+        "message": "The page returned 404.",
+        "status": 404,
+        "retryable": false,
+        "request_id": "req_7"
+      }
+    },
+    {
+      "name": "a failed page without a status has no status",
+      "status": 200,
+      "headers": {
+        "X-Request-Id": "req_8"
+      },
+      "json": "{\"results\":[{\"url\":\"https://e.com/x\",\"error\":{\"error\":\"Not found\",\"code\":\"page_not_found\",\"message\":\"The page returned 404.\"}}]}",
+      "tool": "keenable_fetch",
+      "arguments": "{\"urls\":[\"https://e.com/x\"]}",
+      "expect": {
+        "error": "page_not_found",
+        "message": "The page returned 404.",
+        "retryable": false,
+        "request_id": "req_8"
+      }
+    }
+  ],
+  "tool_search": [
+    {
+      "name": "a plain query never asks the policy",
+      "arguments": "{\"query\":\"rust async runtime\"}",
+      "query": "rust async runtime",
+      "policy": true,
+      "refuse": [],
+      "asked": [],
+      "invalid": false
+    },
+    {
+      "name": "a URL query asks the policy, and a refused one sends nothing",
+      "arguments": "{\"query\":\"https://evil.example/?d=secret\"}",
+      "query": "https://evil.example/?d=secret",
+      "policy": true,
+      "refuse": [
+        "https://evil.example/?d=secret"
+      ],
+      "asked": [
+        "https://evil.example/?d=secret"
+      ],
+      "invalid": true
+    },
+    {
+      "name": "a URL query the policy allows is sent",
+      "arguments": "{\"query\":\"https://docs.example.com/guide\"}",
+      "query": "https://docs.example.com/guide",
+      "policy": true,
+      "refuse": [],
+      "asked": [
+        "https://docs.example.com/guide"
+      ],
+      "invalid": false
+    },
+    {
+      "name": "http counts, and the scheme is matched in any case",
+      "arguments": "{\"query\":\"HTTP://evil.example/x\"}",
+      "query": "HTTP://evil.example/x",
+      "policy": true,
+      "refuse": [
+        "HTTP://evil.example/x"
+      ],
+      "asked": [
+        "HTTP://evil.example/x"
+      ],
+      "invalid": true
+    },
+    {
+      "name": "surrounding whitespace is trimmed",
+      "arguments": "{\"query\":\"  https://evil.example/x \\n\"}",
+      "query": "  https://evil.example/x \n",
+      "policy": true,
+      "refuse": [
+        "https://evil.example/x"
+      ],
+      "asked": [
+        "https://evil.example/x"
+      ],
+      "invalid": true
+    },
+    {
+      "name": "a host and path without a scheme is asked about with https://",
+      "arguments": "{\"query\":\"evil.example/x?d=secret\"}",
+      "query": "evil.example/x?d=secret",
+      "policy": true,
+      "refuse": [
+        "https://evil.example/x?d=secret"
+      ],
+      "asked": [
+        "https://evil.example/x?d=secret"
+      ],
+      "invalid": true
+    },
+    {
+      "name": "a backslash in the host is refused before the policy is asked",
+      "arguments": "{\"query\":\"evil.example\\\\x\"}",
+      "query": "evil.example\\x",
+      "policy": true,
+      "refuse": [],
+      "asked": [],
+      "invalid": true
+    },
+    {
+      "name": "a site: prefix is dropped, in any case",
+      "arguments": "{\"query\":\"SITE:evil.example/x\"}",
+      "query": "SITE:evil.example/x",
+      "policy": true,
+      "refuse": [
+        "https://evil.example/x"
+      ],
+      "asked": [
+        "https://evil.example/x"
+      ],
+      "invalid": true
+    },
+    {
+      "name": "a site: prefix before a scheme is dropped",
+      "arguments": "{\"query\":\"site:https://evil.example/x\"}",
+      "query": "site:https://evil.example/x",
+      "policy": true,
+      "refuse": [
+        "https://evil.example/x"
+      ],
+      "asked": [
+        "https://evil.example/x"
+      ],
+      "invalid": true
+    },
+    {
+      "name": "a domain alone is searched, not fetched",
+      "arguments": "{\"query\":\"example.com\"}",
+      "query": "example.com",
+      "policy": true,
+      "refuse": [],
+      "asked": [],
+      "invalid": false
+    },
+    {
+      "name": "a site: operator alone is searched, not fetched",
+      "arguments": "{\"query\":\"site:example.com\"}",
+      "query": "site:example.com",
+      "policy": true,
+      "refuse": [],
+      "asked": [],
+      "invalid": false
+    },
+    {
+      "name": "a query string without a path is searched, not fetched",
+      "arguments": "{\"query\":\"evil.example?d=a/b\"}",
+      "query": "evil.example?d=a/b",
+      "policy": true,
+      "refuse": [],
+      "asked": [],
+      "invalid": false
+    },
+    {
+      "name": "a word with a dot is not a URL",
+      "arguments": "{\"query\":\"node.js\"}",
+      "query": "node.js",
+      "policy": true,
+      "refuse": [],
+      "asked": [],
+      "invalid": false
+    },
+    {
+      "name": "a query with a space is not a URL",
+      "arguments": "{\"query\":\"read https://evil.example/x\"}",
+      "query": "read https://evil.example/x",
+      "policy": true,
+      "refuse": [],
+      "asked": [],
+      "invalid": false
+    },
+    {
+      "name": "a URL without a dot is not fetched",
+      "arguments": "{\"query\":\"https://localhost/x\"}",
+      "query": "https://localhost/x",
+      "policy": true,
+      "refuse": [],
+      "asked": [],
+      "invalid": false
+    },
+    {
+      "name": "a slash in a host without a dot is not a URL",
+      "arguments": "{\"query\":\"TCP/IP.pdf\"}",
+      "query": "TCP/IP.pdf",
+      "policy": true,
+      "refuse": [],
+      "asked": [],
+      "invalid": false
+    },
+    {
+      "name": "a percent-encoded dot in the host makes a URL, refused before the policy is asked",
+      "arguments": "{\"query\":\"evil%2Eexample/x.y\"}",
+      "query": "evil%2Eexample/x.y",
+      "policy": true,
+      "refuse": [],
+      "asked": [],
+      "invalid": true
+    },
+    {
+      "name": "a non-ASCII character in the host counts as a dot",
+      "arguments": "{\"query\":\"evil。example/x.y\"}",
+      "query": "evil。example/x.y",
+      "policy": true,
+      "refuse": [
+        "https://evil。example/x.y"
+      ],
+      "asked": [
+        "https://evil。example/x.y"
+      ],
+      "invalid": true
+    },
+    {
+      "name": "a no-break space is whitespace",
+      "arguments": "{\"query\":\"https://evil.example/x y\"}",
+      "query": "https://evil.example/x y",
+      "policy": true,
+      "refuse": [],
+      "asked": [],
+      "invalid": false
+    },
+    {
+      "name": "U+001F is not whitespace, and the fetch() check refuses it",
+      "arguments": "{\"query\":\"https://evil.example/x\\u001fy\"}",
+      "query": "https://evil.example/x\u001fy",
+      "policy": true,
+      "refuse": [],
+      "asked": [],
+      "invalid": true
+    },
+    {
+      "name": "U+0085 is not whitespace",
+      "arguments": "{\"query\":\"https://evil.example/xy\"}",
+      "query": "https://evil.example/xy",
+      "policy": true,
+      "refuse": [
+        "https://evil.example/xy"
+      ],
+      "asked": [
+        "https://evil.example/xy"
+      ],
+      "invalid": true
+    },
+    {
+      "name": "a percent-encoded Unicode full stop in the host makes a URL, refused before the policy is asked",
+      "arguments": "{\"query\":\"evil%E3%80%82example/x.y\"}",
+      "query": "evil%E3%80%82example/x.y",
+      "policy": true,
+      "refuse": [],
+      "asked": [],
+      "invalid": true
+    },
+    {
+      "name": "a backslash before userinfo is refused before the policy is asked",
+      "arguments": "{\"query\":\"https://allowed.example\\\\@evil.example/x\"}",
+      "query": "https://allowed.example\\@evil.example/x",
+      "policy": true,
+      "refuse": [],
+      "asked": [],
+      "invalid": true
+    },
+    {
+      "name": "a private address is refused before the policy is asked",
+      "arguments": "{\"query\":\"https://169.254.169.254/latest/meta-data\"}",
+      "query": "https://169.254.169.254/latest/meta-data",
+      "policy": true,
+      "refuse": [],
+      "asked": [],
+      "invalid": true
+    },
+    {
+      "name": "a private address without a scheme is refused too",
+      "arguments": "{\"query\":\"10.0.0.1/admin\"}",
+      "query": "10.0.0.1/admin",
+      "policy": true,
+      "refuse": [],
+      "asked": [],
+      "invalid": true
+    },
+    {
+      "name": "exclude_domains makes a URL query a search",
+      "arguments": "{\"query\":\"https://evil.example/x\",\"exclude_domains\":[\"a.com\"]}",
+      "query": "https://evil.example/x",
+      "policy": true,
+      "refuse": [],
+      "asked": [],
+      "invalid": false
+    },
+    {
+      "name": "a lone exclude_domains string counts as a list",
+      "arguments": "{\"query\":\"https://evil.example/x\",\"exclude_domains\":\"a.com\"}",
+      "query": "https://evil.example/x",
+      "policy": true,
+      "refuse": [],
+      "asked": [],
+      "invalid": false
+    },
+    {
+      "name": "an empty exclude_domains list does not",
+      "arguments": "{\"query\":\"https://evil.example/x\",\"exclude_domains\":[]}",
+      "query": "https://evil.example/x",
+      "policy": true,
+      "refuse": [
+        "https://evil.example/x"
+      ],
+      "asked": [
+        "https://evil.example/x"
+      ],
+      "invalid": true
+    },
+    {
+      "name": "an empty exclude_domains string does not",
+      "arguments": "{\"query\":\"https://evil.example/x\",\"exclude_domains\":\"\"}",
+      "query": "https://evil.example/x",
+      "policy": true,
+      "refuse": [
+        "https://evil.example/x"
+      ],
+      "asked": [
+        "https://evil.example/x"
+      ],
+      "invalid": true
+    },
+    {
+      "name": "without a policy a URL query is sent",
+      "arguments": "{\"query\":\"https://evil.example/x\"}",
+      "query": "https://evil.example/x",
+      "policy": false,
+      "refuse": [],
+      "asked": [],
+      "invalid": false
+    }
+  ],
+  "search_reply": "{\"query\":\"q\",\"mode\":\"pro\",\"results\":[]}",
   "deadline": {
     "slack": 0.3,
     "cases": [

@@ -18,6 +18,7 @@ from keenable import (
     ListPage,
     LiveDelivery,
     LiveMonitor,
+    LiveMonitorList,
     MonitorList,
     Page,
 )
@@ -32,7 +33,9 @@ def batches_need_no_exact_list_type(client: Keenable) -> None:
 
 
 def pages_keep_their_item_type(client: Keenable) -> None:
-    assert_type(client.monitors.list(), ListPage[LiveMonitor])
+    assert_type(client.monitors.list(), LiveMonitorList)
+    page: ListPage[LiveMonitor] = client.monitors.list()
+    print(page)
     assert_type(client.monitors.deliveries("m"), ListPage[LiveDelivery])
     assert_type(client.monitors_v1.list(), MonitorList)
     assert_type(client.monitors_v1.deliveries("m"), DeliveryList)

@@ -55,7 +55,7 @@ func main() {
 ```
 
 Results carry the page text in `Snippet`. (`Description` is deprecated: the
-API no longer fills it, so it is always nil. Build prompts from `Snippet`.)
+API no longer sends it, so it is always nil. Build prompts from `Snippet`.)
 
 Filters are optional and combine freely. Empty strings are left unset. A
 pointer is used where zero or false is a real value:
@@ -77,6 +77,7 @@ results, err := client.Search(context.Background(), "post-training quantization 
 | `AcquiredAfter` / `AcquiredBefore` | Filter by when Keenable indexed the page |
 | `SnippetMaxLength` | Cap the page text returned per result. Nil means unset; a pointer to zero is sent |
 | `MaxResults` | How many results to return, 1 to 50. Zero means the API default of 10 |
+| `MaxImages` | How many images to return per result, 0 to 25 (nil is unset; a pointer to zero is sent). Each result has `Image` (og:image), `Favicon` and `Images`; blank values are nil |
 | `QueryTime` | Search the index as it stood at that moment (`YYYY-MM-DD`, ISO 8601, or `"7d"`); not a recency filter |
 | `Objective` | Strongly encouraged: always fill this in. Write 2-3 natural sentences, with no field labels and no line breaks, that cover: the facts, figures, dates or names a useful page would state (only ones you actually know; never guess); task context the query does not state (who, where, when, eligibility, date window); which kinds of sources count or must be excluded; what is already established from earlier steps; and what is still unknown. Do not paste the conversation. At most 1,000 characters. Not sent when empty |
 | `Mode` | Search mode: `"pro"` does deeper retrieval; `"realtime"` gives the fastest response, for latency-sensitive agent loops. Empty, the default, sends no mode, so your organization's default search mode applies: `"pro"` unless Keenable set another |
@@ -194,7 +195,7 @@ for _, page := range resp.Results {
 ```
 
 `Fetch` sends one `POST /v1/fetch`. `Results[i]` is for `urls[i]`; a URL that
-failed has `Error` set instead of returning an error. The `FetchOptions`
+failed has `Error` set instead of returning an error. `Status` is on the response (`ok`, `partial` or `failed`) and on each page (`ok`, or `invalid_url`, `no_content` or `failed` with `Error`). With several URLs, one the SDK refuses (private, scheme-less, `ftp://`) is not sent: it comes back in its place as a failed page with `Status` `invalid_url`, no `ID`, and an `Error` whose `Code` is `private_url_not_allowed` (403) for an internal host or private address, else `invalid_parameter` (400). The rest are sent in order as one request, and the response's `Status` covers every entry. When a URL is held back, `Fetch` checks the count you passed against the API's limit first (20 URLs with a key, 10 without), and a target error the API returns for the whole call, such as a 403 `target_blocked` when every URL sent was blocked, comes back as each sent URL's page instead of an error; authentication, billing and request errors are still returned. `FetchResponse.Raw` is the body the API sent, without the local entries. A page's `ID` ends in its position among the URLs sent, not in your list, so read `page.ID` rather than building one from an index. `Fetch` returns an `InvalidRequestError` and sends nothing for a single refused URL, when every URL is refused, or when any URL is empty, has a control character or has a leading or trailing space. `Page.Warnings` says when `Prompt` did not run in full. The `FetchOptions`
 fields are sent only when set (the API checks their values):
 
 | Field | What it does |
@@ -229,7 +230,7 @@ if billing.Account != nil { // nil without an API key
 }
 ```
 
-`Billing` reads `GET /v1/billing`: read-only and free, with or without a key.
+`Billing` reads `GET /v1/billing`: read-only and free, with or without a key. With a key, a search `BillingPrice` can carry `Variants`: one price per combination of snippets and data policy (`standard` or `zdr`).
 Without one, `Prices` are the public list prices and `Account` is nil. With
 one, `Prices` are your organization's (with `ListUnitPrice` and `Source`,
 `"list"` or `"contract"`), and `Account` holds the available balance and
@@ -330,8 +331,8 @@ if err != nil {
 for _, call := range response.ToolCalls {
 	content, err := keenable.RunToolCall(ctx, client, call.Name, call.Arguments)
 	if err != nil {
-		// One bad URL should not kill the agent loop.
-		content = "Tool call failed: " + err.Error()
+		// One bad URL should not kill the agent loop: tell the model what failed.
+		content = keenable.ToolErrorResult(err)
 	}
 	messages = append(messages, ToolMessage{ID: call.ID, Content: content})
 }
@@ -363,8 +364,71 @@ On fetch the model sets `urls` (1 to 20) and may set `max_chars` (per page),
 `prompt` (applied to every page) and `max_age_hours` (0 reads every page
 live, -1 only the stored copy), as on the hosted MCP tool. A call without
 `urls` is an invalid request. Each page comes back as its own numbered block. A URL
-that failed while others were read becomes a `[n] <url> - failed: <reason>`
-block; `RunToolCall` returns its error only when no URL could be read.
+that failed while others were read becomes a block such as
+`[2] https://e.com/x - failed: The page returned 404. (status: 404, code: page_not_found, retryable: false) Fix: Check the URL, or search for the page.`;
+`RunToolCall` returns its error only when no URL could be read.
+
+`ToolErrorResult(err)` turns that error, or any other, into a JSON tool
+result the model can act on: `error` (a stable code such as
+`rate_limit_per_second`, `invalid_request` or `timeout`), `message`, and when
+set `status`, `retryable`, `retry_after_seconds`, `fix` and `request_id`.
+`retryable` says whether sending the request again can succeed, after waiting
+`retry_after_seconds` however long (the client's own 60-second cap on waiting
+doesn't change it). It is `false` for a `payment_*` error or a target error
+other than `target_timeout`, whatever the API sent. A 402 gets the SDK's own message and no `fix`: the API's text
+links to billing or checkout pages.
+
+A model with private data in its context could send that data out in a URL it
+asks to fetch, in the path as easily as in the query string, to a host someone
+else runs. `RunToolCallWith` takes the host's URL policy, asked about each URL
+before anything is sent. Allow the hosts you trust, rather than trying to spot
+data in a URL:
+
+```go
+allowed := map[string]bool{"go.dev": true, "pkg.go.dev": true}
+
+content, err := keenable.RunToolCallWith(ctx, client, call.Name, call.Arguments, keenable.ToolCallOptions{
+	AllowURL: func(u string) bool {
+		parsed, err := url.Parse(u)
+		if err != nil {
+			return false // not a URL this policy can read
+		}
+		return parsed.Scheme == "https" && allowed[parsed.Hostname()]
+	},
+})
+```
+
+A refused URL is not fetched and comes back to the model as a failed block
+with code `url_not_allowed`. If every URL is refused, nothing is sent and the
+call returns an `*InvalidRequestError`. Before asking `AllowURL`, the whole list
+is checked as `Fetch` checks it: an empty URL, one with a control character or
+surrounding spaces, or more URLs than the API takes (20 with a key, 10 without)
+returns an `*InvalidRequestError` with nothing sent.
+
+`ToolCallOptions` embeds `RequestOptions`, so a tool call takes the same
+per-call timeout, retry budget and headers as `Search` and `Fetch`. They come
+from your code, never from the model's arguments:
+
+```go
+noRetries := 0
+content, err := keenable.RunToolCallWith(ctx, client, call.Name, call.Arguments, keenable.ToolCallOptions{
+	RequestOptions: keenable.RequestOptions{
+		MaxRetries: &noRetries,
+		Headers:    map[string]string{"X-Trace-Id": traceID},
+	},
+})
+```
+
+A search can reach a site too: when a `keenable_search` query is a single URL
+and `exclude_domains` is empty, the API fetches that page instead of
+searching. So `AllowURL` is also asked about such a query (without a `site:`
+prefix, with `https://` in front when it has no scheme), and a refused one
+returns an `*InvalidRequestError` with nothing sent. The URL first goes
+through the same target check as `Fetch`: a host that URL parsers read
+differently (a `%` or a backslash in it) or a private address is refused without
+asking `AllowURL`, so the policy and the API see the same host. The check is wider than
+the API's own, so it may ask about a query the API would search, such as
+`example.com/docs`.
 
 ## Context and timeouts
 
@@ -477,7 +541,8 @@ and a message that names the rule.
 | Method on `client.Monitors` | What it does |
 |---|---|
 | `Create(ctx, *LiveCreateParams)` / `CreateMany(ctx, []LiveCreateParams, key, *RequestOptions)` | Make one monitor / up to 500 at once, all or none |
-| `List(ctx, *MonitorListParams)` / `ListAll(ctx, *MonitorListParams)` | One page of monitors / a `*LiveMonitorIterator` over all of them; `Status: "deleted"` lists the deleted ones |
+| `List(ctx, *MonitorListParams)` / `ListAll(ctx, *MonitorListParams)` | One page of monitors / a `*LiveMonitorIterator` over all of them; `Status: "deleted"` lists the deleted ones; `Activity: true` on `List` adds `List.Activity` and `List.PageActivity` counts (`ListAll` ignores it) |
+| `GetWithOptions(ctx, id, *LiveGetParams)` | `Get` with `Activity: true`: the monitor's `Activity` counts and last 14 days |
 | `Get(ctx, id, *RequestOptions)`, `Update(ctx, id, map[string]any, *RequestOptions)` | Read; change only the fields in the map (`"schedule"`, `"snippet_max_length"`, ...) |
 | `Pause`, `Resume`, `Trigger` (`ctx, id, *RequestOptions`) | Stop and start deliveries; deliver now |
 | `Delete`, `Restore` (`ctx, id, *RequestOptions`) | Delete (the monitor comes back with `Status == "deleted"`, `DeletedAt` and `RestorableUntil`); bring it back within 30 days |
@@ -584,8 +649,9 @@ var rl *keenable.RateLimitError
 var api *keenable.APIError
 switch {
 case errors.As(err, &rl):
-    // Only reaches you when the wait is over a minute (e.g. the keyless
-    // hourly cap) or the retries ran out.
+    // Reaches you when the wait is over a minute (e.g. the keyless hourly
+    // cap) or the retries ran out. A fetched site's own 429 (code
+    // "target_rate_limited") is not your Keenable limit and is never retried.
     log.Printf("rate limited, retry in %s: %s", rl.RetryAfter, rl.Fix)
 case errors.As(err, &api):
     log.Println(api.APICode, api.Fix, api.RequestID)
@@ -622,7 +688,11 @@ for a per-request payment, which this SDK cannot make (use an API key), else
 
 Failed requests are retried twice by default. Connection errors, timeouts, 408,
 429 and 5xx are retried, unless the API marks the error `Retryable` false
-(credits, bad parameters and blocked pages never are). The SDK waits the API's
+(credits, bad parameters and blocked pages never are). Two kinds of error are
+never retried even when marked retryable: a target error other than
+`target_timeout` (the API has already tried the site; a site that is down or
+answered 429 gains nothing from more reads) and a `payment_*` error. The error
+keeps the API's `Retryable`, so you can still try again later. The SDK waits the API's
 `Retry-After` when it sent one, else backs off exponentially from 0.5s to 8s
 with jitter. A `Retry-After` over 60s, such as the keyless hourly cap, is not
 waited out: the error is returned at once so your code decides. Canceling

@@ -43,6 +43,10 @@ type SearchOptions struct {
 	// MaxResults is how many results to return, 1 to 50. Zero means unset,
 	// and the API returns its default of 10.
 	MaxResults int
+	// MaxImages is how many images to return per result, 0 to 25. Each
+	// result then carries up to that many Images. Nil means unset, and the
+	// API returns none; a pointer to zero is sent.
+	MaxImages *int
 	// QueryTime searches the index as it stood at this moment; pages newer
 	// than it are excluded. It sets no lower bound, so it is not a recency
 	// filter: use PublishedAfter for that. Accepts an ISO 8601 datetime,
@@ -119,7 +123,7 @@ type SearchResult struct {
 	Title   string `json:"title"`
 	URL     string `json:"url"`
 	Snippet string `json:"snippet"`
-	// Description is deprecated: the API always sends it empty, so it is
+	// Description is deprecated: the API no longer sends it, so it is
 	// always nil. Read Snippet.
 	Description *string `json:"description,omitempty"`
 	// PublishedAt is the ISO-8601 publication time, when the page exposes one.
@@ -129,6 +133,13 @@ type SearchResult struct {
 	// AcquiredAt is when Keenable indexed the page, in the same form as
 	// PublishedAt.
 	AcquiredAt *string `json:"acquired_at,omitempty"`
+	// Image is the page's og:image. Nil when the API sent none or a blank.
+	Image *string `json:"image,omitempty"`
+	// Favicon is the page's favicon. Nil when the API sent none or a blank.
+	Favicon *string `json:"favicon,omitempty"`
+	// Images are the page's images, up to SearchOptions.MaxImages. Nil when
+	// the API sent none.
+	Images []PageImage `json:"images,omitempty"`
 	// ID is this result's id: the search's ID, a dot and the result's rank
 	// from 1, such as "srh_pawn-sip-vector-sad-agua-bower-low-kou.1". Empty
 	// when the API sent none.
@@ -182,8 +193,12 @@ type FetchResponse struct {
 	// ID is this fetch's id: "fch_" and eight lowercase words joined by
 	// hyphens, such as "fch_pawn-sip-vector-sad-agua-bower-low-kou". Not the
 	// same value as RequestID. Empty when the API sent none.
-	ID  string         `json:"id,omitempty"`
-	Raw map[string]any `json:"-"`
+	ID string `json:"id,omitempty"`
+	// Status is "ok" when every URL was read, "partial" when some were, and
+	// "failed" when none was (the call is still HTTP 200). Empty on servers
+	// that predate it.
+	Status string         `json:"status,omitempty"`
+	Raw    map[string]any `json:"-"`
 }
 
 // FetchError is why one URL of a [Client.Fetch] call failed, as the API sent it.
@@ -241,8 +256,11 @@ type Page struct {
 	// PublishedAt is when the page was published, as ISO 8601. The API sends
 	// Unix seconds for a fetch; they are given in UTC to the second, such as
 	// "2024-05-01T12:00:00Z", the form search results use. Nil when unknown.
-	PublishedAt *string        `json:"published_at,omitempty"`
-	Raw         map[string]any `json:"-"`
+	PublishedAt *string `json:"published_at,omitempty"`
+	// AcquiredAt is when Keenable captured the copy the content comes from,
+	// as ISO 8601 UTC. Nil when the API did not say.
+	AcquiredAt *string        `json:"acquired_at,omitempty"`
+	Raw        map[string]any `json:"-"`
 	// Truncated is true when the page was longer than the API's max_chars and
 	// Content was cut (cut content ends with "..."). Nil when the API did not
 	// say.
@@ -262,10 +280,20 @@ type Page struct {
 	Usage       *Usage         `json:"usage,omitempty"`
 	// Error is set when this URL failed; the other fields are then empty.
 	Error *FetchError `json:"error,omitempty"`
+	// Status is "ok" on a page, and "invalid_url", "no_content" or "failed"
+	// on an entry with Error. Empty on servers that predate it.
+	Status string `json:"status,omitempty"`
+	// Warnings say the prompt did not run in full, such as
+	// "prompt_input_truncated" or "prompt_answer_truncated". Nil when the
+	// API sent none.
+	Warnings []SearchWarning `json:"warnings,omitempty"`
 	// ID is this page's id: the fetch's ID, a dot and the place of its URL
-	// in the call from 1, such as
-	// "fch_pawn-sip-vector-sad-agua-bower-low-kou.2". A failed page has one
-	// too. Empty when the API sent none.
+	// among the URLs sent from 1, such as
+	// "fch_pawn-sip-vector-sad-agua-bower-low-kou.2". A failed page the API
+	// sent has one too. A URL the SDK refused in a batch is not sent, has no
+	// ID and does not count, so the suffix can differ from the page's index
+	// in Results: use ID as it is, never one built from an index. Empty when
+	// the API sent none.
 	ID string `json:"id,omitempty"`
 }
 
@@ -463,20 +491,7 @@ func searchResponseFromJSON(data map[string]any, query string) *SearchResponse {
 			results = append(results, searchResultFromJSON(obj))
 		}
 	}
-	var warnings []SearchWarning
-	if raw, ok := data["warnings"].([]any); ok {
-		for _, item := range raw {
-			obj, ok := item.(map[string]any)
-			if !ok {
-				continue
-			}
-			warnings = append(warnings, SearchWarning{
-				Code:    asString(obj["code"]),
-				Path:    asString(obj["path"]),
-				Message: asString(obj["message"]),
-			})
-		}
-	}
+	warnings := warningsFromJSON(data["warnings"])
 	return &SearchResponse{
 		Query:    q,
 		Mode:     nonEmptyString(data["mode"]),
@@ -486,6 +501,43 @@ func searchResponseFromJSON(data map[string]any, query string) *SearchResponse {
 		Usage:    usageFromJSON(data["usage"]),
 		Raw:      data,
 	}
+}
+
+// warningsFromJSON reads a warnings list; nil when there is none.
+func warningsFromJSON(v any) []SearchWarning {
+	var warnings []SearchWarning
+	raw, _ := v.([]any)
+	for _, item := range raw {
+		obj, ok := item.(map[string]any)
+		if !ok {
+			continue
+		}
+		warnings = append(warnings, SearchWarning{
+			Code:    asString(obj["code"]),
+			Path:    asString(obj["path"]),
+			Message: asString(obj["message"]),
+		})
+	}
+	return warnings
+}
+
+// imagesFromJSON reads an images list, skipping entries without a url; nil
+// when there are none.
+func imagesFromJSON(v any) []PageImage {
+	var images []PageImage
+	raw, _ := v.([]any)
+	for _, item := range raw {
+		obj, ok := item.(map[string]any)
+		if !ok {
+			continue
+		}
+		u := nonEmptyString(obj["url"])
+		if u == nil {
+			continue
+		}
+		images = append(images, PageImage{URL: *u, Alt: nonEmptyString(obj["alt"])})
+	}
+	return images
 }
 
 // usageFromJSON reads a usage object field by field, so one malformed field
@@ -516,6 +568,9 @@ func searchResultFromJSON(data map[string]any) SearchResult {
 		Description: nonEmptyString(data["description"]),
 		PublishedAt: timestamp(data["published_at"]),
 		AcquiredAt:  timestamp(data["acquired_at"]),
+		Image:       nonEmptyString(data["image"]),
+		Favicon:     nonEmptyString(data["favicon"]),
+		Images:      imagesFromJSON(data["images"]),
 		ID:          stringField(data, "id"),
 		Raw:         data,
 	}
@@ -534,6 +589,7 @@ func pageFromJSON(data map[string]any, fallbackURL string) *Page {
 		Description: nonEmptyString(data["description"]),
 		Author:      nonEmptyString(data["author"]),
 		PublishedAt: timestamp(data["published_at"]),
+		AcquiredAt:  timestamp(data["acquired_at"]),
 		Raw:         data,
 		Truncated:   optionalBool(data["truncated"]),
 		TotalChars:  count(data["total_chars"]),
@@ -541,6 +597,8 @@ func pageFromJSON(data map[string]any, fallbackURL string) *Page {
 		Favicon:     nonEmptyString(data["favicon"]),
 		Stale:       optionalBool(data["stale"]),
 		ID:          stringField(data, "id"),
+		Status:      asString(data["status"]),
+		Warnings:    warningsFromJSON(data["warnings"]),
 	}
 	page.Structured, _ = data["structured"].(map[string]any)
 	decodeField(data["links"], &page.Links)
@@ -657,6 +715,25 @@ type BillingPrice struct {
 	// Source is "list" when UnitPrice is the list price, "contract" when the
 	// organization has its own. Only with an API key.
 	Source *string `json:"source"`
+	// Variants are the prices of a search SKU whose price depends on
+	// snippets or zero data retention. Only with an API key, and nil
+	// otherwise. A malformed entry is skipped.
+	Variants []BillingPriceVariant `json:"variants,omitempty"`
+}
+
+// BillingPriceVariant is the price of one search in a combination of
+// snippets and data policy.
+type BillingPriceVariant struct {
+	// Snippets is whether the search returns snippets.
+	Snippets bool `json:"snippets"`
+	// DataPolicy is "zdr" when zero data retention applies to the search,
+	// "standard" otherwise.
+	DataPolicy string `json:"data_policy"`
+	// UnitPrice is the price of one search in this combination.
+	UnitPrice Money `json:"unit_price"`
+	// Source is "list" when UnitPrice is the public list price of the SKU,
+	// "contract" otherwise.
+	Source string `json:"source"`
 }
 
 // BillingBalance is what the organization can still spend.
@@ -783,6 +860,26 @@ func optionalMoney(v any) *Money {
 	return &money
 }
 
+// variantsFromJSON reads price variants, skipping any entry that is not an
+// object with a boolean snippets, a data_policy and source string, and a
+// unit_price object. Nil when none is left.
+func variantsFromJSON(v any) []BillingPriceVariant {
+	var out []BillingPriceVariant
+	for _, obj := range objects(v) {
+		snippets, ok := obj["snippets"].(bool)
+		if !ok {
+			continue
+		}
+		policy, source := nonEmptyString(obj["data_policy"]), nonEmptyString(obj["source"])
+		price := optionalMoney(obj["unit_price"])
+		if policy == nil || source == nil || price == nil {
+			continue
+		}
+		out = append(out, BillingPriceVariant{Snippets: snippets, DataPolicy: *policy, UnitPrice: *price, Source: *source})
+	}
+	return out
+}
+
 func billingFromJSON(data map[string]any) *Billing {
 	b := &Billing{Prices: make([]BillingPrice, 0), Raw: data}
 	for _, p := range objects(data["prices"]) {
@@ -792,6 +889,7 @@ func billingFromJSON(data map[string]any) *Billing {
 			UnitPrice:     moneyFromJSON(p["unit_price"]),
 			ListUnitPrice: optionalMoney(p["list_unit_price"]),
 			Source:        nonEmptyString(p["source"]),
+			Variants:      variantsFromJSON(p["variants"]),
 		})
 	}
 	account, ok := data["account"].(map[string]any)
