@@ -22,6 +22,8 @@ on:
 jobs:
   build:
     name: Build distribution
+    permissions:
+      contents: read
     # Release-triggered runs are gated on the tag so a TypeScript release does
     # not try to publish the Python package.
     # A manual dispatch must be on a `python-v*` tag whose commit is on main, so
