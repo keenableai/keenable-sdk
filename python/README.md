@@ -352,8 +352,10 @@ as compact JSON: `error` (a stable code such as `rate_limit_per_second`,
 `invalid_request`, `timeout` or `connection`), `message` and, when set,
 `status`, `retryable`, `retry_after_seconds`, `fix` and `request_id`. The model
 can then wait and retry, change its arguments or try another source instead of
-the loop crashing. `retryable` is `false` for anything the client itself never
-retries (a `payment_*` error, a target error other than `target_timeout`). A
+the loop crashing. `retryable` says whether sending the request again can succeed
+after waiting `retry_after_seconds`, however long; it is `false` for anything
+the client itself never retries (a `payment_*` error, a target error other
+than `target_timeout`). A
 402 gets the SDK's own message and no `fix`: the API's billing and checkout
 links are not passed to the model.
 

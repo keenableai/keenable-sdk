@@ -383,9 +383,10 @@ status, error code, whether a retry can help, and what to do:
 
 `runToolCall` throws only when no URL could be read, or the call itself
 failed. `toolErrorResult(error)` turns that error into the tool result for the
-model, as JSON. `retryable` is whether the SDK itself would retry the call:
-never for a `payment_*` error or a target error other than `target_timeout`,
-whatever the API says. A 402 carries the SDK's own message and no `fix`, as
+model, as JSON. `retryable` is whether sending the call again can succeed,
+after waiting `retry_after_seconds` however long (the SDK's own 60-second cap
+on waiting doesn't change it): never for a `payment_*` error or a target error
+other than `target_timeout`, whatever the API says. A 402 carries the SDK's own message and no `fix`, as
 the API's text links to billing or checkout pages:
 
 ```json

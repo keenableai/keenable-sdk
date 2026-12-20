@@ -372,9 +372,10 @@ that failed while others were read becomes a block such as
 result the model can act on: `error` (a stable code such as
 `rate_limit_per_second`, `invalid_request` or `timeout`), `message`, and when
 set `status`, `retryable`, `retry_after_seconds`, `fix` and `request_id`.
-`retryable` says whether the client itself would retry it, so it is `false`
-for a `payment_*` error or a target error other than `target_timeout`, whatever
-the API sent. A 402 gets the SDK's own message and no `fix`: the API's text
+`retryable` says whether sending the request again can succeed, after waiting
+`retry_after_seconds` however long (the client's own 60-second cap on waiting
+doesn't change it). It is `false` for a `payment_*` error or a target error
+other than `target_timeout`, whatever the API sent. A 402 gets the SDK's own message and no `fix`: the API's text
 links to billing or checkout pages.
 
 A model with private data in its context could send that data out in a URL it
