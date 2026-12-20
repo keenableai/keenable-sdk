@@ -523,7 +523,8 @@ found (sent as `"live"`), or `&keenable.LiveSchedule{Interval: "6h"}` (5
 minutes or more) or `&keenable.LiveSchedule{Cron: "0 9 * * 1-5", Timezone:
 "Europe/Paris"}`. A monitor's `Schedule.IsLive()` tells a live one apart.
 Deliveries are ordered by ID: save the last one you handled and pass it as
-`After` to read on from there. The API checks every field; one that breaks a
+`After` to read on from there. With `Order: "desc"` the list starts at the
+newest delivery; pass the last ID you got as `Before` for the next page. The API checks every field; one that breaks a
 rule returns an `*APIError` with status 400, `APICode == "invalid_request"`
 and a message that names the rule.
 
@@ -547,7 +548,7 @@ and a message that names the rule.
 | `Pause`, `Resume`, `Trigger` (`ctx, id, *RequestOptions`) | Stop and start deliveries; deliver now |
 | `Delete`, `Restore` (`ctx, id, *RequestOptions`) | Delete (the monitor comes back with `Status == "deleted"`, `DeletedAt` and `RestorableUntil`); bring it back within 30 days |
 | `UpdateMany(ctx, LiveBulkSelector, map[string]any, *RequestOptions)`, `DeleteMany(ctx, LiveBulkSelector, *RequestOptions)` | Change or delete the monitors a selector names: `IDs` or `Filter` (`status`, `name`, `metadata`) |
-| `Deliveries(ctx, id, *LiveDeliveryParams)` | The deliveries after `After`, oldest first |
+| `Deliveries(ctx, id, *LiveDeliveryParams)` | The deliveries of the last 10 days after `After`, oldest first; with `Order: "desc"`, newest first, before `Before` |
 | `DeliveryPage(ctx, id, deliveryID, cursor, *RequestOptions)` | The next results of one delivery |
 
 Reads, and `Create` and `CreateMany`, are retried like a search: the creates

@@ -1163,6 +1163,45 @@ async fn live_deliveries_refuse_a_page_without_a_data_list() {
     assert!(page.data.is_empty() && !page.has_more);
 }
 
+#[tokio::test]
+async fn live_deliveries_with_sends_order_and_before() {
+    let empty = || ok(200, json!({"data": [], "has_more": false}));
+    let server = start(Script::Replies(vec![empty(), empty()])).await;
+    let client = keyed(&server);
+    let p = crate::LiveDeliveriesParams {
+        before: Some("dlv_42".into()),
+        order: Some(crate::LiveDeliveryOrder::Desc),
+        limit: Some(5),
+        ..Default::default()
+    };
+    client
+        .monitors()
+        .deliveries_with("mon_a", &p)
+        .await
+        .unwrap();
+    client
+        .monitors()
+        .deliveries_with("mon_a", &Default::default())
+        .await
+        .unwrap();
+    let requests = server.requests();
+    assert!(requests[0]
+        .path
+        .starts_with("/v2/monitors/mon_a/deliveries"));
+    let mut query = requests[0].query.clone();
+    query.sort();
+    assert_eq!(
+        query,
+        vec![
+            ("before".to_string(), "dlv_42".to_string()),
+            ("limit".to_string(), "5".to_string()),
+            ("order".to_string(), "desc".to_string()),
+        ]
+    );
+    assert!(requests[1].query.is_empty());
+    assert_eq!(crate::LiveDeliveryOrder::Asc.as_str(), "asc");
+}
+
 #[test]
 fn live_usage_skips_items_that_are_not_objects() {
     let usage: crate::LiveUsage = serde_json::from_value(json!({

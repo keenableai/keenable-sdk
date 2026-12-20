@@ -52,6 +52,8 @@ LIVE: Literal["live"] = "live"
 """The ``schedule`` that delivers each result as soon as it is found."""
 
 Importance = Literal["regular", "notable", "major"]
+DeliveryOrder = Literal["asc", "desc"]
+"""The order of :meth:`deliveries`: ``"asc"`` oldest first, ``"desc"`` newest first."""
 
 
 @dataclass
@@ -210,10 +212,22 @@ class Usage:
     total: Money
 
 
+def _delivery_query(
+    after: str | None, before: str | None, order: str | None, limit: int | None
+) -> dict[str, str]:
+    params = _query(after=after, limit=limit)
+    if before is not None:
+        params["before"] = before
+    if order is not None:
+        params["order"] = order
+    return params
+
+
 @dataclass
 class Delivery:
     id: str
-    """``dlv_`` and a number, growing; pass it as ``after``."""
+    """``dlv_`` and a number, growing; pass the last one you got as ``after``
+    (oldest first) or, with ``order="desc"``, as ``before``."""
     delivered_at: str
     results: list[Result]
     truncated: bool = False
@@ -721,15 +735,24 @@ class Monitors:
         monitor_id: str,
         *,
         after: str | None = None,
+        before: str | None = None,
+        order: DeliveryOrder | None = None,
         limit: int | None = None,
         timeout: Timeout = None,
         max_retries: int | None = None,
         extra_headers: Mapping[str, str] | None = None,
     ) -> ListPage[Delivery]:
+        """List a monitor's deliveries of the last 10 days.
+
+        By default (``order="asc"``) oldest first: page with ``after``, the id
+        of the last delivery you got. With ``order="desc"`` newest first: page
+        with ``before``. The API refuses ``after`` with ``"desc"`` and
+        ``before`` without it (``400 invalid_request``).
+        """
         call = _Call(
             "GET",
             _resource(monitor_id, "deliveries"),
-            params=_query(after=after, limit=limit),
+            params=_delivery_query(after, before, order, limit),
         )
         call.version = "v2"
         data, rid = self._client._monitors_request(
@@ -1006,15 +1029,24 @@ class AsyncMonitors:
         monitor_id: str,
         *,
         after: str | None = None,
+        before: str | None = None,
+        order: DeliveryOrder | None = None,
         limit: int | None = None,
         timeout: Timeout = None,
         max_retries: int | None = None,
         extra_headers: Mapping[str, str] | None = None,
     ) -> ListPage[Delivery]:
+        """List a monitor's deliveries of the last 10 days.
+
+        By default (``order="asc"``) oldest first: page with ``after``, the id
+        of the last delivery you got. With ``order="desc"`` newest first: page
+        with ``before``. The API refuses ``after`` with ``"desc"`` and
+        ``before`` without it (``400 invalid_request``).
+        """
         call = _Call(
             "GET",
             _resource(monitor_id, "deliveries"),
-            params=_query(after=after, limit=limit),
+            params=_delivery_query(after, before, order, limit),
         )
         call.version = "v2"
         data, rid = await self._client._monitors_request(

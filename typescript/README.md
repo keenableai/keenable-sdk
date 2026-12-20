@@ -475,7 +475,9 @@ for (const delivery of page.data) {
 minutes, send `"live"` to get each result as soon as it is found, or send
 `{ interval: "6h" }` (5 minutes or more) or `{ cron: "0 9 * * 1-5", timezone:
 "Europe/Paris" }`. It is never `null`. Deliveries are ordered by ID: save the
-last one you handled and pass it as `after` to read on from there. The API
+last one you handled and pass it as `after` to read on from there. With
+`order: "desc"` the list starts at the newest delivery; pass the last ID you
+got as `before` for the next page. The API
 checks every field; one that breaks a rule throws `KeenableAPIError` with
 status 400, `code === "invalid_request"` and a message that names the rule.
 
@@ -498,7 +500,7 @@ status 400, `code === "invalid_request"` and a message that names the rule.
 | `pause(id)`, `resume(id)`, `trigger(id)` | Stop and start deliveries; deliver now |
 | `delete(id)`, `restore(id)` | Delete (the monitor comes back with `status: "deleted"`, `deletedAt` and `restorableUntil`); bring it back within 30 days |
 | `updateMany(selector, changes)`, `deleteMany(selector)` | Change or delete the monitors a selector names: `{ ids }` or `{ filter: { status, name, metadata } }` |
-| `deliveries(id, { after })` | The deliveries after `after`, oldest first |
+| `deliveries(id, { after, before, order, limit })` | The deliveries of the last 10 days after `after`, oldest first; with `order: "desc"`, newest first, before `before` |
 | `deliveryPage(id, deliveryId, cursor)` | The next results of one delivery |
 
 Every call also takes `signal`, `timeoutMs`, `maxRetries` and `headers`. Reads,
