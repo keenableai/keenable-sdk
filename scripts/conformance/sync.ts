@@ -80,7 +80,9 @@ function fetchBatches(): Obj[] {
   return cases.map((item) => ({
     name: item.name as string,
     urls: item.urls as Json,
+    key: (item.key as Json) ?? true,
     sent: (item.sent as Json) ?? null,
+    reply_status: (item.reply_status as Json) ?? 200,
     server: (item.server as Json) ?? null,
     skip: (item.skip as Json) ?? {},
     expect: item.expect as Json,

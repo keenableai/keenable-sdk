@@ -1,5 +1,5 @@
 {
-  "_comment": "fetch() of several URLs (retries off, keyed). `urls` is what the caller passes. A URL the refusal rules in fetch-url.json refuse (rules 2 to 7) is never sent in a batch: it comes back in its position as a failed entry with status invalid_url and no id, and the rest are sent in order as one POST /v1/fetch whose body urls is `sent`. The server's entries keep their own ids and are returned as sent, in the order of `urls` with the local entries between them. The call's status is recomputed over every entry: ok when all are ok, failed when none is, else partial. A string that is empty, has a control character or a leading or trailing space (rule 1), or is not a string, raises the invalid-request error for the whole call and sends nothing, like a batch where every URL is refused. `sent` null means no request. expect.results is [url, status] per entry. A case names an SDK in `skip` when its types cannot express the input.",
+  "_comment": "fetch() of several URLs, retries off, with a key unless `key` is false (then POST /v1/fetch/public). `urls` is what the caller passes. A URL the refusal rules in fetch-url.json refuse (rules 2 to 7) is never sent in a batch: it comes back in its position with status invalid_url, no id, and an error built from the catalog: private_url_not_allowed (403, permission_error) for rules 5 and 6, invalid_parameter (400, invalid_request_error) for the rest, retryable false. The others are sent in order as one request whose body urls is `sent`; the server answers `server` with HTTP `reply_status`. With a local refusal: the caller's count is checked against the API's limit first (20 with a key, 10 without), since the API sees only the URLs sent; the answer must hold exactly one object per URL sent, else it is the API error; a target_error the API raised for the whole call becomes each sent URL's entry (status no_content for the codes the API maps to it, such as target_blocked, else failed); any other error is raised. The call's status is then recomputed over every entry: a page fails when its error is an object, or when its status is a string other than ok; ok when none fails, failed when all do, else partial. A string that is empty, has a control character or a leading or trailing space (rule 1), or is not a string, raises the invalid-request error for the whole call and sends nothing, as does a batch where every URL is refused. `sent` null means no request. expect.results lists each entry's url, status, id and error; error null means none, else the keys listed (HTTP status, code, type, retryable) must match, and {} only requires one. A case names an SDK in `skip` when its types cannot express the input.",
   "cases": [
     {
       "name": "every URL allowed is sent as is",
@@ -11,6 +11,7 @@
         "https://a.com/",
         "https://b.com/"
       ],
+      "reply_status": 200,
       "server": {
         "id": "fch_x",
         "status": "ok",
@@ -19,13 +20,15 @@
             "url": "https://a.com/",
             "title": "T",
             "content": "c",
-            "status": "ok"
+            "status": "ok",
+            "id": "fch_x.1"
           },
           {
             "url": "https://b.com/",
             "title": "T",
             "content": "c",
-            "status": "ok"
+            "status": "ok",
+            "id": "fch_x.2"
           }
         ]
       },
@@ -33,19 +36,23 @@
         "error": null,
         "status": "ok",
         "results": [
-          [
-            "https://a.com/",
-            "ok"
-          ],
-          [
-            "https://b.com/",
-            "ok"
-          ]
+          {
+            "url": "https://a.com/",
+            "status": "ok",
+            "id": "fch_x.1",
+            "error": null
+          },
+          {
+            "url": "https://b.com/",
+            "status": "ok",
+            "id": "fch_x.2",
+            "error": null
+          }
         ]
       }
     },
     {
-      "name": "a private URL in a batch is not sent and comes back invalid_url in its place",
+      "name": "a private URL in a batch is not sent and comes back private_url_not_allowed in its place",
       "urls": [
         "https://a.com/",
         "http://127.0.0.1/admin?token=secret",
@@ -55,6 +62,7 @@
         "https://a.com/",
         "https://b.com/"
       ],
+      "reply_status": 200,
       "server": {
         "id": "fch_x",
         "status": "ok",
@@ -63,13 +71,15 @@
             "url": "https://a.com/",
             "title": "T",
             "content": "c",
-            "status": "ok"
+            "status": "ok",
+            "id": "fch_x.1"
           },
           {
             "url": "https://b.com/",
             "title": "T",
             "content": "c",
-            "status": "ok"
+            "status": "ok",
+            "id": "fch_x.2"
           }
         ]
       },
@@ -77,23 +87,81 @@
         "error": null,
         "status": "partial",
         "results": [
-          [
-            "https://a.com/",
-            "ok"
-          ],
-          [
-            "http://127.0.0.1/admin?token=secret",
-            "invalid_url"
-          ],
-          [
-            "https://b.com/",
-            "ok"
-          ]
+          {
+            "url": "https://a.com/",
+            "status": "ok",
+            "id": "fch_x.1",
+            "error": null
+          },
+          {
+            "url": "http://127.0.0.1/admin?token=secret",
+            "status": "invalid_url",
+            "id": null,
+            "error": {
+              "status": 403,
+              "code": "private_url_not_allowed",
+              "type": "permission_error",
+              "retryable": false
+            }
+          },
+          {
+            "url": "https://b.com/",
+            "status": "ok",
+            "id": "fch_x.2",
+            "error": null
+          }
         ]
       }
     },
     {
-      "name": "a scheme-less URL first keeps its position",
+      "name": "an internal host in a batch is private_url_not_allowed",
+      "urls": [
+        "http://localhost:8080/",
+        "https://a.com/"
+      ],
+      "sent": [
+        "https://a.com/"
+      ],
+      "reply_status": 200,
+      "server": {
+        "id": "fch_x",
+        "status": "ok",
+        "results": [
+          {
+            "url": "https://a.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok",
+            "id": "fch_x.1"
+          }
+        ]
+      },
+      "expect": {
+        "error": null,
+        "status": "partial",
+        "results": [
+          {
+            "url": "http://localhost:8080/",
+            "status": "invalid_url",
+            "id": null,
+            "error": {
+              "status": 403,
+              "code": "private_url_not_allowed",
+              "type": "permission_error",
+              "retryable": false
+            }
+          },
+          {
+            "url": "https://a.com/",
+            "status": "ok",
+            "id": "fch_x.1",
+            "error": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "a scheme-less URL first keeps its position and is invalid_parameter",
       "urls": [
         "example.com",
         "https://a.com/"
@@ -101,6 +169,7 @@
       "sent": [
         "https://a.com/"
       ],
+      "reply_status": 200,
       "server": {
         "id": "fch_x",
         "status": "ok",
@@ -109,7 +178,8 @@
             "url": "https://a.com/",
             "title": "T",
             "content": "c",
-            "status": "ok"
+            "status": "ok",
+            "id": "fch_x.1"
           }
         ]
       },
@@ -117,19 +187,28 @@
         "error": null,
         "status": "partial",
         "results": [
-          [
-            "example.com",
-            "invalid_url"
-          ],
-          [
-            "https://a.com/",
-            "ok"
-          ]
+          {
+            "url": "example.com",
+            "status": "invalid_url",
+            "id": null,
+            "error": {
+              "status": 400,
+              "code": "invalid_parameter",
+              "type": "invalid_request_error",
+              "retryable": false
+            }
+          },
+          {
+            "url": "https://a.com/",
+            "status": "ok",
+            "id": "fch_x.1",
+            "error": null
+          }
         ]
       }
     },
     {
-      "name": "an ftp URL last keeps its position and a failed server entry counts",
+      "name": "an ftp URL last keeps its position and a server refusal keeps its id",
       "urls": [
         "https://a.com/",
         "https://b.com/",
@@ -139,6 +218,7 @@
         "https://a.com/",
         "https://b.com/"
       ],
+      "reply_status": 200,
       "server": {
         "id": "fch_x",
         "status": "partial",
@@ -147,14 +227,18 @@
             "url": "https://a.com/",
             "title": "T",
             "content": "c",
-            "status": "ok"
+            "status": "ok",
+            "id": "fch_x.1"
           },
           {
             "url": "https://b.com/",
+            "id": "fch_x.2",
             "status": "invalid_url",
             "error": {
               "status": 400,
-              "error": "bad"
+              "error": "Invalid parameter",
+              "type": "invalid_request_error",
+              "code": "invalid_parameter"
             }
           }
         ]
@@ -163,18 +247,80 @@
         "error": null,
         "status": "partial",
         "results": [
-          [
-            "https://a.com/",
-            "ok"
-          ],
-          [
-            "https://b.com/",
-            "invalid_url"
-          ],
-          [
-            "ftp://files.example.com/x",
-            "invalid_url"
-          ]
+          {
+            "url": "https://a.com/",
+            "status": "ok",
+            "id": "fch_x.1",
+            "error": null
+          },
+          {
+            "url": "https://b.com/",
+            "status": "invalid_url",
+            "id": "fch_x.2",
+            "error": {
+              "status": 400,
+              "code": "invalid_parameter",
+              "type": "invalid_request_error"
+            }
+          },
+          {
+            "url": "ftp://files.example.com/x",
+            "status": "invalid_url",
+            "id": null,
+            "error": {
+              "status": 400,
+              "code": "invalid_parameter",
+              "type": "invalid_request_error",
+              "retryable": false
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "a redirected page keeps its final URL and id",
+      "urls": [
+        "https://a.com/",
+        "ftp://files.example.com/x"
+      ],
+      "sent": [
+        "https://a.com/"
+      ],
+      "reply_status": 200,
+      "server": {
+        "id": "fch_x",
+        "status": "ok",
+        "results": [
+          {
+            "url": "https://a.com/final",
+            "title": "T",
+            "content": "c",
+            "status": "ok",
+            "id": "fch_x.1"
+          }
+        ]
+      },
+      "expect": {
+        "error": null,
+        "status": "partial",
+        "results": [
+          {
+            "url": "https://a.com/final",
+            "status": "ok",
+            "id": "fch_x.1",
+            "error": null
+          },
+          {
+            "url": "ftp://files.example.com/x",
+            "status": "invalid_url",
+            "id": null,
+            "error": {
+              "status": 400,
+              "code": "invalid_parameter",
+              "type": "invalid_request_error",
+              "retryable": false
+            }
+          }
         ]
       }
     },
@@ -187,16 +333,21 @@
       "sent": [
         "https://a.com/"
       ],
+      "reply_status": 200,
       "server": {
         "id": "fch_x",
         "status": "failed",
         "results": [
           {
             "url": "https://a.com/",
-            "status": "invalid_url",
+            "id": "fch_x.1",
+            "status": "failed",
             "error": {
-              "status": 400,
-              "error": "bad"
+              "status": 502,
+              "error": "Bad Gateway",
+              "type": "target_error",
+              "code": "target_unreachable",
+              "retryable": false
             }
           }
         ]
@@ -205,14 +356,747 @@
         "error": null,
         "status": "failed",
         "results": [
-          [
-            "https://a.com/",
-            "invalid_url"
-          ],
-          [
-            "file:///etc/passwd",
-            "invalid_url"
-          ]
+          {
+            "url": "https://a.com/",
+            "status": "failed",
+            "id": "fch_x.1",
+            "error": {
+              "status": 502,
+              "code": "target_unreachable",
+              "type": "target_error",
+              "retryable": false
+            }
+          },
+          {
+            "url": "file:///etc/passwd",
+            "status": "invalid_url",
+            "id": null,
+            "error": {
+              "status": 400,
+              "code": "invalid_parameter",
+              "type": "invalid_request_error",
+              "retryable": false
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "a page whose status is not ok and has no error is a failure",
+      "urls": [
+        "https://a.com/",
+        "ftp://files.example.com/x"
+      ],
+      "sent": [
+        "https://a.com/"
+      ],
+      "reply_status": 200,
+      "server": {
+        "id": "fch_x",
+        "status": "failed",
+        "results": [
+          {
+            "url": "https://a.com/",
+            "id": "fch_x.1",
+            "status": "no_content"
+          }
+        ]
+      },
+      "expect": {
+        "error": null,
+        "status": "failed",
+        "results": [
+          {
+            "url": "https://a.com/",
+            "status": "no_content",
+            "id": "fch_x.1",
+            "error": null
+          },
+          {
+            "url": "ftp://files.example.com/x",
+            "status": "invalid_url",
+            "id": null,
+            "error": {
+              "status": 400,
+              "code": "invalid_parameter",
+              "type": "invalid_request_error",
+              "retryable": false
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "a page with an empty error object and no status is a failure",
+      "urls": [
+        "https://a.com/",
+        "ftp://files.example.com/x"
+      ],
+      "sent": [
+        "https://a.com/"
+      ],
+      "reply_status": 200,
+      "server": {
+        "results": [
+          {
+            "url": "https://a.com/",
+            "error": {}
+          }
+        ]
+      },
+      "expect": {
+        "error": null,
+        "status": "failed",
+        "results": [
+          {
+            "url": "https://a.com/",
+            "status": null,
+            "id": null,
+            "error": {}
+          },
+          {
+            "url": "ftp://files.example.com/x",
+            "status": "invalid_url",
+            "id": null,
+            "error": {
+              "status": 400,
+              "code": "invalid_parameter",
+              "type": "invalid_request_error",
+              "retryable": false
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "a page with no status and no error from an older server is a success",
+      "urls": [
+        "https://a.com/",
+        "ftp://files.example.com/x"
+      ],
+      "sent": [
+        "https://a.com/"
+      ],
+      "reply_status": 200,
+      "server": {
+        "results": [
+          {
+            "url": "https://a.com/",
+            "title": "T",
+            "content": "c"
+          }
+        ]
+      },
+      "expect": {
+        "error": null,
+        "status": "partial",
+        "results": [
+          {
+            "url": "https://a.com/",
+            "status": null,
+            "id": null,
+            "error": null
+          },
+          {
+            "url": "ftp://files.example.com/x",
+            "status": "invalid_url",
+            "id": null,
+            "error": {
+              "status": 400,
+              "code": "invalid_parameter",
+              "type": "invalid_request_error",
+              "retryable": false
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "a target error the API raised for every sent URL goes into each sent URL's place",
+      "urls": [
+        "ftp://files.example.com/x",
+        "https://blocked.example/"
+      ],
+      "sent": [
+        "https://blocked.example/"
+      ],
+      "reply_status": 403,
+      "server": {
+        "error": "Upstream forbidden",
+        "message": "The site refused the fetcher.",
+        "type": "target_error",
+        "code": "target_blocked",
+        "retryable": false
+      },
+      "expect": {
+        "error": null,
+        "status": "failed",
+        "results": [
+          {
+            "url": "ftp://files.example.com/x",
+            "status": "invalid_url",
+            "id": null,
+            "error": {
+              "status": 400,
+              "code": "invalid_parameter",
+              "type": "invalid_request_error",
+              "retryable": false
+            }
+          },
+          {
+            "url": "https://blocked.example/",
+            "status": "no_content",
+            "id": null,
+            "error": {
+              "status": 403,
+              "code": "target_blocked",
+              "type": "target_error",
+              "retryable": false
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "a request-wide error with a local refusal still raises",
+      "urls": [
+        "ftp://files.example.com/x",
+        "https://a.com/"
+      ],
+      "sent": [
+        "https://a.com/"
+      ],
+      "reply_status": 401,
+      "server": {
+        "error": "Unauthorized",
+        "message": "Invalid API key.",
+        "type": "authentication_error",
+        "code": "invalid_api_key"
+      },
+      "expect": {
+        "error": "auth",
+        "status": null,
+        "results": null
+      }
+    },
+    {
+      "name": "a non-object server entry with a local refusal is an API error",
+      "urls": [
+        "https://a.com/",
+        "ftp://files.example.com/x",
+        "https://b.com/"
+      ],
+      "sent": [
+        "https://a.com/",
+        "https://b.com/"
+      ],
+      "reply_status": 200,
+      "server": {
+        "id": "fch_x",
+        "status": "ok",
+        "results": [
+          null,
+          {
+            "url": "https://b.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok",
+            "id": "fch_x.2"
+          }
+        ]
+      },
+      "expect": {
+        "error": "api",
+        "status": null,
+        "results": null
+      }
+    },
+    {
+      "name": "too few server entries with a local refusal is an API error",
+      "urls": [
+        "https://a.com/",
+        "ftp://files.example.com/x",
+        "https://b.com/"
+      ],
+      "sent": [
+        "https://a.com/",
+        "https://b.com/"
+      ],
+      "reply_status": 200,
+      "server": {
+        "id": "fch_x",
+        "status": "ok",
+        "results": [
+          {
+            "url": "https://a.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok",
+            "id": "fch_x.1"
+          }
+        ]
+      },
+      "expect": {
+        "error": "api",
+        "status": null,
+        "results": null
+      }
+    },
+    {
+      "name": "too many server entries with a local refusal is an API error",
+      "urls": [
+        "https://a.com/",
+        "ftp://files.example.com/x"
+      ],
+      "sent": [
+        "https://a.com/"
+      ],
+      "reply_status": 200,
+      "server": {
+        "id": "fch_x",
+        "status": "ok",
+        "results": [
+          {
+            "url": "https://a.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok",
+            "id": "fch_x.1"
+          },
+          {
+            "url": "https://b.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok",
+            "id": "fch_x.2"
+          }
+        ]
+      },
+      "expect": {
+        "error": "api",
+        "status": null,
+        "results": null
+      }
+    },
+    {
+      "name": "21 URLs with a key are refused even when a refusal would leave 20",
+      "urls": [
+        "https://s0.example.com/",
+        "https://s1.example.com/",
+        "https://s2.example.com/",
+        "https://s3.example.com/",
+        "https://s4.example.com/",
+        "https://s5.example.com/",
+        "https://s6.example.com/",
+        "https://s7.example.com/",
+        "https://s8.example.com/",
+        "https://s9.example.com/",
+        "https://s10.example.com/",
+        "https://s11.example.com/",
+        "https://s12.example.com/",
+        "https://s13.example.com/",
+        "https://s14.example.com/",
+        "https://s15.example.com/",
+        "https://s16.example.com/",
+        "https://s17.example.com/",
+        "https://s18.example.com/",
+        "https://s19.example.com/",
+        "ftp://files.example.com/x"
+      ],
+      "sent": null,
+      "reply_status": 200,
+      "server": null,
+      "expect": {
+        "error": "invalid_request",
+        "status": null,
+        "results": null
+      }
+    },
+    {
+      "name": "11 URLs without a key are refused even when a refusal would leave 10",
+      "urls": [
+        "https://s0.example.com/",
+        "https://s1.example.com/",
+        "https://s2.example.com/",
+        "https://s3.example.com/",
+        "https://s4.example.com/",
+        "https://s5.example.com/",
+        "https://s6.example.com/",
+        "https://s7.example.com/",
+        "https://s8.example.com/",
+        "https://s9.example.com/",
+        "ftp://files.example.com/x"
+      ],
+      "sent": null,
+      "reply_status": 200,
+      "server": null,
+      "key": false,
+      "expect": {
+        "error": "invalid_request",
+        "status": null,
+        "results": null
+      }
+    },
+    {
+      "name": "20 URLs with a key and one refused send 19",
+      "urls": [
+        "https://s0.example.com/",
+        "https://s1.example.com/",
+        "https://s2.example.com/",
+        "https://s3.example.com/",
+        "https://s4.example.com/",
+        "https://s5.example.com/",
+        "https://s6.example.com/",
+        "https://s7.example.com/",
+        "https://s8.example.com/",
+        "https://s9.example.com/",
+        "https://s10.example.com/",
+        "https://s11.example.com/",
+        "https://s12.example.com/",
+        "https://s13.example.com/",
+        "https://s14.example.com/",
+        "https://s15.example.com/",
+        "https://s16.example.com/",
+        "https://s17.example.com/",
+        "https://s18.example.com/",
+        "ftp://files.example.com/x"
+      ],
+      "sent": [
+        "https://s0.example.com/",
+        "https://s1.example.com/",
+        "https://s2.example.com/",
+        "https://s3.example.com/",
+        "https://s4.example.com/",
+        "https://s5.example.com/",
+        "https://s6.example.com/",
+        "https://s7.example.com/",
+        "https://s8.example.com/",
+        "https://s9.example.com/",
+        "https://s10.example.com/",
+        "https://s11.example.com/",
+        "https://s12.example.com/",
+        "https://s13.example.com/",
+        "https://s14.example.com/",
+        "https://s15.example.com/",
+        "https://s16.example.com/",
+        "https://s17.example.com/",
+        "https://s18.example.com/"
+      ],
+      "reply_status": 200,
+      "server": {
+        "id": "fch_x",
+        "status": "ok",
+        "results": [
+          {
+            "url": "https://s0.example.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok",
+            "id": "fch_x.1"
+          },
+          {
+            "url": "https://s1.example.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok",
+            "id": "fch_x.2"
+          },
+          {
+            "url": "https://s2.example.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok",
+            "id": "fch_x.3"
+          },
+          {
+            "url": "https://s3.example.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok",
+            "id": "fch_x.4"
+          },
+          {
+            "url": "https://s4.example.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok",
+            "id": "fch_x.5"
+          },
+          {
+            "url": "https://s5.example.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok",
+            "id": "fch_x.6"
+          },
+          {
+            "url": "https://s6.example.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok",
+            "id": "fch_x.7"
+          },
+          {
+            "url": "https://s7.example.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok",
+            "id": "fch_x.8"
+          },
+          {
+            "url": "https://s8.example.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok",
+            "id": "fch_x.9"
+          },
+          {
+            "url": "https://s9.example.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok",
+            "id": "fch_x.10"
+          },
+          {
+            "url": "https://s10.example.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok",
+            "id": "fch_x.11"
+          },
+          {
+            "url": "https://s11.example.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok",
+            "id": "fch_x.12"
+          },
+          {
+            "url": "https://s12.example.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok",
+            "id": "fch_x.13"
+          },
+          {
+            "url": "https://s13.example.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok",
+            "id": "fch_x.14"
+          },
+          {
+            "url": "https://s14.example.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok",
+            "id": "fch_x.15"
+          },
+          {
+            "url": "https://s15.example.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok",
+            "id": "fch_x.16"
+          },
+          {
+            "url": "https://s16.example.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok",
+            "id": "fch_x.17"
+          },
+          {
+            "url": "https://s17.example.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok",
+            "id": "fch_x.18"
+          },
+          {
+            "url": "https://s18.example.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok",
+            "id": "fch_x.19"
+          }
+        ]
+      },
+      "expect": {
+        "error": null,
+        "status": "partial",
+        "results": [
+          {
+            "url": "https://s0.example.com/",
+            "status": "ok",
+            "id": "fch_x.1",
+            "error": null
+          },
+          {
+            "url": "https://s1.example.com/",
+            "status": "ok",
+            "id": "fch_x.2",
+            "error": null
+          },
+          {
+            "url": "https://s2.example.com/",
+            "status": "ok",
+            "id": "fch_x.3",
+            "error": null
+          },
+          {
+            "url": "https://s3.example.com/",
+            "status": "ok",
+            "id": "fch_x.4",
+            "error": null
+          },
+          {
+            "url": "https://s4.example.com/",
+            "status": "ok",
+            "id": "fch_x.5",
+            "error": null
+          },
+          {
+            "url": "https://s5.example.com/",
+            "status": "ok",
+            "id": "fch_x.6",
+            "error": null
+          },
+          {
+            "url": "https://s6.example.com/",
+            "status": "ok",
+            "id": "fch_x.7",
+            "error": null
+          },
+          {
+            "url": "https://s7.example.com/",
+            "status": "ok",
+            "id": "fch_x.8",
+            "error": null
+          },
+          {
+            "url": "https://s8.example.com/",
+            "status": "ok",
+            "id": "fch_x.9",
+            "error": null
+          },
+          {
+            "url": "https://s9.example.com/",
+            "status": "ok",
+            "id": "fch_x.10",
+            "error": null
+          },
+          {
+            "url": "https://s10.example.com/",
+            "status": "ok",
+            "id": "fch_x.11",
+            "error": null
+          },
+          {
+            "url": "https://s11.example.com/",
+            "status": "ok",
+            "id": "fch_x.12",
+            "error": null
+          },
+          {
+            "url": "https://s12.example.com/",
+            "status": "ok",
+            "id": "fch_x.13",
+            "error": null
+          },
+          {
+            "url": "https://s13.example.com/",
+            "status": "ok",
+            "id": "fch_x.14",
+            "error": null
+          },
+          {
+            "url": "https://s14.example.com/",
+            "status": "ok",
+            "id": "fch_x.15",
+            "error": null
+          },
+          {
+            "url": "https://s15.example.com/",
+            "status": "ok",
+            "id": "fch_x.16",
+            "error": null
+          },
+          {
+            "url": "https://s16.example.com/",
+            "status": "ok",
+            "id": "fch_x.17",
+            "error": null
+          },
+          {
+            "url": "https://s17.example.com/",
+            "status": "ok",
+            "id": "fch_x.18",
+            "error": null
+          },
+          {
+            "url": "https://s18.example.com/",
+            "status": "ok",
+            "id": "fch_x.19",
+            "error": null
+          },
+          {
+            "url": "ftp://files.example.com/x",
+            "status": "invalid_url",
+            "id": null,
+            "error": {
+              "status": 400,
+              "code": "invalid_parameter",
+              "type": "invalid_request_error",
+              "retryable": false
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "without a key a refused URL is kept local too",
+      "urls": [
+        "https://a.com/",
+        "ftp://files.example.com/x"
+      ],
+      "sent": [
+        "https://a.com/"
+      ],
+      "reply_status": 200,
+      "server": {
+        "status": "ok",
+        "results": [
+          {
+            "url": "https://a.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok"
+          }
+        ]
+      },
+      "key": false,
+      "expect": {
+        "error": null,
+        "status": "partial",
+        "results": [
+          {
+            "url": "https://a.com/",
+            "status": "ok",
+            "id": null,
+            "error": null
+          },
+          {
+            "url": "ftp://files.example.com/x",
+            "status": "invalid_url",
+            "id": null,
+            "error": {
+              "status": 400,
+              "code": "invalid_parameter",
+              "type": "invalid_request_error",
+              "retryable": false
+            }
+          }
         ]
       }
     },
@@ -223,6 +1107,7 @@
         "ftp://x.example.com/"
       ],
       "sent": null,
+      "reply_status": 200,
       "server": null,
       "expect": {
         "error": "invalid_request",
@@ -237,6 +1122,7 @@
         ""
       ],
       "sent": null,
+      "reply_status": 200,
       "server": null,
       "expect": {
         "error": "invalid_request",
@@ -251,6 +1137,7 @@
         "https://b.com/\u0000"
       ],
       "sent": null,
+      "reply_status": 200,
       "server": null,
       "expect": {
         "error": "invalid_request",
@@ -265,6 +1152,7 @@
         5
       ],
       "sent": null,
+      "reply_status": 200,
       "server": null,
       "skip": {
         "go": "Go's types cannot hold a number among URLs",
