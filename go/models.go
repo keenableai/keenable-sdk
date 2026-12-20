@@ -288,9 +288,12 @@ type Page struct {
 	// API sent none.
 	Warnings []SearchWarning `json:"warnings,omitempty"`
 	// ID is this page's id: the fetch's ID, a dot and the place of its URL
-	// in the call from 1, such as
-	// "fch_pawn-sip-vector-sad-agua-bower-low-kou.2". A failed page has one
-	// too. Empty when the API sent none.
+	// among the URLs sent from 1, such as
+	// "fch_pawn-sip-vector-sad-agua-bower-low-kou.2". A failed page the API
+	// sent has one too. A URL the SDK refused in a batch is not sent, has no
+	// ID and does not count, so the suffix can differ from the page's index
+	// in Results: use ID as it is, never one built from an index. Empty when
+	// the API sent none.
 	ID string `json:"id,omitempty"`
 }
 
@@ -697,17 +700,6 @@ type Money struct {
 	AmountDecimal string `json:"amount_decimal"`
 	// Currency is the lowercase ISO 4217 code, such as "usd".
 	Currency string `json:"currency"`
-}
-
-// UnmarshalJSON reads a Money as the SDK reads it elsewhere: a missing
-// amount_decimal is filled in from the amount.
-func (m *Money) UnmarshalJSON(data []byte) error {
-	var v any
-	if err := json.Unmarshal(data, &v); err != nil {
-		return err
-	}
-	*m = moneyFromJSON(v)
-	return nil
 }
 
 // BillingPrice is the price of one SKU, from [Client.Billing].

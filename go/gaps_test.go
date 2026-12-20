@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -49,7 +50,7 @@ func TestFetchBatchDoesNotSendRefusedURLsAndKeepsFailingWhenAllAreRefused(t *tes
 		t.Fatalf("urls = %v", got)
 	}
 	local := resp.Results[0]
-	if local.URL != "ftp://example.com/" || local.Status != "invalid_url" || local.Error == nil || local.Error.Error == "" || local.ID != "" {
+	if local.URL != "ftp://example.com/" || local.Status != "invalid_url" || local.Error == nil || local.Error.Code != "invalid_parameter" || local.Error.Status != 400 || local.Error.Message == "" || local.ID != "" {
 		t.Fatalf("local entry = %+v", local)
 	}
 	if resp.Results[1].ID != "fch_x.1" || resp.Status != "partial" {
@@ -247,27 +248,79 @@ func TestLiveMonitorsGetWithActivity(t *testing.T) {
 	}
 }
 
-func TestLiveActivityDayFillsAmountDecimal(t *testing.T) {
-	var day keenable.LiveActivityDay
-	body := `{"date":"2026-12-17","deliveries":2,"results":3,"spend":{"amount":0.012,"currency":"usd"}}`
-	if err := json.Unmarshal([]byte(body), &day); err != nil {
+func TestActivityDaySpendFillsAmountDecimalFromTheResponse(t *testing.T) {
+	day := `{"date":"2026-12-17","deliveries":2,"results":3,"spend":{"amount":0.012,"currency":"usd"}}`
+	odd := `{"date":"2026-12-18","deliveries":0,"results":0,"spend":{"amount":"0.5","currency":"usd"}}`
+	c, _ := start(t, reply(200, `{"id":"mon_1","activity":{"active":1,"empty":0,"with_matches":1,"by_importance":{},"days":[`+day+`,`+odd+`]}}`), keyed())
+	m, err := c.Monitors.GetWithOptions(context.Background(), "mon_1", &keenable.LiveGetParams{Activity: true})
+	if err != nil {
 		t.Fatal(err)
 	}
-	if day.Spend.AmountDecimal != "0.012" || day.Spend.Currency != "usd" || day.Results != 3 {
-		t.Fatalf("got %+v", day)
+	days := m.Activity.Days
+	if len(days) != 2 || days[0].Spend.AmountDecimal != "0.012" || days[0].Spend.Currency != "usd" || days[0].Results != 3 {
+		t.Fatalf("got %+v", days)
+	}
+	if days[1].Spend.Amount != 0 || days[1].Spend.AmountDecimal != "0" {
+		t.Fatalf("a string amount reads as 0, as elsewhere: %+v", days[1])
 	}
 }
 
-func TestLiveActivityDayRoundTripsInAnEmbeddingStruct(t *testing.T) {
-	var row struct {
-		keenable.LiveActivityDay
-		MonitorID string
-	}
-	body := `{"date":"2026-12-17","deliveries":2,"results":3,"MonitorID":"mon_1","spend":{"amount":0.012,"currency":"usd"}}`
-	if err := json.Unmarshal([]byte(body), &row); err != nil {
+func TestListPageActivityDaySpendFillsAmountDecimal(t *testing.T) {
+	c, _ := start(t, reply(200, `{"data":[],"has_more":false,"page_activity":{"mon_1":{"deliveries_7d":5,"last_matches":2,
+		"days":[{"date":"2026-12-17","deliveries":2,"results":3,"spend":{"amount":0.012,"currency":"usd"}}]}}}`), keyed())
+	page, err := c.Monitors.List(context.Background(), &keenable.MonitorListParams{Activity: true})
+	if err != nil {
 		t.Fatal(err)
 	}
-	if row.MonitorID != "mon_1" || row.Date != "2026-12-17" || row.Results != 3 || row.Spend.AmountDecimal != "0.012" {
+	if got := page.PageActivity["mon_1"].Days; len(got) != 1 || got[0].Spend.AmountDecimal != "0.012" {
+		t.Fatalf("got %+v", page.PageActivity)
+	}
+}
+
+func TestMoneyAndActivityDayDecodeAsPlainStructs(t *testing.T) {
+	var invoice struct {
+		keenable.Money
+		InvoiceID string `json:"invoice_id"`
+	}
+	if err := json.Unmarshal([]byte(`{"amount":2,"currency":"usd","invoice_id":"inv_1"}`), &invoice); err != nil {
+		t.Fatal(err)
+	}
+	if invoice.InvoiceID != "inv_1" || invoice.Amount != 2 || invoice.Currency != "usd" {
+		t.Fatalf("got %+v", invoice)
+	}
+	var row struct {
+		keenable.LiveActivityDay
+		MonitorID string `json:"monitor_id"`
+	}
+	if err := json.Unmarshal([]byte(`{"date":"2026-12-17","results":3,"monitor_id":"mon_1","spend":{"amount":0.012,"currency":"usd"}}`), &row); err != nil {
+		t.Fatal(err)
+	}
+	if row.MonitorID != "mon_1" || row.Date != "2026-12-17" || row.Results != 3 || row.Spend.Amount != 0.012 {
 		t.Fatalf("got %+v", row)
+	}
+	var m keenable.Money
+	if err := json.Unmarshal([]byte(`{"amount":"not a number","currency":"usd"}`), &m); err == nil {
+		t.Fatalf("a malformed amount must be a type error, got %+v", m)
+	}
+	var day keenable.LiveActivityDay
+	if err := json.Unmarshal([]byte(`{"spend":{"amount":"not a number"}}`), &day); err == nil {
+		t.Fatalf("a malformed spend must be a type error, got %+v", day)
+	}
+}
+
+func TestFetchBatchKeepsRawAsTheServerSentIt(t *testing.T) {
+	body := `{"id":"fch_x","status":"ok","results":[{"id":"fch_x.1","url":"https://ok.com","content":"c","status":"ok"}]}`
+	c, _ := start(t, reply(200, body), keyed())
+	resp, err := c.Fetch(context.Background(), []string{"https://ok.com", "http://10.0.0.1/?sig=secret"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	encoded, _ := json.Marshal(resp.Raw)
+	if strings.Contains(string(encoded), "10.0.0.1") || resp.Raw["status"] != "ok" {
+		t.Fatalf("Raw = %s", encoded)
+	}
+	local := resp.Results[1]
+	if resp.Status != "partial" || local.Error.Code != "private_url_not_allowed" || local.Error.Status != 403 || local.Error.Type != "permission_error" {
+		t.Fatalf("status %q local %+v", resp.Status, local.Error)
 	}
 }

@@ -95,15 +95,22 @@ type conformance struct {
 		Expect   map[string]any    `json:"expect"`
 	} `json:"responses"`
 	FetchBatch []struct {
-		Name   string            `json:"name"`
-		URLs   []any             `json:"urls"`
-		Sent   *[]string         `json:"sent"`
-		Server json.RawMessage   `json:"server"`
-		Skip   map[string]string `json:"skip"`
-		Expect struct {
-			Error   *string    `json:"error"`
-			Status  *string    `json:"status"`
-			Results [][]string `json:"results"`
+		Name        string            `json:"name"`
+		URLs        []any             `json:"urls"`
+		Sent        *[]string         `json:"sent"`
+		Key         bool              `json:"key"`
+		ReplyStatus int               `json:"reply_status"`
+		Server      json.RawMessage   `json:"server"`
+		Skip        map[string]string `json:"skip"`
+		Expect      struct {
+			Error   *string `json:"error"`
+			Status  *string `json:"status"`
+			Results []struct {
+				URL    string          `json:"url"`
+				Status *string         `json:"status"`
+				ID     *string         `json:"id"`
+				Error  *map[string]any `json:"error"`
+			} `json:"results"`
 		} `json:"expect"`
 	} `json:"fetch_batch"`
 	FetchIDs []struct {
@@ -597,8 +604,14 @@ func TestConformanceFetchBatch(t *testing.T) {
 			if len(tc.Server) > 0 && string(tc.Server) != "null" {
 				body = string(tc.Server)
 			}
-			key := "k"
-			c, seen := start(t, raw(200, body), &keenable.Options{APIKey: &key})
+			var c *keenable.Client
+			var seen *[]captured
+			if tc.Key {
+				key := "k"
+				c, seen = start(t, raw(tc.ReplyStatus, body), &keenable.Options{APIKey: &key})
+			} else {
+				c, seen = startKeyless(t, raw(tc.ReplyStatus, body), nil)
+			}
 			resp, err := c.Fetch(context.Background(), urls)
 			if tc.Sent == nil {
 				if len(*seen) != 0 {
@@ -608,11 +621,13 @@ func TestConformanceFetchBatch(t *testing.T) {
 				if len(*seen) != 1 {
 					t.Fatalf("requests=%d", len(*seen))
 				}
-				sentBody := (*seen)[0].Body
+				if want := map[bool]string{true: "/v1/fetch", false: "/v1/fetch/public"}[tc.Key]; (*seen)[0].Path != want {
+					t.Fatalf("path %s, want %s", (*seen)[0].Path, want)
+				}
 				var sent struct {
 					URLs []string `json:"urls"`
 				}
-				if jerr := json.Unmarshal(sentBody, &sent); jerr != nil {
+				if jerr := json.Unmarshal((*seen)[0].Body, &sent); jerr != nil {
 					t.Fatal(jerr)
 				}
 				if !reflect.DeepEqual(sent.URLs, *tc.Sent) {
@@ -620,9 +635,17 @@ func TestConformanceFetchBatch(t *testing.T) {
 				}
 			}
 			if tc.Expect.Error != nil {
-				if *tc.Expect.Error != "invalid_request" || !isInvalid(err) {
-					t.Fatalf("want %s, got %v", *tc.Expect.Error, err)
+				if *tc.Expect.Error == "invalid_request" {
+					if !isInvalid(err) {
+						t.Fatalf("want invalid_request, got %v", err)
+					}
+					return
 				}
+				kind := *tc.Expect.Error
+				if kind == "api" {
+					kind = ""
+				}
+				assertKind(t, err, kind)
 				return
 			}
 			if err != nil {
@@ -632,8 +655,38 @@ func TestConformanceFetchBatch(t *testing.T) {
 				t.Fatalf("status %q with %d results, want %q with %d", resp.Status, len(resp.Results), deref(tc.Expect.Status), len(tc.Expect.Results))
 			}
 			for i, want := range tc.Expect.Results {
-				if page := resp.Results[i]; page.URL != want[0] || page.Status != want[1] {
-					t.Fatalf("result %d: got [%s %s], want %v", i, page.URL, page.Status, want)
+				page := resp.Results[i]
+				if page.URL != want.URL || page.Status != deref(want.Status) || page.ID != deref(want.ID) {
+					t.Fatalf("result %d: got [%s %q %q], want [%s %v %v]", i, page.URL, page.Status, page.ID, want.URL, want.Status, want.ID)
+				}
+				if want.Error == nil {
+					if page.Error != nil {
+						t.Fatalf("result %d: unexpected error %+v", i, page.Error)
+					}
+					continue
+				}
+				if page.Error == nil {
+					t.Fatalf("result %d: no error, want %v", i, *want.Error)
+				}
+				for k, v := range *want.Error {
+					var got any
+					switch k {
+					case "status":
+						got = float64(page.Error.Status)
+					case "code":
+						got = page.Error.Code
+					case "type":
+						got = page.Error.Type
+					case "retryable":
+						if page.Error.Retryable != nil {
+							got = *page.Error.Retryable
+						}
+					default:
+						t.Fatalf("unknown error key %s", k)
+					}
+					if got != v {
+						t.Fatalf("result %d: error %s = %v, want %v", i, k, got, v)
+					}
 				}
 			}
 		})

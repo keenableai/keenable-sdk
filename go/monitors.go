@@ -691,6 +691,9 @@ func (m *MonitorsService) call(ctx context.Context, call monitorCall, out any) (
 		*call.status = status
 	}
 	raw, _ := json.Marshal(data)
+	if call.version == "v2" {
+		raw = normalizeActivityMoney(raw)
+	}
 	if err := json.Unmarshal(raw, out); err != nil {
 		return nil, "", unexpected(status, requestID(data, id), err.Error(), call.safe)
 	}

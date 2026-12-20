@@ -209,6 +209,43 @@ type LivePageActivity struct {
 	Days []LiveActivityDay `json:"days,omitempty"`
 }
 
+// normalizeActivityMoney rewrites each activity day's spend in a v2 body
+// the way the SDK reads [Money] elsewhere (a missing amount_decimal is the
+// amount as a decimal; an amount that is not a number is 0), so that
+// decoding into [LiveMonitor] or a list page reads it. The body is
+// returned unchanged when it has no activity.
+func normalizeActivityMoney(raw []byte) []byte {
+	if !bytes.Contains(raw, []byte(`"days"`)) {
+		return raw
+	}
+	var body any
+	if err := json.Unmarshal(raw, &body); err != nil {
+		return raw
+	}
+	days := func(activity any) {
+		for _, day := range objects(objectOrEmpty(activity)["days"]) {
+			if _, ok := day["spend"]; ok {
+				money := moneyFromJSON(day["spend"])
+				day["spend"] = map[string]any{"amount": money.Amount, "amount_decimal": money.AmountDecimal, "currency": money.Currency}
+			}
+		}
+	}
+	monitor := func(m map[string]any) { days(m["activity"]) }
+	top := objectOrEmpty(body)
+	monitor(top)
+	for _, row := range objects(top["data"]) {
+		monitor(row)
+	}
+	for _, activity := range objectOrEmpty(top["page_activity"]) {
+		days(activity)
+	}
+	out, err := json.Marshal(body)
+	if err != nil {
+		return raw
+	}
+	return out
+}
+
 // LiveActivityDay is one UTC day of a monitor's deliveries.
 type LiveActivityDay struct {
 	// Date is the day in UTC as YYYY-MM-DD.
