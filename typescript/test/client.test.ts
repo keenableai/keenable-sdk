@@ -679,6 +679,40 @@ describe("runToolCall", () => {
     expect(out).toMatch(/\n\n\[3\] https:\/\/e\.com\/y - failed: .*code: url_not_allowed/);
   });
 
+  it("decides a URL query's policy check from the exclude_domains list it sends", async () => {
+    const query = "https://evil.example/x";
+    for (const [excludeDomains, sentList, askedFor] of [
+      [new Set(["a.com"]), ["a.com"], []],
+      [new Set(), [], [query]],
+      [[], [], [query]],
+    ] as const) {
+      const { client, seen } = mockClient(() => json(SEARCH_BODY));
+      const asked: string[] = [];
+      await runToolCall(
+        client,
+        "keenable_search",
+        { query, exclude_domains: excludeDomains },
+        { allowUrl: (url) => (asked.push(url), true) },
+      );
+      expect(asked).toEqual(askedFor);
+      expect(seen).toHaveLength(1);
+      expect(JSON.parse(String(seen[0]?.init.body)).exclude_domains).toEqual(sentList);
+    }
+  });
+
+  it("renders a failed page whose code is not a string", async () => {
+    const { client } = mockClient(() =>
+      json({ results: [{ url: "https://e.com/x", error: { status: 503, error: "Unavailable", code: 42 } }] }),
+    );
+    const error = await runToolCall(client, "keenable_fetch", { urls: ["https://e.com/x"] }).catch(
+      (e: unknown) => e,
+    );
+    const result = JSON.parse(toolErrorResult(error)) as Record<string, unknown>;
+    expect(result.status).toBe(503);
+    expect(result.retryable).toBe(true);
+    expect(typeof result.error).toBe("string");
+  });
+
   it("renders any error as a tool result for the model", () => {
     expect(JSON.parse(toolErrorResult(new KeenableTimeoutError("no answer within 30s")))).toEqual({
       error: "timeout",

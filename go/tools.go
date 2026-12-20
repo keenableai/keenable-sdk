@@ -164,8 +164,11 @@ type ToolCallOptions struct {
 	// It is also asked about a keenable_search query that the API would fetch
 	// as a page rather than search: a single URL with no exclude_domains. The
 	// URL it is asked about is the query without a "site:" prefix, with
-	// "https://" in front when it has no scheme. A refused query is an
-	// [InvalidRequestError] and nothing is sent.
+	// "https://" in front when it has no scheme. That URL first goes through
+	// the same target check as Client.Fetch: one it refuses (a "%" or a backslash in
+	// the host, a private address) is an [InvalidRequestError] without asking
+	// the policy. A refused query is an [InvalidRequestError] and nothing is
+	// sent.
 	AllowURL func(url string) bool
 }
 
@@ -207,8 +210,15 @@ func RunToolCallWith(ctx context.Context, client *Client, name string, arguments
 			return "", err
 		}
 		if opts.AllowURL != nil && emptyList(searchOpts.excludeDomainsJSON) {
-			if u, ok := fetchedQueryURL(query); ok && !opts.AllowURL(u) {
-				return "", &InvalidRequestError{msg: "keenable_search: the host's URL policy does not allow this URL; search with words instead"}
+			if u, ok := fetchedQueryURL(query); ok {
+				// The fetch() target check first, so the policy and the API
+				// read the same host: it refuses a host URL parsers disagree on.
+				if strings.Contains(urlHost(u), "%") || checkFetchTarget(u) != nil {
+					return "", &InvalidRequestError{msg: "keenable_search: this URL query is not one the SDK would fetch; search with words instead"}
+				}
+				if !opts.AllowURL(u) {
+					return "", &InvalidRequestError{msg: "keenable_search: the host's URL policy does not allow this URL; search with words instead"}
+				}
 			}
 		}
 		resp, err := client.Search(ctx, query, searchOpts)
@@ -398,12 +408,23 @@ func failedBlock(n int, url, message string, status int, code string, retryable 
 	return block
 }
 
-// pageError is a failed page's error, with the API's message as Body.
+// pageError is a failed page's error, with the API's message as Body. Its
+// Type comes from the status and code when the page sent none, as for an HTTP
+// error, so a page's target_unreachable is a target error too. A 402 gets the
+// SDK's own message, as an HTTP 402 does: the API's text links to billing or
+// checkout pages.
 func pageError(e *FetchError) *APIError {
-	return &APIError{
+	api := &APIError{
 		StatusCode: e.Status, Body: e.Message, APICode: e.Code, Type: e.Type, Title: e.Error,
 		Fix: e.Fix, Retryable: e.Retryable, msg: cmp.Or(e.Message, e.Error),
 	}
+	if api.Type == "" {
+		api.Type = deriveType(e.Status, e.Code)
+	}
+	if e.Status == 402 {
+		api.msg = paymentMessage(nil, e.Code)
+	}
+	return api
 }
 
 // pagesContext renders each page as a numbered, citable block and a failed or
@@ -470,9 +491,11 @@ type toolError struct {
 // "fix" and "request_id". The model can then retry, change its arguments or
 // try another source.
 //
-// "retryable" is whether the client itself would retry the error, so it is
-// false for a payment_* code or a target error other than target_timeout,
-// whatever the API sent. A 402's "message" is the SDK's own, and it has no
+// "retryable" is whether sending the request again can succeed, after waiting
+// "retry_after_seconds" when it is set, however long: the client's 60-second
+// cap on waiting is about blocking the caller, not about whether a retry
+// helps. It is false for a payment_* code or a target error other than
+// target_timeout, whatever the API sent, as the client never retries those. A 402's "message" is the SDK's own, and it has no
 // "fix": the API's text links to billing or checkout pages.
 //
 // "error" is an API error's APICode, else its Type; "invalid_request" for an
@@ -581,11 +604,24 @@ func fetchedQueryURL(query string) (string, bool) {
 	return q, true
 }
 
-// hostHasDot reports a dot in a URL's host as the API reads it: ".", "%2e",
-// or a non-ASCII character, since the API decodes the host and maps Unicode
-// dots to ".".
+// urlHost is the host part of a URL fetchedQueryURL returned: the text after
+// the scheme up to the first "/", "\\", "?" or "#". A "%" there is refused:
+// URL parsers decode a percent-encoded host differently.
+func urlHost(u string) string {
+	if i := strings.Index(u, "://"); i >= 0 {
+		u = u[i+3:]
+	}
+	if i := strings.IndexAny(u, "/\\?#"); i >= 0 {
+		u = u[:i]
+	}
+	return u
+}
+
+// hostHasDot reports a host that may have a dot as the API reads it: ".", any
+// "%" (the API decodes the host, so "%2e" or "%E3%80%82" can be a dot), or a
+// non-ASCII character, since the API maps Unicode dots to ".".
 func hostHasDot(host string) bool {
-	if strings.Contains(host, ".") || strings.Contains(strings.ToLower(host), "%2e") {
+	if strings.ContainsAny(host, ".%") {
 		return true
 	}
 	for i := 0; i < len(host); i++ {

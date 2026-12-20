@@ -1349,6 +1349,13 @@ func TestConformanceToolSearch(t *testing.T) {
 				if !isInvalid(err) || len(*seen) != 0 {
 					t.Fatalf("err=%v requests=%d", err, len(*seen))
 				}
+				want := "keenable_search: the host's URL policy does not allow this URL; search with words instead"
+				if len(tc.Asked) == 0 {
+					want = "keenable_search: this URL query is not one the SDK would fetch; search with words instead"
+				}
+				if !strings.Contains(err.Error(), want) {
+					t.Fatalf("err %q, want %q", err, want)
+				}
 				return
 			}
 			if err != nil {

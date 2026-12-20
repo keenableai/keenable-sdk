@@ -395,7 +395,10 @@ A search can reach a site too: when a `keenable_search` query is a single URL
 and `exclude_domains` is empty, the API fetches that page instead of
 searching. So `AllowURL` is also asked about such a query (without a `site:`
 prefix, with `https://` in front when it has no scheme), and a refused one
-returns an `*InvalidRequestError` with nothing sent. The check is wider than
+returns an `*InvalidRequestError` with nothing sent. The URL first goes
+through the same target check as `Fetch`: a host that URL parsers read
+differently (a `%` or a backslash in it) or a private address is refused without
+asking `AllowURL`, so the policy and the API see the same host. The check is wider than
 the API's own, so it may ask about a query the API would search, such as
 `example.com/docs`.
 

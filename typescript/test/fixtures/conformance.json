@@ -10067,6 +10067,65 @@
         "error": "invalid_request",
         "retryable": false
       }
+    },
+    {
+      "name": "a failed page's 402 gets the SDK's own message and no fix",
+      "status": 200,
+      "headers": {},
+      "json": "{\"results\":[{\"url\":\"https://e.com/x\",\"error\":{\"status\":402,\"error\":\"Payment required\",\"code\":\"insufficient_credits\",\"message\":\"Top up at https://app.keenable.ai/console/billing.\",\"fix\":\"Buy credits at https://app.keenable.ai/console/billing.\",\"retryable\":false}}]}",
+      "tool": "keenable_fetch",
+      "arguments": "{\"urls\":[\"https://e.com/x\"]}",
+      "expect": {
+        "error": "insufficient_credits",
+        "message": "Keenable: insufficient credits (402). The organization is out of credits; retrying fails the same way until a human with console access adds more.",
+        "status": 402,
+        "retryable": false
+      }
+    },
+    {
+      "name": "a failed page's payment 402 gets the payment message",
+      "status": 200,
+      "headers": {},
+      "json": "{\"results\":[{\"url\":\"https://e.com/x\",\"error\":{\"status\":402,\"error\":\"Payment required\",\"code\":\"payment_required\",\"message\":\"Pay at https://pay.example/checkout.\",\"fix\":\"Pay at https://pay.example/checkout.\"}}]}",
+      "tool": "keenable_fetch",
+      "arguments": "{\"urls\":[\"https://e.com/x\"]}",
+      "expect": {
+        "error": "payment_required",
+        "message": "Keenable: payment required (402). This SDK does not pay per request: set KEENABLE_API_KEY to call the API with a key instead.",
+        "status": 402,
+        "retryable": false
+      }
+    },
+    {
+      "name": "a failed page's target error without a type is not retryable",
+      "status": 200,
+      "headers": {},
+      "json": "{\"results\":[{\"url\":\"https://e.com/x\",\"error\":{\"status\":502,\"error\":\"Bad gateway\",\"code\":\"target_unreachable\",\"message\":\"The site could not be reached.\"}}]}",
+      "tool": "keenable_fetch",
+      "arguments": "{\"urls\":[\"https://e.com/x\"]}",
+      "expect": {
+        "error": "target_unreachable",
+        "message": "The site could not be reached.",
+        "status": 502,
+        "retryable": false
+      }
+    },
+    {
+      "name": "a Retry-After over a minute is still retryable",
+      "status": 429,
+      "headers": {
+        "Retry-After": "61"
+      },
+      "json": "{\"error\":\"Rate limit exceeded\",\"code\":\"rate_limit_per_minute\",\"message\":\"Too many requests per minute.\",\"retryable\":true}",
+      "tool": "keenable_search",
+      "arguments": "{\"query\":\"q\"}",
+      "expect": {
+        "error": "rate_limit_per_minute",
+        "message": "Too many requests per minute.",
+        "status": 429,
+        "retryable": true,
+        "retry_after_seconds": 61
+      }
     }
   ],
   "tool_search": [
@@ -10143,16 +10202,12 @@
       "invalid": true
     },
     {
-      "name": "a backslash is a path separator too",
+      "name": "a backslash in the host is refused before the policy is asked",
       "arguments": "{\"query\":\"evil.example\\\\x\"}",
       "query": "evil.example\\x",
       "policy": true,
-      "refuse": [
-        "https://evil.example\\x"
-      ],
-      "asked": [
-        "https://evil.example\\x"
-      ],
+      "refuse": [],
+      "asked": [],
       "invalid": true
     },
     {
@@ -10245,16 +10300,12 @@
       "invalid": false
     },
     {
-      "name": "a percent-encoded dot in the host counts",
+      "name": "a percent-encoded dot in the host makes a URL, refused before the policy is asked",
       "arguments": "{\"query\":\"evil%2Eexample/x.y\"}",
       "query": "evil%2Eexample/x.y",
       "policy": true,
-      "refuse": [
-        "https://evil%2Eexample/x.y"
-      ],
-      "asked": [
-        "https://evil%2Eexample/x.y"
-      ],
+      "refuse": [],
+      "asked": [],
       "invalid": true
     },
     {
@@ -10280,16 +10331,12 @@
       "invalid": false
     },
     {
-      "name": "U+001F is not whitespace",
+      "name": "U+001F is not whitespace, and the fetch() check refuses it",
       "arguments": "{\"query\":\"https://evil.example/x\\u001fy\"}",
       "query": "https://evil.example/x\u001fy",
       "policy": true,
-      "refuse": [
-        "https://evil.example/x\u001fy"
-      ],
-      "asked": [
-        "https://evil.example/x\u001fy"
-      ],
+      "refuse": [],
+      "asked": [],
       "invalid": true
     },
     {
@@ -10303,6 +10350,42 @@
       "asked": [
         "https://evil.example/xy"
       ],
+      "invalid": true
+    },
+    {
+      "name": "a percent-encoded Unicode full stop in the host makes a URL, refused before the policy is asked",
+      "arguments": "{\"query\":\"evil%E3%80%82example/x.y\"}",
+      "query": "evil%E3%80%82example/x.y",
+      "policy": true,
+      "refuse": [],
+      "asked": [],
+      "invalid": true
+    },
+    {
+      "name": "a backslash before userinfo is refused before the policy is asked",
+      "arguments": "{\"query\":\"https://allowed.example\\\\@evil.example/x\"}",
+      "query": "https://allowed.example\\@evil.example/x",
+      "policy": true,
+      "refuse": [],
+      "asked": [],
+      "invalid": true
+    },
+    {
+      "name": "a private address is refused before the policy is asked",
+      "arguments": "{\"query\":\"https://169.254.169.254/latest/meta-data\"}",
+      "query": "https://169.254.169.254/latest/meta-data",
+      "policy": true,
+      "refuse": [],
+      "asked": [],
+      "invalid": true
+    },
+    {
+      "name": "a private address without a scheme is refused too",
+      "arguments": "{\"query\":\"10.0.0.1/admin\"}",
+      "query": "10.0.0.1/admin",
+      "policy": true,
+      "refuse": [],
+      "asked": [],
       "invalid": true
     },
     {

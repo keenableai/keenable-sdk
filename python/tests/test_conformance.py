@@ -698,6 +698,9 @@ async def test_tool_search(kind: str, case: dict[str, Any], waits: list[float]) 
         assert str(outcome.error) == (
             "keenable_search: the host's URL policy does not allow this URL; "
             "search with words instead"
+            if case["asked"]
+            else "keenable_search: this URL query is not one the SDK would fetch; "
+            "search with words instead"
         )
         assert outcome.requests == []
         return

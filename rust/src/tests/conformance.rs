@@ -1135,7 +1135,13 @@ async fn tool_search() {
             problems.push(format!("asked {asked:?}"));
         }
         if case["invalid"].as_bool().unwrap() {
-            if !is_invalid(&got) || server.count() != 0 {
+            let want = if want_asked.is_empty() {
+                "keenable_search: this URL query is not one the SDK would fetch; search with words instead"
+            } else {
+                "keenable_search: the host's URL policy does not allow this URL; search with words instead"
+            };
+            let message_ok = matches!(&got, Err(crate::Error::InvalidRequest(e)) if e.msg == want);
+            if !is_invalid(&got) || !message_ok || server.count() != 0 {
                 problems.push(format!("{got:?}, {} request(s)", server.count()));
             }
         } else if let Err(e) = &got {

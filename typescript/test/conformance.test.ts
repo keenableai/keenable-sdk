@@ -884,6 +884,11 @@ describe("tool results", () => {
     expect(asked).toEqual(c.asked);
     if (c.invalid) {
       expect(outcome.error).toBeInstanceOf(KeenableInvalidRequestError);
+      expect((outcome.error as Error).message).toBe(
+        c.asked.length === 0
+          ? "keenable_search: this URL query is not one the SDK would fetch; search with words instead"
+          : "keenable_search: the host's URL policy does not allow this URL; search with words instead",
+      );
       expect(outcome.requests).toHaveLength(0);
       return;
     }

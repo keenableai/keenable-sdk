@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import copy
 import json
+import re
 from typing import Any, Callable, Literal, NamedTuple, TypedDict
 
 from ._filters import tool_filter_kwargs, tool_properties
@@ -33,8 +34,11 @@ from .client import (
     _PAYMENT_REQUIRED,
     AsyncKeenable,
     Keenable,
+    _as_list,
+    _derive_type,
     _is_retryable,
     _never_retried,
+    _reject_private_fetch_target,
 )
 from .errors import (
     KeenableAPIError,
@@ -233,7 +237,9 @@ def _page_error(e: FetchError) -> KeenableAPIError:
         e.status,
         e.message,
         code=e.code,
-        type=e.type,
+        # As for an HTTP error: a page's target_unreachable without a type is
+        # still a target error, which the client never retries.
+        type=e.type or _derive_type(e.status, e.code),
         error=e.error,
         fix=e.fix,
         retryable=e.retryable,
@@ -402,9 +408,30 @@ def _url_query(query: str) -> str | None:
         if "/" not in before_query and "\\" not in before_query:
             return None
     host = rest[:host_end]
-    if not ("." in host or "%2e" in host.lower() or any(ord(ch) > 0x7F for ch in host)):
+    if not ("." in host or "%" in host or any(ord(ch) > 0x7F for ch in host)):
         return None
     return candidate if scheme else "https://" + candidate
+
+
+def _check_url_query(url: str) -> None:
+    """Refuse a URL query that ``fetch()`` would refuse, before the policy.
+
+    A URL that check refuses, such as one with a backslash in its host, can
+    name one host to the policy's parser and another to the API's.
+    """
+    message = (
+        "keenable_search: this URL query is not one the SDK would fetch; "
+        "search with words instead"
+    )
+    # A percent-encoded host is decoded differently by different parsers, so
+    # the policy could read another host than the API: refuse it outright.
+    host = re.split(r"[/\\?#]", url.split("://", 1)[-1], maxsplit=1)[0]
+    if "%" in host:
+        raise KeenableInvalidRequestError(message)
+    try:
+        _reject_private_fetch_target(url)
+    except KeenableInvalidRequestError as exc:
+        raise KeenableInvalidRequestError(message) from exc
 
 
 def _require_str(value: Any, message: str) -> str:
@@ -429,14 +456,21 @@ def _plan(
     if name == "keenable_search":
         query = _require_str(args.get("query"), "keenable_search needs a 'query'")
         filters = tool_filter_kwargs(args)
-        if allow_url is not None and not filters.get("exclude_domains"):
+        if "exclude_domains" in filters:
+            # Converted once, so the policy decision and the request see the
+            # same list: an iterable cannot read as empty to one only.
+            filters["exclude_domains"] = _as_list(filters["exclude_domains"])  # type: ignore[assignment]
+        excluded = filters.get("exclude_domains")
+        if allow_url is not None and not (isinstance(excluded, list) and excluded):
             url = _url_query(query)
-            # Only exactly True allows the URL, as for keenable_fetch.
-            if url is not None and allow_url(url) is not True:
-                raise KeenableInvalidRequestError(
-                    "keenable_search: the host's URL policy does not allow "
-                    "this URL; search with words instead"
-                )
+            if url is not None:
+                _check_url_query(url)
+                # Only exactly True allows the URL, as for keenable_fetch.
+                if allow_url(url) is not True:
+                    raise KeenableInvalidRequestError(
+                        "keenable_search: the host's URL policy does not allow "
+                        "this URL; search with words instead"
+                    )
         return _Call(
             "search",
             (query,),
@@ -528,7 +562,12 @@ def tool_error_result(error: BaseException) -> str:
     The result is a JSON object with ``error`` (a stable code), ``message``
     and, when set, ``status``, ``retryable``, ``retry_after_seconds``, ``fix``
     and ``request_id``, so the model can retry, change its arguments or try
-    another source::
+    another source. ``retryable`` says whether sending the call again can
+    succeed, after waiting ``retry_after_seconds`` when it is set, however long
+    (the client's own 60-second cap on waiting is about blocking the caller,
+    not about whether a retry helps). It is false for a ``payment_*`` code and
+    a target error other than ``target_timeout``, which the client never
+    retries. A 402 carries the SDK's own message and no ``fix``::
 
         try:
             content = run_tool_call(keenable, call.function.name,
@@ -542,10 +581,13 @@ def tool_error_result(error: BaseException) -> str:
         result["error"] = error.code or error.type or "api_error"
         if payment:
             # The SDK's own 402 message: the API's links to billing and
-            # checkout pages are not passed on, here or in ``fix``.
+            # checkout pages are not passed on, here or in ``fix``. An HTTP
+            # 402 keeps the one the client chose; a failed page's 402 has the
+            # API's text, so its code decides.
             result["message"] = (
                 _PAYMENT_REQUIRED
                 if str(error).startswith(_PAYMENT_REQUIRED)
+                or (error.code or "").startswith("payment_")
                 else _INSUFFICIENT_CREDITS
             )
         else:

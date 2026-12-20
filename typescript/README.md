@@ -408,7 +408,12 @@ A `keenable_search` query that is a single URL, such as
 `https://example.com/x` or `example.com/x` (and no `exclude_domains`), is
 fetched by Keenable instead of searched, so `allowUrl` is asked about it too,
 with `https://` in front when the query has none. A refused one throws
-`KeenableInvalidRequestError` and sends nothing. The check is deliberately
+`KeenableInvalidRequestError` and sends nothing. Before the policy is asked,
+the URL goes through the same checks as `fetch()`: one it refuses, such as a
+percent-encoded host or a backslash in the host (which URL parsers read as
+different hosts) or a
+private address, throws `KeenableInvalidRequestError` without asking the
+policy. The check is deliberately
 wide, so the policy may be asked about text that is not a valid URL: refuse
 what you cannot parse. Only `true` allows:
 

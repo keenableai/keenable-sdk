@@ -1,5 +1,5 @@
 {
-  "_comment": "What a model gets back when a tool call fails. tool_fetch: a keenable_fetch call for `urls`; the API answers with `results` (omitted when nothing is sent). `refuse` lists URLs the host's URL policy refuses: they are not sent, and become failed blocks. `sent` is the urls list the request carried; `blocks` must each appear in the output as a whole block; `invalid` means the invalid-request error and no request. tool_error: the tool error result for an error, as JSON. Either the API answers a keenable_search call for \"q\" with `status`, `json` and optional `headers`, or the tool call `tool` with `args` is refused before sending. `expect` is compared as JSON; a case without `message` in expect needs only a non-empty message string. tool_search: a keenable_search call with `args`, with the host's URL policy set unless `policy` is false; the policy refuses the URLs in `refuse`. `asked` is every URL the policy was asked about, in order. `invalid` means the invalid-request error and no request; otherwise one request is sent, with the query unchanged, and the API answers `search_reply`.",
+  "_comment": "What a model gets back when a tool call fails. tool_fetch: a keenable_fetch call for `urls`; the API answers with `results` (omitted when nothing is sent). `refuse` lists URLs the host's URL policy refuses: they are not sent, and become failed blocks. `sent` is the urls list the request carried; `blocks` must each appear in the output as a whole block; `invalid` means the invalid-request error and no request. tool_error: the tool error result for an error, as JSON. Either the API answers the tool call `tool` with `args` (default: a keenable_search call for \"q\") with `status`, `json` and optional `headers`, or the tool call `tool` with `args` is refused before sending. `expect` is compared as JSON; a case without `message` in expect needs only a non-empty message string. tool_search: a keenable_search call with `args`, with the host's URL policy set unless `policy` is false; the policy refuses the URLs in `refuse`. `asked` is every URL the policy was asked about, in order. `invalid` means the invalid-request error and no request (with nothing in `asked`, the fetch() target check refused the URL before the policy was asked); otherwise one request is sent, with the query unchanged, and the API answers `search_reply`.",
   "page": {
     "url": "https://example.com/",
     "title": "Example Domain",
@@ -305,6 +305,116 @@
         "error": "invalid_request",
         "retryable": false
       }
+    },
+    {
+      "name": "a failed page's 402 gets the SDK's own message and no fix",
+      "tool": "keenable_fetch",
+      "args": {
+        "urls": [
+          "https://e.com/x"
+        ]
+      },
+      "status": 200,
+      "json": {
+        "results": [
+          {
+            "url": "https://e.com/x",
+            "error": {
+              "status": 402,
+              "error": "Payment required",
+              "code": "insufficient_credits",
+              "message": "Top up at https://app.keenable.ai/console/billing.",
+              "fix": "Buy credits at https://app.keenable.ai/console/billing.",
+              "retryable": false
+            }
+          }
+        ]
+      },
+      "expect": {
+        "error": "insufficient_credits",
+        "message": "Keenable: insufficient credits (402). The organization is out of credits; retrying fails the same way until a human with console access adds more.",
+        "status": 402,
+        "retryable": false
+      }
+    },
+    {
+      "name": "a failed page's payment 402 gets the payment message",
+      "tool": "keenable_fetch",
+      "args": {
+        "urls": [
+          "https://e.com/x"
+        ]
+      },
+      "status": 200,
+      "json": {
+        "results": [
+          {
+            "url": "https://e.com/x",
+            "error": {
+              "status": 402,
+              "error": "Payment required",
+              "code": "payment_required",
+              "message": "Pay at https://pay.example/checkout.",
+              "fix": "Pay at https://pay.example/checkout."
+            }
+          }
+        ]
+      },
+      "expect": {
+        "error": "payment_required",
+        "message": "Keenable: payment required (402). This SDK does not pay per request: set KEENABLE_API_KEY to call the API with a key instead.",
+        "status": 402,
+        "retryable": false
+      }
+    },
+    {
+      "name": "a failed page's target error without a type is not retryable",
+      "tool": "keenable_fetch",
+      "args": {
+        "urls": [
+          "https://e.com/x"
+        ]
+      },
+      "status": 200,
+      "json": {
+        "results": [
+          {
+            "url": "https://e.com/x",
+            "error": {
+              "status": 502,
+              "error": "Bad gateway",
+              "code": "target_unreachable",
+              "message": "The site could not be reached."
+            }
+          }
+        ]
+      },
+      "expect": {
+        "error": "target_unreachable",
+        "message": "The site could not be reached.",
+        "status": 502,
+        "retryable": false
+      }
+    },
+    {
+      "name": "a Retry-After over a minute is still retryable",
+      "status": 429,
+      "headers": {
+        "Retry-After": "61"
+      },
+      "json": {
+        "error": "Rate limit exceeded",
+        "code": "rate_limit_per_minute",
+        "message": "Too many requests per minute.",
+        "retryable": true
+      },
+      "expect": {
+        "error": "rate_limit_per_minute",
+        "message": "Too many requests per minute.",
+        "status": 429,
+        "retryable": true,
+        "retry_after_seconds": 61
+      }
     }
   ],
   "search_reply": {
@@ -382,16 +492,12 @@
       "invalid": true
     },
     {
-      "name": "a backslash is a path separator too",
+      "name": "a backslash in the host is refused before the policy is asked",
       "args": {
         "query": "evil.example\\x"
       },
-      "refuse": [
-        "https://evil.example\\x"
-      ],
-      "asked": [
-        "https://evil.example\\x"
-      ],
+      "refuse": [],
+      "asked": [],
       "invalid": true
     },
     {
@@ -470,16 +576,11 @@
       "asked": []
     },
     {
-      "name": "a percent-encoded dot in the host counts",
+      "name": "a percent-encoded dot in the host makes a URL, refused before the policy is asked",
       "args": {
         "query": "evil%2Eexample/x.y"
       },
-      "refuse": [
-        "https://evil%2Eexample/x.y"
-      ],
-      "asked": [
-        "https://evil%2Eexample/x.y"
-      ],
+      "asked": [],
       "invalid": true
     },
     {
@@ -503,16 +604,11 @@
       "asked": []
     },
     {
-      "name": "U+001F is not whitespace",
+      "name": "U+001F is not whitespace, and the fetch() check refuses it",
       "args": {
         "query": "https://evil.example/x\u001fy"
       },
-      "refuse": [
-        "https://evil.example/x\u001fy"
-      ],
-      "asked": [
-        "https://evil.example/x\u001fy"
-      ],
+      "asked": [],
       "invalid": true
     },
     {
@@ -526,6 +622,38 @@
       "asked": [
         "https://evil.example/xy"
       ],
+      "invalid": true
+    },
+    {
+      "name": "a percent-encoded Unicode full stop in the host makes a URL, refused before the policy is asked",
+      "args": {
+        "query": "evil%E3%80%82example/x.y"
+      },
+      "asked": [],
+      "invalid": true
+    },
+    {
+      "name": "a backslash before userinfo is refused before the policy is asked",
+      "args": {
+        "query": "https://allowed.example\\@evil.example/x"
+      },
+      "asked": [],
+      "invalid": true
+    },
+    {
+      "name": "a private address is refused before the policy is asked",
+      "args": {
+        "query": "https://169.254.169.254/latest/meta-data"
+      },
+      "asked": [],
+      "invalid": true
+    },
+    {
+      "name": "a private address without a scheme is refused too",
+      "args": {
+        "query": "10.0.0.1/admin"
+      },
+      "asked": [],
       "invalid": true
     },
     {

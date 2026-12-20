@@ -201,7 +201,7 @@ const NO_CONTENT_CODES: ReadonlySet<string> = new Set([
 /** A refusal for an internal host or private address (rules 5 and 6). */
 class PrivateTargetError extends KeenableInvalidRequestError {}
 
-function rejectPrivateFetchTarget(url: unknown): void {
+export function rejectPrivateFetchTarget(url: unknown): void {
   checkFetchString(url);
   // Exactly "scheme://": WHATWG reads https:host, https:/host and
   // https:///host as https://host/, other parsers see no host.
@@ -794,7 +794,7 @@ class KeenableRedirectError extends KeenableConnectionError {}
  * have settled. The error keeps the API's `retryable`.
  */
 export function neverRetried(error: KeenableAPIError): boolean {
-  const code = error.code ?? "";
+  const code = typeof error.code === "string" ? error.code : "";
   if (code.startsWith("payment_")) return true;
   return error.type === "target_error" && code !== "target_timeout";
 }
@@ -1572,7 +1572,7 @@ function wireFields(source: object, keys: readonly string[]): Record<string, unk
  * carries an x402 payment offer, none of which this SDK exposes; so the
  * message is the SDK's own, the same in the Python and Go SDKs.
  */
-function paymentMessage(code: string | undefined, body: Record<string, unknown> | undefined): string {
+export function paymentMessage(code: string | undefined, body: Record<string, unknown> | undefined): string {
   const payment =
     code?.startsWith("payment_") === true ||
     (body !== undefined && ("accepts" in body || "x402Version" in body));
@@ -1738,7 +1738,7 @@ function rateLimitInfo(value: unknown): RateLimitInfo | undefined {
  * the API did not send it.
  */
 /** A lone string wrapped, any other iterable as an array, else as given for the API to judge. */
-function asList(value: unknown): unknown {
+export function asList(value: unknown): unknown {
   if (typeof value === "string") return [value];
   if (Array.isArray(value)) return value;
   if (typeof value === "object" && value !== null && Symbol.iterator in value) {
@@ -1782,7 +1782,7 @@ function rejectLossyJson(value: unknown, path: string, seen = new WeakSet<object
   }
 }
 
-function errorDetails(
+export function errorDetails(
   status: number,
   body: Record<string, unknown> | undefined,
   headers: Headers | undefined,

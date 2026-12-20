@@ -10,12 +10,16 @@
  */
 
 import {
+  asList,
   DEFAULT_CONTEXT_MAX_CHARS,
+  errorDetails,
   type FetchError,
   isRetryable,
   type Keenable,
   neverRetried,
+  paymentMessage,
   type Page,
+  rejectPrivateFetchTarget,
 } from "./client.js";
 import {
   KeenableAPIError,
@@ -244,8 +248,12 @@ function fetchUrls(args: Record<string, unknown>): string[] {
   return urls as string[];
 }
 
-/** A dot in a host as the API reads it: `.`, `%2e`, or a non-ASCII character it may map to one. */
-const HOST_DOT = /\.|%2e|[^\x00-\x7f]/i;
+/**
+ * A possible dot in a host as the API reads it: `.`, any `%` (the API decodes
+ * the host, and `%2e` or `%E3%80%82` become dots), or a non-ASCII character it
+ * may map to one.
+ */
+const HOST_DOT = /[.%]|[^\x00-\x7f]/;
 
 /**
  * The URL the API would fetch for a search `query` instead of searching, or
@@ -254,9 +262,7 @@ const HOST_DOT = /\.|%2e|[^\x00-\x7f]/i;
  * whitespace the API's check uses.
  */
 function urlQueryTarget(query: string, excludeDomains: unknown): string | undefined {
-  if (typeof excludeDomains === "string" ? excludeDomains !== "" : Array.isArray(excludeDomains) && excludeDomains.length > 0) {
-    return undefined;
-  }
+  if (Array.isArray(excludeDomains) && excludeDomains.length > 0) return undefined;
   let candidate = query.trim();
   if (/\s/.test(candidate) || !candidate.includes(".")) return undefined;
   if (/^site:/i.test(candidate)) candidate = candidate.slice("site:".length);
@@ -268,9 +274,27 @@ function urlQueryTarget(query: string, excludeDomains: unknown): string | undefi
   return scheme ? candidate : `https://${candidate}`;
 }
 
+/** Errors made from a failed page's entry rather than from an HTTP answer. */
+const PAGE_ERRORS = new WeakSet<KeenableAPIError>();
+
+/**
+ * A failed page's error, its fields read by type as an HTTP error body's are
+ * (a code that is not a string is dropped), with `type` derived from the
+ * status and code when the page did not send one.
+ */
 function pageError(e: FetchError): KeenableAPIError {
-  const { message, error, status, ...details } = e;
-  return new KeenableAPIError(message ?? error, status, message, { error, ...details });
+  const record = e as unknown as Record<string, unknown>;
+  const status = typeof record.status === "number" ? record.status : 0;
+  const details = errorDetails(status, record, undefined);
+  const message = nonEmpty(record.message);
+  const error = new KeenableAPIError(
+    message ?? details.error ?? `Keenable API error (${status})`,
+    status,
+    message,
+    details,
+  );
+  PAGE_ERRORS.add(error);
+  return error;
 }
 
 interface FailedBlock {
@@ -354,7 +378,9 @@ export interface ToolCallOptions extends RequestOptions {
    * Also asked about a `keenable_search` query that is a single URL (with or
    * without `https://`, and no `exclude_domains`), since Keenable fetches that
    * page instead of searching. A refused one throws
-   * `KeenableInvalidRequestError` and sends nothing. Only `true` allows.
+   * `KeenableInvalidRequestError` and sends nothing. The URL first goes
+   * through `fetch()`'s target check; one it refuses (a percent-encoded or backslash host,
+   * a private address) throws without asking the policy. Only `true` allows.
    */
   allowUrl?: (url: string) => boolean;
 }
@@ -390,8 +416,24 @@ export async function runToolCall(
   if (name === "keenable_search") {
     const query = requireString(parsed.query, "keenable_search needs a 'query'");
     const filters = toolFilterOptions(parsed);
+    // Converted once, so the policy decision and the request see the same list.
+    if (filters.excludeDomains !== undefined) {
+      filters.excludeDomains = asList(filters.excludeDomains) as SearchOptions["excludeDomains"];
+    }
     if (allowUrl) {
       const target = urlQueryTarget(query, filters.excludeDomains);
+      if (target !== undefined) {
+        try {
+          // A percent-encoded host is decoded differently by URL parsers, so
+          // the policy and the API could read different hosts: refuse it.
+          if (/^https?:\/\/([^/\\?#]*)/i.exec(target)?.[1]?.includes("%")) throw new Error();
+          rejectPrivateFetchTarget(target);
+        } catch {
+          throw new KeenableInvalidRequestError(
+            "keenable_search: this URL query is not one the SDK would fetch; search with words instead",
+          );
+        }
+      }
       if (target !== undefined && allowUrl(target) !== true) {
         throw new KeenableInvalidRequestError(
           "keenable_search: the host's URL policy does not allow this URL; search with words instead",
@@ -445,8 +487,12 @@ function withoutTail(error: KeenableAPIError): string {
  * model: a JSON object with `error` (a stable code), `message`, and, when set,
  * `status`, `retryable`, `retry_after_seconds`, `fix` and `request_id`. The
  * model can then retry, change its arguments or try another source.
- * `retryable` is whether the client itself would retry: never for a
- * `payment_*` code or a target error other than `target_timeout`. A 402 keeps
+ * `retryable` is whether sending the request again can succeed, after waiting
+ * `retry_after_seconds` when it is set, however long: the client's 60-second
+ * cap on waiting is about not blocking the caller, not about whether a retry
+ * helps. It is never true for a `payment_*` code or a target error other than
+ * `target_timeout`; a failed page's error gets its `type` from its status and
+ * code, as an HTTP error does. A 402, from the API or on a failed page, keeps
  * the SDK's own message and no `fix`, as the API's text links to billing or
  * checkout pages.
  *
@@ -463,7 +509,11 @@ export function toolErrorResult(error: unknown): string {
   if (error instanceof KeenableAPIError) {
     result.error = error.code ?? error.type ?? "api_error";
     const payment = error.statusCode === 402;
-    result.message = payment ? withoutTail(error) : error.body?.trim() || error.error || error.message;
+    if (payment && PAGE_ERRORS.has(error)) {
+      result.message = paymentMessage(error.code?.startsWith("payment_") ? error.code : undefined, undefined);
+    } else {
+      result.message = payment ? withoutTail(error) : error.body?.trim() || error.error || error.message;
+    }
     result.status = error.statusCode;
     result.retryable = isRetryable(error) && !neverRetried(error);
     if (error.retryAfterSeconds !== undefined) result.retry_after_seconds = error.retryAfterSeconds;

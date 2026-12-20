@@ -389,8 +389,9 @@ fn fetched_query_url(query: &str, filters: &Map<String, Value>) -> Option<String
         }
     }
     let host = rest.split(['/', '\\', '?', '#']).next().unwrap_or("");
-    let has_dot =
-        host.contains('.') || host.to_ascii_lowercase().contains("%2e") || !host.is_ascii();
+    // The API percent-decodes the host and maps Unicode dots to '.', so any
+    // '%' or non-ASCII character may stand for one.
+    let has_dot = host.contains(['.', '%']) || !host.is_ascii();
     if !has_dot {
         return None;
     }
@@ -399,6 +400,17 @@ fn fetched_query_url(query: &str, filters: &Map<String, Value>) -> Option<String
     } else {
         format!("https://{candidate}")
     })
+}
+
+/// Whether a derived URL's host (after the scheme, up to the first `/`, `\`,
+/// `?` or `#`) has a `%`: URL parsers decode it differently, so such a query
+/// is refused rather than asked about.
+fn percent_in_host(url: &str) -> bool {
+    let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
+    rest.split(['/', '\\', '?', '#'])
+        .next()
+        .unwrap_or("")
+        .contains('%')
 }
 
 /// The `urls` a model sent: 1 to 20 non-blank strings.
@@ -448,16 +460,23 @@ fn tool_fetch_options(args: &Map<String, Value>) -> Result<FetchOptions> {
 }
 
 /// The error for a fetch whose every page failed: the first page's error,
-/// with the API's own `message` as the body.
+/// with the API's own `message` as the body. Its type, when the page sent
+/// none, comes from its status and code as for an HTTP error, and a 402 gets
+/// the SDK's own message, since the API's links to billing or checkout pages.
 fn page_error(e: FetchError) -> Error {
-    let mut err = ApiError::plain(
-        e.status,
-        e.message.clone().unwrap_or_else(|| e.error.clone()),
-        None,
-    );
-    err.body = e.message;
+    let payment = e.status == 402;
+    let msg = if payment {
+        crate::client::payment_message(&Map::new(), e.code.as_deref())
+    } else {
+        e.message.clone().unwrap_or_else(|| e.error.clone())
+    };
+    let mut err = ApiError::plain(e.status, msg, None);
+    err.body = if payment { None } else { e.message };
+    err.error_type = e
+        .error_type
+        .filter(|t| !t.is_empty())
+        .unwrap_or_else(|| crate::client::derive_type(e.status, e.code.as_deref()).to_string());
     err.code = e.code;
-    err.error_type = e.error_type.unwrap_or_default();
     err.error = Some(e.error);
     err.fix = e.fix;
     err.retryable = e.retryable;
@@ -610,7 +629,10 @@ pub struct ToolCallOptions {
     /// It is also asked about a `keenable_search` query that is a single URL
     /// (with no `exclude_domains`), which the API fetches instead of
     /// searching; a refused one is an invalid-request error and nothing is
-    /// sent. `None` allows every URL.
+    /// sent. Such a URL first goes through the same check as `fetch()`, so a
+    /// host that URL parsers read differently (a backslash or a `%` in it) or a
+    /// private address is refused without asking the policy. `None` allows
+    /// every URL.
     pub allow_url: Option<AllowUrl>,
 }
 
@@ -685,6 +707,13 @@ impl Client {
                 let filters = tool_filters(&args)?;
                 if let Some(allow) = &opts.allow_url {
                     if let Some(url) = fetched_query_url(query, &filters) {
+                        if percent_in_host(&url)
+                            || crate::guard::fetch_target_refusal(&url).is_err()
+                        {
+                            return Err(Error::invalid(
+                                "keenable_search: this URL query is not one the SDK would fetch; search with words instead",
+                            ));
+                        }
                         if !allow(&url) {
                             return Err(Error::invalid(
                                 "keenable_search: the host's URL policy does not allow this URL; search with words instead",
@@ -763,10 +792,14 @@ struct ToolError<'a> {
 /// `code` or error type, `invalid_request`, `timeout`, `connection`, or
 /// `tool_error` for anything else) and `message`, then, when set, `status`,
 /// `retryable`, `retry_after_seconds`, `fix` and `request_id`. `retryable` is
-/// whether the client itself would retry: never for a `payment_*` code or a
-/// target error other than `target_timeout`. A 402 carries the SDK's own
-/// message and no `fix`, since the API's text links to billing or checkout
-/// pages.
+/// whether sending the request again can succeed, after waiting
+/// `retry_after_seconds` when it is set, however long (the client's
+/// 60-second cap on waiting is about blocking the caller, not about whether
+/// a retry helps). It is never true for a `payment_*` code or a target error
+/// other than `target_timeout`; a failed page with no `type` gets one from
+/// its status and code, as an HTTP error does. A 402, from the API or a
+/// failed page, carries the SDK's own message and no `fix`, since the API's
+/// text links to billing or checkout pages.
 ///
 /// ```no_run
 /// # async fn run(client: keenable::Client, name: &str, arguments: &str) {

@@ -443,14 +443,14 @@ function toolResults(): {
   const tool_error = (source.tool_error as Obj[]).map((item) => {
     const name = item.name as string;
     const api = "status" in item;
-    if (api === ("tool" in item)) fail(`tool_error ${name}: give exactly one of "status" and "tool"`);
+    if (!api && !("tool" in item)) fail(`tool_error ${name}: give "status", "tool" or both`);
     return {
       name,
       status: api ? (item.status as number) : null,
       headers: (item.headers as Obj | undefined) ?? {},
       json: api ? JSON.stringify(item.json) : null,
-      tool: api ? "keenable_search" : (item.tool as string),
-      arguments: JSON.stringify(api ? { query: "q" } : item.args),
+      tool: (item.tool as string | undefined) ?? "keenable_search",
+      arguments: JSON.stringify(item.args ?? { query: "q" }),
       expect: item.expect as Obj,
     };
   });
@@ -460,9 +460,9 @@ function toolResults(): {
     const refuse = (item.refuse as string[] | undefined) ?? [];
     const asked = item.asked as string[];
     if (!Array.isArray(asked)) fail(`tool_search ${name}: "asked" is required`);
-    if (invalid !== refuse.some((url) => asked.includes(url))) {
-      fail(`tool_search ${name}: "invalid" goes with an asked URL in "refuse"`);
-    }
+    const refused = refuse.some((url) => asked.includes(url));
+    if (refused && !invalid) fail(`tool_search ${name}: a refused URL makes the call "invalid"`);
+    if (invalid && asked.length > 0 && !refused) fail(`tool_search ${name}: "invalid" with "asked" needs a refused URL`);
     return {
       name,
       arguments: JSON.stringify(item.args),

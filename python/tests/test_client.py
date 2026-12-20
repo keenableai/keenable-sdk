@@ -972,3 +972,45 @@ def test_url_query_finds_what_the_api_would_fetch(query: str, url: str | None) -
     from keenable.tools import _url_query
 
     assert _url_query(query) == url
+
+
+def test_url_query_with_a_percent_in_the_host_counts() -> None:
+    from keenable.tools import _url_query
+
+    assert _url_query("e%E3%80%82example/a.b") == "https://e%E3%80%82example/a.b"
+
+
+def test_an_empty_iterable_exclude_domains_still_asks_the_policy() -> None:
+    client, seen = _client(lambda _: httpx.Response(200, json={"results": []}))
+    asked: list[str] = []
+
+    def policy(url: str) -> bool:
+        asked.append(url)
+        return True
+
+    run_tool_call(
+        client,
+        "keenable_search",
+        {"query": "https://e.example/a", "exclude_domains": (d for d in [])},
+        allow_url=policy,
+    )
+    assert asked == ["https://e.example/a"]
+    assert json.loads(seen[0].content)["exclude_domains"] == []
+
+
+def test_a_non_empty_iterable_exclude_domains_skips_the_policy() -> None:
+    client, seen = _client(lambda _: httpx.Response(200, json={"results": []}))
+    asked: list[str] = []
+
+    def policy(url: str) -> bool:
+        asked.append(url)
+        return False
+
+    run_tool_call(
+        client,
+        "keenable_search",
+        {"query": "https://e.example/a", "exclude_domains": (d for d in ["a.com"])},
+        allow_url=policy,
+    )
+    assert asked == []
+    assert json.loads(seen[0].content)["exclude_domains"] == ["a.com"]

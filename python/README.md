@@ -370,8 +370,12 @@ The policy covers `keenable_search` too. When a search query is a single URL
 (and `exclude_domains` is unset or empty), the API fetches that page instead of
 searching, so `allow_url` is asked about it first, with `https://` in front when
 the query has no scheme. A refused query sends nothing and raises
-`KeenableInvalidRequestError`. The check is deliberately wide: a one-word query
-with a dot and a slash, such as `example.com/docs`, counts as a URL.
+`KeenableInvalidRequestError`. Before the policy sees it, the URL must pass the
+same check `fetch()` makes: a URL that check refuses, such as one with a
+backslash in its host (URL parsers disagree on which host that is) or a private
+address, raises `KeenableInvalidRequestError` without asking the policy. The
+check is deliberately wide: a one-word query with a dot and a slash, such as
+`example.com/docs`, counts as a URL.
 
 ```python
 from urllib.parse import urlsplit

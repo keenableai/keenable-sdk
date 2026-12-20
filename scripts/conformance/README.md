@@ -420,10 +420,13 @@ nothing sent. The query counts as a URL when, after trimming whitespace:
 2. without a leading `site:` (any case), it starts with `http://` or `https://`
    (any case), or the part before the first `?` or `#` contains `/` or `\`;
 3. its host (the text after the scheme up to the first `/`, `\`, `?` or `#`)
-   has a dot: a `.`, a `%2e` (any case), or any non-ASCII character, since the
-   API decodes the host and maps Unicode dots such as `。` to `.`; and
+   may have a dot: a `.`, a `%` (any percent-encoding, which the API decodes,
+   such as `%2e` or `%E3%80%82`), or any non-ASCII character, since the API
+   maps Unicode dots such as `。` to `.`; and
 4. the `exclude_domains` the tool sends is unset or an empty list (`""` and null
-   are unset; a lone string is a one-entry list).
+   are unset; a lone string is a one-entry list). The decision uses the same
+   list the request carries, converted once, so an iterable passed in decoded
+   arguments cannot read as empty to one and not to the other.
 
 Whitespace is exactly what JavaScript's `\s` matches, as the API's check uses
 it: tab, line feed, vertical tab, form feed, carriage return, space, U+00A0,
@@ -431,8 +434,15 @@ U+1680, U+2000 to U+200A, U+2028, U+2029, U+202F, U+205F, U+3000 and U+FEFF.
 Nothing else (not U+001C to U+001F, not U+0085), or a query the API fetches
 could pass as a phrase.
 
-The policy is asked about the query without `site:`, with `https://` in front when
-it has no scheme. These rules are wider than the API's own check, which parses
+That URL is the query without `site:`, with `https://` in front when it has no
+scheme. It first goes through the `fetch()` target check (`fetch_url`): a URL
+whose host has a `%` (percent-encoding, which URL parsers decode differently),
+or that check refuses (a backslash in the host, which URL parsers read as
+different hosts, a private address, a control character), raises the
+invalid-request error
+`keenable_search: this URL query is not one the SDK would fetch; search with words instead`,
+with nothing sent and the policy not asked. Only a URL it allows goes to the
+policy, so the policy and the API read the same host. These rules are wider than the API's own check, which parses
 the URL: the SDK does not parse it, so a query the API would fetch is never
 missed, at the cost of asking about some that it would search. Without a policy
 nothing changes.
@@ -445,14 +455,22 @@ order, leaving out the ones that are unset:
   invalid-request error; `timeout` for a timeout and `connection` for another
   connection error, a refused redirect included; `tool_error` for anything else.
 - `message`: for a 402 the SDK's own 402 message (the API's text links to
-  billing or checkout pages, which the SDK does not pass on); for another API
+  billing or checkout pages, which the SDK does not pass on): for an HTTP 402
+  the one the client chose; for a failed page with status 402, the payment
+  text when its `code` starts with `payment_`, else the insufficient-credits
+  text; for another API
   error its `body` (the API's own message), else its `error` title, else the
   error's message; otherwise the error's own message
   (in Go and Rust, without the ` (<code>)` suffix their error text adds).
 - `status`: an API error's HTTP status.
-- `retryable`: whether the client itself would retry it: never for a
-  `payment_*` code or a target error other than `target_timeout` (the client's
-  never-retried rule, whatever the API's `retryable`); else an API error's
+- `retryable`: whether sending the request again can succeed, after waiting
+  `retry_after_seconds` when it is set (however long: the client's 60-second
+  cap on waiting is about blocking the caller, not about whether a retry
+  helps). Never for a `payment_*` code or a target error other than
+  `target_timeout` (the client's never-retried rule, whatever the API's
+  `retryable`); a failed page's error gets its `type` from its status and code
+  as an HTTP error does, so a page's `target_unreachable` without a `type` is a
+  target error too. Else an API error's
   `retryable`, else 408, 429 and 5xx are retryable; a connection error is
   retryable unless it is a refused redirect; the invalid-request error is not.
 - `retry_after_seconds` and `request_id`: an API error's, when set. `fix`: an

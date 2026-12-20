@@ -322,10 +322,11 @@ let content = match client.run_tool_call(&call.name, &call.arguments).await {
 `{"error":"rate_limit_per_second","message":"Too many requests per second.","status":429,"retryable":true,"retry_after_seconds":2}`:
 a stable `error` code, the API's own `message`, and, when set, `status`,
 `retryable`, `retry_after_seconds`, `fix` and `request_id`. `retryable` says
-whether the client itself would retry: never for a `payment_*` code or a
-target error other than `target_timeout`, whatever the API marked. A 402
-carries the SDK's own message and no `fix`, since the API's text links to
-billing or checkout pages.
+whether sending the request again can succeed, after waiting
+`retry_after_seconds` when it is set, however long: never for a `payment_*`
+code or a target error other than `target_timeout`, whatever the API marked.
+A 402, from the API or a failed page, carries the SDK's own message and no
+`fix`, since the API's text links to billing or checkout pages.
 
 
 `arguments` is the JSON text the model sent, or a `serde_json::Value`.
@@ -366,8 +367,12 @@ A search can reach a site too: when the query is a single URL and
 `exclude_domains` is empty, the API fetches that page instead of searching. So
 with a policy set, `keenable_search` asks it about such a query first (without
 a `site:` prefix, with `https://` in front when it has no scheme), and a
-refused one returns `Error::InvalidRequest` with nothing sent. The check is
-wider than the API's, so it may also ask about a query the API would search.
+refused one returns `Error::InvalidRequest` with nothing sent. The URL first
+goes through the same check as `fetch()`, so one that URL parsers read as
+different hosts (a backslash or a `%` in the host) or a private address is refused
+without asking the policy, and the policy and the API read the same host. The
+check is wider than the API's, so it may also ask about a query the API would
+search.
 
 ```rust
 let opts = keenable::ToolCallOptions::default()

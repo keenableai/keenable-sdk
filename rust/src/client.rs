@@ -1108,7 +1108,7 @@ fn header_u64(h: &HeaderMap, key: &str) -> Option<u64> {
 /// Codes about the page being fetched rather than about Keenable or the
 /// caller, besides every `target_*` code. Servers before error format v1 send
 /// no `type`, so it is derived from these and the status.
-fn derive_type(status: u16, code: Option<&str>) -> &'static str {
+pub(crate) fn derive_type(status: u16, code: Option<&str>) -> &'static str {
     let code = code.unwrap_or("");
     if code.starts_with("target_") || code == "page_not_found" || code == "content_not_extracted" {
         return types::TARGET_ERROR;
@@ -1144,7 +1144,7 @@ fn sentence(msg: &str, more: &str) -> String {
 /// A 402's message, the same in every SDK. A pay-per-request (x402) response
 /// is one this SDK cannot pay, so it says to use a key; its offer (accepts,
 /// payTo, networks) is not passed on.
-fn payment_message(body: &Map<String, Value>, code: Option<&str>) -> String {
+pub(crate) fn payment_message(body: &Map<String, Value>, code: Option<&str>) -> String {
     if code.is_some_and(|c| c.starts_with("payment_"))
         || body.contains_key("accepts")
         || body.contains_key("x402Version")
