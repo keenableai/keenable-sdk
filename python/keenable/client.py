@@ -245,6 +245,10 @@ _FETCH_SCHEME = re.compile(r"(?i)https?://")
 _CONTROL_CHARS = re.compile(r"[\x00-\x1f\x7f]")
 
 
+class _PrivateTargetError(KeenableInvalidRequestError):
+    """A fetch target refused as an internal host or a private address."""
+
+
 def _is_blocked_ip(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
     if isinstance(ip, ipaddress.IPv6Address):
         mapped = ip.ipv4_mapped
@@ -300,7 +304,7 @@ def _reject_private_fetch_target(url: object) -> None:
     if not host:
         raise KeenableInvalidRequestError(f"fetch() URL has no host: {url!r}")
     if host in _BLOCKED_HOSTS or host.endswith(".localhost"):
-        raise KeenableInvalidRequestError(f"refusing to fetch internal host {host!r}")
+        raise _PrivateTargetError(f"refusing to fetch internal host {host!r}")
     ip: ipaddress.IPv4Address | ipaddress.IPv6Address | None
     try:
         ip = ipaddress.ip_address(host)
@@ -309,7 +313,7 @@ def _reject_private_fetch_target(url: object) -> None:
         if ip is None:
             return  # A hostname; the backend's SSRF guard is the backstop.
     if _is_blocked_ip(ip):
-        raise KeenableInvalidRequestError(f"refusing to fetch private address {host!r}")
+        raise _PrivateTargetError(f"refusing to fetch private address {host!r}")
 
 
 def _search_payload(
@@ -358,6 +362,26 @@ class _FetchPlan:
     urls: list[str]
     refusals: dict[int, KeenableInvalidRequestError]
 
+    @property
+    def sent(self) -> list[str]:
+        return [u for i, u in enumerate(self.urls) if i not in self.refusals]
+
+
+_FETCH_MAX_URLS = 20
+_FETCH_KEYLESS_MAX_URLS = 10
+
+_NO_CONTENT_CODES = frozenset(
+    {
+        "page_not_found",
+        "target_blocked",
+        "target_paywalled",
+        "target_wrong_page",
+        "content_not_extracted",
+        "target_http_error",
+        "not_stored",
+    }
+)
+
 
 class _FetchUrls(TypedDict):
     urls: list[str]
@@ -376,11 +400,13 @@ def _fetch_payload(
     links: int | None,
     images: int | None,
     max_age_hours: float | None,
+    keyless: bool,
 ) -> tuple[_FetchPayload, _FetchPlan]:
     """The POST /v1/fetch body: only the options set. The API checks their values.
 
     A URL refused by the local rules in a batch is left out of the body and
-    kept in the plan, to come back as its own failed entry."""
+    kept in the plan, to come back as its own failed entry. The API sees only
+    the URLs sent, so a batch that lost one is checked against its limit here."""
     listed = _as_list(urls)
     targets: list[str] = []
     refusals: dict[int, KeenableInvalidRequestError] = {}
@@ -399,9 +425,14 @@ def _fetch_payload(
         targets.append(target)
     if refusals and len(refusals) == len(targets):
         raise refusals[min(refusals)]
-    sent = [t for i, t in enumerate(targets) if i not in refusals]
+    limit = _FETCH_KEYLESS_MAX_URLS if keyless else _FETCH_MAX_URLS
+    if refusals and len(targets) > limit:
+        raise KeenableInvalidRequestError(
+            f"fetch() takes at most {limit} URLs per call"
+            f"{' without an API key' if keyless else ''}, got {len(targets)}"
+        )
     plan = _FetchPlan(targets, refusals)
-    payload: _FetchPayload = {"urls": sent}
+    payload: _FetchPayload = {"urls": plan.sent}
     content = {
         name: value
         for name, value in (
@@ -426,38 +457,86 @@ def _fetch_payload(
     return payload, plan
 
 
-def _merge_fetch(body: JSONObject, plan: _FetchPlan) -> JSONObject:
+def _refusal_entry(url: str, refusal: KeenableInvalidRequestError) -> JSONObject:
+    private = isinstance(refusal, _PrivateTargetError)
+    return {
+        "url": url,
+        "status": "invalid_url",
+        "error": {
+            "status": 403 if private else 400,
+            "error": "Forbidden" if private else "Invalid parameter",
+            "message": str(refusal),
+            "type": "permission_error" if private else "invalid_request_error",
+            "code": "private_url_not_allowed" if private else "invalid_parameter",
+            "retryable": False,
+        },
+    }
+
+
+def _page_failed(entry: JSONObject) -> bool:
+    status = entry.get("status")
+    return isinstance(entry.get("error"), dict) or (
+        isinstance(status, str) and status != "ok"
+    )
+
+
+def _merge_fetch(
+    body: JSONObject, plan: _FetchPlan, request_id: str | None
+) -> JSONObject:
     """The server's body with a failed ``invalid_url`` entry for each URL that
-    was not sent, in its position, and ``status`` recomputed over all entries."""
+    was not sent, in its position, and ``status`` recomputed over all entries.
+
+    The server's entries are matched to the URLs sent by position, so with a
+    refusal the answer must hold exactly one object per URL sent."""
     if not plan.refusals:
         return body
     raw = body.get("results")
     server = [e for e in raw if isinstance(e, dict)] if isinstance(raw, list) else []
-    merged: list[JSONObject] = []
-    taken = 0
-    for index, url in enumerate(plan.urls):
-        if index in plan.refusals:
-            merged.append(
-                {
-                    "url": url,
-                    "status": "invalid_url",
-                    "error": {"status": 400, "error": str(plan.refusals[index])},
-                }
-            )
-        elif taken < len(server):
-            merged.append(server[taken])
-            taken += 1
-    merged.extend(server[taken:])
-    ok = sum(
-        1
-        for entry in merged
-        if entry.get("status", "failed" if entry.get("error") else "ok") == "ok"
-    )
-    status = "ok" if ok == len(merged) else "failed" if ok == 0 else "partial"
+    sent = len(plan.urls) - len(plan.refusals)
+    if not isinstance(raw, list) or len(raw) != sent or len(server) != sent:
+        raise KeenableAPIError(
+            f"Unexpected fetch response from the Keenable API: expected "
+            f"{sent} result objects, one per URL sent",
+            200,
+            request_id=request_id,
+        )
+    entries = iter(server)
+    merged: list[JSONObject] = [
+        _refusal_entry(url, plan.refusals[index])
+        if index in plan.refusals
+        else next(entries)
+        for index, url in enumerate(plan.urls)
+    ]
+    failed = sum(1 for entry in merged if _page_failed(entry))
+    status = "ok" if failed == 0 else "failed" if failed == len(merged) else "partial"
     merged_body: JSONObject = dict(body)
     merged_body["results"] = list(merged)
     merged_body["status"] = status
     return merged_body
+
+
+def _target_error_body(error: KeenableAPIError, plan: _FetchPlan) -> JSONObject:
+    """The body for a batch with refusals whose sent URLs all failed with one
+    target error, which the API raised for the whole call: that error in each
+    sent URL's place."""
+    page_error: JSONObject = {
+        "status": error.status_code,
+        "error": error.error or "",
+        "message": error.body,
+        "type": error.type,
+        "code": error.code,
+        "fix": error.fix,
+        "retryable": error.retryable,
+    }
+    status = "no_content" if error.code in _NO_CONTENT_CODES else "failed"
+    results: list[JSONValue] = [
+        {"url": url, "status": status, "error": dict(page_error)} for url in plan.sent
+    ]
+    return {"results": results}
+
+
+def _is_target_error(error: KeenableAPIError, plan: _FetchPlan) -> bool:
+    return bool(plan.refusals) and error.type == "target_error"
 
 
 _SESSION_HEADER = "X-Keenable-Session-Id"
@@ -1810,12 +1889,18 @@ class Keenable(_BaseClient):
             urls: ``http`` or ``https`` URLs; a lone string is one URL.
                 Internal hosts and private addresses are refused before a
                 request is sent. In a batch, a refused URL is not sent: it
-                comes back in its position as an entry with ``error`` set and
-                ``status`` ``"invalid_url"`` (no ``id``), the rest are sent,
-                and the response ``status`` covers every entry. The call
-                raises, sending nothing, when every URL is refused, when one
-                is empty, has a control character or surrounding space, or
-                is not a string.
+                comes back in its position as an entry with ``status``
+                ``"invalid_url"``, no ``id``, and ``error`` set as the API
+                would (code ``private_url_not_allowed`` for a private
+                target, else ``invalid_parameter``); the rest are sent, and
+                the response ``status`` covers every entry. The call raises,
+                sending nothing, when every URL is refused, when one is
+                empty, has a control character or surrounding space, or is
+                not a string, and, when a URL was held back, when the batch
+                is longer than the API allows (20 URLs, 10 without a key).
+                With a URL held back, an error the API raises because every
+                sent page failed the same way (``type`` ``"target_error"``)
+                comes back as each sent URL's entry instead.
             max_chars: The most characters of content per page.
             prompt: Up to 2,000 characters; each page's ``content`` is then
                 only an LLM's answer to it.
@@ -1838,17 +1923,30 @@ class Keenable(_BaseClient):
             extra_headers: Headers for this call, over ``default_headers``.
         """
         payload, plan = _fetch_payload(
-            urls, max_chars, prompt, schema, links, images, max_age_hours
+            urls,
+            max_chars,
+            prompt,
+            schema,
+            links,
+            images,
+            max_age_hours,
+            self.keyless,
         )
         headers = _session_headers(extra_headers, session_id, client_model)
-        body, request_id = self._request(
-            _FETCH,
-            json=payload,
-            timeout=timeout,
-            max_retries=max_retries,
-            extra_headers=headers,
-        )
-        return FetchResponse._from_json(_merge_fetch(body, plan), plan.urls, request_id)
+        try:
+            body, request_id = self._request(
+                _FETCH,
+                json=payload,
+                timeout=timeout,
+                max_retries=max_retries,
+                extra_headers=headers,
+            )
+        except KeenableAPIError as error:
+            if not _is_target_error(error, plan):
+                raise
+            body, request_id = _target_error_body(error, plan), error.request_id
+        merged = _merge_fetch(body, plan, request_id)
+        return FetchResponse._from_json(merged, plan.urls, request_id)
 
     def billing(
         self,
@@ -2190,17 +2288,30 @@ class AsyncKeenable(_BaseClient):
     ) -> FetchResponse:
         """Read pages as markdown. See :meth:`Keenable.fetch` for the arguments."""
         payload, plan = _fetch_payload(
-            urls, max_chars, prompt, schema, links, images, max_age_hours
+            urls,
+            max_chars,
+            prompt,
+            schema,
+            links,
+            images,
+            max_age_hours,
+            self.keyless,
         )
         headers = _session_headers(extra_headers, session_id, client_model)
-        body, request_id = await self._request(
-            _FETCH,
-            json=payload,
-            timeout=timeout,
-            max_retries=max_retries,
-            extra_headers=headers,
-        )
-        return FetchResponse._from_json(_merge_fetch(body, plan), plan.urls, request_id)
+        try:
+            body, request_id = await self._request(
+                _FETCH,
+                json=payload,
+                timeout=timeout,
+                max_retries=max_retries,
+                extra_headers=headers,
+            )
+        except KeenableAPIError as error:
+            if not _is_target_error(error, plan):
+                raise
+            body, request_id = _target_error_body(error, plan), error.request_id
+        merged = _merge_fetch(body, plan, request_id)
+        return FetchResponse._from_json(merged, plan.urls, request_id)
 
     async def billing(
         self,

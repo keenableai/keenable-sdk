@@ -109,8 +109,19 @@ def test_a_batch_does_not_send_refused_urls_and_returns_them_in_place() -> None:
         ("https://example.com", "ok"),
         ("example.org", "invalid_url"),
     ]
-    assert response.results[0].error is not None
-    assert response.results[0].error.status == 400
+    private, scheme = response.results[0].error, response.results[2].error
+    assert private is not None and scheme is not None
+    assert (private.status, private.code, private.type) == (
+        403,
+        "private_url_not_allowed",
+        "permission_error",
+    )
+    assert (scheme.status, scheme.code, scheme.type) == (
+        400,
+        "invalid_parameter",
+        "invalid_request_error",
+    )
+    assert private.retryable is False and private.message
     assert response.results[0].id is None
     assert response.status == "partial"
 
@@ -246,8 +257,33 @@ def test_activity_on_list_and_get() -> None:
     assert "activity" not in seen[2].url.params
 
 
-def test_list_all_has_no_activity_option() -> None:
+def test_list_all_refuses_activity_before_a_request() -> None:
     assert "activity" not in _ListOptions.__annotations__
+    keenable, seen = _client(_json({"data": [MONITOR], "has_more": False}), "k")
+    with pytest.raises(TypeError, match="activity"):
+        keenable.monitors.list_all(activity=True)  # type: ignore[call-arg]
+    with pytest.raises(TypeError, match="activity"):
+        keenable.monitors.list_all(activity=False)  # type: ignore[call-arg]
+    assert seen == []
+    assert [m.id for m in keenable.monitors.list_all()] == ["mon_1"]
+    assert "activity" not in seen[0].url.params
+
+
+async def test_async_list_all_refuses_activity_before_a_request() -> None:
+    seen: list[httpx.Request] = []
+
+    def record(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(200, json={"data": [MONITOR], "has_more": False})
+
+    async with AsyncKeenable(
+        "k", client=httpx.AsyncClient(transport=httpx.MockTransport(record))
+    ) as keenable:
+        with pytest.raises(TypeError, match="activity"):
+            keenable.monitors.list_all(activity=True)  # type: ignore[call-arg]
+        assert seen == []
+        assert [m.id async for m in keenable.monitors.list_all()] == ["mon_1"]
+    assert "activity" not in seen[0].url.params
 
 
 def test_get_activity_and_list_without_it() -> None:

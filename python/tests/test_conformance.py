@@ -628,28 +628,52 @@ async def test_tool_call(kind: str, case: dict[str, Any], waits: list[float]) ->
 @pytest.mark.parametrize("case", cases("fetch_batch"))
 async def test_fetch_batch(kind: str, case: dict[str, Any], waits: list[float]) -> None:
     server = case["server"]
-    replies = [(200, {}, json.dumps(server).encode("utf-8"))] if server else [PAGE_OK]
+    replies = (
+        [(case["reply_status"], {}, json.dumps(server).encode("utf-8"))]
+        if server is not None
+        else [PAGE_OK]
+    )
+    options: dict[str, Any] = {"max_retries": 0}
+    if not case["key"]:
+        options["api_key"] = ""
     outcome = await run(
-        kind,
-        replies,
-        waits,
-        method="fetch",
-        arg=case["urls"],
-        options={"max_retries": 0},
+        kind, replies, waits, method="fetch", arg=case["urls"], options=options
     )
     want = case["expect"]
     if case["sent"] is None:
         assert outcome.requests == []
     else:
         assert len(outcome.requests) == 1
-        assert json.loads(outcome.requests[0].content)["urls"] == case["sent"]
+        request = outcome.requests[0]
+        assert json.loads(request.content)["urls"] == case["sent"]
+        assert request.url.path.endswith("/public") == (not case["key"])
+        assert ("X-API-Key" in request.headers) == case["key"]
     if want["error"] is not None:
-        assert isinstance(outcome.error, KeenableInvalidRequestError)
+        expected = (
+            KeenableInvalidRequestError
+            if want["error"] == "invalid_request"
+            else KINDS[want["error"]]
+        )
+        assert isinstance(outcome.error, expected), outcome.error
         return
-    assert outcome.error is None
+    assert outcome.error is None, outcome.error
     result = outcome.result
-    assert [[p.url, p.status] for p in result.results] == want["results"]
     assert result.status == want["status"]
+    assert len(result.results) == len(want["results"])
+    for page, entry in zip(result.results, want["results"]):
+        assert (page.url, page.status, page.id) == (
+            entry["url"],
+            entry["status"],
+            entry["id"],
+        )
+        if entry["error"] is None:
+            assert page.error is None
+            continue
+        assert page.error is not None
+        fields = {"status": page.error.status, "code": page.error.code}
+        fields |= {"type": page.error.type, "retryable": page.error.retryable}
+        for key, value in entry["error"].items():
+            assert fields[key] == value, (key, fields)
 
 
 def test_the_fixture_has_every_section() -> None:

@@ -730,9 +730,11 @@ class Page:
     """Set when this URL failed; the other fields are then empty."""
     id: str | None = None
     """This page's id: the fetch's :attr:`FetchResponse.id`, a dot and the
-    place of its URL in the call from 1, such as
-    ``"fch_pawn-sip-vector-sad-agua-bower-low-kou.2"``. A failed page has one
-    too. None when the API sent none."""
+    place of its URL among the URLs sent, from 1, such as
+    ``"fch_pawn-sip-vector-sad-agua-bower-low-kou.2"``. A page the API failed
+    has one too; a URL the SDK refused and did not send has none, and the
+    pages after it count from a lower number, so read this field rather than
+    building an id from a page's index. None when the API sent none."""
 
     status: str | None = None
     """``"ok"`` on a page; ``"invalid_url"``, ``"no_content"`` or ``"failed"``

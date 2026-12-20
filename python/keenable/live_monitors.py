@@ -284,6 +284,14 @@ class _ListOptions(TypedDict, total=False):
     extra_headers: Mapping[str, str] | None
 
 
+def _no_activity(options: Mapping[str, object]) -> None:
+    if "activity" in options:
+        raise TypeError(
+            "list_all() got an unexpected keyword argument 'activity': "
+            "activity counts are on list() and get()"
+        )
+
+
 def _model(cls: type[_M], obj: Mapping[str, object], **overrides: object) -> _M:
     values = {f.name: obj[f.name] for f in fields(cls) if f.name in obj}
     return cls(**(values | overrides))
@@ -809,6 +817,13 @@ class Monitors:
         return _monitor(data, rid)
 
     def list_all(self, **options: Unpack[_ListOptions]) -> Iterator[Monitor]:
+        """Iterate over every monitor, page by page. It takes
+        :meth:`list`'s options except ``activity``, which raises
+        ``TypeError``: activity counts are on :meth:`list` and :meth:`get`."""
+        _no_activity(options)
+        return self._list_all(options)
+
+    def _list_all(self, options: _ListOptions) -> Iterator[Monitor]:
         while True:
             page = self.list(**options)
             yield from page.data
@@ -1086,7 +1101,12 @@ class AsyncMonitors:
         )
         return _monitor(data, rid)
 
-    async def list_all(self, **options: Unpack[_ListOptions]) -> AsyncIterator[Monitor]:
+    def list_all(self, **options: Unpack[_ListOptions]) -> AsyncIterator[Monitor]:
+        """Iterate over every monitor. See :meth:`Monitors.list_all`."""
+        _no_activity(options)
+        return self._list_all(options)
+
+    async def _list_all(self, options: _ListOptions) -> AsyncIterator[Monitor]:
         while True:
             page = await self.list(**options)
             for monitor in page.data:

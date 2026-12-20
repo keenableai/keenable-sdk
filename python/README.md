@@ -170,11 +170,17 @@ for page in response.results:
 that failed has `error` set instead of raising. In a batch, a URL the SDK
 refuses before sending (a private address, no `http(s)://` scheme, `ftp://`)
 is not sent: it comes back in its position with `status` `"invalid_url"`, no
-`id`, and `error` set, the rest are sent, and the response `status` covers
-every entry. The call raises `KeenableInvalidRequestError` and sends nothing
-when every URL is refused, or when one is empty, has a control character or
-surrounding space, or is not a string. Optional arguments, sent only
-when set (the API checks their values):
+`id`, and `error` set as the API would set it (`error.code` is
+`private_url_not_allowed` for a private address or internal host, else
+`invalid_parameter`), the rest are sent, and the response `status` covers
+every entry. When every sent page fails the same way and the API answers the
+whole call with that target error (such as a 403 `target_blocked`), each sent
+URL gets that error as its entry instead of the call raising; any other error
+still raises. The call raises `KeenableInvalidRequestError` and sends nothing
+when every URL is refused, when one is empty, has a control character or
+surrounding space, or is not a string, or, when a URL was held back, when the
+batch is longer than the API allows (20 URLs, 10 without a key). Optional
+arguments, sent only when set (the API checks their values):
 
 | Option | What it does |
 |---|---|
@@ -572,9 +578,11 @@ Every call takes `timeout`, `max_retries` and `extra_headers`, which override
 the client's settings for that call. Results carry `request_id` (quote it when
 reporting a problem). A search or fetch response also has its own `id`, such as
 `srh_pawn-sip-vector-sad-agua-bower-low-kou` (`fch_` for a fetch), and each
-result or page has `id`, the response id, a dot and its position from 1
-(`srh_pawn-sip-vector-sad-agua-bower-low-kou.1`); it is a different value from
-`request_id`. A search response's `warnings` lists what the request
+result or page has `id`, the response id, a dot and its position from 1 among
+the URLs sent (`srh_pawn-sip-vector-sad-agua-bower-low-kou.1`); it is a
+different value from `request_id`. A URL the SDK held back in a batch is not
+sent, so it has no `id` and the pages after it count from a lower number: read
+`page.id` rather than building one from a page's index. A search response's `warnings` lists what the request
 should change, such as a deprecated parameter it used; it is empty otherwise. Redirects are never followed, so the API key cannot leak
 to another host.
 
