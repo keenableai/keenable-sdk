@@ -793,7 +793,7 @@ class KeenableRedirectError extends KeenableConnectionError {}
  * A `payment_*` error: this SDK cannot pay, and an x402 payment may already
  * have settled. The error keeps the API's `retryable`.
  */
-function neverRetried(error: KeenableAPIError): boolean {
+export function neverRetried(error: KeenableAPIError): boolean {
   const code = error.code ?? "";
   if (code.startsWith("payment_")) return true;
   return error.type === "target_error" && code !== "target_timeout";

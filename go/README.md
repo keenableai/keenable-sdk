@@ -372,6 +372,10 @@ that failed while others were read becomes a block such as
 result the model can act on: `error` (a stable code such as
 `rate_limit_per_second`, `invalid_request` or `timeout`), `message`, and when
 set `status`, `retryable`, `retry_after_seconds`, `fix` and `request_id`.
+`retryable` says whether the client itself would retry it, so it is `false`
+for a `payment_*` error or a target error other than `target_timeout`, whatever
+the API sent. A 402 gets the SDK's own message and no `fix`: the API's text
+links to billing or checkout pages.
 
 A model with private data in its context could send that data out in a URL it
 asks to fetch. `RunToolCallWith` takes the host's URL policy, asked about each
@@ -386,6 +390,14 @@ content, err := keenable.RunToolCallWith(ctx, client, call.Name, call.Arguments,
 A refused URL is not fetched and comes back to the model as a failed block
 with code `url_not_allowed`. If every URL is refused, nothing is sent and the
 call returns an `*InvalidRequestError`.
+
+A search can reach a site too: when a `keenable_search` query is a single URL
+and `exclude_domains` is empty, the API fetches that page instead of
+searching. So `AllowURL` is also asked about such a query (without a `site:`
+prefix, with `https://` in front when it has no scheme), and a refused one
+returns an `*InvalidRequestError` with nothing sent. The check is wider than
+the API's own, so it may ask about a query the API would search, such as
+`example.com/docs`.
 
 ## Context and timeouts
 

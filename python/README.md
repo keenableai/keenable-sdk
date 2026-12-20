@@ -352,7 +352,10 @@ as compact JSON: `error` (a stable code such as `rate_limit_per_second`,
 `invalid_request`, `timeout` or `connection`), `message` and, when set,
 `status`, `retryable`, `retry_after_seconds`, `fix` and `request_id`. The model
 can then wait and retry, change its arguments or try another source instead of
-the loop crashing.
+the loop crashing. `retryable` is `false` for anything the client itself never
+retries (a `payment_*` error, a target error other than `target_timeout`). A
+402 gets the SDK's own message and no `fix`: the API's billing and checkout
+links are not passed to the model.
 
 Pass `allow_url` to check each URL before it is sent. A model with private data
 in its context could put that data into a URL it asks to fetch and send it to
@@ -362,6 +365,13 @@ fetched; it keeps its number and comes back as
 `[n] <url> - failed: the host's URL policy does not allow this URL (code: url_not_allowed, retryable: false)`.
 If every URL is refused, nothing is sent and `KeenableInvalidRequestError` is
 raised.
+
+The policy covers `keenable_search` too. When a search query is a single URL
+(and `exclude_domains` is unset or empty), the API fetches that page instead of
+searching, so `allow_url` is asked about it first, with `https://` in front when
+the query has no scheme. A refused query sends nothing and raises
+`KeenableInvalidRequestError`. The check is deliberately wide: a one-word query
+with a dot and a slash, such as `example.com/docs`, counts as a URL.
 
 ```python
 from urllib.parse import urlsplit

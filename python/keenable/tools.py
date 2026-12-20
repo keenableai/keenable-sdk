@@ -28,7 +28,14 @@ from typing import Any, Callable, Literal, NamedTuple, TypedDict
 
 from ._filters import tool_filter_kwargs, tool_properties
 from ._json import JSONValue
-from .client import AsyncKeenable, Keenable, _is_retryable
+from .client import (
+    _INSUFFICIENT_CREDITS,
+    _PAYMENT_REQUIRED,
+    AsyncKeenable,
+    Keenable,
+    _is_retryable,
+    _never_retried,
+)
 from .errors import (
     KeenableAPIError,
     KeenableConnectionError,
@@ -358,6 +365,48 @@ def _parse_arguments(arguments: str | dict[str, Any]) -> dict[str, Any]:
     return parsed
 
 
+# What JavaScript's ``\s`` matches, as the API's URL check uses it: not
+# Python's own whitespace, which also takes U+001C to U+001F and U+0085.
+_JS_WHITESPACE = frozenset(
+    "\t\n\v\f\r \u00a0\u1680\u2028\u2029\u202f\u205f\u3000\ufeff"
+    + "".join(chr(c) for c in range(0x2000, 0x200B))
+)
+
+
+def _url_query(query: str) -> str | None:
+    """The URL the API would fetch for a ``keenable_search`` query, or None.
+
+    The API fetches a query that is a single URL instead of searching (see
+    ``scripts/conformance/README.md``, "Tool results"). This check is wider
+    than the API's, which parses the URL, so such a query is never missed.
+    """
+    candidate = query.strip("".join(_JS_WHITESPACE))
+    if any(ch in _JS_WHITESPACE for ch in candidate) or "." not in candidate:
+        return None
+    if candidate[:5].lower() == "site:":
+        candidate = candidate[5:]
+    lowered = candidate.lower()
+    scheme = next((p for p in ("http://", "https://") if lowered.startswith(p)), None)
+    rest = candidate[len(scheme) :] if scheme else candidate
+    host_end = len(rest)
+    for sep in "/\\?#":
+        at = rest.find(sep)
+        if at != -1:
+            host_end = min(host_end, at)
+    if scheme is None:
+        before_query = rest
+        for sep in "?#":
+            at = before_query.find(sep)
+            if at != -1:
+                before_query = before_query[:at]
+        if "/" not in before_query and "\\" not in before_query:
+            return None
+    host = rest[:host_end]
+    if not ("." in host or "%2e" in host.lower() or any(ord(ch) > 0x7F for ch in host)):
+        return None
+    return candidate if scheme else "https://" + candidate
+
+
 def _require_str(value: Any, message: str) -> str:
     """Read a required string argument the model was supposed to supply."""
     if not isinstance(value, str) or not value.strip():
@@ -379,10 +428,19 @@ def _plan(
 
     if name == "keenable_search":
         query = _require_str(args.get("query"), "keenable_search needs a 'query'")
+        filters = tool_filter_kwargs(args)
+        if allow_url is not None and not filters.get("exclude_domains"):
+            url = _url_query(query)
+            # Only exactly True allows the URL, as for keenable_fetch.
+            if url is not None and allow_url(url) is not True:
+                raise KeenableInvalidRequestError(
+                    "keenable_search: the host's URL policy does not allow "
+                    "this URL; search with words instead"
+                )
         return _Call(
             "search",
             (query,),
-            tool_filter_kwargs(args),
+            filters,
             lambda response: response.to_context(),
         )
     if name == "keenable_fetch":
@@ -434,7 +492,9 @@ def run_tool_call(
             failed block with code ``url_not_allowed``; if it refuses every
             URL, :class:`KeenableInvalidRequestError` is raised. Use it to keep
             a model that has private data in context from sending it out in a
-            URL.
+            URL. It is also asked about a ``keenable_search`` query that is a
+            single URL (the API would fetch that page); a refused one raises
+            :class:`KeenableInvalidRequestError` with nothing sent.
 
     Returns:
         Text ready to be sent back as the tool result (a ``role="tool"``
@@ -478,13 +538,23 @@ def tool_error_result(error: BaseException) -> str:
     """
     result: dict[str, Any] = {}
     if isinstance(error, KeenableAPIError):
+        payment = error.status_code == 402
         result["error"] = error.code or error.type or "api_error"
-        result["message"] = (error.body or "").strip() or error.error or str(error)
+        if payment:
+            # The SDK's own 402 message: the API's links to billing and
+            # checkout pages are not passed on, here or in ``fix``.
+            result["message"] = (
+                _PAYMENT_REQUIRED
+                if str(error).startswith(_PAYMENT_REQUIRED)
+                else _INSUFFICIENT_CREDITS
+            )
+        else:
+            result["message"] = (error.body or "").strip() or error.error or str(error)
         result["status"] = error.status_code
-        result["retryable"] = _is_retryable(error)
+        result["retryable"] = _is_retryable(error) and not _never_retried(error)
         if error.retry_after_seconds is not None:
             result["retry_after_seconds"] = error.retry_after_seconds
-        if error.fix:
+        if error.fix and not payment:
             result["fix"] = error.fix
         if error.request_id:
             result["request_id"] = error.request_id

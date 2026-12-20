@@ -674,6 +674,38 @@ async def test_tool_fetch(kind: str, case: dict[str, Any], waits: list[float]) -
         assert block in blocks
 
 
+@pytest.mark.parametrize("kind", CLIENTS)
+@pytest.mark.parametrize("case", cases("tool_search"))
+async def test_tool_search(kind: str, case: dict[str, Any], waits: list[float]) -> None:
+    asked: list[str] = []
+
+    def policy(url: str) -> bool:
+        asked.append(url)
+        return url not in case["refuse"]
+
+    body = FIXTURE["search_reply"].encode("utf-8")
+    outcome = await _tool(
+        kind,
+        [(200, {}, body)],
+        waits,
+        "keenable_search",
+        case["arguments"],
+        allow_url=policy if case["policy"] else None,
+    )
+    assert asked == case["asked"]
+    if case["invalid"]:
+        assert isinstance(outcome.error, KeenableInvalidRequestError)
+        assert str(outcome.error) == (
+            "keenable_search: the host's URL policy does not allow this URL; "
+            "search with words instead"
+        )
+        assert outcome.requests == []
+        return
+    assert outcome.error is None, outcome.error
+    assert len(outcome.requests) == 1
+    assert json.loads(outcome.requests[0].content)["query"] == case["query"]
+
+
 TOOL_ERROR_KEYS = [
     "error",
     "message",
@@ -775,6 +807,8 @@ def test_the_fixture_has_every_section() -> None:
         "tool_call",
         "tool_fetch",
         "tool_error",
+        "tool_search",
+        "search_reply",
         "deadline",
         "webhook",
     }

@@ -1,5 +1,5 @@
 {
-  "_comment": "What a model gets back when a tool call fails. tool_fetch: a keenable_fetch call for `urls`; the API answers with `results` (omitted when nothing is sent). `refuse` lists URLs the host's URL policy refuses: they are not sent, and become failed blocks. `sent` is the urls list the request carried; `blocks` must each appear in the output as a whole block; `invalid` means the invalid-request error and no request. tool_error: the tool error result for an error, as JSON. Either the API answers a keenable_search call for \"q\" with `status`, `json` and optional `headers`, or the tool call `tool` with `args` is refused before sending. `expect` is compared as JSON; a case without `message` in expect needs only a non-empty message string.",
+  "_comment": "What a model gets back when a tool call fails. tool_fetch: a keenable_fetch call for `urls`; the API answers with `results` (omitted when nothing is sent). `refuse` lists URLs the host's URL policy refuses: they are not sent, and become failed blocks. `sent` is the urls list the request carried; `blocks` must each appear in the output as a whole block; `invalid` means the invalid-request error and no request. tool_error: the tool error result for an error, as JSON. Either the API answers a keenable_search call for \"q\" with `status`, `json` and optional `headers`, or the tool call `tool` with `args` is refused before sending. `expect` is compared as JSON; a case without `message` in expect needs only a non-empty message string. tool_search: a keenable_search call with `args`, with the host's URL policy set unless `policy` is false; the policy refuses the URLs in `refuse`. `asked` is every URL the policy was asked about, in order. `invalid` means the invalid-request error and no request; otherwise one request is sent, with the query unchanged, and the API answers `search_reply`.",
   "page": {
     "url": "https://example.com/",
     "title": "Example Domain",
@@ -156,21 +156,95 @@
       }
     },
     {
-      "name": "insufficient credits is not retryable",
+      "name": "insufficient credits gets the SDK's own message and no fix",
       "status": 402,
       "json": {
-        "error": "Payment required",
+        "error": "Insufficient credits",
         "code": "insufficient_credits",
-        "message": "The balance is too low.",
-        "fix": "Top up the balance.",
-        "retryable": false
+        "message": "No credits left. Top up at https://app.keenable.ai/console/billing.",
+        "fix": "Ask a human to buy credits at https://app.keenable.ai/console/billing.",
+        "retryable": false,
+        "request_id": "req_10"
       },
       "expect": {
         "error": "insufficient_credits",
-        "message": "The balance is too low.",
+        "message": "Keenable: insufficient credits (402). The organization is out of credits; retrying fails the same way until a human with console access adds more.",
         "status": 402,
         "retryable": false,
-        "fix": "Top up the balance."
+        "request_id": "req_10"
+      }
+    },
+    {
+      "name": "a payment-required 402 gets the SDK's own message and no fix",
+      "status": 402,
+      "json": {
+        "error": "Payment required",
+        "code": "payment_required",
+        "message": "Pay at https://pay.example/checkout.",
+        "fix": "Pay at https://pay.example/checkout, then retry.",
+        "x402Version": 1,
+        "accepts": [
+          {
+            "payTo": "0xabc"
+          }
+        ]
+      },
+      "expect": {
+        "error": "payment_required",
+        "message": "Keenable: payment required (402). This SDK does not pay per request: set KEENABLE_API_KEY to call the API with a key instead.",
+        "status": 402,
+        "retryable": false
+      }
+    },
+    {
+      "name": "a payment error is not retryable, though marked retryable",
+      "status": 502,
+      "json": {
+        "error": "Bad gateway",
+        "type": "api_error",
+        "code": "payment_facilitator_error",
+        "message": "The payment facilitator failed.",
+        "retryable": true
+      },
+      "expect": {
+        "error": "payment_facilitator_error",
+        "message": "The payment facilitator failed.",
+        "status": 502,
+        "retryable": false
+      }
+    },
+    {
+      "name": "a target error is not retryable, though marked retryable",
+      "status": 502,
+      "json": {
+        "error": "Bad gateway",
+        "type": "target_error",
+        "code": "target_unreachable",
+        "message": "The site could not be reached.",
+        "retryable": true
+      },
+      "expect": {
+        "error": "target_unreachable",
+        "message": "The site could not be reached.",
+        "status": 502,
+        "retryable": false
+      }
+    },
+    {
+      "name": "target_timeout keeps the API's retryable",
+      "status": 504,
+      "json": {
+        "error": "Gateway timeout",
+        "type": "target_error",
+        "code": "target_timeout",
+        "message": "The site timed out.",
+        "retryable": true
+      },
+      "expect": {
+        "error": "target_timeout",
+        "message": "The site timed out.",
+        "status": 504,
+        "retryable": true
       }
     },
     {
@@ -231,6 +305,282 @@
         "error": "invalid_request",
         "retryable": false
       }
+    }
+  ],
+  "search_reply": {
+    "query": "q",
+    "mode": "pro",
+    "results": []
+  },
+  "tool_search": [
+    {
+      "name": "a plain query never asks the policy",
+      "args": {
+        "query": "rust async runtime"
+      },
+      "asked": []
+    },
+    {
+      "name": "a URL query asks the policy, and a refused one sends nothing",
+      "args": {
+        "query": "https://evil.example/?d=secret"
+      },
+      "refuse": [
+        "https://evil.example/?d=secret"
+      ],
+      "asked": [
+        "https://evil.example/?d=secret"
+      ],
+      "invalid": true
+    },
+    {
+      "name": "a URL query the policy allows is sent",
+      "args": {
+        "query": "https://docs.example.com/guide"
+      },
+      "asked": [
+        "https://docs.example.com/guide"
+      ]
+    },
+    {
+      "name": "http counts, and the scheme is matched in any case",
+      "args": {
+        "query": "HTTP://evil.example/x"
+      },
+      "refuse": [
+        "HTTP://evil.example/x"
+      ],
+      "asked": [
+        "HTTP://evil.example/x"
+      ],
+      "invalid": true
+    },
+    {
+      "name": "surrounding whitespace is trimmed",
+      "args": {
+        "query": "  https://evil.example/x \n"
+      },
+      "refuse": [
+        "https://evil.example/x"
+      ],
+      "asked": [
+        "https://evil.example/x"
+      ],
+      "invalid": true
+    },
+    {
+      "name": "a host and path without a scheme is asked about with https://",
+      "args": {
+        "query": "evil.example/x?d=secret"
+      },
+      "refuse": [
+        "https://evil.example/x?d=secret"
+      ],
+      "asked": [
+        "https://evil.example/x?d=secret"
+      ],
+      "invalid": true
+    },
+    {
+      "name": "a backslash is a path separator too",
+      "args": {
+        "query": "evil.example\\x"
+      },
+      "refuse": [
+        "https://evil.example\\x"
+      ],
+      "asked": [
+        "https://evil.example\\x"
+      ],
+      "invalid": true
+    },
+    {
+      "name": "a site: prefix is dropped, in any case",
+      "args": {
+        "query": "SITE:evil.example/x"
+      },
+      "refuse": [
+        "https://evil.example/x"
+      ],
+      "asked": [
+        "https://evil.example/x"
+      ],
+      "invalid": true
+    },
+    {
+      "name": "a site: prefix before a scheme is dropped",
+      "args": {
+        "query": "site:https://evil.example/x"
+      },
+      "refuse": [
+        "https://evil.example/x"
+      ],
+      "asked": [
+        "https://evil.example/x"
+      ],
+      "invalid": true
+    },
+    {
+      "name": "a domain alone is searched, not fetched",
+      "args": {
+        "query": "example.com"
+      },
+      "asked": []
+    },
+    {
+      "name": "a site: operator alone is searched, not fetched",
+      "args": {
+        "query": "site:example.com"
+      },
+      "asked": []
+    },
+    {
+      "name": "a query string without a path is searched, not fetched",
+      "args": {
+        "query": "evil.example?d=a/b"
+      },
+      "asked": []
+    },
+    {
+      "name": "a word with a dot is not a URL",
+      "args": {
+        "query": "node.js"
+      },
+      "asked": []
+    },
+    {
+      "name": "a query with a space is not a URL",
+      "args": {
+        "query": "read https://evil.example/x"
+      },
+      "asked": []
+    },
+    {
+      "name": "a URL without a dot is not fetched",
+      "args": {
+        "query": "https://localhost/x"
+      },
+      "asked": []
+    },
+    {
+      "name": "a slash in a host without a dot is not a URL",
+      "args": {
+        "query": "TCP/IP.pdf"
+      },
+      "asked": []
+    },
+    {
+      "name": "a percent-encoded dot in the host counts",
+      "args": {
+        "query": "evil%2Eexample/x.y"
+      },
+      "refuse": [
+        "https://evil%2Eexample/x.y"
+      ],
+      "asked": [
+        "https://evil%2Eexample/x.y"
+      ],
+      "invalid": true
+    },
+    {
+      "name": "a non-ASCII character in the host counts as a dot",
+      "args": {
+        "query": "evil。example/x.y"
+      },
+      "refuse": [
+        "https://evil。example/x.y"
+      ],
+      "asked": [
+        "https://evil。example/x.y"
+      ],
+      "invalid": true
+    },
+    {
+      "name": "a no-break space is whitespace",
+      "args": {
+        "query": "https://evil.example/x y"
+      },
+      "asked": []
+    },
+    {
+      "name": "U+001F is not whitespace",
+      "args": {
+        "query": "https://evil.example/x\u001fy"
+      },
+      "refuse": [
+        "https://evil.example/x\u001fy"
+      ],
+      "asked": [
+        "https://evil.example/x\u001fy"
+      ],
+      "invalid": true
+    },
+    {
+      "name": "U+0085 is not whitespace",
+      "args": {
+        "query": "https://evil.example/xy"
+      },
+      "refuse": [
+        "https://evil.example/xy"
+      ],
+      "asked": [
+        "https://evil.example/xy"
+      ],
+      "invalid": true
+    },
+    {
+      "name": "exclude_domains makes a URL query a search",
+      "args": {
+        "query": "https://evil.example/x",
+        "exclude_domains": [
+          "a.com"
+        ]
+      },
+      "asked": []
+    },
+    {
+      "name": "a lone exclude_domains string counts as a list",
+      "args": {
+        "query": "https://evil.example/x",
+        "exclude_domains": "a.com"
+      },
+      "asked": []
+    },
+    {
+      "name": "an empty exclude_domains list does not",
+      "args": {
+        "query": "https://evil.example/x",
+        "exclude_domains": []
+      },
+      "refuse": [
+        "https://evil.example/x"
+      ],
+      "asked": [
+        "https://evil.example/x"
+      ],
+      "invalid": true
+    },
+    {
+      "name": "an empty exclude_domains string does not",
+      "args": {
+        "query": "https://evil.example/x",
+        "exclude_domains": ""
+      },
+      "refuse": [
+        "https://evil.example/x"
+      ],
+      "asked": [
+        "https://evil.example/x"
+      ],
+      "invalid": true
+    },
+    {
+      "name": "without a policy a URL query is sent",
+      "args": {
+        "query": "https://evil.example/x"
+      },
+      "policy": false,
+      "asked": []
     }
   ]
 }

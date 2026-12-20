@@ -33,7 +33,7 @@ pub(crate) fn backoff(retry: u32, jitter: f64) -> Duration {
 /// site, and a site that is down or answered 429 gains nothing from more
 /// reads. A `payment_*` error: this SDK cannot pay, and an x402 payment may
 /// already have settled. The error keeps the API's `retryable`.
-fn never_retried(api: &ApiError) -> bool {
+pub(crate) fn never_retried(api: &ApiError) -> bool {
     let code = api.code.as_deref().unwrap_or("");
     if code.starts_with("payment_") {
         return true;

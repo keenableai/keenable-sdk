@@ -160,6 +160,12 @@ type ToolCallOptions struct {
 	// fetched and comes back to the model as a failed block with code
 	// url_not_allowed. Use it to keep a model that has private data in context
 	// from sending that data out in a URL. Nil allows every URL.
+	//
+	// It is also asked about a keenable_search query that the API would fetch
+	// as a page rather than search: a single URL with no exclude_domains. The
+	// URL it is asked about is the query without a "site:" prefix, with
+	// "https://" in front when it has no scheme. A refused query is an
+	// [InvalidRequestError] and nothing is sent.
 	AllowURL func(url string) bool
 }
 
@@ -180,7 +186,8 @@ func RunToolCall(ctx context.Context, client *Client, name string, arguments any
 
 // RunToolCallWith is [RunToolCall] with the host's options, such as
 // [ToolCallOptions.AllowURL]. When AllowURL refuses every URL of a
-// keenable_fetch call, it returns an [InvalidRequestError] and sends nothing.
+// keenable_fetch call, or the URL a keenable_search query would fetch, it
+// returns an [InvalidRequestError] and sends nothing.
 func RunToolCallWith(ctx context.Context, client *Client, name string, arguments any, opts ToolCallOptions) (string, error) {
 	if client == nil {
 		return "", &InvalidRequestError{msg: "RunToolCall needs a client. Call keenable.New and pass that client."}
@@ -198,6 +205,11 @@ func RunToolCallWith(ctx context.Context, client *Client, name string, arguments
 		searchOpts, err := toolSearchOptions(args)
 		if err != nil {
 			return "", err
+		}
+		if opts.AllowURL != nil && emptyList(searchOpts.excludeDomainsJSON) {
+			if u, ok := fetchedQueryURL(query); ok && !opts.AllowURL(u) {
+				return "", &InvalidRequestError{msg: "keenable_search: the host's URL policy does not allow this URL; search with words instead"}
+			}
 		}
 		resp, err := client.Search(ctx, query, searchOpts)
 		if err != nil {
@@ -458,6 +470,11 @@ type toolError struct {
 // "fix" and "request_id". The model can then retry, change its arguments or
 // try another source.
 //
+// "retryable" is whether the client itself would retry the error, so it is
+// false for a payment_* code or a target error other than target_timeout,
+// whatever the API sent. A 402's "message" is the SDK's own, and it has no
+// "fix": the API's text links to billing or checkout pages.
+//
 // "error" is an API error's APICode, else its Type; "invalid_request" for an
 // [InvalidRequestError]; "timeout" or "connection" for a [ConnectionError];
 // "tool_error" for anything else, such as context.Canceled. Wrapped errors
@@ -471,7 +488,7 @@ func ToolErrorResult(err error) string {
 	)
 	switch {
 	case errors.As(err, &api) && api != nil:
-		retryable := isRetryable(err)
+		retryable := isRetryable(err) && !neverRetried(api)
 		r = toolError{
 			Error:     cmp.Or(api.APICode, api.Type, CodeAPI),
 			Message:   cmp.Or(strings.TrimSpace(api.Body), api.Title, api.msg, api.Error()),
@@ -479,6 +496,12 @@ func ToolErrorResult(err error) string {
 			Retryable: &retryable,
 			Fix:       api.Fix,
 			RequestID: api.RequestID,
+		}
+		if api.StatusCode == 402 {
+			// The API's text for a 402 links to billing or checkout pages,
+			// which the SDK does not pass on: use its own message.
+			r.Message = cmp.Or(api.msg, api.Error())
+			r.Fix = ""
 		}
 		if api.retryAfterSet || api.RetryAfter > 0 {
 			seconds := api.RetryAfter.Seconds()
@@ -505,4 +528,80 @@ func ToolErrorResult(err error) string {
 	// Every field is a string, number or bool, so encoding cannot fail.
 	_ = enc.Encode(r)
 	return strings.TrimSuffix(buf.String(), "\n")
+}
+
+// emptyList reports whether a tool call's exclude_domains, as sent, is unset
+// or an empty list: then the API fetches a URL query instead of searching.
+func emptyList(raw json.RawMessage) bool {
+	if raw == nil {
+		return true
+	}
+	var list []any
+	return json.Unmarshal(raw, &list) == nil && len(list) == 0
+}
+
+// fetchedQueryURL is the URL the API would fetch for a search query, and
+// false when it would search. It is wider than the API's own check, which
+// parses the URL, so a query the API fetches is never missed.
+func fetchedQueryURL(query string) (string, bool) {
+	q := strings.TrimFunc(query, jsSpace)
+	if strings.IndexFunc(q, jsSpace) >= 0 || !strings.Contains(q, ".") {
+		return "", false
+	}
+	if len(q) >= 5 && strings.EqualFold(q[:5], "site:") {
+		q = q[5:]
+	}
+	rest, scheme := "", ""
+	lower := strings.ToLower(q)
+	switch {
+	case strings.HasPrefix(lower, "https://"):
+		scheme, rest = q[:8], q[8:]
+	case strings.HasPrefix(lower, "http://"):
+		scheme, rest = q[:7], q[7:]
+	default:
+		rest = q
+		before := rest
+		if i := strings.IndexAny(before, "?#"); i >= 0 {
+			before = before[:i]
+		}
+		if !strings.ContainsAny(before, "/\\") {
+			return "", false
+		}
+	}
+	host := rest
+	if i := strings.IndexAny(host, "/\\?#"); i >= 0 {
+		host = host[:i]
+	}
+	if !hostHasDot(host) {
+		return "", false
+	}
+	if scheme == "" {
+		return "https://" + q, true
+	}
+	return q, true
+}
+
+// hostHasDot reports a dot in a URL's host as the API reads it: ".", "%2e",
+// or a non-ASCII character, since the API decodes the host and maps Unicode
+// dots to ".".
+func hostHasDot(host string) bool {
+	if strings.Contains(host, ".") || strings.Contains(strings.ToLower(host), "%2e") {
+		return true
+	}
+	for i := 0; i < len(host); i++ {
+		if host[i] >= 0x80 {
+			return true
+		}
+	}
+	return false
+}
+
+// jsSpace is JavaScript's \s, the whitespace the API's check uses; unlike
+// unicode.IsSpace it leaves out U+0085.
+func jsSpace(r rune) bool {
+	switch r {
+	case '\t', '\n', '\v', '\f', '\r', ' ', 0x00a0, 0x1680, 0x2028, 0x2029, 0x202f, 0x205f, 0x3000, 0xfeff:
+		return true
+	}
+	return r >= 0x2000 && r <= 0x200a
 }

@@ -952,3 +952,23 @@ async def test_identity_without_a_key_sends_nothing(
     with pytest.raises(KeenableAuthError):
         await aclient.identity()
     assert seen == [] and aseen == []
+
+
+@pytest.mark.parametrize(
+    ("query", "url"),
+    [
+        ("https://e.example/a", "https://e.example/a"),
+        ("e.example/a", "https://e.example/a"),
+        ("site:e.example/a", "https://e.example/a"),
+        ("\u3000https://e.example/a\ufeff", "https://e.example/a"),
+        ("e.example#/a", None),
+        ("e.example", None),
+        ("a/b.c", None),
+        ("https://e.example/a\u2005b", None),
+        ("https://e.example/a\x1cb", "https://e.example/a\x1cb"),
+    ],
+)
+def test_url_query_finds_what_the_api_would_fetch(query: str, url: str | None) -> None:
+    from keenable.tools import _url_query
+
+    assert _url_query(query) == url

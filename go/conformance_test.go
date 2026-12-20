@@ -212,7 +212,17 @@ type conformance struct {
 		Arguments string            `json:"arguments"`
 		Expect    map[string]any    `json:"expect"`
 	} `json:"tool_error"`
-	Deadline struct {
+	ToolSearch []struct {
+		Name      string   `json:"name"`
+		Arguments string   `json:"arguments"`
+		Query     string   `json:"query"`
+		Policy    bool     `json:"policy"`
+		Refuse    []string `json:"refuse"`
+		Asked     []string `json:"asked"`
+		Invalid   bool     `json:"invalid"`
+	} `json:"tool_search"`
+	SearchReply string `json:"search_reply"`
+	Deadline    struct {
 		Slack float64 `json:"slack"`
 		Cases []struct {
 			Name     string            `json:"name"`
@@ -1311,6 +1321,47 @@ func TestConformanceToolError(t *testing.T) {
 			}
 			if !reflect.DeepEqual(got, tc.Expect) {
 				t.Fatalf("got %v, want %v", got, tc.Expect)
+			}
+		})
+	}
+}
+
+func TestConformanceToolSearch(t *testing.T) {
+	fixture := loadConformance(t)
+	for _, tc := range fixture.ToolSearch {
+		t.Run(tc.Name, func(t *testing.T) {
+			skipKnown(t, tc.Name)
+			key := "k"
+			c, seen := start(t, raw(200, fixture.SearchReply), &keenable.Options{APIKey: &key})
+			asked := []string{}
+			var opts keenable.ToolCallOptions
+			if tc.Policy {
+				opts.AllowURL = func(url string) bool {
+					asked = append(asked, url)
+					return !slices.Contains(tc.Refuse, url)
+				}
+			}
+			_, err := keenable.RunToolCallWith(context.Background(), c, "keenable_search", tc.Arguments, opts)
+			if !reflect.DeepEqual(asked, tc.Asked) {
+				t.Fatalf("asked %q, want %q", asked, tc.Asked)
+			}
+			if tc.Invalid {
+				if !isInvalid(err) || len(*seen) != 0 {
+					t.Fatalf("err=%v requests=%d", err, len(*seen))
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			var sent struct {
+				Query string `json:"query"`
+			}
+			if err := json.Unmarshal(one(t, seen).Body, &sent); err != nil {
+				t.Fatal(err)
+			}
+			if sent.Query != tc.Query {
+				t.Fatalf("sent query %q, want %q", sent.Query, tc.Query)
 			}
 		})
 	}

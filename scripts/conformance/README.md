@@ -389,7 +389,7 @@ Arguments JSON
 cannot encode (`NaN`, `Infinity`) are the invalid-request error and send
 nothing.
 
-## Tool results (`tool_fetch`, `tool_error`)
+## Tool results (`tool_fetch`, `tool_error`, `tool_search`)
 
 What a model gets back when a tool call fails, so it can decide whether to retry,
 change its arguments or try another source.
@@ -409,6 +409,34 @@ URL before sending. A refused URL is not sent and keeps its number:
 When every URL is refused, nothing is sent and the call raises the invalid-request
 error, like a call with no URLs.
 
+A `keenable_search` call can reach a site too: when its query is a single URL and
+`exclude_domains` is empty, the API fetches that page instead of searching
+(`extractUrlFromQuery` in keenable-backend-ts `src/services/search.service.ts`).
+So with a URL policy set (`tool_search`), the tool runner asks it about such a
+query before sending, and a refused one raises the invalid-request error with
+nothing sent. The query counts as a URL when, after trimming whitespace:
+
+1. it has no whitespace and contains a `.`;
+2. without a leading `site:` (any case), it starts with `http://` or `https://`
+   (any case), or the part before the first `?` or `#` contains `/` or `\`;
+3. its host (the text after the scheme up to the first `/`, `\`, `?` or `#`)
+   has a dot: a `.`, a `%2e` (any case), or any non-ASCII character, since the
+   API decodes the host and maps Unicode dots such as `。` to `.`; and
+4. the `exclude_domains` the tool sends is unset or an empty list (`""` and null
+   are unset; a lone string is a one-entry list).
+
+Whitespace is exactly what JavaScript's `\s` matches, as the API's check uses
+it: tab, line feed, vertical tab, form feed, carriage return, space, U+00A0,
+U+1680, U+2000 to U+200A, U+2028, U+2029, U+202F, U+205F, U+3000 and U+FEFF.
+Nothing else (not U+001C to U+001F, not U+0085), or a query the API fetches
+could pass as a phrase.
+
+The policy is asked about the query without `site:`, with `https://` in front when
+it has no scheme. These rules are wider than the API's own check, which parses
+the URL: the SDK does not parse it, so a query the API would fetch is never
+missed, at the cost of asking about some that it would search. Without a policy
+nothing changes.
+
 The tool error result (`toolErrorResult` / `tool_error_result` / `ToolErrorResult`)
 renders an error raised by a tool call as a JSON object with these keys, in this
 order, leaving out the ones that are unset:
@@ -416,15 +444,19 @@ order, leaving out the ones that are unset:
 - `error`: for an API error its `code`, else its `type`; `invalid_request` for the
   invalid-request error; `timeout` for a timeout and `connection` for another
   connection error, a refused redirect included; `tool_error` for anything else.
-- `message`: for an API error its `body` (the API's own message), else its
-  `error` title, else the error's message; otherwise the error's own message
+- `message`: for a 402 the SDK's own 402 message (the API's text links to
+  billing or checkout pages, which the SDK does not pass on); for another API
+  error its `body` (the API's own message), else its `error` title, else the
+  error's message; otherwise the error's own message
   (in Go and Rust, without the ` (<code>)` suffix their error text adds).
 - `status`: an API error's HTTP status.
-- `retryable`: the retry decision's own rule, from the same function the client
-  retries with: an API error's `retryable`, else 408, 429 and 5xx are retryable;
-  a connection error is retryable unless it is a refused redirect; the
-  invalid-request error is not.
-- `retry_after_seconds`, `fix` and `request_id`: an API error's, when set.
+- `retryable`: whether the client itself would retry it: never for a
+  `payment_*` code or a target error other than `target_timeout` (the client's
+  never-retried rule, whatever the API's `retryable`); else an API error's
+  `retryable`, else 408, 429 and 5xx are retryable; a connection error is
+  retryable unless it is a refused redirect; the invalid-request error is not.
+- `retry_after_seconds` and `request_id`: an API error's, when set. `fix`: an
+  API error's, when set, except on a 402.
 
 ## Webhook verification (`webhook`)
 

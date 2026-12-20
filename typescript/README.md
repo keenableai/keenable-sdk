@@ -383,7 +383,10 @@ status, error code, whether a retry can help, and what to do:
 
 `runToolCall` throws only when no URL could be read, or the call itself
 failed. `toolErrorResult(error)` turns that error into the tool result for the
-model, as JSON:
+model, as JSON. `retryable` is whether the SDK itself would retry the call:
+never for a `payment_*` error or a target error other than `target_timeout`,
+whatever the API says. A 402 carries the SDK's own message and no `fix`, as
+the API's text links to billing or checkout pages:
 
 ```json
 {"error":"rate_limit_per_second","message":"Too many requests per second.","status":429,"retryable":true,"retry_after_seconds":2,"fix":"Wait, then retry.","request_id":"req_1"}
@@ -392,13 +395,22 @@ model, as JSON:
 ### Options: stop a call, and limit which URLs it fetches
 
 `runToolCall` takes options as a fourth argument: the usual request options,
-such as `signal`, and `allowUrl`, your URL policy for `keenable_fetch`.
+such as `signal`, and `allowUrl`, your URL policy for the URLs a call would
+make Keenable read.
 
 A model that has private data in its context, and reads pages someone else
 wrote, can be talked into fetching a URL that carries that data in its query
 string. `allowUrl` is asked about every URL before anything is sent. A refused
 URL is not fetched, and the model gets a failed block with code
-`url_not_allowed`:
+`url_not_allowed`.
+
+A `keenable_search` query that is a single URL, such as
+`https://example.com/x` or `example.com/x` (and no `exclude_domains`), is
+fetched by Keenable instead of searched, so `allowUrl` is asked about it too,
+with `https://` in front when the query has none. A refused one throws
+`KeenableInvalidRequestError` and sends nothing. The check is deliberately
+wide, so the policy may be asked about text that is not a valid URL: refuse
+what you cannot parse. Only `true` allows:
 
 ```ts
 const stop = new AbortController();
@@ -406,7 +418,13 @@ const allowed = new Set(["docs.python.org", "developer.mozilla.org"]);
 
 const content = await runToolCall(keenable, call.function.name, call.function.arguments, {
   signal: stop.signal, // stop.abort() also stops this call and its retries
-  allowUrl: (url) => allowed.has(new URL(url).hostname),
+  allowUrl: (url) => {
+    try {
+      return allowed.has(new URL(url).hostname);
+    } catch {
+      return false; // not a URL this policy can read
+    }
+  },
 });
 ```
 

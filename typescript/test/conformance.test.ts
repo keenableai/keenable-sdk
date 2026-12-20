@@ -164,6 +164,16 @@ interface Fixture {
     arguments: string;
     expect: Record<string, Json>;
   }[];
+  tool_search: {
+    name: string;
+    arguments: string;
+    query: string;
+    policy: boolean;
+    refuse: string[];
+    asked: string[];
+    invalid: boolean;
+  }[];
+  search_reply: string;
   deadline: {
     slack: number;
     cases: {
@@ -859,6 +869,27 @@ describe("tool results", () => {
     expect(JSON.parse(String(outcome.requests[0]?.init.body)).urls).toEqual(c.sent);
     const blocks = String(outcome.result).split("\n\n");
     for (const block of c.blocks) expect(blocks).toContain(block);
+  });
+
+  it.each(FIXTURE.tool_search.map((c) => [c.name, c] as const))("search: %s", async (_name, c) => {
+    const reply: Reply = { status: 200, headers: {}, body: FIXTURE.search_reply };
+    const asked: string[] = [];
+    const allowUrl = (url: string) => {
+      asked.push(url);
+      return !c.refuse.includes(url);
+    };
+    const outcome = await call([reply], {}, (client) =>
+      runToolCall(client, "keenable_search", c.arguments, c.policy ? { allowUrl } : {}),
+    );
+    expect(asked).toEqual(c.asked);
+    if (c.invalid) {
+      expect(outcome.error).toBeInstanceOf(KeenableInvalidRequestError);
+      expect(outcome.requests).toHaveLength(0);
+      return;
+    }
+    expect(outcome.error).toBeUndefined();
+    expect(outcome.requests).toHaveLength(1);
+    expect(JSON.parse(String(outcome.requests[0]?.init.body)).query).toBe(c.query);
   });
 
   it.each(FIXTURE.tool_error.map((c) => [c.name, c] as const))("error: %s", async (_name, c) => {

@@ -1095,6 +1095,62 @@ async fn tool_fetch() {
 }
 
 #[tokio::test]
+async fn tool_search() {
+    let fixture = fixture();
+    let reply = fixture["search_reply"].as_str().unwrap().to_string();
+    let mut failures = Vec::new();
+    for case in cases(&fixture, "tool_search") {
+        let server = start(Script::Replies(vec![Reply::new(200, &reply)])).await;
+        let refuse: Vec<String> = case["refuse"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|u| u.as_str().unwrap().to_string())
+            .collect();
+        let asked = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+        let mut opts = crate::ToolCallOptions::default();
+        if case["policy"].as_bool().unwrap() {
+            let seen = asked.clone();
+            opts = opts.allow_url(move |url| {
+                seen.lock().unwrap().push(url.to_string());
+                !refuse.iter().any(|r| r == url)
+            });
+        }
+        let got = keyed(&server)
+            .run_tool_call_with(
+                "keenable_search",
+                case["arguments"].as_str().unwrap(),
+                &opts,
+            )
+            .await;
+        let mut problems = Vec::new();
+        let asked = asked.lock().unwrap().clone();
+        let want_asked: Vec<&str> = case["asked"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|u| u.as_str().unwrap())
+            .collect();
+        if asked != want_asked {
+            problems.push(format!("asked {asked:?}"));
+        }
+        if case["invalid"].as_bool().unwrap() {
+            if !is_invalid(&got) || server.count() != 0 {
+                problems.push(format!("{got:?}, {} request(s)", server.count()));
+            }
+        } else if let Err(e) = &got {
+            problems.push(format!("{e:?}"));
+        } else if only_body(&server)["query"] != case["query"] {
+            problems.push(format!("sent {}", only_body(&server)));
+        }
+        if !problems.is_empty() {
+            failures.push(format!("{}: {}", name(case), problems.join("; ")));
+        }
+    }
+    report("tool_search", failures);
+}
+
+#[tokio::test]
 async fn tool_error() {
     let fixture = fixture();
     let mut failures = Vec::new();

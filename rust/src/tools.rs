@@ -11,7 +11,7 @@ use crate::client::{Client, FetchOptions, RequestOptions};
 use crate::error::{codes, ApiError, Error, Result};
 use crate::json;
 use crate::models::{ContextOptions, FetchError, Page, DEFAULT_CONTEXT_MAX_CHARS};
-use crate::retry::is_retryable;
+use crate::retry::{is_retryable, never_retried};
 
 /// An OpenAI-compatible function tool. Serialize [`tools`] straight into a
 /// chat completion request that speaks that schema.
@@ -339,6 +339,68 @@ fn tool_filters(args: &Map<String, Value>) -> Result<Map<String, Value>> {
     Ok(payload)
 }
 
+/// Whitespace as JavaScript's `\s` matches it, which the API's URL check
+/// uses. Not `char::is_whitespace`: that also takes U+0085, so a query the
+/// API fetches could pass for a phrase.
+fn js_space(c: char) -> bool {
+    matches!(
+        c,
+        '\t' | '\n' | '\u{0B}' | '\u{0C}' | '\r' | ' ' | '\u{A0}' | '\u{1680}' | '\u{2000}'
+            ..='\u{200A}'
+                | '\u{2028}'
+                | '\u{2029}'
+                | '\u{202F}'
+                | '\u{205F}'
+                | '\u{3000}'
+                | '\u{FEFF}'
+    )
+}
+
+/// Strips `prefix` from the start of `s`, in any ASCII case.
+fn strip_prefix_ci<'a>(s: &'a str, prefix: &str) -> Option<&'a str> {
+    let head = s.get(..prefix.len())?;
+    head.eq_ignore_ascii_case(prefix)
+        .then(|| &s[prefix.len()..])
+}
+
+/// The URL the API would fetch for a `keenable_search` query, or `None` when
+/// it would search: a query that is a single URL is fetched unless
+/// `exclude_domains` is set. Wider than the API's own check, which parses the
+/// URL, so a query it would fetch is never missed.
+fn fetched_query_url(query: &str, filters: &Map<String, Value>) -> Option<String> {
+    if let Some(Value::Array(domains)) = filters.get("exclude_domains") {
+        if !domains.is_empty() {
+            return None;
+        }
+    }
+    let candidate = query.trim_matches(js_space);
+    if candidate.contains(js_space) || !candidate.contains('.') {
+        return None;
+    }
+    let candidate = strip_prefix_ci(candidate, "site:").unwrap_or(candidate);
+    let rest =
+        strip_prefix_ci(candidate, "https://").or_else(|| strip_prefix_ci(candidate, "http://"));
+    let has_scheme = rest.is_some();
+    let rest = rest.unwrap_or(candidate);
+    if !has_scheme {
+        let before_query = rest.split(['?', '#']).next().unwrap_or("");
+        if !before_query.contains(['/', '\\']) {
+            return None;
+        }
+    }
+    let host = rest.split(['/', '\\', '?', '#']).next().unwrap_or("");
+    let has_dot =
+        host.contains('.') || host.to_ascii_lowercase().contains("%2e") || !host.is_ascii();
+    if !has_dot {
+        return None;
+    }
+    Some(if has_scheme {
+        candidate.to_string()
+    } else {
+        format!("https://{candidate}")
+    })
+}
+
 /// The `urls` a model sent: 1 to 20 non-blank strings.
 fn tool_fetch_urls(args: &Map<String, Value>) -> Result<Vec<&str>> {
     const BAD: &str = "keenable_fetch needs 'urls': a list of 1 to 20 URLs.";
@@ -545,7 +607,10 @@ pub struct ToolCallOptions {
     /// The host's URL policy, asked about each URL a `keenable_fetch` call
     /// names before anything is sent. A URL it refuses is not fetched and
     /// comes back to the model as a failed block with code `url_not_allowed`.
-    /// `None` allows every URL.
+    /// It is also asked about a `keenable_search` query that is a single URL
+    /// (with no `exclude_domains`), which the API fetches instead of
+    /// searching; a refused one is an invalid-request error and nothing is
+    /// sent. `None` allows every URL.
     pub allow_url: Option<AllowUrl>,
 }
 
@@ -601,7 +666,9 @@ impl Client {
     /// anything is sent: a refused URL is not sent, keeps its number and
     /// renders as a failed block with code `url_not_allowed`. When every URL
     /// is refused, nothing is sent and the call returns
-    /// [`Error::InvalidRequest`].
+    /// [`Error::InvalidRequest`]. For `keenable_search`, a query that is a
+    /// single URL, which the API would fetch, is asked about the same way; a
+    /// refused one returns [`Error::InvalidRequest`] with nothing sent.
     pub async fn run_tool_call_with(
         &self,
         name: &str,
@@ -616,6 +683,15 @@ impl Client {
                     "keenable_search needs a 'query'. Pass a JSON object with a query string.",
                 )?;
                 let filters = tool_filters(&args)?;
+                if let Some(allow) = &opts.allow_url {
+                    if let Some(url) = fetched_query_url(query, &filters) {
+                        if !allow(&url) {
+                            return Err(Error::invalid(
+                                "keenable_search: the host's URL policy does not allow this URL; search with words instead",
+                            ));
+                        }
+                    }
+                }
                 let resp = self
                     .search_payload(query, None, filters, &opts.request)
                     .await?;
@@ -686,7 +762,11 @@ struct ToolError<'a> {
 /// The result is a compact JSON object with `error` (a stable code: the API's
 /// `code` or error type, `invalid_request`, `timeout`, `connection`, or
 /// `tool_error` for anything else) and `message`, then, when set, `status`,
-/// `retryable`, `retry_after_seconds`, `fix` and `request_id`.
+/// `retryable`, `retry_after_seconds`, `fix` and `request_id`. `retryable` is
+/// whether the client itself would retry: never for a `payment_*` code or a
+/// target error other than `target_timeout`. A 402 carries the SDK's own
+/// message and no `fix`, since the API's text links to billing or checkout
+/// pages.
 ///
 /// ```no_run
 /// # async fn run(client: keenable::Client, name: &str, arguments: &str) {
@@ -706,13 +786,20 @@ pub fn tool_error_result(error: &Error) -> String {
             .filter(|c| !c.is_empty())
             .or_else(|| Some(api.error_type.as_str()).filter(|t| !t.is_empty()))
             .unwrap_or(codes::API);
-        let message = [api.body.as_deref(), api.error.as_deref()]
-            .into_iter()
-            .flatten()
-            .map(str::trim)
-            .find(|m| !m.is_empty())
-            .unwrap_or(api.message())
-            .to_string();
+        // A 402's own text links to billing or checkout pages, which the SDK
+        // does not pass on: its message is the SDK's, and its fix is dropped.
+        let payment = status == 402;
+        let message = if payment {
+            api.message().to_string()
+        } else {
+            [api.body.as_deref(), api.error.as_deref()]
+                .into_iter()
+                .flatten()
+                .map(str::trim)
+                .find(|m| !m.is_empty())
+                .unwrap_or(api.message())
+                .to_string()
+        };
         let retry_after_seconds = api.retry_after.map(|d| {
             if d.subsec_nanos() == 0 {
                 Value::from(d.as_secs())
@@ -724,9 +811,9 @@ pub fn tool_error_result(error: &Error) -> String {
             error: code,
             message,
             status: Some(status),
-            retryable: Some(is_retryable(error)),
+            retryable: Some(is_retryable(error) && !never_retried(api)),
             retry_after_seconds,
-            fix: api.fix.as_deref().filter(|f| !f.is_empty()),
+            fix: api.fix.as_deref().filter(|f| !payment && !f.is_empty()),
             request_id: api.request_id.as_deref().filter(|r| !r.is_empty()),
         }
     } else {

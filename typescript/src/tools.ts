@@ -14,6 +14,7 @@ import {
   type FetchError,
   isRetryable,
   type Keenable,
+  neverRetried,
   type Page,
 } from "./client.js";
 import {
@@ -243,6 +244,30 @@ function fetchUrls(args: Record<string, unknown>): string[] {
   return urls as string[];
 }
 
+/** A dot in a host as the API reads it: `.`, `%2e`, or a non-ASCII character it may map to one. */
+const HOST_DOT = /\.|%2e|[^\x00-\x7f]/i;
+
+/**
+ * The URL the API would fetch for a search `query` instead of searching, or
+ * undefined when it searches. Wider than the API's own check, which parses the
+ * URL, so a query it would fetch is never missed. `\s` and `trim` match the
+ * whitespace the API's check uses.
+ */
+function urlQueryTarget(query: string, excludeDomains: unknown): string | undefined {
+  if (typeof excludeDomains === "string" ? excludeDomains !== "" : Array.isArray(excludeDomains) && excludeDomains.length > 0) {
+    return undefined;
+  }
+  let candidate = query.trim();
+  if (/\s/.test(candidate) || !candidate.includes(".")) return undefined;
+  if (/^site:/i.test(candidate)) candidate = candidate.slice("site:".length);
+  const scheme = /^https?:\/\//i.exec(candidate)?.[0];
+  const rest = scheme ? candidate.slice(scheme.length) : candidate;
+  if (!scheme && !/[/\\]/.test(rest.split(/[?#]/, 1)[0]!)) return undefined;
+  const host = rest.split(/[/\\?#]/, 1)[0]!;
+  if (!HOST_DOT.test(host)) return undefined;
+  return scheme ? candidate : `https://${candidate}`;
+}
+
 function pageError(e: FetchError): KeenableAPIError {
   const { message, error, status, ...details } = e;
   return new KeenableAPIError(message ?? error, status, message, { error, ...details });
@@ -325,6 +350,11 @@ export interface ToolCallOptions extends RequestOptions {
    * sent. Return `false` to refuse it: a refused URL is not fetched and comes
    * back to the model as a failed block with code `url_not_allowed`. Use it to
    * keep a model that has private data in context from sending it out in a URL.
+   *
+   * Also asked about a `keenable_search` query that is a single URL (with or
+   * without `https://`, and no `exclude_domains`), since Keenable fetches that
+   * page instead of searching. A refused one throws
+   * `KeenableInvalidRequestError` and sends nothing. Only `true` allows.
    */
   allowUrl?: (url: string) => boolean;
 }
@@ -345,7 +375,8 @@ export interface ToolCallOptions extends RequestOptions {
  *
  * `options` carries your transport settings, such as `signal`: abort it to stop
  * the call and any pending retry when your agent loop stops. `allowUrl` is the
- * host's URL policy for `keenable_fetch`.
+ * host's URL policy for `keenable_fetch`, and for a `keenable_search` query
+ * that is a URL.
  */
 export async function runToolCall(
   client: Keenable,
@@ -358,9 +389,18 @@ export async function runToolCall(
 
   if (name === "keenable_search") {
     const query = requireString(parsed.query, "keenable_search needs a 'query'");
+    const filters = toolFilterOptions(parsed);
+    if (allowUrl) {
+      const target = urlQueryTarget(query, filters.excludeDomains);
+      if (target !== undefined && allowUrl(target) !== true) {
+        throw new KeenableInvalidRequestError(
+          "keenable_search: the host's URL policy does not allow this URL; search with words instead",
+        );
+      }
+    }
     const response = await client.search(query, {
       ...requestOptions,
-      ...toolFilterOptions(parsed),
+      ...filters,
     });
     return response.toContext();
   }
@@ -391,11 +431,24 @@ export async function runToolCall(
   throw new KeenableInvalidRequestError(`unknown Keenable tool: ${JSON.stringify(name)}`);
 }
 
+/** The error's own message, without the `(code: …)` and `(request_id: …)` tail. */
+function withoutTail(error: KeenableAPIError): string {
+  let message = error.message;
+  for (const tail of [` (request_id: ${error.requestId})`, ` (code: ${error.code})`]) {
+    if (message.endsWith(tail)) message = message.slice(0, -tail.length);
+  }
+  return message;
+}
+
 /**
  * Render an error from `runToolCall` as the tool result to send back to the
  * model: a JSON object with `error` (a stable code), `message`, and, when set,
  * `status`, `retryable`, `retry_after_seconds`, `fix` and `request_id`. The
  * model can then retry, change its arguments or try another source.
+ * `retryable` is whether the client itself would retry: never for a
+ * `payment_*` code or a target error other than `target_timeout`. A 402 keeps
+ * the SDK's own message and no `fix`, as the API's text links to billing or
+ * checkout pages.
  *
  * ```ts
  * try {
@@ -409,11 +462,12 @@ export function toolErrorResult(error: unknown): string {
   const result: Record<string, unknown> = {};
   if (error instanceof KeenableAPIError) {
     result.error = error.code ?? error.type ?? "api_error";
-    result.message = error.body?.trim() || error.error || error.message;
+    const payment = error.statusCode === 402;
+    result.message = payment ? withoutTail(error) : error.body?.trim() || error.error || error.message;
     result.status = error.statusCode;
-    result.retryable = isRetryable(error);
+    result.retryable = isRetryable(error) && !neverRetried(error);
     if (error.retryAfterSeconds !== undefined) result.retry_after_seconds = error.retryAfterSeconds;
-    if (error.fix) result.fix = error.fix;
+    if (error.fix && !payment) result.fix = error.fix;
     if (error.requestId) result.request_id = error.requestId;
   } else if (error instanceof KeenableInvalidRequestError) {
     result.error = "invalid_request";
