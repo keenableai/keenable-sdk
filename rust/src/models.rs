@@ -34,6 +34,15 @@ pub struct SearchResult {
     /// 1, such as `srh_pawn-sip-vector-sad-agua-bower-low-kou.1`. `None` when
     /// the API sent none.
     pub id: Option<String>,
+    /// The page's preview image URL (its `og:image`). `None` when the API
+    /// sent none or a blank value.
+    pub image: Option<String>,
+    /// The page's favicon URL. `None` when the API sent none or a blank
+    /// value.
+    pub favicon: Option<String>,
+    /// Up to [`SearchOptions::max_images`](crate::SearchOptions::max_images)
+    /// images from the page. `None` when the API sent none or an empty list.
+    pub images: Option<Vec<PageImage>>,
     /// The unmodified JSON object, so new API fields stay reachable.
     #[serde(skip)]
     pub raw: Map<String, Value>,
@@ -70,7 +79,8 @@ pub struct SearchResponse {
     pub raw: Map<String, Value>,
 }
 
-/// Something in a search request to change, such as a deprecated parameter.
+/// Something in a request to change, such as a deprecated parameter, or a
+/// prompt that did not run in full on a fetched page.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[non_exhaustive]
 pub struct SearchWarning {
@@ -95,7 +105,13 @@ pub struct FetchResponse {
     /// such as `fch_pawn-sip-vector-sad-agua-bower-low-kou`. Not the same
     /// value as `request_id`. `None` when the API sent none.
     pub id: Option<String>,
-    /// The unmodified JSON body.
+    /// How the call went: `ok` (every URL was read), `partial` (some were) or
+    /// `failed` (none was, still an HTTP 200). Sent as given, so a value the
+    /// API adds later works. `None` when the API sent none.
+    pub status: Option<String>,
+    /// The unmodified JSON body: without the entries of URLs refused before
+    /// sending, and empty when a target error for every URL sent came back
+    /// as those URLs' entries.
     #[serde(skip)]
     pub raw: Map<String, Value>,
 }
@@ -216,10 +232,22 @@ pub struct Page {
     pub usage: Option<Usage>,
     /// Set when this URL failed; the other fields are then empty.
     pub error: Option<FetchError>,
-    /// This page's id: the fetch's id, a dot and the place of its URL in the
-    /// call from 1, such as `fch_pawn-sip-vector-sad-agua-bower-low-kou.2`. A
-    /// failed page has one too. `None` when the API sent none.
+    /// This page's id: the fetch's id, a dot and the place of its URL among
+    /// the URLs sent from 1, such as
+    /// `fch_pawn-sip-vector-sad-agua-bower-low-kou.2`. A failed page has one
+    /// too. A URL refused before sending has none, so in such a batch the
+    /// suffix can differ from the page's index in `results`: use this id,
+    /// never one built from an index. `None` when the API sent none.
     pub id: Option<String>,
+    /// `ok` on a page that was read; `invalid_url`, `no_content` or `failed`
+    /// when `error` is set. Sent as given. `None` when the API sent none.
+    pub status: Option<String>,
+    /// What to change when [`FetchOptions::prompt`](crate::FetchOptions::prompt)
+    /// did not run in full: `prompt_input_truncated` (the page was too long,
+    /// so the answer covers only its start) or `prompt_answer_truncated` (the
+    /// answer reached the length limit). `path` is `/content/prompt`. Empty
+    /// when the API sent none.
+    pub warnings: Vec<SearchWarning>,
     /// The unmodified JSON object.
     #[serde(skip)]
     pub raw: Map<String, Value>,
@@ -519,23 +547,15 @@ pub(crate) fn search_response_from_json(
                 published_at: timestamp(obj.get("published_at")),
                 acquired_at: timestamp(obj.get("acquired_at")),
                 id: non_blank(obj.get("id")),
+                image: non_blank(obj.get("image")),
+                favicon: non_blank(obj.get("favicon")),
+                images: result_images(obj.get("images")),
                 raw: obj.clone(),
             })
             .collect(),
         _ => Vec::new(),
     };
-    let warnings = match data.get("warnings") {
-        Some(Value::Array(items)) => items
-            .iter()
-            .filter_map(|item| item.as_object())
-            .map(|obj| SearchWarning {
-                code: as_string(obj.get("code")),
-                path: as_string(obj.get("path")),
-                message: as_string(obj.get("message")),
-            })
-            .collect(),
-        _ => Vec::new(),
-    };
+    let warnings = warnings_from_json(data.get("warnings"));
     SearchResponse {
         query: non_blank(data.get("query")).unwrap_or_else(|| query.to_string()),
         mode: non_blank(data.get("mode")),
@@ -546,6 +566,41 @@ pub(crate) fn search_response_from_json(
         usage: usage_from_json(data.get("usage")),
         raw: data,
     }
+}
+
+/// A `warnings` list, skipping entries that are not objects.
+fn warnings_from_json(v: Option<&Value>) -> Vec<SearchWarning> {
+    match v {
+        Some(Value::Array(items)) => items
+            .iter()
+            .filter_map(|item| item.as_object())
+            .map(|obj| SearchWarning {
+                code: as_string(obj.get("code")),
+                path: as_string(obj.get("path")),
+                message: as_string(obj.get("message")),
+            })
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// A search result's `images`: entries with a non-blank `url`, or `None`
+/// when there are none.
+fn result_images(v: Option<&Value>) -> Option<Vec<PageImage>> {
+    let Some(Value::Array(items)) = v else {
+        return None;
+    };
+    let images: Vec<PageImage> = items
+        .iter()
+        .filter_map(Value::as_object)
+        .filter_map(|obj| {
+            Some(PageImage {
+                url: non_blank(obj.get("url"))?,
+                alt: non_blank(obj.get("alt")),
+            })
+        })
+        .collect();
+    (!images.is_empty()).then_some(images)
 }
 
 /// Reads a usage object field by field, so one malformed field (such as a
@@ -592,6 +647,8 @@ pub(crate) fn page_from_json(data: Map<String, Value>, fallback_url: &str) -> Pa
             .and_then(Value::as_object)
             .map(fetch_error),
         id: non_blank(data.get("id")),
+        status: non_blank(data.get("status")),
+        warnings: warnings_from_json(data.get("warnings")),
         raw: data,
     }
 }
@@ -627,6 +684,9 @@ mod tests {
             published_at: None,
             acquired_at: None,
             id: None,
+            image: None,
+            favicon: None,
+            images: None,
             raw: Map::new(),
         }
     }
@@ -818,6 +878,27 @@ pub struct BillingPrice {
     /// `list` when `unit_price` is the list price, `contract` when the
     /// organization has its own. Only with an API key.
     pub source: Option<String>,
+    /// The price of one search for each combination of snippets and data
+    /// policy, on a search SKU whose price depends on them. Only with an API
+    /// key. Empty when the API sent none; an entry that is malformed is
+    /// skipped.
+    pub variants: Vec<BillingPriceVariant>,
+}
+
+/// One price of a search SKU for a combination of snippets and data policy.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[non_exhaustive]
+pub struct BillingPriceVariant {
+    /// Whether the search returns snippets.
+    pub snippets: bool,
+    /// The data policy the search runs under: `standard`, or `zdr` for zero
+    /// data retention. Sent as given.
+    pub data_policy: String,
+    /// The price of one search in this combination.
+    pub unit_price: Money,
+    /// `list` when `unit_price` is the public list price, `contract`
+    /// otherwise. Sent as given.
+    pub source: String,
 }
 
 /// What the organization can still spend.
@@ -963,6 +1044,16 @@ impl From<Value> for Money {
     }
 }
 
+/// A price variant, or `None` when a field is missing or the wrong type.
+fn price_variant(v: &Map<String, Value>) -> Option<BillingPriceVariant> {
+    Some(BillingPriceVariant {
+        snippets: v.get("snippets")?.as_bool()?,
+        data_policy: non_blank(v.get("data_policy"))?,
+        unit_price: optional_money(v.get("unit_price"))?,
+        source: non_blank(v.get("source"))?,
+    })
+}
+
 pub(crate) fn billing_from_json(
     data: Map<String, Value>,
     header_request_id: Option<String>,
@@ -975,6 +1066,10 @@ pub(crate) fn billing_from_json(
             unit_price: money(p.get("unit_price")),
             list_unit_price: optional_money(p.get("list_unit_price")),
             source: non_blank(p.get("source")),
+            variants: objects(p.get("variants"))
+                .into_iter()
+                .filter_map(price_variant)
+                .collect(),
         })
         .collect();
     let account = data.get("account").and_then(Value::as_object).map(|a| {

@@ -272,6 +272,7 @@ async def test_responses(kind: str, case: dict[str, Any], waits: list[float]) ->
         return
     assert outcome.error is None
     result = outcome.result
+    assert len(result.results) == len(want["results"])
     got = {
         "query": result.query,
         "mode": result.mode,
@@ -286,8 +287,9 @@ async def test_responses(kind: str, case: dict[str, Any], waits: list[float]) ->
                 "published_at": r.published_at,
                 "acquired_at": r.acquired_at,
                 "id": r.id,
+                **({"images": r.images} if "images" in want_result else {}),
             }
-            for r in result.results
+            for r, want_result in zip(result.results, want["results"])
         ],
         "warnings": [
             {"code": w.code, "path": w.path, "message": w.message}
@@ -362,6 +364,9 @@ async def test_billing(kind: str, case: dict[str, Any], waits: list[float]) -> N
     result = outcome.result
     got = dataclasses.asdict(result)
     del got["raw"], got["request_id"]
+    for price in got["prices"]:
+        if not price["variants"]:
+            del price["variants"]
     assert got == want["billing"]
     assert result.request_id == want["request_id"]
 
@@ -620,10 +625,63 @@ async def test_tool_call(kind: str, case: dict[str, Any], waits: list[float]) ->
         assert json.loads(seen[0].content) == case["sent"]
 
 
+@pytest.mark.parametrize("kind", CLIENTS)
+@pytest.mark.parametrize("case", cases("fetch_batch"))
+async def test_fetch_batch(kind: str, case: dict[str, Any], waits: list[float]) -> None:
+    server = case["server"]
+    replies = (
+        [(case["reply_status"], {}, json.dumps(server).encode("utf-8"))]
+        if server is not None
+        else [PAGE_OK]
+    )
+    options: dict[str, Any] = {"max_retries": 0}
+    if not case["key"]:
+        options["api_key"] = ""
+    outcome = await run(
+        kind, replies, waits, method="fetch", arg=case["urls"], options=options
+    )
+    want = case["expect"]
+    if case["sent"] is None:
+        assert outcome.requests == []
+    else:
+        assert len(outcome.requests) == 1
+        request = outcome.requests[0]
+        assert json.loads(request.content)["urls"] == case["sent"]
+        assert request.url.path.endswith("/public") == (not case["key"])
+        assert ("X-API-Key" in request.headers) == case["key"]
+    if want["error"] is not None:
+        expected = (
+            KeenableInvalidRequestError
+            if want["error"] == "invalid_request"
+            else KINDS[want["error"]]
+        )
+        assert isinstance(outcome.error, expected), outcome.error
+        return
+    assert outcome.error is None, outcome.error
+    result = outcome.result
+    assert result.status == want["status"]
+    assert len(result.results) == len(want["results"])
+    for page, entry in zip(result.results, want["results"]):
+        assert (page.url, page.status, page.id) == (
+            entry["url"],
+            entry["status"],
+            entry["id"],
+        )
+        if entry["error"] is None:
+            assert page.error is None
+            continue
+        assert page.error is not None
+        fields = {"status": page.error.status, "code": page.error.code}
+        fields |= {"type": page.error.type, "retryable": page.error.retryable}
+        for key, value in entry["error"].items():
+            assert fields[key] == value, (key, fields)
+
+
 def test_the_fixture_has_every_section() -> None:
     sections = set(FIXTURE) - {"_comment"}
     assert sections == {
         "fetch_url",
+        "fetch_batch",
         "base_url",
         "retry_after",
         "retry",

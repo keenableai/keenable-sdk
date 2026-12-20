@@ -189,6 +189,9 @@ pub struct MonitorListParams {
     pub limit: Option<u32>,
     /// The previous page's `next_cursor`.
     pub cursor: Option<String>,
+    /// Live Monitors v2 only: adds [`List::page_activity`] and, on the first
+    /// page, [`List::activity`]. Monitors v1 ignores it.
+    pub activity: bool,
 }
 
 /// Paging through runs or deliveries.
@@ -776,6 +779,12 @@ pub struct List<T> {
     pub has_more: bool,
     /// The cursor of the next page.
     pub next_cursor: Option<String>,
+    /// Live Monitors v2 list with `activity` set, first page only: the
+    /// organization's totals over the past seven days.
+    pub activity: Option<live::MonitorActivity>,
+    /// Live Monitors v2 list with `activity` set: counts for each monitor on
+    /// this page, keyed by its id. Empty otherwise.
+    pub page_activity: HashMap<String, live::MonitorPageActivity>,
     /// The API's id for this request.
     #[serde(skip)]
     pub request_id: Option<String>,
@@ -790,6 +799,8 @@ impl<T: std::fmt::Debug> std::fmt::Debug for List<T> {
             .field("data", &self.data)
             .field("has_more", &self.has_more)
             .field("next_cursor", &self.next_cursor)
+            .field("activity", &self.activity)
+            .field("page_activity", &self.page_activity)
             .field("request_id", &self.request_id)
             .finish_non_exhaustive()
     }
@@ -801,6 +812,8 @@ impl<T> Default for List<T> {
             data: Vec::new(),
             has_more: false,
             next_cursor: None,
+            activity: None,
+            page_activity: HashMap::new(),
             request_id: None,
             raw: Map::new(),
         }

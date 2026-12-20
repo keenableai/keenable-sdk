@@ -722,3 +722,28 @@ describe("transport guards the shared cases cannot reach", () => {
     expect(waits).toContain(2_147_483_647);
   });
 });
+
+describe("keyless_monthly_budget_exhausted", () => {
+  it("is raised at once, without sleeping, and tolerates a missing limit", async () => {
+    const outcome = await run([
+      res(
+        429,
+        {
+          type: "rate_limit_error",
+          code: "keyless_monthly_budget_exhausted",
+          message: "over budget",
+          retry_after_seconds: 345600,
+        },
+        { "Retry-After": "345600" },
+      ),
+    ]);
+    expect(waits).toEqual([]);
+    expect(outcome.requests).toHaveLength(1);
+    expect(outcome.error).toBeInstanceOf(KeenableRateLimitError);
+    const rate = outcome.error as KeenableRateLimitError;
+    expect(rate.code).toBe("keyless_monthly_budget_exhausted");
+    expect(rate.statusCode).toBe(429);
+    expect(rate.retryAfterSeconds).toBe(345600);
+    expect(rate.limit).toBeUndefined();
+  });
+});

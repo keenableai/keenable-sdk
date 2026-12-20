@@ -44,7 +44,7 @@ for (const result of results) {
 ```
 
 Results carry the page text in `snippet`. (`description` is deprecated: the
-API no longer fills it, so it is always `undefined`. Build prompts from
+API no longer sends it, so it is always `undefined`. Build prompts from
 `snippet`.)
 
 Filters are optional and combine freely:
@@ -65,6 +65,7 @@ const results = await keenable.search("post-training quantization results", {
 | `acquiredAfter` / `acquiredBefore` | Filter by when Keenable indexed the page |
 | `snippetMaxLength` | Cap the page text returned per result |
 | `maxResults` | How many results to return, 1 to 50 (default 10) |
+| `maxImages` | How many images to return per result, 0 to 25; each result's `images` is a list of `{ url, alt }`, and `image` and `favicon` are set when the page has them |
 | `queryTime` | Search the index as it stood at that moment (`YYYY-MM-DD`, ISO 8601, or `"7d"`); not a recency filter |
 | `objective` | Strongly encouraged: always fill this in. Write 2-3 natural sentences, with no field labels and no line breaks, that cover: the facts, figures, dates or names a useful page would state (only ones you actually know; never guess); task context the query does not state (who, where, when, eligibility, date window); which kinds of sources count or must be excluded; what is already established from earlier steps; and what is still unknown. Do not paste the conversation. At most 1,000 characters. Not sent when empty |
 | `mode` | Search mode: `"pro"` does deeper retrieval; `"realtime"` gives the fastest response, for latency-sensitive agent loops. Unset, the default, sends no mode, so your organization's default search mode applies: `"pro"` unless Keenable set another |
@@ -186,7 +187,18 @@ for (const page of response.results) {
 ```
 
 `fetch()` sends one `POST /v1/fetch`. `results[i]` is for `urls[i]`; a URL
-that failed has `error` set instead of throwing. `FetchOptions`, next to the
+that failed has `error` set instead of throwing. In a batch, a URL the SDK
+refuses locally (an internal host or private address, no `http(s)://` scheme)
+is not sent: it comes back in its position with `status: "invalid_url"`, no
+`id`, and `error` (code `private_url_not_allowed`, 403, for an internal host or
+private address, else `invalid_parameter`, 400), and `response.status` covers
+every entry. With a URL held back, a batch over the API's limit (20 URLs with a
+key, 10 without) throws before sending, and a `target_error` the API raises for
+every URL sent (such as a 403 `target_blocked`) comes back as each sent URL's
+entry instead of throwing. An empty string, a control
+character or surrounding space, or a non-string among the URLs throws
+`KeenableInvalidRequestError` and sends nothing, as does a batch where every URL
+is refused. `FetchOptions`, next to the
 per-request ones, are sent only when set (the API checks their values):
 
 | Option | What it does |
@@ -559,8 +571,11 @@ override the client's settings for that call. Results carry `requestId` (quote
 it when reporting a problem). A search or fetch response also has its own
 `id`, such as `srh_pawn-sip-vector-sad-agua-bower-low-kou` (`fch_` for a
 fetch), and each result or page has `id`, the response id, a dot and its
-position from 1 (`srh_pawn-sip-vector-sad-agua-bower-low-kou.1`); it is a
-different value from `requestId`. A search response's `warnings` lists what the
+position from 1 among what the API was sent
+(`srh_pawn-sip-vector-sad-agua-bower-low-kou.1`); it is a different value from
+`requestId`. A URL refused locally in a batch is not sent and has no `id`, so
+a page's suffix can differ from its index in `results`: use `page.id` rather
+than building one from the index. A search response's `warnings` lists what the
 request should change, such as a deprecated parameter it used; it is empty
 otherwise. Redirects are never followed, so the API key
 cannot leak to another host.

@@ -77,6 +77,12 @@ export const SEARCH_FILTERS: readonly Filter[] = [
     jsonType: "integer",
   },
   {
+    wire: "max_images",
+    option: "maxImages",
+    description: "Optional. How many images to return per result, 0 to 25.",
+    jsonType: "integer",
+  },
+  {
     wire: "query_time",
     option: "queryTime",
     description:

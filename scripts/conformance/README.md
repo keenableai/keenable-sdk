@@ -20,7 +20,7 @@ The rules the cases encode:
 
 ## fetch() targets (`fetch_url`)
 
-A refused URL raises the invalid-request error and sends nothing. In order:
+A refused URL raises the invalid-request error and sends nothing. In a batch of several URLs, rules 2 to 7 refuse one URL, not the call: see Batches (`fetch_batch`) below. Rule 1 still refuses the whole call. In order:
 
 1. The URL is a string with no control character (U+0000 to U+001F, U+007F) and
    no leading or trailing space.
@@ -58,6 +58,44 @@ A refused URL raises the invalid-request error and sends nothing. In order:
    The list is explicit in each SDK rather than taken from the standard
    library, whose idea of "private" differs by language and version.
 7. Any other hostname is allowed; the API's own guard is the backstop.
+
+## Batches (`fetch_batch`)
+
+Only URLs the rules above allow leave the process. In a `fetch()` of several
+URLs:
+
+- Rule 1 (not a string, empty, a control character, surrounding space) is a
+  mistake in the call, not in one URL: it raises the invalid-request error and
+  sends nothing. So does a batch where every URL is refused.
+- A URL refused by rules 2 to 7 is not sent. It comes back in its own position
+  as an entry with status `invalid_url`, no `id`, and an error built from the
+  backend catalog, `retryable` false: `private_url_not_allowed` (403,
+  `permission_error`) for rules 5 and 6, `invalid_parameter` (400,
+  `invalid_request_error`) for the others. The message is the SDK's own.
+- The rest are sent in order as one request. The API sees only those, so when
+  a URL was held back the SDK checks the caller's count against the API's
+  limit itself first: 20 URLs with a key, 10 without. A batch that is too long
+  raises the invalid-request error and sends nothing, as the API would have
+  refused it.
+- The answer must hold exactly one object per URL sent; anything else is the
+  API error, since its entries can't be matched to the URLs. Entries are never
+  compacted or matched by URL: a redirected page keeps its final URL.
+- The API answers a whole call with one error when every URL it was sent
+  failed the same way. When that error's `type` is `target_error` (a 403
+  `target_blocked`, say), it belongs to the sent URLs, not to the call: each
+  sent URL gets an entry with that error, status `no_content` for the codes
+  the API reads as no content (`page_not_found`, `target_blocked`,
+  `target_paywalled`, `target_wrong_page`, `content_not_extracted`,
+  `target_http_error`, `not_stored`), else `failed`, and no `id`. Any other
+  error (authentication, billing, a bad option) is raised as usual.
+- The call's `status` is recomputed over every entry: a page has failed when
+  its `error` is an object, or when its `status` is a string other than `ok`.
+  `ok` when none failed, `failed` when all did, else `partial`.
+- Server entries keep their own ids. A page id's suffix counts the URLs sent,
+  not the caller's list, so read a page's `id` rather than building one from
+  its index.
+- `raw` (where an SDK keeps the response body) is the body the API sent,
+  without the local entries.
 
 ## Base URLs (`base_url`)
 

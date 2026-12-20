@@ -381,7 +381,7 @@ class SearchResult:
     prompt: it carries the actual content, unlike ``description``."""
 
     description: str | None = None
-    """Deprecated: always empty, the API no longer fills it. Read ``snippet``.
+    """Deprecated: the API no longer sends it. Read ``snippet``.
     Kept for compatibility; see https://docs.keenable.ai/versioning."""
 
     published_at: str | None = None
@@ -402,6 +402,16 @@ class SearchResult:
     result's rank from 1, such as ``"srh_pawn-sip-vector-sad-agua-bower-low-kou.1"``.
     None when the API sent none."""
 
+    image: str | None = None
+    """The page's ``og:image`` URL. None when it has none."""
+
+    favicon: str | None = None
+    """The page's favicon URL. None when it has none."""
+
+    images: list[JSONObject] | None = None
+    """``{"url", "alt"}`` for each image, up to ``max_images``. None when the
+    API sent none."""
+
     @classmethod
     def _from_json(cls, data: JSONObject) -> SearchResult:
         return cls(
@@ -412,6 +422,9 @@ class SearchResult:
             published_at=_timestamp_or_none(data.get("published_at")),
             acquired_at=_timestamp_or_none(data.get("acquired_at")),
             raw=data,
+            image=_str_or_none(data.get("image")),
+            favicon=_str_or_none(data.get("favicon")),
+            images=_search_images(data.get("images")),
             id=_str_or_none(data.get("id")),
         )
 
@@ -634,6 +647,17 @@ def _dicts(value: object) -> list[JSONObject] | None:
     return [item for item in value if isinstance(item, dict)]
 
 
+def _search_images(value: object) -> list[JSONObject] | None:
+    if not isinstance(value, list):
+        return None
+    images: list[JSONObject] = [
+        {"url": url, "alt": _str_or_none(item.get("alt"))}
+        for item in value
+        if isinstance(item, dict) and (url := _str_or_none(item.get("url")))
+    ]
+    return images or None
+
+
 def _dict_or_none(value: object) -> JSONObject | None:
     return value if isinstance(value, dict) else None
 
@@ -706,9 +730,23 @@ class Page:
     """Set when this URL failed; the other fields are then empty."""
     id: str | None = None
     """This page's id: the fetch's :attr:`FetchResponse.id`, a dot and the
-    place of its URL in the call from 1, such as
-    ``"fch_pawn-sip-vector-sad-agua-bower-low-kou.2"``. A failed page has one
-    too. None when the API sent none."""
+    place of its URL among the URLs sent, from 1, such as
+    ``"fch_pawn-sip-vector-sad-agua-bower-low-kou.2"``. A page the API failed
+    has one too; a URL the SDK refused and did not send has none, and the
+    pages after it count from a lower number, so read this field rather than
+    building an id from a page's index. None when the API sent none."""
+
+    status: str | None = None
+    """``"ok"`` on a page; ``"invalid_url"``, ``"no_content"`` or ``"failed"``
+    on an entry with ``error``. The values are typed as sent, so ones the API
+    adds later come through. None on servers that predate it."""
+    warnings: list[SearchWarning] = field(default_factory=list)
+    """Why ``prompt`` did not run in full, such as
+    ``prompt_input_truncated`` or ``prompt_answer_truncated``. Empty when the
+    API sent none."""
+    acquired_at: str | None = None
+    """When Keenable captured the copy the content comes from, as ISO 8601
+    (UTC). None when the API did not say."""
 
     @classmethod
     def _from_json(cls, data: JSONObject, url: str) -> Page:
@@ -720,6 +758,7 @@ class Page:
             description=_str_or_none(data.get("description")),
             author=_str_or_none(data.get("author")),
             published_at=_timestamp_or_none(data.get("published_at")),
+            acquired_at=_timestamp_or_none(data.get("acquired_at")),
             raw=data,
             truncated=_bool_or_none(data.get("truncated")),
             total_chars=_count_or_none(data.get("total_chars")),
@@ -732,6 +771,10 @@ class Page:
             stale=_bool_or_none(data.get("stale")),
             usage=_usage(data.get("usage")),
             error=FetchError._from_json(error) if isinstance(error, dict) else None,
+            status=_str_or_none(data.get("status")),
+            warnings=[
+                SearchWarning._from_json(w) for w in _dicts(data.get("warnings")) or []
+            ],
             id=_str_or_none(data.get("id")),
         )
 
@@ -767,6 +810,9 @@ class FetchResponse:
     """This fetch's id: ``fch_`` and eight lowercase words joined by hyphens, such as
     ``"fch_pawn-sip-vector-sad-agua-bower-low-kou"``. Not the same value as
     :attr:`request_id`. None when the API sent none."""
+    status: str | None = None
+    """``"ok"`` (every URL ok), ``"partial"`` (some) or ``"failed"`` (none,
+    still HTTP 200). None on servers that predate it."""
 
     @classmethod
     def _from_json(
@@ -781,6 +827,7 @@ class FetchResponse:
             ],
             request_id=_str_or_none(data.get("request_id")) or request_id,
             id=_str_or_none(data.get("id")),
+            status=_str_or_none(data.get("status")),
         )
 
 
@@ -816,6 +863,45 @@ class Money:
 
 
 @dataclass
+class BillingPriceVariant:
+    """The price of a search SKU for one combination of snippets and data
+    policy."""
+
+    snippets: bool
+    """Whether the search returns snippets."""
+
+    data_policy: str
+    """``"standard"``, or ``"zdr"`` when zero data retention applies."""
+
+    unit_price: Money
+    """The price of one search in this combination."""
+
+    source: str
+    """``"list"`` when ``unit_price`` is the public list price, ``"contract"``
+    otherwise."""
+
+    @classmethod
+    def _from_json(cls, data: JSONObject) -> BillingPriceVariant | None:
+        snippets = data.get("snippets")
+        policy = _str_or_none(data.get("data_policy"))
+        source = _str_or_none(data.get("source"))
+        price = data.get("unit_price")
+        if (
+            not isinstance(snippets, bool)
+            or policy is None
+            or source is None
+            or not isinstance(price, dict)
+        ):
+            return None
+        return cls(
+            snippets=snippets,
+            data_policy=policy,
+            unit_price=Money._from_json(price),
+            source=source,
+        )
+
+
+@dataclass
 class BillingPrice:
     """The price of one SKU, from :meth:`Keenable.billing`."""
 
@@ -835,9 +921,15 @@ class BillingPrice:
     """``"list"`` when ``unit_price`` is the list price, ``"contract"`` when
     the organization has its own. Only with an API key."""
 
+    variants: list[BillingPriceVariant] = field(default_factory=list)
+    """One price for each combination of snippets and data policy, on a search
+    SKU whose price depends on them. Only with an API key; empty otherwise.
+    Entries that are not well-formed are skipped."""
+
     @classmethod
     def _from_json(cls, data: JSONObject) -> BillingPrice:
         list_price = data.get("list_unit_price")
+        raw_variants = data.get("variants")
         return cls(
             sku=_str_or_empty(data.get("sku")),
             unit=_str_or_empty(data.get("unit")),
@@ -846,6 +938,15 @@ class BillingPrice:
                 Money._from_json(list_price) if isinstance(list_price, dict) else None
             ),
             source=_str_or_none(data.get("source")),
+            variants=[
+                v
+                for v in (
+                    BillingPriceVariant._from_json(x)
+                    for x in (raw_variants if isinstance(raw_variants, list) else [])
+                    if isinstance(x, dict)
+                )
+                if v is not None
+            ],
         )
 
 

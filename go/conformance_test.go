@@ -97,6 +97,25 @@ type conformance struct {
 		Body     string            `json:"body"`
 		Expect   map[string]any    `json:"expect"`
 	} `json:"responses"`
+	FetchBatch []struct {
+		Name        string            `json:"name"`
+		URLs        []any             `json:"urls"`
+		Sent        *[]string         `json:"sent"`
+		Key         bool              `json:"key"`
+		ReplyStatus int               `json:"reply_status"`
+		Server      json.RawMessage   `json:"server"`
+		Skip        map[string]string `json:"skip"`
+		Expect      struct {
+			Error   *string `json:"error"`
+			Status  *string `json:"status"`
+			Results []struct {
+				URL    string          `json:"url"`
+				Status *string         `json:"status"`
+				ID     *string         `json:"id"`
+				Error  *map[string]any `json:"error"`
+			} `json:"results"`
+		} `json:"expect"`
+	} `json:"fetch_batch"`
 	FetchIDs []struct {
 		Name    string            `json:"name"`
 		URLs    []string          `json:"urls"`
@@ -536,6 +555,19 @@ func TestConformanceResponses(t *testing.T) {
 					r.ID != deref(optional(w["id"])) {
 					t.Fatalf("result %d: got %+v, want %v", i, r, w)
 				}
+				if wantImages, named := w["images"]; named {
+					var got any
+					if r.Images != nil {
+						list := []any{}
+						for _, img := range r.Images {
+							list = append(list, map[string]any{"url": img.URL, "alt": anyString(img.Alt)})
+						}
+						got = list
+					}
+					if !reflect.DeepEqual(got, wantImages) {
+						t.Fatalf("result %d images: got %#v, want %#v", i, got, wantImages)
+					}
+				}
 			}
 			warnings := want["warnings"].([]any)
 			if len(resp.Warnings) != len(warnings) {
@@ -550,6 +582,121 @@ func TestConformanceResponses(t *testing.T) {
 			}
 			if gotUsage, wantUsage := usageJSON(resp.Usage), want["usage"]; !reflect.DeepEqual(gotUsage, wantUsage) {
 				t.Fatalf("usage: got %#v, want %#v", gotUsage, wantUsage)
+			}
+		})
+	}
+}
+
+func anyString(s *string) any {
+	if s == nil {
+		return nil
+	}
+	return *s
+}
+
+func TestConformanceFetchBatch(t *testing.T) {
+	for _, tc := range loadConformance(t).FetchBatch {
+		t.Run(tc.Name, func(t *testing.T) {
+			skipKnown(t, tc.Name)
+			if why, ok := tc.Skip["go"]; ok {
+				t.Skip(why)
+			}
+			urls := make([]string, len(tc.URLs))
+			for i, u := range tc.URLs {
+				s, ok := u.(string)
+				if !ok {
+					t.Fatalf("url %d is %T", i, u)
+				}
+				urls[i] = s
+			}
+			body := "{}"
+			if len(tc.Server) > 0 && string(tc.Server) != "null" {
+				body = string(tc.Server)
+			}
+			var c *keenable.Client
+			var seen *[]captured
+			if tc.Key {
+				key := "k"
+				c, seen = start(t, raw(tc.ReplyStatus, body), &keenable.Options{APIKey: &key})
+			} else {
+				c, seen = startKeyless(t, raw(tc.ReplyStatus, body), nil)
+			}
+			resp, err := c.Fetch(context.Background(), urls)
+			if tc.Sent == nil {
+				if len(*seen) != 0 {
+					t.Fatalf("%d requests were sent", len(*seen))
+				}
+			} else {
+				if len(*seen) != 1 {
+					t.Fatalf("requests=%d", len(*seen))
+				}
+				if want := map[bool]string{true: "/v1/fetch", false: "/v1/fetch/public"}[tc.Key]; (*seen)[0].Path != want {
+					t.Fatalf("path %s, want %s", (*seen)[0].Path, want)
+				}
+				var sent struct {
+					URLs []string `json:"urls"`
+				}
+				if jerr := json.Unmarshal((*seen)[0].Body, &sent); jerr != nil {
+					t.Fatal(jerr)
+				}
+				if !reflect.DeepEqual(sent.URLs, *tc.Sent) {
+					t.Fatalf("sent %v, want %v", sent.URLs, *tc.Sent)
+				}
+			}
+			if tc.Expect.Error != nil {
+				if *tc.Expect.Error == "invalid_request" {
+					if !isInvalid(err) {
+						t.Fatalf("want invalid_request, got %v", err)
+					}
+					return
+				}
+				kind := *tc.Expect.Error
+				if kind == "api" {
+					kind = ""
+				}
+				assertKind(t, err, kind)
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if resp.Status != deref(tc.Expect.Status) || len(resp.Results) != len(tc.Expect.Results) {
+				t.Fatalf("status %q with %d results, want %q with %d", resp.Status, len(resp.Results), deref(tc.Expect.Status), len(tc.Expect.Results))
+			}
+			for i, want := range tc.Expect.Results {
+				page := resp.Results[i]
+				if page.URL != want.URL || page.Status != deref(want.Status) || page.ID != deref(want.ID) {
+					t.Fatalf("result %d: got [%s %q %q], want [%s %v %v]", i, page.URL, page.Status, page.ID, want.URL, want.Status, want.ID)
+				}
+				if want.Error == nil {
+					if page.Error != nil {
+						t.Fatalf("result %d: unexpected error %+v", i, page.Error)
+					}
+					continue
+				}
+				if page.Error == nil {
+					t.Fatalf("result %d: no error, want %v", i, *want.Error)
+				}
+				for k, v := range *want.Error {
+					var got any
+					switch k {
+					case "status":
+						got = float64(page.Error.Status)
+					case "code":
+						got = page.Error.Code
+					case "type":
+						got = page.Error.Type
+					case "retryable":
+						if page.Error.Retryable != nil {
+							got = *page.Error.Retryable
+						}
+					default:
+						t.Fatalf("unknown error key %s", k)
+					}
+					if got != v {
+						t.Fatalf("result %d: error %s = %v, want %v", i, k, got, v)
+					}
+				}
 			}
 		})
 	}
@@ -909,6 +1056,9 @@ func TestConformanceSearchBody(t *testing.T) {
 					opts.MaxResults = int(v.(float64))
 				case "disable_cards":
 					opts.DisableCards = v.(bool)
+				case "max_images":
+					n := int(v.(float64))
+					opts.MaxImages = &n
 				case "moderation":
 					opts.Moderation = str
 				default:
