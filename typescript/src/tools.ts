@@ -202,9 +202,9 @@ function parseArguments(args: unknown): Record<string, unknown> {
   return parsed as Record<string, unknown>;
 }
 
-function requireString(value: unknown, message: string): string {
+function requireString(value: unknown, message: string, param: string): string {
   const text = nonEmpty(value);
-  if (text === undefined) throw new KeenableInvalidRequestError(message);
+  if (text === undefined) throw new KeenableInvalidRequestError(message, { param });
   return text;
 }
 
@@ -216,7 +216,7 @@ function toolValue(filter: Filter, value: unknown): unknown {
   }
   if (filter.enum && value !== null && value !== undefined && typeof value !== "string") {
     const choices = filter.enum.map((v) => `"${v}"`).join(" or ");
-    throw new KeenableInvalidRequestError(`${filter.wire} must be ${choices}. Pass a JSON string, or leave it out.`);
+    throw new KeenableInvalidRequestError(`${filter.wire} must be ${choices}. Pass a JSON string, or leave it out.`, { param: filter.wire });
   }
   if (filter.jsonType !== "array") return nonEmpty(value);
   return value === "" || value === null ? undefined : value;
@@ -247,7 +247,7 @@ function fetchUrls(args: Record<string, unknown>): string[] {
     urls.length === 0 ||
     !urls.every((url) => nonEmpty(url) !== undefined)
   ) {
-    throw new KeenableInvalidRequestError("keenable_fetch needs 'urls': a list of 1 to 20 URLs");
+    throw new KeenableInvalidRequestError("keenable_fetch needs 'urls': a list of 1 to 20 URLs", { param: "urls" });
   }
   // A copy, taken once: the policy, the request and the numbering all read
   // it, so a caller changing its list while the call is out changes nothing.
@@ -394,6 +394,22 @@ function sentSlots(response: FetchResponse, sent: number): (Page | undefined)[] 
     .map((entry) => (isObject(entry) ? response.results[next++] : undefined));
 }
 
+/** Run `fn`; a refused target is in the tool's `urls`, not fetch()'s `url`. */
+function urlsParam<T>(fn: () => T): T {
+  const rename = (error: unknown): never => {
+    if (error instanceof KeenableInvalidRequestError && error.param === "url") {
+      throw new KeenableInvalidRequestError(error.message, { param: "urls" });
+    }
+    throw error;
+  };
+  try {
+    const result = fn();
+    return (result instanceof Promise ? result.catch(rename) : result) as T;
+  } catch (error) {
+    return rename(error);
+  }
+}
+
 /** Options for `runToolCall`: transport settings, and the host's URL policy. */
 export interface ToolCallOptions extends RequestOptions {
   /**
@@ -452,7 +468,7 @@ export async function runToolCall(
   const parsed = parseArguments(args);
 
   if (name === "keenable_search") {
-    const query = requireString(parsed.query, "keenable_search needs a 'query'");
+    const query = requireString(parsed.query, "keenable_search needs a 'query'", "query");
     const filters = toolFilterOptions(parsed);
     // Converted once, so the policy decision and the request see the same list.
     if (filters.excludeDomains !== undefined) {
@@ -469,12 +485,14 @@ export async function runToolCall(
         } catch {
           throw new KeenableInvalidRequestError(
             "keenable_search: this URL query is not one the SDK would fetch; search with words instead",
+            { param: "query" },
           );
         }
       }
       if (target !== undefined && allowUrl(target) !== true) {
         throw new KeenableInvalidRequestError(
           "keenable_search: the host's URL policy does not allow this URL; search with words instead",
+          { param: "query" },
         );
       }
     }
@@ -496,11 +514,12 @@ export async function runToolCall(
       // Check the whole list as fetch() would before the policy: a refused
       // entry must not hide a malformed URL, and the API only counts the URLs
       // it is sent.
-      urls.forEach((url) => checkFetchString(url));
+      urls.forEach((url) => urlsParam(() => checkFetchString(url)));
       const limit = client.keyless ? FETCH_KEYLESS_MAX_URLS : FETCH_MAX_URLS;
       if (urls.length > limit) {
         throw new KeenableInvalidRequestError(
           `fetch() takes at most ${limit} URLs ${client.keyless ? "without" : "with"} an API key, got ${urls.length}`,
+          { param: "urls" },
         );
       }
     }
@@ -509,12 +528,15 @@ export async function runToolCall(
     if (send.length === 0) {
       throw new KeenableInvalidRequestError(
         "keenable_fetch: the host's URL policy does not allow any of these URLs",
+        { param: "urls" },
       );
     }
-    const response = await client.fetch(send, {
-      ...requestOptions,
-      ...fetchOptions,
-    } as FetchOptions);
+    const response = await urlsParam(() =>
+      client.fetch(send, {
+        ...requestOptions,
+        ...fetchOptions,
+      } as FetchOptions),
+    );
     const served = sentSlots(response, send.length);
     let next = 0;
     const pages = urls.map((_, i) => (allowed[i] ? served[next++] : REFUSED_URL));

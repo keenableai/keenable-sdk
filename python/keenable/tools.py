@@ -357,9 +357,14 @@ def _fetch_urls(args: dict[str, Any]) -> list[str]:
         or not all(isinstance(u, str) and u.strip() for u in urls)
     ):
         raise KeenableInvalidRequestError(
-            "keenable_fetch needs 'urls': a list of 1 to 20 URLs"
+            "keenable_fetch needs 'urls': a list of 1 to 20 URLs", param="urls"
         )
     return urls
+
+
+def _urls_error(exc: KeenableInvalidRequestError) -> KeenableInvalidRequestError:
+    """A refused target is in the tool's ``urls``, not fetch()'s ``url``."""
+    return KeenableInvalidRequestError(str(exc), param="urls")
 
 
 def _parse_arguments(arguments: str | dict[str, Any]) -> dict[str, Any]:
@@ -445,17 +450,17 @@ def _check_url_query(url: str) -> None:
     # the policy could read another host than the API: refuse it outright.
     host = re.split(r"[/\\?#]", url.split("://", 1)[-1], maxsplit=1)[0]
     if "%" in host:
-        raise KeenableInvalidRequestError(message)
+        raise KeenableInvalidRequestError(message, param="query")
     try:
         _reject_private_fetch_target(url)
     except KeenableInvalidRequestError as exc:
-        raise KeenableInvalidRequestError(message) from exc
+        raise KeenableInvalidRequestError(message, param="query") from exc
 
 
-def _require_str(value: Any, message: str) -> str:
+def _require_str(value: Any, message: str, param: str) -> str:
     """Read a required string argument the model was supposed to supply."""
     if not isinstance(value, str) or not value.strip():
-        raise KeenableInvalidRequestError(message)
+        raise KeenableInvalidRequestError(message, param=param)
     return value
 
 
@@ -474,7 +479,9 @@ def _plan(
     args = _parse_arguments(arguments)
 
     if name == "keenable_search":
-        query = _require_str(args.get("query"), "keenable_search needs a 'query'")
+        query = _require_str(
+            args.get("query"), "keenable_search needs a 'query'", "query"
+        )
         filters = tool_filter_kwargs(args)
         if "exclude_domains" in filters:
             # Converted once, so the policy decision and the request see the
@@ -489,7 +496,8 @@ def _plan(
                 if allow_url(url) is not True:
                     raise KeenableInvalidRequestError(
                         "keenable_search: the host's URL policy does not allow "
-                        "this URL; search with words instead"
+                        "this URL; search with words instead",
+                        param="query",
                     )
         return _Call(
             "search",
@@ -519,7 +527,9 @@ def _plan(
         send = [url for url, ok in zip(urls, allowed) if ok]
         if not send:
             raise KeenableInvalidRequestError(
-                "keenable_fetch: the host's URL policy does not allow any of these URLs"
+                "keenable_fetch: the host's URL policy does not allow any of "
+                "these URLs",
+                param="urls",
             )
         return _Call(
             "fetch",
@@ -596,14 +606,20 @@ def run_tool_call(
         is raised. Hand a raised error back to the model with
         :func:`tool_error_result`.
     """
-    call = _plan(
-        name,
-        arguments,
-        allow_url,
-        client.keyless,
-        _transport(timeout, max_retries, extra_headers),
-    )
-    return call.render(getattr(client, call.method)(*call.args, **call.kwargs))
+    try:
+        call = _plan(
+            name,
+            arguments,
+            allow_url,
+            client.keyless,
+            _transport(timeout, max_retries, extra_headers),
+        )
+        result = getattr(client, call.method)(*call.args, **call.kwargs)
+    except KeenableInvalidRequestError as exc:
+        if exc.param != "url":
+            raise
+        raise _urls_error(exc) from exc
+    return call.render(result)
 
 
 async def arun_tool_call(
@@ -617,14 +633,20 @@ async def arun_tool_call(
     extra_headers: Mapping[str, str] | None = None,
 ) -> str:
     """Async counterpart of :func:`run_tool_call`."""
-    call = _plan(
-        name,
-        arguments,
-        allow_url,
-        client.keyless,
-        _transport(timeout, max_retries, extra_headers),
-    )
-    return call.render(await getattr(client, call.method)(*call.args, **call.kwargs))
+    try:
+        call = _plan(
+            name,
+            arguments,
+            allow_url,
+            client.keyless,
+            _transport(timeout, max_retries, extra_headers),
+        )
+        result = await getattr(client, call.method)(*call.args, **call.kwargs)
+    except KeenableInvalidRequestError as exc:
+        if exc.param != "url":
+            raise
+        raise _urls_error(exc) from exc
+    return call.render(result)
 
 
 def tool_error_result(error: BaseException) -> str:

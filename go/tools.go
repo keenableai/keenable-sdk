@@ -208,7 +208,7 @@ func RunToolCallWith(ctx context.Context, client *Client, name string, arguments
 	}
 	switch name {
 	case "keenable_search":
-		query, err := requireString(args["query"], "keenable_search needs a 'query'. Pass a JSON object with a query string.")
+		query, err := requireString(args["query"], "keenable_search needs a 'query'. Pass a JSON object with a query string.", "query")
 		if err != nil {
 			return "", err
 		}
@@ -222,10 +222,10 @@ func RunToolCallWith(ctx context.Context, client *Client, name string, arguments
 				// The fetch() target check first, so the policy and the API
 				// read the same host: it refuses a host URL parsers disagree on.
 				if strings.Contains(urlHost(u), "%") || checkFetchTarget(u) != nil {
-					return "", &InvalidRequestError{msg: "keenable_search: this URL query is not one the SDK would fetch; search with words instead"}
+					return "", &InvalidRequestError{msg: "keenable_search: this URL query is not one the SDK would fetch; search with words instead", Param: "query"}
 				}
 				if !opts.AllowURL(u) {
-					return "", &InvalidRequestError{msg: "keenable_search: the host's URL policy does not allow this URL; search with words instead"}
+					return "", &InvalidRequestError{msg: "keenable_search: the host's URL policy does not allow this URL; search with words instead", Param: "query"}
 				}
 			}
 		}
@@ -251,7 +251,12 @@ func RunToolCallWith(ctx context.Context, client *Client, name string, arguments
 			// not hide a malformed URL, and the API counts only what is sent.
 			for _, u := range urls {
 				if malformedFetchURL(u) {
-					return "", rejectPrivateFetchTarget(u)
+					err := rejectPrivateFetchTarget(u)
+					var inv *InvalidRequestError
+					if errors.As(err, &inv) {
+						return "", &InvalidRequestError{msg: inv.msg, Param: "urls"}
+					}
+					return "", err
 				}
 			}
 			if err := client.checkFetchCount(len(urls)); err != nil {
@@ -266,10 +271,15 @@ func RunToolCallWith(ctx context.Context, client *Client, name string, arguments
 			send = append(send, u)
 		}
 		if len(send) == 0 {
-			return "", &InvalidRequestError{msg: "keenable_fetch: the host's URL policy does not allow any of these URLs."}
+			return "", &InvalidRequestError{msg: "keenable_fetch: the host's URL policy does not allow any of these URLs.", Param: "urls"}
 		}
 		resp, err := client.FetchWithOptions(ctx, send, fetchOpts)
 		if err != nil {
+			// A refused target is in the tool's urls, not fetch's url.
+			var inv *InvalidRequestError
+			if errors.As(err, &inv) && inv.Param == "url" {
+				return "", &InvalidRequestError{msg: inv.msg, Param: "urls"}
+			}
 			return "", err
 		}
 		served := sentPages(resp, len(send))
@@ -330,10 +340,10 @@ func decodeToolArgs(raw []byte) (map[string]any, error) {
 	return obj, nil
 }
 
-func requireString(v any, message string) (string, error) {
+func requireString(v any, message, param string) (string, error) {
 	s, ok := v.(string)
 	if !ok || strings.TrimSpace(s) == "" {
-		return "", &InvalidRequestError{msg: message}
+		return "", &InvalidRequestError{msg: message, Param: param}
 	}
 	return s, nil
 }
@@ -341,7 +351,7 @@ func requireString(v any, message string) (string, error) {
 // toolFetchURLs reads urls: 1 to 20 non-blank strings.
 func toolFetchURLs(args map[string]any) ([]string, error) {
 	raw := args["urls"]
-	bad := &InvalidRequestError{msg: "keenable_fetch needs 'urls': a list of 1 to 20 URLs."}
+	bad := &InvalidRequestError{msg: "keenable_fetch needs 'urls': a list of 1 to 20 URLs.", Param: "urls"}
 	switch v := raw.(type) {
 	case string:
 		raw = []any{v}
@@ -358,9 +368,9 @@ func toolFetchURLs(args map[string]any) ([]string, error) {
 	}
 	urls := make([]string, len(list))
 	for i, v := range list {
-		s, err := requireString(v, bad.msg)
+		s, err := requireString(v, bad.msg, "urls")
 		if err != nil {
-			return nil, err
+			return nil, bad
 		}
 		urls[i] = s
 	}
@@ -372,21 +382,21 @@ func toolFetchOptions(args map[string]any) (*FetchOptions, error) {
 	opts := &FetchOptions{}
 	if v, ok := toolNumber(args["max_chars"]); ok {
 		if v < 1 || v != float64(int(v)) {
-			return nil, &InvalidRequestError{msg: fmt.Sprintf("max_chars must be a positive integer, got %v.", v)}
+			return nil, &InvalidRequestError{msg: fmt.Sprintf("max_chars must be a positive integer, got %v.", v), Param: "max_chars"}
 		}
 		opts.MaxChars = int(v)
 	} else if !toolUnset(args["max_chars"]) {
-		return nil, &InvalidRequestError{msg: "max_chars must be a positive integer. Pass a JSON number."}
+		return nil, &InvalidRequestError{msg: "max_chars must be a positive integer. Pass a JSON number.", Param: "max_chars"}
 	}
 	if s, ok := args["prompt"].(string); ok {
 		opts.Prompt = s
 	} else if !toolUnset(args["prompt"]) {
-		return nil, &InvalidRequestError{msg: "prompt must be a string."}
+		return nil, &InvalidRequestError{msg: "prompt must be a string.", Param: "prompt"}
 	}
 	if v, ok := toolNumber(args["max_age_hours"]); ok {
 		opts.MaxAgeHours = &v
 	} else if !toolUnset(args["max_age_hours"]) {
-		return nil, &InvalidRequestError{msg: "max_age_hours must be a number of hours. Pass a JSON number."}
+		return nil, &InvalidRequestError{msg: "max_age_hours must be a number of hours. Pass a JSON number.", Param: "max_age_hours"}
 	}
 	return opts, nil
 }
@@ -473,7 +483,8 @@ func sentPages(resp *FetchResponse, n int) []*Page {
 func pageError(e *FetchError, requestID string) *APIError {
 	api := &APIError{
 		StatusCode: e.Status, Body: e.Message, APICode: e.Code, Type: e.Type, Title: e.Error,
-		Fix: e.Fix, Retryable: e.Retryable, RequestID: requestID, msg: cmp.Or(e.Message, e.Error),
+		Fix: e.Fix, Retryable: e.Retryable, RequestID: requestID, DocsURL: docsURLFor("", e.Code),
+		msg: cmp.Or(e.Message, e.Error),
 	}
 	if api.Type == "" {
 		api.Type = deriveType(e.Status, e.Code)

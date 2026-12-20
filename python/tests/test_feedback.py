@@ -135,6 +135,22 @@ def test_feedback_refuses_bad_arguments_before_sending(
     assert seen == []
 
 
+def test_feedback_refusals_name_the_argument() -> None:
+    client, seen = _client(_accepted, api_key="k")
+    target = {"type": "search", "id": SEARCH_ID}
+    with pytest.raises(KeenableInvalidRequestError) as no_target:
+        client.feedback("search", "negative")  # type: ignore[arg-type]
+    assert no_target.value.code == "invalid_request"
+    assert no_target.value.param == "target"
+    with pytest.raises(KeenableInvalidRequestError) as no_list:
+        client.feedback(target, "negative", results="1:-")  # type: ignore[arg-type]
+    assert no_list.value.param == "results"
+    with pytest.raises(KeenableInvalidRequestError) as no_label:
+        client.feedback(target, "negative", results=["1:-"])  # type: ignore[list-item]
+    assert no_label.value.param == "results"
+    assert seen == []
+
+
 def test_feedback_takes_any_sequence_of_results() -> None:
     client, seen = _client(_accepted, api_key="k")
     label: FeedbackResultLabel = {"id": f"{SEARCH_ID}.1", "rating": "negative"}
