@@ -564,13 +564,15 @@ enum Fetched {
 }
 
 /// One page or none for each URL sent, by its position in the API's
-/// `results`. fetch() leaves out an entry that is not an object, so when
-/// pages are missing they are matched to the raw list's objects, and a later
-/// page never moves into an earlier URL's slot.
+/// `results`. fetch() leaves out an entry that is not an object, so when the
+/// raw list holds one, pages are matched to the raw list's objects, and a
+/// later page never moves into an earlier URL's slot.
 fn sent_slots(pages: Vec<Page>, raw: &Map<String, Value>, sent: usize) -> Vec<Option<Page>> {
     let mut pages = pages.into_iter();
     match raw.get("results") {
-        Some(Value::Array(items)) if pages.len() < sent => (0..sent)
+        // Only the API's own list can hold an entry that is not an object, so
+        // the page count alone can't tell: an extra entry would hide a missing one.
+        Some(Value::Array(items)) if items.iter().any(|item| !item.is_object()) => (0..sent)
             .map(|i| {
                 items
                     .get(i)

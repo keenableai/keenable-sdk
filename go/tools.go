@@ -429,18 +429,29 @@ func failedBlock(n int, url, message string, status int, code string, retryable 
 }
 
 // sentPages is the page for each of the n URLs sent, nil where the API sent
-// no object. Fetch drops entries that are not objects, so when it returned
-// fewer pages than URLs, the positions come from the raw results list: a
-// missing entry never moves a later page into its slot.
+// no object. Fetch drops entries that are not objects, so when the raw results
+// list holds one, the positions come from that list: a missing entry never
+// moves a later page into its slot.
 func sentPages(resp *FetchResponse, n int) []*Page {
 	pages := make([]*Page, n)
-	if len(resp.Results) == n {
+	entries, _ := resp.Raw["results"].([]any)
+	// Only the API's own list can hold an entry that is not an object, so the
+	// page count alone can't tell: an extra entry would hide a missing one.
+	compacted := false
+	for _, entry := range entries {
+		if _, ok := entry.(map[string]any); !ok {
+			compacted = true
+			break
+		}
+	}
+	if !compacted {
 		for i := range pages {
-			pages[i] = &resp.Results[i]
+			if i < len(resp.Results) {
+				pages[i] = &resp.Results[i]
+			}
 		}
 		return pages
 	}
-	entries, _ := resp.Raw["results"].([]any)
 	next := 0
 	for i, entry := range entries {
 		if i >= n || next >= len(resp.Results) {

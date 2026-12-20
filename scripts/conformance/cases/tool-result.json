@@ -140,6 +140,28 @@
       ]
     },
     {
+      "name": "a missing entry is found even when an extra entry makes the count match",
+      "urls": [
+        "https://e.com/x",
+        "https://example.com/"
+      ],
+      "results": [
+        null,
+        "page",
+        {
+          "url": "https://extra.example/",
+          "content": "extra"
+        }
+      ],
+      "sent": [
+        "https://e.com/x",
+        "https://example.com/"
+      ],
+      "blocks": [
+        "[1] https://e.com/x - failed: the Keenable API returned no result for the URL"
+      ]
+    },
+    {
       "name": "every URL refused sends nothing",
       "urls": [
         "https://e.com/x"

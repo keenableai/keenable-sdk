@@ -378,20 +378,20 @@ function pagesContext(
 
 /**
  * One slot per URL sent, by its position in the API's `results` list.
- * `fetch()` leaves out entries that are not objects, so when pages are
- * missing they are matched back through the raw list: a `null` entry leaves
+ * `fetch()` leaves out entries that are not objects, so when the raw list
+ * holds one, pages are matched back through it: a `null` entry leaves
  * its URL without a page instead of moving a later page into its slot.
  */
 function sentSlots(response: FetchResponse, sent: number): (Page | undefined)[] {
-  if (response.results.length === sent) return response.results;
   const entries = response.raw?.results;
-  if (!Array.isArray(entries)) return response.results;
+  const isObject = (entry: unknown) => entry !== null && typeof entry === "object" && !Array.isArray(entry);
+  // Only the API's own list can hold an entry that is not an object, so the
+  // page count alone can't tell: an extra entry would hide a missing one.
+  if (!Array.isArray(entries) || entries.every(isObject)) return response.results;
   let next = 0;
   return entries
     .slice(0, sent)
-    .map((entry) =>
-      entry !== null && typeof entry === "object" && !Array.isArray(entry) ? response.results[next++] : undefined,
-    );
+    .map((entry) => (isObject(entry) ? response.results[next++] : undefined));
 }
 
 /** Options for `runToolCall`: transport settings, and the host's URL policy. */
