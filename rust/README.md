@@ -196,9 +196,12 @@ A search or fetch response has its own `id`, such as
 `srh_pawn-sip-vector-sad-agua-bower-low-kou` (`fch_` for a fetch), a different
 value from `request_id`. Each search result and page has `id`, that id, a dot
 and its position from 1 (`srh_pawn-sip-vector-sad-agua-bower-low-kou.1`); a
-failed page has one too.
+failed page has one too. A page's position counts the URLs sent to the API, so
+in a batch with a URL refused here it can differ from its index in `results`,
+and a refused URL has no id: rate a page with its own `id`, never one built
+from its index.
 
-With one URL, an internal host or private address is refused before a request is sent. In a batch, such a URL is not sent: it comes back in its position as a failed entry (`status` `invalid_url`, no `id`) while the rest are read, and the call's `status` is recomputed over every entry. The call fails locally, sending nothing, when every URL is refused or a URL is empty, has a control character or has a leading or trailing space. The refused ranges are:
+With one URL, an internal host or private address is refused before a request is sent. In a batch, such a URL is not sent: it comes back in its position as a failed entry (`status` `invalid_url`, no `id`) with the API's error for it, `private_url_not_allowed` (403) for an internal host or private address and `invalid_parameter` (400) for a URL that is not a public http(s) URL, while the rest are read, and the call's `status` is recomputed over every entry. `raw` stays the body the API sent, without those entries. When a URL is held back, the batch must still fit the API's limit of 20 URLs (10 without a key). If the API fails the call with a target error that every URL sent hit (a 403 `target_blocked`, say), each sent URL gets that error as its entry instead of the call returning `Err`; any other error is returned. The call fails locally, sending nothing, when every URL is refused or a URL is empty, has a control character or has a leading or trailing space. The refused ranges are:
 `localhost` and names under `.localhost`, `metadata.google.internal`, and IP
 addresses in private, loopback, link-local, carrier-grade NAT, documentation,
 benchmarking, multicast and reserved ranges, however the address is spelled.

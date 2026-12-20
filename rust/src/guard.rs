@@ -125,7 +125,31 @@ pub(crate) fn is_malformed_fetch_string(raw: &str) -> bool {
         || raw.trim_matches(' ') != raw
 }
 
-pub(crate) fn reject_private_fetch_target(raw: &str) -> Result<()> {
+/// Why fetch() refuses a URL: `private` for an internal host or a private
+/// address (the API's `private_url_not_allowed`), else a URL that is not a
+/// valid public http(s) URL (`invalid_parameter`).
+pub(crate) struct FetchRefusal {
+    pub(crate) private: bool,
+    pub(crate) error: Error,
+}
+
+impl From<Error> for FetchRefusal {
+    fn from(error: Error) -> Self {
+        FetchRefusal {
+            private: false,
+            error,
+        }
+    }
+}
+
+fn private_refusal(error: Error) -> FetchRefusal {
+    FetchRefusal {
+        private: true,
+        error,
+    }
+}
+
+pub(crate) fn fetch_target_refusal(raw: &str) -> std::result::Result<(), FetchRefusal> {
     let not_http = || {
         Error::invalid(format!(
             "fetch() needs an http(s) URL, got {raw:?}. Use an https URL on the public internet."
@@ -134,16 +158,16 @@ pub(crate) fn reject_private_fetch_target(raw: &str) -> Result<()> {
     // Parsers disagree on what control characters and surrounding spaces
     // mean (WHATWG deletes a tab, others refuse it), so none is accepted.
     if raw.chars().any(|c| c < '\u{20}' || c == '\u{7f}') || raw.trim_matches(' ') != raw {
-        return Err(not_http());
+        return Err(not_http().into());
     }
     // Exactly "scheme://": a WHATWG parser reads https:host, https:/host and
     // https:///host all as https://host/, which other parsers read as hostless.
     let Some(sep) = raw.find("://") else {
-        return Err(not_http());
+        return Err(not_http().into());
     };
     let scheme = &raw[..sep];
     if !scheme.eq_ignore_ascii_case("http") && !scheme.eq_ignore_ascii_case("https") {
-        return Err(not_http());
+        return Err(not_http().into());
     }
     let authority = written_authority(raw);
     // A WHATWG parser reads a backslash as a slash and RFC 3986 parsers do
@@ -151,7 +175,8 @@ pub(crate) fn reject_private_fetch_target(raw: &str) -> Result<()> {
     if authority.contains('\\') {
         return Err(Error::invalid(format!(
             "fetch() URL has a backslash in its host: {raw:?}. Pass an https URL with a public host."
-        )));
+        ))
+        .into());
     }
     let no_host = || {
         Error::invalid(format!(
@@ -159,12 +184,12 @@ pub(crate) fn reject_private_fetch_target(raw: &str) -> Result<()> {
         ))
     };
     if authority.is_empty() {
-        return Err(no_host());
+        return Err(no_host().into());
     }
-    let parsed = Url::parse(raw).map_err(|_| not_http())?;
+    let parsed = Url::parse(raw).map_err(|_| FetchRefusal::from(not_http()))?;
     let host = parsed_host(&parsed);
     if host.is_empty() {
-        return Err(no_host());
+        return Err(no_host().into());
     }
     match parsed.host() {
         Some(Host::Domain(domain)) => {
@@ -175,19 +200,20 @@ pub(crate) fn reject_private_fetch_target(raw: &str) -> Result<()> {
                 return Err(Error::invalid(format!(
                     "fetch() URL has an empty label in its host (two dots in a row, or a leading dot): {raw:?}. \
                      Pass an https URL with a public host."
-                )));
+                ))
+                .into());
             }
             if BLOCKED_HOSTS.contains(&host.as_str()) || host.ends_with(".localhost") {
-                return Err(Error::invalid(format!(
+                return Err(private_refusal(Error::invalid(format!(
                     "refusing to fetch internal host {host:?}. Pass a public http(s) URL."
-                )));
+                ))));
             }
             Ok(())
         }
-        Some(Host::Ipv4(addr)) if blocked_ipv4(addr) => Err(private(&host)),
-        Some(Host::Ipv6(addr)) if blocked_ipv6(addr) => Err(private(&host)),
+        Some(Host::Ipv4(addr)) if blocked_ipv4(addr) => Err(private_refusal(private(&host))),
+        Some(Host::Ipv6(addr)) if blocked_ipv6(addr) => Err(private_refusal(private(&host))),
         Some(_) => Ok(()),
-        None => Err(no_host()),
+        None => Err(no_host().into()),
     }
 }
 

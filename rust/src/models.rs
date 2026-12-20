@@ -109,7 +109,9 @@ pub struct FetchResponse {
     /// `failed` (none was, still an HTTP 200). Sent as given, so a value the
     /// API adds later works. `None` when the API sent none.
     pub status: Option<String>,
-    /// The unmodified JSON body.
+    /// The unmodified JSON body: without the entries of URLs refused before
+    /// sending, and empty when a target error for every URL sent came back
+    /// as those URLs' entries.
     #[serde(skip)]
     pub raw: Map<String, Value>,
 }
@@ -230,9 +232,12 @@ pub struct Page {
     pub usage: Option<Usage>,
     /// Set when this URL failed; the other fields are then empty.
     pub error: Option<FetchError>,
-    /// This page's id: the fetch's id, a dot and the place of its URL in the
-    /// call from 1, such as `fch_pawn-sip-vector-sad-agua-bower-low-kou.2`. A
-    /// failed page has one too. `None` when the API sent none.
+    /// This page's id: the fetch's id, a dot and the place of its URL among
+    /// the URLs sent from 1, such as
+    /// `fch_pawn-sip-vector-sad-agua-bower-low-kou.2`. A failed page has one
+    /// too. A URL refused before sending has none, so in such a batch the
+    /// suffix can differ from the page's index in `results`: use this id,
+    /// never one built from an index. `None` when the API sent none.
     pub id: Option<String>,
     /// `ok` on a page that was read; `invalid_url`, `no_content` or `failed`
     /// when `error` is set. Sent as given. `None` when the API sent none.

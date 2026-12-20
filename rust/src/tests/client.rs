@@ -759,16 +759,25 @@ async fn a_batch_does_not_send_refused_urls_and_merges_them_back() {
     let body: Value = serde_json::from_slice(&server.requests()[0].body).unwrap();
     assert_eq!(body["urls"], json!(["https://e.com/"]));
     assert_eq!(resp.status.as_deref(), Some("partial"));
-    assert_eq!(resp.raw["status"], "partial");
+    // raw is the body the API sent: the refused URLs never left the process.
+    assert_eq!(resp.raw["status"], "ok");
+    assert_eq!(resp.raw["results"].as_array().unwrap().len(), 1);
+    let raw = serde_json::to_string(&resp.raw).unwrap();
+    assert!(!raw.contains("127.0.0.1") && !raw.contains("ftp://"));
     assert_eq!(resp.results[0].id.as_deref(), Some("fch_x.1"));
-    for (page, url) in resp.results[1..].iter().zip(&urls[1..]) {
+    let codes = [
+        ("invalid_parameter", 400, "invalid_request_error"),
+        ("private_url_not_allowed", 403, "permission_error"),
+    ];
+    for ((page, url), (code, status, kind)) in resp.results[1..].iter().zip(&urls[1..]).zip(codes) {
         assert_eq!(page.url, *url);
         assert_eq!(page.status.as_deref(), Some("invalid_url"));
         assert!(page.id.is_none());
-        assert_eq!(
-            page.error.as_ref().unwrap().code.as_deref(),
-            Some("invalid_url")
-        );
+        let error = page.error.as_ref().unwrap();
+        assert_eq!(error.code.as_deref(), Some(code));
+        assert_eq!(error.status, status);
+        assert_eq!(error.error_type.as_deref(), Some(kind));
+        assert_eq!(error.retryable, Some(false));
     }
 
     for refused in [
