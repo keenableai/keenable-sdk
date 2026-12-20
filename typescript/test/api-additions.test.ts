@@ -88,7 +88,59 @@ describe("a batch fetch with refused URLs", () => {
     ]);
     expect(response.results[1]?.id).toBe("fch_x.1");
     expect(response.results[0]?.id).toBeUndefined();
-    expect(response.results[0]?.error?.status).toBe(400);
+    expect(response.results[0]?.error).toMatchObject({
+      status: 403,
+      code: "private_url_not_allowed",
+      type: "permission_error",
+      retryable: false,
+    });
+    expect(response.results[2]?.error).toMatchObject({
+      status: 400,
+      code: "invalid_parameter",
+      type: "invalid_request_error",
+      retryable: false,
+    });
+    expect(response.status).toBe("partial");
+  });
+
+  it("merges against the URLs as they were when the call started", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const seen: string[] = [];
+    const client = new Keenable({
+      apiKey: "k",
+      fetch: (async (_input: RequestInfo | URL, init: RequestInit = {}) => {
+        seen.push(String(init.body));
+        await gate;
+        return json({
+          id: "fch_x",
+          status: "ok",
+          results: [{ url: "https://a.com", content: "x", status: "ok", id: "fch_x.1" }],
+        });
+      }) as unknown as typeof globalThis.fetch,
+    });
+    const urls = ["https://a.com", "ftp://example.com/f"];
+    const pending = client.fetch(urls);
+    urls.length = 0;
+    urls.push("https://other.example/");
+    release();
+    const response = await pending;
+    expect(JSON.parse(seen[0]!).urls).toEqual(["https://a.com"]);
+    expect(response.results.map((p) => [p.url, p.status])).toEqual([
+      ["https://a.com", "ok"],
+      ["ftp://example.com/f", "invalid_url"],
+    ]);
+    expect(response.status).toBe("partial");
+  });
+
+  it("keeps the API's body in raw, without the local entries", async () => {
+    const body = { id: "fch_x", status: "ok", results: [{ url: "https://a.com", status: "ok" }] };
+    const { client } = scripted(() => json(body));
+    const response = await client.fetch(["https://a.com", "http://10.0.0.1/?sig=secret"]);
+    expect(response.raw).toEqual(body);
+    expect(JSON.stringify(response.raw)).not.toContain("10.0.0.1");
     expect(response.status).toBe("partial");
   });
 

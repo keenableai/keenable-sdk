@@ -183,6 +183,24 @@ function checkFetchString(url: unknown): asserts url is string {
   }
 }
 
+/** The API's limits on URLs per fetch() call, with and without a key. */
+const FETCH_MAX_URLS = 20;
+const FETCH_KEYLESS_MAX_URLS = 10;
+
+/** Codes the API reads as a page with no content rather than a failure. */
+const NO_CONTENT_CODES: ReadonlySet<string> = new Set([
+  "page_not_found",
+  "target_blocked",
+  "target_paywalled",
+  "target_wrong_page",
+  "content_not_extracted",
+  "target_http_error",
+  "not_stored",
+]);
+
+/** A refusal for an internal host or private address (rules 5 and 6). */
+class PrivateTargetError extends KeenableInvalidRequestError {}
+
 function rejectPrivateFetchTarget(url: unknown): void {
   checkFetchString(url);
   // Exactly "scheme://": WHATWG reads https:host, https:/host and
@@ -222,12 +240,12 @@ function rejectPrivateFetchTarget(url: unknown): void {
     );
   }
   if (BLOCKED_HOSTS.has(host) || host.endsWith(".localhost")) {
-    throw new KeenableInvalidRequestError(
+    throw new PrivateTargetError(
       `refusing to fetch internal host ${JSON.stringify(host)}`,
     );
   }
   if (isPrivateAddress(host)) {
-    throw new KeenableInvalidRequestError(
+    throw new PrivateTargetError(
       `refusing to fetch private address ${JSON.stringify(host)}`,
     );
   }
@@ -552,9 +570,12 @@ export class Page {
   /** Set when this URL failed; the other fields are then empty. */
   readonly error?: FetchError;
   /**
-   * This page's id: the fetch's `id`, a dot and the place of its URL in the
-   * call from 1, such as "fch_pawn-sip-vector-sad-agua-bower-low-kou.2". A
-   * failed page has one too. Undefined when the API sent none.
+   * This page's id: the fetch's `id`, a dot and the place of its URL among
+   * the URLs sent from 1, such as "fch_pawn-sip-vector-sad-agua-bower-low-kou.2".
+   * A page the API failed has one too. A URL refused locally in a batch is
+   * not sent and has none, so the suffix can differ from the page's index in
+   * `results`: read this field rather than building an id from the index.
+   * Undefined when the API sent none.
    */
   readonly id?: string;
   /**
@@ -1080,10 +1101,22 @@ export class Keenable {
    *
    * `results[i]` is for `urls[i]`: a `Page`, with `error` set when that URL
    * failed. Only the options set are sent, and the API checks their values.
-   * A single URL for an internal host or private address is refused before sending. In a batch, such a URL is not sent: it comes back in its position as a failed entry (`status: "invalid_url"`, no `id`), the rest are sent in order, and the call's `status` covers every entry. A URL that is empty, has a control character or surrounding space, or is not a string throws for the whole call and sends nothing, as does a batch where every URL is refused.
+   * A single URL for an internal host or private address is refused before
+   * sending. In a batch, a refused URL is not sent: it comes back in its
+   * position with `status: "invalid_url"`, no `id`, and an `error` with code
+   * `private_url_not_allowed` (403) for an internal host or private address,
+   * else `invalid_parameter` (400). The rest are sent in order, and the
+   * call's `status` covers every entry. When a URL was held back, a batch
+   * over the API's limit (20 URLs with a key, 10 without) throws before
+   * sending, and a `target_error` the API raises for every URL sent comes
+   * back as each sent URL's entry instead of throwing. A URL that is empty,
+   * has a control character or surrounding space, or is not a string throws
+   * for the whole call and sends nothing, as does a batch where every URL is
+   * refused.
    */
   async fetch(urls: string | string[], options: FetchOptions = {}): Promise<FetchResponse> {
-    const targets: unknown[] = Array.isArray(urls) ? urls : [urls];
+    // A copy: the caller may change their array while the request is out.
+    const targets: unknown[] = Array.isArray(urls) ? [...urls] : [urls];
     if (targets.length > 1) targets.forEach((url) => checkFetchString(url));
     const refusals = targets.map((url) => {
       try {
@@ -1097,7 +1130,16 @@ export class Keenable {
     if (refused.length > 0 && (targets.length === 1 || refused.length === targets.length)) {
       throw refused[0];
     }
-    const sendable = targets.filter((_, i) => refusals[i] === undefined);
+    if (refused.length > 0) {
+      // The API sees only the URLs sent, so it can no longer check the count.
+      const limit = this.keyless ? FETCH_KEYLESS_MAX_URLS : FETCH_MAX_URLS;
+      if (targets.length > limit) {
+        throw new KeenableInvalidRequestError(
+          `fetch() takes at most ${limit} URLs ${this.keyless ? "without" : "with"} an API key, got ${targets.length}`,
+        );
+      }
+    }
+    const sendable = targets.filter((_, i) => refusals[i] === undefined) as string[];
     const callOptions = withSessionId(options);
     const content = {
       max_chars: options.maxChars,
@@ -1117,30 +1159,66 @@ export class Keenable {
         `could not encode the fetch request: ${err instanceof Error ? err.message : String(err)}. Pass JSON-encodable options.`,
       );
     }
-    const { data, requestId } = await this.request("fetch", { method: "POST", body }, callOptions);
-    const entries: unknown[] = Array.isArray(data.results) ? data.results : [];
-    const served = entries.flatMap((entry, i) =>
-      isRecord(entry) ? [toPage(entry, String(sendable[i] ?? ""))] : [],
-    );
     if (refused.length === 0) {
-      return { results: served, requestId, id: nonEmpty(data.id), status: nonEmpty(data.status), raw: data };
+      const { data, requestId } = await this.request("fetch", { method: "POST", body }, callOptions);
+      const entries: unknown[] = Array.isArray(data.results) ? data.results : [];
+      const results = entries.flatMap((entry, i) =>
+        isRecord(entry) ? [toPage(entry, String(sendable[i] ?? ""))] : [],
+      );
+      return { results, requestId, id: nonEmpty(data.id), status: nonEmpty(data.status), raw: data };
+    }
+    let served: Page[];
+    let data: Record<string, unknown> = {};
+    let requestId: string | undefined;
+    try {
+      ({ data, requestId } = await this.request("fetch", { method: "POST", body }, callOptions));
+      const entries = data.results;
+      if (!Array.isArray(entries) || entries.length !== sendable.length || !entries.every(isRecord)) {
+        throw new KeenableAPIError(
+          `unexpected response from the Keenable API: ${sendable.length} URLs sent, results ${JSON.stringify(entries)?.slice(0, 200)}`,
+          200,
+          undefined,
+          { requestId },
+        );
+      }
+      served = entries.map((entry, i) => toPage(entry as Record<string, unknown>, sendable[i]!));
+    } catch (error) {
+      // The API raises a target error for the whole call when every URL it
+      // was sent failed with it: it belongs to those URLs, not the call.
+      if (!(error instanceof KeenableAPIError) || error.type !== "target_error") throw error;
+      const pageError: Record<string, unknown> = { status: error.statusCode };
+      for (const [key, value] of Object.entries({
+        error: error.error,
+        message: error.body,
+        type: error.type,
+        code: error.code,
+        fix: error.fix,
+        retryable: error.retryable,
+      })) {
+        if (value !== undefined) pageError[key] = value;
+      }
+      const status = NO_CONTENT_CODES.has(error.code ?? "") ? "no_content" : "failed";
+      served = sendable.map((url) => toPage({ url, status, error: pageError }, url));
+      requestId = error.requestId;
     }
     let next = 0;
-    const results: Page[] = [];
-    targets.forEach((url, i) => {
+    const results = targets.map((url, i) => {
       const refusal = refusals[i];
-      if (refusal === undefined) {
-        const page = served[next++];
-        if (page) results.push(page);
-        return;
-      }
+      if (refusal === undefined) return served[next++]!;
       const message = refusal instanceof Error ? refusal.message : String(refusal);
-      results.push(
-        toPage({ url, status: "invalid_url", error: { status: 400, error: message, message } }, String(url)),
+      const error =
+        refusal instanceof PrivateTargetError
+          ? { status: 403, error: "Forbidden", type: "permission_error", code: "private_url_not_allowed" }
+          : { status: 400, error: "Invalid parameter", type: "invalid_request_error", code: "invalid_parameter" };
+      return toPage(
+        { url, status: "invalid_url", error: { ...error, message, retryable: false } },
+        String(url),
       );
     });
-    const okCount = results.filter((page) => !page.error && (page.status ?? "ok") === "ok").length;
-    const status = okCount === results.length ? "ok" : okCount === 0 ? "failed" : "partial";
+    const failed = results.filter(
+      (page) => isRecord(page.raw.error) || (typeof page.raw.status === "string" && page.raw.status !== "ok"),
+    ).length;
+    const status = failed === 0 ? "ok" : failed === results.length ? "failed" : "partial";
     return { results, requestId, id: nonEmpty(data.id), status, raw: data };
   }
 
