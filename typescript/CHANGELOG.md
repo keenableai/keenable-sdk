@@ -5,6 +5,7 @@ All notable changes to the `keenable` npm package. Versions follow
 
 ## Unreleased
 
+- **Fixed:** `keenable/package.json` is exported, so `require("keenable/package.json")` and tools that read a dependency's version no longer fail with `ERR_PACKAGE_PATH_NOT_EXPORTED`.
 - **Fixed:** the README's API reference links pointed at a GitHub Pages site that was never published (404). They now point at the [TypeScript SDK guide](https://docs.keenable.ai/sdks/typescript); the README says how to build the TypeDoc reference locally.
 - **Docs:** the README's first example is wrapped in `async function main()`, so it runs verbatim with `npx tsx search.ts` in a project `npm init -y` created (top-level `await` needs an ES module).
 - **Added:** `order` and `before` on `monitors.deliveries()` (new exported types `LiveDeliveriesParams` and `LiveDeliveryOrder`). `order: "desc"` lists a monitor's deliveries newest first; page on with `before`, the id of the last delivery you got. `order: "asc"` (the default) is oldest first, paged with `after` as before. The API refuses `after` with `"desc"` and `before` without it (400 `invalid_request`).
