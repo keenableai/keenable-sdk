@@ -15,8 +15,9 @@ reference for all four languages is at [docs.keenable.ai/sdks](https://docs.keen
 pip install keenable
 ```
 
-Every class and method is listed in the
-[API reference](https://keenableai.github.io/keenable-sdk/python/).
+The [Python SDK guide](https://docs.keenable.ai/sdks/python) shows how to use
+the SDK. For every class and method, build the API reference locally (see
+[API reference](#api-reference)).
 
 ## Search
 
@@ -682,9 +683,9 @@ than to the bare SDK.
 
 ## API reference
 
-The [API reference](https://keenableai.github.io/keenable-sdk/python/) is
-generated from the docstrings with [pdoc](https://pdoc.dev) and published on
-pushes to `main` only. To build it locally (from `python/`):
+The API reference is generated from the docstrings with
+[pdoc](https://pdoc.dev). The [Python SDK guide](https://docs.keenable.ai/sdks/python)
+is the published documentation. To build the reference locally (from `python/`):
 
 ```bash
 uv run --group dev pdoc keenable keenable.live_monitors --docformat google --no-show-source -o api-docs
