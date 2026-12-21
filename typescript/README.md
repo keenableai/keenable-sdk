@@ -20,27 +20,34 @@ Every class, method and type is listed in the
 
 Node 18 or newer (the SDK uses the built-in `fetch`). No runtime dependencies.
 
-The examples below use ES module `import` and top-level `await`. In a project
-that `npm init` created, add `"type": "module"` to `package.json`, or save the
-file as `.mts`. Otherwise wrap the calls in an `async function main()`. The
-examples are TypeScript, so run them with a runner such as `npx tsx search.mts`,
-or compile them to ES modules first. Node 18 can't run `.ts` or `.mts` files itself.
+The first example runs as is in a project that `npm init -y` created: save it
+as `search.ts` and run `npx tsx search.ts` (Node 18 can't run `.ts` files
+itself). The later examples are shorter: they use top-level `await`, which
+needs `"type": "module"` in `package.json` or a `.mts` file; otherwise put them
+in an `async function main()` like the first one.
 
 ## Search
 
 ```ts
 import { Keenable } from "keenable";
 
-const keenable = new Keenable(); // or new Keenable({ apiKey: "keen_..." })
+async function main() {
+  const keenable = new Keenable(); // or new Keenable({ apiKey: "keen_..." })
 
-const results = await keenable.search(
-  "how wafer scale chips avoid the memory bottleneck",
-);
+  const results = await keenable.search(
+    "how wafer scale chips avoid the memory bottleneck",
+  );
 
-for (const result of results) {
-  console.log(result.title, result.url);
-  console.log(result.snippet);
+  for (const result of results) {
+    console.log(result.title, result.url);
+    console.log(result.snippet);
+  }
 }
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});
 ```
 
 Results carry the page text in `snippet`. (`description` is deprecated: the
