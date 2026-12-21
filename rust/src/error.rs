@@ -253,11 +253,12 @@ pub struct ApiError {
     pub request_id: Option<String>,
     /// The request parameter a 400 is about.
     pub param: Option<String>,
-    /// What a 400 `invalid_filter` error rejected: usually the entry as sent,
+    /// What a 400 error (code `invalid_parameter`) rejected, when the API
+    /// names it: usually the entry as sent,
     /// but a size cap reports the list's size ("2500 entries") or the first
     /// 64 characters of an over-long entry followed by "...".
     pub value: Option<String>,
-    /// Why a 400 `invalid_filter` error rejected [`ApiError::value`].
+    /// Why a 400 error rejected [`ApiError::value`].
     pub reason: Option<String>,
     /// The limit a 429 hit (the body's `limit`).
     pub limit: Option<RateLimitInfo>,

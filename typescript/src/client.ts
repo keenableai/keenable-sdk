@@ -1818,8 +1818,8 @@ export function errorDetails(
     requestId: nonEmpty(b.request_id) ?? nonEmpty(headers?.get("X-Request-Id")?.trim()),
     param: nonEmpty(b.param) ?? (invalidFilter ? nonEmpty(b.field) : undefined),
     limit: rateLimitInfo(b.limit),
-    value: invalidFilter ? nonEmpty(b.value) : undefined,
-    reason: invalidFilter ? nonEmpty(b.reason) : undefined,
+    value: status === 400 ? nonEmpty(b.value) : undefined,
+    reason: status === 400 ? nonEmpty(b.reason) : undefined,
     docsUrl: nonEmpty(b.docs_url),
   };
 }

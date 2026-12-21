@@ -892,8 +892,8 @@ def _error_fields(raw: JSONObject | None, response: httpx.Response) -> _ErrorFie
         "param": _str_field(body, "param")
         or (_str_field(body, "field") if invalid_filter else None),
         "limit": _limit_info(body.get("limit")),
-        "value": _str_field(body, "value") if invalid_filter else None,
-        "reason": _str_field(body, "reason") if invalid_filter else None,
+        "value": _str_field(body, "value") if response.status_code == 400 else None,
+        "reason": _str_field(body, "reason") if response.status_code == 400 else None,
         "docs_url": _str_field(body, "docs_url"),
     }
 

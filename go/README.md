@@ -124,7 +124,7 @@ name the rejected entry, and `Fix` says what to change:
 ```go
 var api *keenable.APIError
 if errors.As(err, &api) {
-	if api.Title == "invalid_filter" {
+	if api.Value != "" {
 		fmt.Println(api.Param, api.Value, api.Reason)
 		// exclude_domains example.com/blog paths are not supported; give only the host, such as example.com
 	} else {
@@ -133,9 +133,10 @@ if errors.As(err, &api) {
 }
 ```
 
-`Value` and `Reason` are set only for that rejection (a 400 whose body has
-`"error": "invalid_filter"`, so `Title` is `"invalid_filter"`) and empty on
-every other error. `Value` is usually the entry as sent; a size cap reports the
+`Value` and `Reason` are read from any 400 that sends them (the API does for a
+rejected filter entry, with `APICode` `"invalid_parameter"`), and are empty
+otherwise. Other `invalid_parameter` errors, such as an out-of-range
+`MaxResults`, carry neither, so check `Value` itself. `Value` is usually the entry as sent; a size cap reports the
 list's size (`"2500 entries"` or `"more than 1000 distinct hosts"`) or an
 over-long entry's first 64 characters followed by `"..."`.
 
@@ -669,7 +670,7 @@ case errors.As(err, &api):
 | `RetryAfter` | How long to wait (body `retry_after_seconds`, else the `Retry-After` header) |
 | `RequestID` | Quote it when reporting a problem |
 | `Param` | The parameter a 400 is about |
-| `Value`, `Reason` | What a 400 `invalid_filter` rejected (usually the entry; for a size cap the count or a truncated entry), and why |
+| `Value`, `Reason` | What a 400 rejected, when it names the value (usually the entry; for a size cap the count or a truncated entry), and why |
 | `RateLimit` | On a 429: `Scope`, `Window`, `Max`, `ResetsAt` |
 | `DocsURL` | The code's entry in the error reference, e.g. `https://docs.keenable.ai/errors#rate-limit-per-second`; not in `Error()` |
 | `Body` | The API's error message (its `message`, `error` or `detail` string), or the text of a body that is not JSON |
