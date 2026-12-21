@@ -47,7 +47,7 @@ func ExampleClient_Search_domainFilters() {
 		ExcludeDomains: []string{"pinterest.com", "quora.com"},
 	})
 	var api *keenable.APIError
-	if errors.As(err, &api) && api.APICode == "invalid_parameter" {
+	if errors.As(err, &api) && api.Value != "" {
 		log.Fatalf("bad %s entry %q: %s", api.Param, api.Value, api.Reason)
 	}
 	if errors.As(err, &api) {
