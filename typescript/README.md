@@ -15,8 +15,9 @@ reference for all four languages is at [docs.keenable.ai/sdks](https://docs.keen
 npm install keenable
 ```
 
-The [TypeScript SDK guide](https://docs.keenable.ai/sdks/typescript) covers
-every method; the API reference can be built locally (see [API reference](#api-reference)).
+The [TypeScript SDK guide](https://docs.keenable.ai/sdks/typescript) shows how
+to use the SDK. For every class, method and type, build the API reference
+locally (see [API reference](#api-reference)).
 
 Node 18 or newer (the SDK uses the built-in `fetch`). No runtime dependencies.
 

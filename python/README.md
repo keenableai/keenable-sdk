@@ -15,8 +15,9 @@ reference for all four languages is at [docs.keenable.ai/sdks](https://docs.keen
 pip install keenable
 ```
 
-The [Python SDK guide](https://docs.keenable.ai/sdks/python) covers every
-method; the API reference can be built locally (see [API reference](#api-reference)).
+The [Python SDK guide](https://docs.keenable.ai/sdks/python) shows how to use
+the SDK. For every class and method, build the API reference locally (see
+[API reference](#api-reference)).
 
 ## Search
 
