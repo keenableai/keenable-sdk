@@ -28,7 +28,7 @@ dependencies = [
 
 [project.urls]
 Homepage = "https://keenable.ai"
-Documentation = "https://keenableai.github.io/keenable-sdk/python/"
+Documentation = "https://docs.keenable.ai/sdks/python"
 Repository = "https://github.com/keenableai/keenable-sdk"
 Issues = "https://github.com/keenableai/keenable-sdk/issues"
 
