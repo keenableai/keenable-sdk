@@ -68,11 +68,12 @@ class KeenableAPIError(KeenableError):
       Taken from the body when it is such a link, else built from ``code``;
       ``None`` when there is no code.
     - ``limit``: a :class:`RateLimitInfo` on 429s.
-    - ``value`` and ``reason``: what a 400 ``invalid_filter`` error rejected
-      and why; ``param`` names the parameter. ``value`` is usually the entry as
-      sent, but a size cap reports the list's size (``"2500 entries"`` or
-      ``"more than 1000 distinct hosts"``) or the first 64 characters of an
-      over-long entry followed by ``"..."``.
+    - ``value`` and ``reason``: what a 400 error (code ``invalid_parameter``)
+      rejected and why, when the API names it; ``param`` names the
+      parameter. ``value`` is usually the entry as sent, but a size cap
+      reports the list's size (``"2500 entries"`` or ``"more than 1000
+      distinct hosts"``) or the first 64 characters of an over-long entry
+      followed by ``"..."``.
 
     ``str(err)`` ends with ``(code: <code>)`` and ``(request_id: <id>)`` when
     the API sent them.

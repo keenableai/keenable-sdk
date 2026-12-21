@@ -173,9 +173,11 @@ with a caller's own `httpx` client, `http.Client` or `fetch` too.
 - JSON is strict: `NaN` and `Infinity` are not JSON, nor is trailing data. A
   leading byte order mark is ignored. A number too large for a double drops that
   field only.
-- `value` and `reason` are read only from a 400 whose `error` is
-  `invalid_filter`; `param` names the parameter they belong to, from the
-  body's `param`, else its `field`.
+- `value` and `reason` are read from any 400 that sends them (the current
+  API sends them on `invalid_parameter`; servers before the v1 format, on
+  `"error": "invalid_filter"`). `param` names the parameter they belong to:
+  the body's `param`, else, on a 400 whose `error` is `invalid_filter`, its
+  `field`.
 - String fields count only when they are strings with more than whitespace;
   `retryable` only when boolean; delays only when finite numbers at least 0
   (capped at a year); `limit.max` only when an integer from 0 to 2^53 - 1.

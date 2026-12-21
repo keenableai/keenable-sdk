@@ -1458,8 +1458,11 @@ func toAPIError(status int, raw []byte, header http.Header, keyless bool) error 
 	if api.Type == "" {
 		api.Type = deriveType(status, api.APICode)
 	}
-	if status == 400 && stringField(obj, "error") == "invalid_filter" {
-		if api.Param == "" {
+	if status == 400 {
+		// The current API sends value and reason on invalid_parameter;
+		// servers before the v1 format sent them, and field in place of
+		// param, on "error": "invalid_filter".
+		if api.Param == "" && stringField(obj, "error") == "invalid_filter" {
 			api.Param = stringField(obj, "field")
 		}
 		api.Value = stringField(obj, "value")

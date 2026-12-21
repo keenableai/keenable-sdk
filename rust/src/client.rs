@@ -1225,8 +1225,11 @@ fn build_api_error(
             resets_at: non_blank(l.get("resets_at")),
         });
     }
-    if status == 400 && field("error").as_deref() == Some("invalid_filter") {
-        if api.param.is_none() {
+    if status == 400 {
+        // The current API sends value and reason on invalid_parameter;
+        // servers before the v1 format sent them, and field in place of
+        // param, on "error": "invalid_filter".
+        if api.param.is_none() && field("error").as_deref() == Some("invalid_filter") {
             api.param = field("field");
         }
         api.value = field("value");

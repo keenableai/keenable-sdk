@@ -106,15 +106,15 @@ IP address, a `user@host`, or an invalid host. The `param`, `value` and
 try:
     keenable.search("q", exclude_domains=["example.com/blog"])
 except KeenableAPIError as err:
-    if err.error == "invalid_filter":
+    if err.code == "invalid_parameter":
         print(err.param, err.value, err.reason)
         # exclude_domains example.com/blog paths are not supported; give only the host, such as example.com
     else:
         print(err.body)
 ```
 
-`value` and `reason` are set only for that rejection (a 400 whose body has
-`"error": "invalid_filter"`) and `None` on every other error. `value` is
+`value` and `reason` are set when a 400 names the rejected value (code
+`"invalid_parameter"`) and `None` on every other error. `value` is
 usually the entry as sent; a size cap reports the list's size (`"2500 entries"`
 or `"more than 1000 distinct hosts"`) or an over-long entry's first 64
 characters followed by `"..."`.
@@ -609,7 +609,7 @@ except KeenableAPIError as err:
 | `retry_after_seconds` | Seconds to wait (body, else the `Retry-After` header) |
 | `request_id` | Quote it when reporting a problem |
 | `param` | The parameter a 400 is about |
-| `value`, `reason` | What a 400 `invalid_filter` rejected (usually the entry; for a size cap the count or a truncated entry), and why |
+| `value`, `reason` | What a 400 `invalid_parameter` rejected (usually the entry; for a size cap the count or a truncated entry), and why |
 | `limit` | On a 429: `RateLimitInfo(scope, window, max, resets_at)` |
 | `docs_url` | The code's entry in the error reference, e.g. `https://docs.keenable.ai/errors#rate-limit-per-second`; not in the message |
 
