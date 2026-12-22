@@ -5,6 +5,8 @@ All notable changes to the `keenable` npm package. Versions follow
 
 ## Unreleased
 
+## 0.8.0
+
 - **Fixed:** `KeenableAPIError.value` and `.reason` are set again for a rejected filter entry (such as `excludeDomains: ["example.com/blog"]`). The API now sends that 400 with `code: "invalid_parameter"` instead of `error: "invalid_filter"`, so both were always `undefined`; they are now read from any 400 that sends them. Code that checked `err.error === "invalid_filter"`: recognise the rejected parameter by `err.code === "invalid_parameter"` (and `err.param`), and check `err.value` and `err.reason` each for `undefined` before showing them, since either can be missing.
 - **Fixed:** `keenable/package.json` is exported, so `require("keenable/package.json")` and tools that read a dependency's version no longer fail with `ERR_PACKAGE_PATH_NOT_EXPORTED`.
 - **Fixed:** the README's API reference links pointed at a GitHub Pages site that was never published (404). They now point at the [TypeScript SDK guide](https://docs.keenable.ai/sdks/typescript); the README says how to build the TypeDoc reference locally.
