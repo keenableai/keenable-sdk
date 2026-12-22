@@ -129,14 +129,21 @@ def _collapse(text: str) -> str:
 _MD_IMAGE = re.compile(
     r"!\[(?:[^\[\]\n]|\[[^\[\]\n]*\])*\]\((?:[^()\n]|\([^()\n]*\))*\)"
 )
-# A reference-style image, full (![alt][ref]) or collapsed (![alt][]).
-_MD_REF_IMAGE = re.compile(r"!\[(?:[^\[\]\n]|\[[^\[\]\n]*\])*\]\[[^\[\]\n]*\]")
+# A reference-style image, full (![alt][ref]) or collapsed (![alt][]). A
+# backslash escapes the next character, so \\] does not end the alt or label.
+_MD_REF_IMAGE = re.compile(
+    r"!\[(?:[^\[\]\\\n]|\\[^\n]|\[[^\[\]\n]*\])*\]"
+    r"\[(?:[^\[\]\\\n]|\\[^\n])*\]"
+)
 # <img>, and the tags that load an image elsewhere: <source> inside <picture>
-# and <image> inside <svg>. Those two need an attribute, so List<Source> stays.
+# and <image> inside <svg>. _drop_image_tag keeps those two unless they name
+# an image, so <source src> in <audio> and List<Source > stay.
 _HTML_IMAGE = re.compile(
-    r"<(?:img\b|(?:source|image)\s)(?:[^<>\"']|\"[^\"\n]*\"|'[^'\n]*')*>",
+    r"<(?:img\b|(?:source|image)[ \t\r\f])(?:[^<>\"']|\"[^\"\n]*\"|'[^'\n]*')*>",
     re.IGNORECASE,
 )
+# The "!" run before a "[" that the image patterns left behind.
+_IMAGE_BANG = re.compile(r"!+\[")
 _MD_LINK = re.compile(
     r"\[([^\[\]\n]*)\]\(((?:[^()\s]|\([^()\s]*\))*)(?:\s+\"[^\"\n]*\")?\)"
 )
@@ -148,6 +155,16 @@ _FENCE = re.compile(r"^(?:[ \t]{0,3}>[ \t]?)*[ \t]{0,3}(`{3,}|~{3,})(.*)$")
 _PLACEHOLDER = re.compile(r"\x00(\d+)\x00")
 _WORD_CHAR = re.compile(r"[A-Za-z0-9_]")
 _CODE_IDENT = re.compile(r"^[A-Za-z0-9_]*$")
+
+
+def _drop_image_tag(match: re.Match[str]) -> str:
+    tag = match.group(0)
+    lowered = tag.lower()
+    if lowered.startswith("<img"):
+        return ""
+    if lowered.startswith("<source"):
+        return "" if "srcset" in lowered else tag
+    return "" if "href" in lowered or "src" in lowered else tag
 
 
 def _resolve_link(match: re.Match[str], base_url: str) -> str:
@@ -290,8 +307,8 @@ def _clean_context_text(text: str, base_url: str) -> str:
     """Strip markup a model cannot use from page text bound for a prompt.
 
     Markdown images, inline and reference-style, are removed, and so are
-    ``<img>`` tags, ``<source>`` tags and SVG ``<image>`` tags. A ``![`` left
-    after that loses its ``!``. Links with an absolute URL are kept as
+    ``<img>`` tags, ``<source srcset>`` tags and ``<image>`` tags with a URL.
+    A ``![`` left after that loses its ``!``. Links with an absolute URL are kept as
     written; relative links are resolved against ``base_url`` (the page the
     text came from), or reduced to their text when that is not possible.
     Markdown tables are flattened: delimiter rows (``|---|:-:|``)
@@ -334,8 +351,8 @@ def _clean_context_text(text: str, base_url: str) -> str:
         protected, spans = _protect_code_spans(line)
         cleaned = _MD_REF_IMAGE.sub("", _MD_IMAGE.sub("", protected))
         # Any "![" still here opens a shortcut image (![alt]) or one the
-        # patterns above do not span; without the "!" it is no image.
-        cleaned = _HTML_IMAGE.sub("", cleaned).replace("![", "[")
+        # patterns above do not span; without its "!" run it is no image.
+        cleaned = _IMAGE_BANG.sub("[", _HTML_IMAGE.sub(_drop_image_tag, cleaned))
         cleaned = _MD_LINK.sub(lambda m: _resolve_link(m, base_url), cleaned)
         # A table row has a cell pipe and sits under another row or over a
         # delimiter row, or has a row's shape on its own (a snippet can start

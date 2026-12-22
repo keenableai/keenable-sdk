@@ -96,11 +96,23 @@ export function collapse(text: string): string {
 // Image alt text may hold one level of [brackets] and the URL one level of
 // (parentheses), as in Wikipedia's File_(1).png; a title rides along inside.
 const MD_IMAGE = /!\[(?:[^[\]\n]|\[[^[\]\n]*\])*\]\((?:[^()\n]|\([^()\n]*\))*\)/g;
-// A reference-style image, full (![alt][ref]) or collapsed (![alt][]).
-const MD_REF_IMAGE = /!\[(?:[^[\]\n]|\[[^[\]\n]*\])*\]\[[^[\]\n]*\]/g;
+// A reference-style image, full (![alt][ref]) or collapsed (![alt][]). A
+// backslash escapes the next character, so \] does not end the alt or label.
+const MD_REF_IMAGE =
+  /!\[(?:[^[\]\\\n]|\\[^\n]|\[[^[\]\n]*\])*\]\[(?:[^[\]\\\n]|\\[^\n])*\]/g;
 // <img>, and the tags that load an image elsewhere: <source> inside <picture>
-// and <image> inside <svg>. Those two need an attribute, so List<Source> stays.
-const HTML_IMAGE = /<(?:img\b|(?:source|image)\s)(?:[^<>"']|"[^"\n]*"|'[^'\n]*')*>/gi;
+// and <image> inside <svg>. dropImageTag keeps those two unless they name an
+// image, so <source src> in <audio> and List<Source > stay.
+const HTML_IMAGE = /<(?:img\b|(?:source|image)[ \t\r\f])(?:[^<>"']|"[^"\n]*"|'[^'\n]*')*>/gi;
+// The "!" run before a "[" that the image patterns left behind.
+const IMAGE_BANG = /!+\[/g;
+
+function dropImageTag(tag: string): string {
+  const lowered = tag.toLowerCase();
+  if (lowered.startsWith("<img")) return "";
+  if (lowered.startsWith("<source")) return lowered.includes("srcset") ? "" : tag;
+  return lowered.includes("href") || lowered.includes("src") ? "" : tag;
+}
 const MD_LINK = /\[([^[\]\n]*)\]\(((?:[^()\s]|\([^()\s]*\))*)(?:\s+"[^"\n]*")?\)/g;
 const URL_SCHEME = /^[A-Za-z][A-Za-z0-9+.-]*:/;
 const ONLY_TABLE_RULE = /^[ \t|:-]*$/;
@@ -258,8 +270,8 @@ function protectCodeSpans(line: string): { protected: string; spans: string[] } 
  * Strip markup a model cannot use from page text bound for a prompt.
  *
  * Markdown images, inline and reference-style, are removed, and so are `<img>`
- * tags, `<source>` tags and SVG `<image>` tags. A `![` left after that loses
- * its `!`. Links with an absolute URL are kept as written; relative links are resolved against `baseUrl` (the page the
+ * tags, `<source srcset>` tags and `<image>` tags with a URL. A `![` left
+ * after that loses its `!`. Links with an absolute URL are kept as written; relative links are resolved against `baseUrl` (the page the
  * text came from), or reduced to their text when that is not possible.
  * Markdown tables are flattened: delimiter rows (`|---|:-:|`) are dropped, and
  * each row becomes its non-empty cells joined with " · " and ended with ";"
@@ -301,12 +313,12 @@ export function cleanContextText(text: string, baseUrl: string): string {
 
     const { protected: protectedLine, spans } = protectCodeSpans(line);
     // Any "![" still there after the patterns opens a shortcut image (![alt])
-    // or one they do not span; without the "!" it is no image.
+    // or one they do not span; without its "!" run it is no image.
     let cleaned = protectedLine
       .replace(MD_IMAGE, "")
       .replace(MD_REF_IMAGE, "")
-      .replace(HTML_IMAGE, "")
-      .replace(/!\[/g, "[");
+      .replace(HTML_IMAGE, dropImageTag)
+      .replace(IMAGE_BANG, "[");
     cleaned = cleaned.replace(
       MD_LINK,
       (match: string, linkText: string, href: string, offset: number, whole: string) =>

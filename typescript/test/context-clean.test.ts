@@ -34,6 +34,11 @@ describe("cleanContextText", () => {
   it("takes the bang off a shortcut image", () => {
     expect(cleanContextText("a ![logo] b", BASE)).toBe("a [logo] b");
     expect(cleanContextText("#![no_std]", BASE)).toBe("#[no_std]");
+    expect(cleanContextText("Wow!![logo] now", BASE)).toBe("Wow[logo] now");
+  });
+
+  it("removes a reference image with an escaped bracket whole", () => {
+    expect(cleanContextText("See ![lo\\]go][a\\]b] now", BASE)).toBe("See now");
   });
 
   it("does not leave an image split over lines as an image", () => {
@@ -55,8 +60,16 @@ describe("cleanContextText", () => {
     expect(cleanContextText(text, BASE)).toBe("<picture></picture> and <svg></svg>");
   });
 
+  it("keeps an audio source", () => {
+    const text = '<audio controls><source src="talk.mp3" type="audio/mpeg"></audio> ![x](y)';
+    expect(cleanContextText(text, BASE)).toBe(
+      '<audio controls><source src="talk.mp3" type="audio/mpeg"></audio>',
+    );
+  });
+
   it("keeps type parameters named like image tags", () => {
-    const text = "Returns List<Source> or Vec<Image>, see [api](https://example.com/api).";
+    const text =
+      "Returns List<Source >, List<Source> or Vec<Image >, see [api](https://example.com/api).";
     expect(cleanContextText(text, BASE)).toBe(text);
   });
 

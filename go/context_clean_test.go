@@ -47,9 +47,21 @@ func TestCleanContextText(t *testing.T) {
 		},
 		{
 			name: "shortcut image loses its bang",
-			text: "a ![logo] b\n#![no_std]",
+			text: "a ![logo] b\n#![no_std]\nWow!![logo] now",
 			base: cleanBase,
-			want: "a [logo] b\n#[no_std]",
+			want: "a [logo] b\n#[no_std]\nWow[logo] now",
+		},
+		{
+			name: "reference image with escaped bracket removed whole",
+			text: `See ![lo\]go][a\]b] now`,
+			base: cleanBase,
+			want: "See now",
+		},
+		{
+			name: "audio source kept",
+			text: `<audio controls><source src="talk.mp3" type="audio/mpeg"></audio> ![x](y)`,
+			base: cleanBase,
+			want: `<audio controls><source src="talk.mp3" type="audio/mpeg"></audio>`,
 		},
 		{
 			name: "image split over lines is not left as an image",
@@ -73,9 +85,9 @@ func TestCleanContextText(t *testing.T) {
 		},
 		{
 			name: "type parameters named like image tags kept",
-			text: "Returns List<Source> or Vec<Image>, see [api](https://example.com/api).",
+			text: "Returns List<Source >, List<Source> or Vec<Image >, see [api](https://example.com/api).",
 			base: cleanBase,
-			want: "Returns List<Source> or Vec<Image>, see [api](https://example.com/api).",
+			want: "Returns List<Source >, List<Source> or Vec<Image >, see [api](https://example.com/api).",
 		},
 		{
 			name: "reference image in code left alone",

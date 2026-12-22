@@ -38,6 +38,11 @@ def test_reference_image_is_removed() -> None:
 def test_shortcut_image_loses_its_bang() -> None:
     assert clean_context_text("a ![logo] b", BASE) == "a [logo] b"
     assert clean_context_text("#![no_std]", BASE) == "#[no_std]"
+    assert clean_context_text("Wow!![logo] now", BASE) == "Wow[logo] now"
+
+
+def test_reference_image_with_escaped_bracket_is_removed_whole() -> None:
+    assert clean_context_text(r"See ![lo\]go][a\]b] now", BASE) == "See now"
 
 
 def test_image_split_over_lines_is_not_left_as_an_image() -> None:
@@ -59,8 +64,15 @@ def test_picture_source_and_svg_image_tags_are_removed() -> None:
     assert clean_context_text(text, BASE) == "<picture></picture> and <svg></svg>"
 
 
+def test_audio_source_is_kept() -> None:
+    text = '<audio controls><source src="talk.mp3" type="audio/mpeg"></audio> ![x](y)'
+    assert clean_context_text(text, BASE) == (
+        '<audio controls><source src="talk.mp3" type="audio/mpeg"></audio>'
+    )
+
+
 def test_type_parameters_named_like_image_tags_are_kept() -> None:
-    text = "Returns List<Source> or Vec<Image>, see [api](https://example.com/api)."
+    text = "Returns List<Source >, List<Source> or Vec<Image >, see [api](https://example.com/api)."
     assert clean_context_text(text, BASE) == text
 
 

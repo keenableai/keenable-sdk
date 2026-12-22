@@ -17,12 +17,16 @@ import (
 // (parentheses), as in Wikipedia's File_(1).png; a title rides along inside.
 var (
 	mdImage = regexp.MustCompile(`!\[(?:[^\[\]\n]|\[[^\[\]\n]*\])*\]\((?:[^()\n]|\([^()\n]*\))*\)`)
-	// A reference-style image, full (![alt][ref]) or collapsed (![alt][]).
-	mdRefImage = regexp.MustCompile(`!\[(?:[^\[\]\n]|\[[^\[\]\n]*\])*\]\[[^\[\]\n]*\]`)
+	// A reference-style image, full (![alt][ref]) or collapsed (![alt][]). A
+	// backslash escapes the next character, so \] does not end the alt or
+	// label.
+	mdRefImage = regexp.MustCompile(`!\[(?:[^\[\]\\\n]|\\[^\n]|\[[^\[\]\n]*\])*\]\[(?:[^\[\]\\\n]|\\[^\n])*\]`)
 	// <img>, and the tags that load an image elsewhere: <source> inside
-	// <picture> and <image> inside <svg>. Those two need an attribute, so
-	// List<Source> stays.
-	htmlImage     = regexp.MustCompile(`(?i)<(?:img\b|(?:source|image)\s)(?:[^<>"']|"[^"\n]*"|'[^'\n]*')*>`)
+	// <picture> and <image> inside <svg>. dropImageTag keeps those two unless
+	// they name an image, so <source src> in <audio> and List<Source > stay.
+	htmlImage = regexp.MustCompile(`(?i)<(?:img\b|(?:source|image)[ \t\r\f])(?:[^<>"']|"[^"\n]*"|'[^'\n]*')*>`)
+	// The "!" run before a "[" that the image patterns left behind.
+	imageBang     = regexp.MustCompile(`!+\[`)
 	mdLink        = regexp.MustCompile(`\[([^\[\]\n]*)\]\(((?:[^()\s]|\([^()\s]*\))*)(?:\s+"[^"\n]*")?\)`)
 	urlScheme     = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*:`)
 	spaceRun      = regexp.MustCompile(`[ \t]+`)
@@ -37,8 +41,8 @@ var (
 // a prompt.
 //
 // Markdown images, inline and reference-style, are removed, and so are <img>
-// tags, <source> tags and SVG <image> tags. A "![" left after that loses its
-// "!". Links with an absolute URL are kept as written; relative links are resolved against baseURL (the page the
+// tags, <source srcset> tags and <image> tags with a URL. A "![" left after
+// that loses its "!". Links with an absolute URL are kept as written; relative links are resolved against baseURL (the page the
 // text came from), or reduced to their text when that is not possible.
 // Markdown tables are flattened: delimiter rows (|---|:-:|) are dropped, and
 // each row becomes its non-empty cells joined with " · " and ended with ";"
@@ -86,8 +90,8 @@ func cleanContextText(text, baseURL string) string {
 		protected, spans := protectCodeSpans(line)
 		cleaned := mdRefImage.ReplaceAllString(mdImage.ReplaceAllString(protected, ""), "")
 		// Any "![" still here opens a shortcut image (![alt]) or one the
-		// patterns above do not span; without the "!" it is no image.
-		cleaned = strings.ReplaceAll(htmlImage.ReplaceAllString(cleaned, ""), "![", "[")
+		// patterns above do not span; without its "!" run it is no image.
+		cleaned = imageBang.ReplaceAllString(htmlImage.ReplaceAllStringFunc(cleaned, dropImageTag), "[")
 		cleaned = replaceLinks(cleaned, base)
 		// A table row has a cell pipe and sits under another row or over a
 		// delimiter row, or has a row's shape on its own (a snippet can start
@@ -118,6 +122,22 @@ func cleanContextText(text, baseURL string) string {
 		out = append(out, restoreCodeSpans(cleaned, spans))
 	}
 	return strings.Join(out, "\n")
+}
+
+// dropImageTag removes a tag htmlImage matched if it names an image.
+func dropImageTag(tag string) string {
+	lowered := strings.ToLower(tag)
+	switch {
+	case strings.HasPrefix(lowered, "<img"):
+		return ""
+	case strings.HasPrefix(lowered, "<source"):
+		if strings.Contains(lowered, "srcset") {
+			return ""
+		}
+	case strings.Contains(lowered, "href") || strings.Contains(lowered, "src"):
+		return ""
+	}
+	return tag
 }
 
 // protectCodeSpans swaps inline code spans for placeholders. Opening and

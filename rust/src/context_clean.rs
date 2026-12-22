@@ -14,13 +14,19 @@ fn re(pattern: &str) -> Regex {
 // (parentheses), as in Wikipedia's File_(1).png; a title rides along inside.
 static MD_IMAGE: LazyLock<Regex> =
     LazyLock::new(|| re(r"!\[(?:[^\[\]\n]|\[[^\[\]\n]*\])*\]\((?:[^()\n]|\([^()\n]*\))*\)"));
-// A reference-style image, full (![alt][ref]) or collapsed (![alt][]).
-static MD_REF_IMAGE: LazyLock<Regex> =
-    LazyLock::new(|| re(r"!\[(?:[^\[\]\n]|\[[^\[\]\n]*\])*\]\[[^\[\]\n]*\]"));
+// A reference-style image, full (![alt][ref]) or collapsed (![alt][]). A
+// backslash escapes the next character, so \] does not end the alt or label.
+static MD_REF_IMAGE: LazyLock<Regex> = LazyLock::new(|| {
+    re(r"!\[(?:[^\[\]\\\n]|\\[^\n]|\[[^\[\]\n]*\])*\]\[(?:[^\[\]\\\n]|\\[^\n])*\]")
+});
 // <img>, and the tags that load an image elsewhere: <source> inside <picture>
-// and <image> inside <svg>. Those two need an attribute, so List<Source> stays.
-static HTML_IMAGE: LazyLock<Regex> =
-    LazyLock::new(|| re(r#"(?i)<(?:img\b|(?:source|image)\s)(?:[^<>"']|"[^"\n]*"|'[^'\n]*')*>"#));
+// and <image> inside <svg>. drop_image_tag keeps those two unless they name an
+// image, so <source src> in <audio> and List<Source > stay.
+static HTML_IMAGE: LazyLock<Regex> = LazyLock::new(|| {
+    re(r#"(?i)<(?:img\b|(?:source|image)[ \t\r\f])(?:[^<>"']|"[^"\n]*"|'[^'\n]*')*>"#)
+});
+// The "!" run before a "[" that the image patterns left behind.
+static IMAGE_BANG: LazyLock<Regex> = LazyLock::new(|| re(r"!+\["));
 static MD_LINK: LazyLock<Regex> =
     LazyLock::new(|| re(r#"\[([^\[\]\n]*)\]\(((?:[^()\s]|\([^()\s]*\))*)(?:\s+"[^"\n]*")?\)"#));
 static URL_SCHEME: LazyLock<Regex> = LazyLock::new(|| re(r"^[A-Za-z][A-Za-z0-9+.-]*:"));
@@ -35,8 +41,8 @@ static CODE_IDENT: LazyLock<Regex> = LazyLock::new(|| re(r"^[A-Za-z0-9_]*$"));
 /// Strips markup a model cannot use from page text.
 ///
 /// Markdown images, inline and reference-style, are removed, and so are
-/// `<img>` tags, `<source>` tags and SVG `<image>` tags. A `![` left after
-/// that loses its `!`. Links with an absolute URL are kept as written; relative links are resolved against `base_url` (the
+/// `<img>` tags, `<source srcset>` tags and `<image>` tags with a URL. A `![`
+/// left after that loses its `!`. Links with an absolute URL are kept as written; relative links are resolved against `base_url` (the
 /// page the text came from), or reduced to their text when that is not
 /// possible. Markdown tables are flattened: delimiter rows are dropped, and
 /// each row becomes its non-empty cells joined with " · " and ended with ";".
@@ -85,8 +91,11 @@ pub(crate) fn clean_context_text(text: &str, base_url: &str) -> String {
         let no_images = MD_IMAGE.replace_all(&protected, "");
         let no_images = MD_REF_IMAGE.replace_all(&no_images, "");
         // Any "![" still here opens a shortcut image (![alt]) or one the
-        // patterns above do not span; without the "!" it is no image.
-        let no_images = HTML_IMAGE.replace_all(&no_images, "").replace("![", "[");
+        // patterns above do not span; without its "!" run it is no image.
+        let no_images = HTML_IMAGE.replace_all(&no_images, |caps: &regex::Captures<'_>| {
+            drop_image_tag(&caps[0])
+        });
+        let no_images = IMAGE_BANG.replace_all(&no_images, "[");
         let cleaned = replace_links(&no_images, base.as_ref());
         // A table row has a cell pipe and sits under another row or over a
         // delimiter row, or has a row's shape on its own (a snippet can start
@@ -124,6 +133,23 @@ pub(crate) fn clean_context_text(text: &str, base_url: &str) -> String {
         out.push(restore_code_spans(&tidied, &spans));
     }
     out.join("\n")
+}
+
+/// Removes a tag `HTML_IMAGE` matched if it names an image.
+fn drop_image_tag(tag: &str) -> String {
+    let lowered = tag.to_ascii_lowercase();
+    let is_image = if lowered.starts_with("<img") {
+        true
+    } else if lowered.starts_with("<source") {
+        lowered.contains("srcset")
+    } else {
+        lowered.contains("href") || lowered.contains("src")
+    };
+    if is_image {
+        String::new()
+    } else {
+        tag.to_string()
+    }
 }
 
 /// Swaps inline code spans for placeholders. Opening and closing backtick
@@ -337,6 +363,8 @@ mod tests {
         assert_eq!(clean("see [![badge][b]](/ci) now", base), "see now");
         assert_eq!(clean("a ![logo] b", base), "a [logo] b");
         assert_eq!(clean("#![no_std]", base), "#[no_std]");
+        assert_eq!(clean("Wow!![logo] now", base), "Wow[logo] now");
+        assert_eq!(clean(r"See ![lo\]go][a\]b] now", base), "See now");
         assert_eq!(
             clean("![a\nb](https://e.com/a.png)", base),
             "[a\nb](https://e.com/a.png)"
@@ -353,7 +381,9 @@ mod tests {
             "<svg><IMAGE href='https://e.com/b.png'/></svg>"
         );
         assert_eq!(clean(text, ""), "<picture></picture> and <svg></svg>");
-        let generics = "Returns List<Source> or Vec<Image>.";
+        let audio = r#"<audio controls><source src="talk.mp3" type="audio/mpeg"></audio>"#;
+        assert_eq!(clean(&format!("{audio} ![x](y)"), ""), audio);
+        let generics = "Returns List<Source >, List<Source> or Vec<Image >.";
         assert_eq!(clean(generics, ""), generics);
         let code = "Write `![alt][ref]` for an image.\n```\n![x][r]\n<source src=a.png>\n```";
         assert_eq!(clean(code, ""), code);
