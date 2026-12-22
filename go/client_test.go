@@ -172,8 +172,9 @@ func TestSearchParsesResults(t *testing.T) {
 	if !strings.HasPrefix(first.Snippet, "The WSE") {
 		t.Fatal(first.Snippet)
 	}
-	if first.Description != nil {
-		t.Fatalf("description %q, want absent", *first.Description)
+	// An API that still sends the empty description: only Raw carries it.
+	if first.Raw["description"] != "" {
+		t.Fatalf("raw description %#v", first.Raw["description"])
 	}
 	if first.PublishedAt == nil || *first.PublishedAt != "2026-05-31T23:57:19Z" {
 		t.Fatalf("published %#v", first.PublishedAt)
@@ -181,7 +182,7 @@ func TestSearchParsesResults(t *testing.T) {
 	if first.AcquiredAt == nil || *first.AcquiredAt != "2026-07-24T01:32:23Z" {
 		t.Fatalf("acquired %#v", first.AcquiredAt)
 	}
-	if resp.Results[1].Description != nil || resp.Results[1].AcquiredAt != nil {
+	if resp.Results[1].AcquiredAt != nil {
 		t.Fatal("second result should omit empty fields")
 	}
 }

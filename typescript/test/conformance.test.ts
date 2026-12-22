@@ -513,7 +513,6 @@ describe("success bodies", () => {
         title: x.title,
         url: x.url,
         snippet: x.snippet,
-        description: x.description ?? null,
         published_at: x.publishedAt ?? null,
         acquired_at: x.acquiredAt ?? null,
         id: x.id ?? null,

@@ -54,8 +54,7 @@ func main() {
 }
 ```
 
-Results carry the page text in `Snippet`. (`Description` is deprecated: the
-API no longer sends it, so it is always nil. Build prompts from `Snippet`.)
+Results carry the page text in `Snippet`.
 
 Filters are optional and combine freely. Empty strings are left unset. A
 pointer is used where zero or false is a real value:

@@ -5168,7 +5168,6 @@
             "title": "T",
             "url": "https://e.com/",
             "snippet": "S",
-            "description": "D",
             "published_at": "2024-01-01",
             "acquired_at": "2024-02-02"
           }
@@ -5214,7 +5213,6 @@
             "title": "T",
             "url": "u",
             "snippet": "s",
-            "description": null,
             "published_at": null,
             "acquired_at": null
           }
@@ -5296,7 +5294,6 @@
             "title": "kept",
             "url": "",
             "snippet": "",
-            "description": null,
             "published_at": null,
             "acquired_at": null
           }
@@ -5324,7 +5321,6 @@
             "title": "",
             "url": "",
             "snippet": "",
-            "description": null,
             "published_at": null,
             "acquired_at": null
           }
@@ -5352,7 +5348,6 @@
             "title": "",
             "url": "",
             "snippet": "",
-            "description": null,
             "published_at": null,
             "acquired_at": null
           }
@@ -5380,7 +5375,6 @@
             "title": "",
             "url": "",
             "snippet": "",
-            "description": null,
             "published_at": null,
             "acquired_at": null
           }
@@ -5408,7 +5402,6 @@
             "title": "  ",
             "url": "",
             "snippet": " ",
-            "description": null,
             "published_at": null,
             "acquired_at": null
           }
@@ -5608,7 +5601,6 @@
             "title": "a",
             "url": "u1",
             "snippet": "x",
-            "description": null,
             "published_at": null,
             "acquired_at": null
           },
@@ -5617,7 +5609,6 @@
             "title": "b",
             "url": "u2",
             "snippet": "y",
-            "description": null,
             "published_at": null,
             "acquired_at": null
           }
@@ -5647,7 +5638,6 @@
             "title": "a",
             "url": "u",
             "snippet": "x",
-            "description": null,
             "published_at": null,
             "acquired_at": null
           }
@@ -5675,7 +5665,6 @@
             "title": "a",
             "url": "u",
             "snippet": "x",
-            "description": null,
             "published_at": null,
             "acquired_at": null
           },
@@ -5684,7 +5673,6 @@
             "title": "b",
             "url": "u",
             "snippet": "x",
-            "description": null,
             "published_at": null,
             "acquired_at": null
           }
@@ -5730,7 +5718,6 @@
             "title": "T",
             "url": "u",
             "snippet": "s",
-            "description": null,
             "published_at": null,
             "acquired_at": null
           }
@@ -5758,7 +5745,6 @@
             "title": "T",
             "url": "u",
             "snippet": "s",
-            "description": null,
             "published_at": null,
             "acquired_at": null
           }
@@ -5874,7 +5860,6 @@
             "title": "T",
             "url": "u",
             "snippet": "s",
-            "description": null,
             "published_at": "2024-05-01T12:00:00Z",
             "acquired_at": "2024-05-02T00:00:00Z"
           }
@@ -5902,7 +5887,6 @@
             "title": "T",
             "url": "u",
             "snippet": "s",
-            "description": null,
             "published_at": "2024-05-01T12:00:00Z",
             "acquired_at": "2024-05-02T00:00:00Z"
           }
@@ -5930,7 +5914,6 @@
             "title": "T",
             "url": "u",
             "snippet": "s",
-            "description": null,
             "published_at": null,
             "acquired_at": null
           }
@@ -5958,7 +5941,6 @@
             "title": "T",
             "url": "u",
             "snippet": "s",
-            "description": null,
             "published_at": null,
             "acquired_at": "1714564800"
           }
@@ -6273,7 +6255,6 @@
             "title": "T",
             "url": "https://e.com/",
             "snippet": "S",
-            "description": null,
             "published_at": null,
             "acquired_at": null,
             "images": [
@@ -6311,7 +6292,6 @@
             "title": "T",
             "url": "https://e.com/",
             "snippet": "S",
-            "description": null,
             "published_at": null,
             "acquired_at": null,
             "images": null
@@ -6321,7 +6301,6 @@
             "title": "U",
             "url": "https://e.com/u",
             "snippet": "S",
-            "description": null,
             "published_at": null,
             "acquired_at": null,
             "images": null

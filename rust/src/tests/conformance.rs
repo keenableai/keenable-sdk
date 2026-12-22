@@ -477,20 +477,17 @@ async fn responses() {
                 got.insert("request_id".into(), r.request_id.clone().into());
                 got.insert("id".into(), r.id.clone().into());
                 let results: Vec<Value> = r
-                        .results
-                        .iter()
-                        .map(|x| {
-                            serde_json::json!({
-                                "title": x.title, "url": x.url, "snippet": x.snippet,
-                                // The crate has no deprecated `description` field;
-                                // the API's value stays in `raw`.
-                                "description": x.raw.get("description").and_then(|d| crate::models::non_blank(Some(d))),
-                                "published_at": x.published_at,
-                                "acquired_at": x.acquired_at,
-                                "id": x.id,
-                            })
+                    .results
+                    .iter()
+                    .map(|x| {
+                        serde_json::json!({
+                            "title": x.title, "url": x.url, "snippet": x.snippet,
+                            "published_at": x.published_at,
+                            "acquired_at": x.acquired_at,
+                            "id": x.id,
                         })
-                        .collect();
+                    })
+                    .collect();
                 // Every result the SDK returned is compared, so an extra one
                 // fails; the expected entry only says whether to read images.
                 let results: Vec<Value> = results

@@ -64,8 +64,7 @@ POSITIONAL_FIELDS: list[tuple[type, list[str]]] = [
     ),
     (
         keenable.SearchResult,
-        ["title", "url", "snippet", "description", "published_at", "acquired_at"]
-        + ["raw", "id"],
+        ["title", "url", "snippet", "published_at", "acquired_at"] + ["raw", "id"],
     ),
     (keenable.FetchResponse, ["results", "request_id", "id"]),
     (

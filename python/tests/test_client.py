@@ -115,8 +115,9 @@ def test_search_parses_results_and_prefers_snippet() -> None:
     assert len(response) == 2
     assert response[0].title == "How Cerebras works"
     assert response[0].snippet.startswith("The WSE")
-    # The API sends description="" for most pages; it must not become a str "".
-    assert response[0].description is None
+    # An API that still sends the empty description: only raw carries it.
+    assert not hasattr(response[0], "description")
+    assert response[0].raw["description"] == ""
     assert response[0].published_at == "2026-05-31T23:57:19Z"
 
 
