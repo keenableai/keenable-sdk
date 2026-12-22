@@ -25,6 +25,10 @@ var (
 	// <picture> and <image> inside <svg>. dropImageTag keeps those two unless
 	// they name an image, so <source src> in <audio> and List<Source > stay.
 	htmlImage = regexp.MustCompile(`(?i)<(?:img\b|(?:source|image)[ \t\r\f])(?:[^<>"']|"[^"\n]*"|'[^'\n]*')*>`)
+	// The attribute that makes a <source> or an <image> tag load an image, as
+	// a name before "=", not as text inside a value.
+	sourceImageAttr = regexp.MustCompile(`(?i)[ \t\r\f"'/]srcset[ \t\r\f]*=`)
+	imageURLAttr    = regexp.MustCompile(`(?i)[ \t\r\f"'/:](?:href|src)[ \t\r\f]*=`)
 	// The "!" run before a "[" that the image patterns left behind.
 	imageBang     = regexp.MustCompile(`!+\[`)
 	mdLink        = regexp.MustCompile(`\[([^\[\]\n]*)\]\(((?:[^()\s]|\([^()\s]*\))*)(?:\s+"[^"\n]*")?\)`)
@@ -131,10 +135,10 @@ func dropImageTag(tag string) string {
 	case strings.HasPrefix(lowered, "<img"):
 		return ""
 	case strings.HasPrefix(lowered, "<source"):
-		if strings.Contains(lowered, "srcset") {
+		if sourceImageAttr.MatchString(tag) {
 			return ""
 		}
-	case strings.Contains(lowered, "href") || strings.Contains(lowered, "src"):
+	case imageURLAttr.MatchString(tag):
 		return ""
 	}
 	return tag

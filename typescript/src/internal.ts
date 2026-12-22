@@ -104,14 +104,19 @@ const MD_REF_IMAGE =
 // and <image> inside <svg>. dropImageTag keeps those two unless they name an
 // image, so <source src> in <audio> and List<Source > stay.
 const HTML_IMAGE = /<(?:img\b|(?:source|image)[ \t\r\f])(?:[^<>"']|"[^"\n]*"|'[^'\n]*')*>/gi;
-// The "!" run before a "[" that the image patterns left behind.
-const IMAGE_BANG = /!+\[/g;
+// The attribute that makes a <source> or an <image> tag load an image, as a
+// name before "=", not as text inside a value.
+const SOURCE_IMAGE_ATTR = /[ \t\r\f"'/]srcset[ \t\r\f]*=/i;
+const IMAGE_URL_ATTR = /[ \t\r\f"'/:](?:href|src)[ \t\r\f]*=/i;
+// A "!" run and the "[" after it, if any. Matching the run whether or not a
+// "[" follows keeps a long run of "!" linear: no attempt restarts inside it.
+const IMAGE_BANG = /!+\[?/g;
 
 function dropImageTag(tag: string): string {
   const lowered = tag.toLowerCase();
   if (lowered.startsWith("<img")) return "";
-  if (lowered.startsWith("<source")) return lowered.includes("srcset") ? "" : tag;
-  return lowered.includes("href") || lowered.includes("src") ? "" : tag;
+  if (lowered.startsWith("<source")) return SOURCE_IMAGE_ATTR.test(tag) ? "" : tag;
+  return IMAGE_URL_ATTR.test(tag) ? "" : tag;
 }
 const MD_LINK = /\[([^[\]\n]*)\]\(((?:[^()\s]|\([^()\s]*\))*)(?:\s+"[^"\n]*")?\)/g;
 const URL_SCHEME = /^[A-Za-z][A-Za-z0-9+.-]*:/;
@@ -318,7 +323,7 @@ export function cleanContextText(text: string, baseUrl: string): string {
       .replace(MD_IMAGE, "")
       .replace(MD_REF_IMAGE, "")
       .replace(HTML_IMAGE, dropImageTag)
-      .replace(IMAGE_BANG, "[");
+      .replace(IMAGE_BANG, (run: string) => (run.endsWith("[") ? "[" : run));
     cleaned = cleaned.replace(
       MD_LINK,
       (match: string, linkText: string, href: string, offset: number, whole: string) =>

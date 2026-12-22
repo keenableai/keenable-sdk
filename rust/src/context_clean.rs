@@ -25,6 +25,12 @@ static MD_REF_IMAGE: LazyLock<Regex> = LazyLock::new(|| {
 static HTML_IMAGE: LazyLock<Regex> = LazyLock::new(|| {
     re(r#"(?i)<(?:img\b|(?:source|image)[ \t\r\f])(?:[^<>"']|"[^"\n]*"|'[^'\n]*')*>"#)
 });
+// The attribute that makes a <source> or an <image> tag load an image, as a
+// name before "=", not as text inside a value.
+static SOURCE_IMAGE_ATTR: LazyLock<Regex> =
+    LazyLock::new(|| re(r#"(?i)[ \t\r\f"'/]srcset[ \t\r\f]*="#));
+static IMAGE_URL_ATTR: LazyLock<Regex> =
+    LazyLock::new(|| re(r#"(?i)[ \t\r\f"'/:](?:href|src)[ \t\r\f]*="#));
 // The "!" run before a "[" that the image patterns left behind.
 static IMAGE_BANG: LazyLock<Regex> = LazyLock::new(|| re(r"!+\["));
 static MD_LINK: LazyLock<Regex> =
@@ -141,9 +147,9 @@ fn drop_image_tag(tag: &str) -> String {
     let is_image = if lowered.starts_with("<img") {
         true
     } else if lowered.starts_with("<source") {
-        lowered.contains("srcset")
+        SOURCE_IMAGE_ATTR.is_match(tag)
     } else {
-        lowered.contains("href") || lowered.contains("src")
+        IMAGE_URL_ATTR.is_match(tag)
     };
     if is_image {
         String::new()
@@ -364,6 +370,7 @@ mod tests {
         assert_eq!(clean("a ![logo] b", base), "a [logo] b");
         assert_eq!(clean("#![no_std]", base), "#[no_std]");
         assert_eq!(clean("Wow!![logo] now", base), "Wow[logo] now");
+        assert_eq!(clean("Wow!! ![x](y)", base), "Wow!!");
         assert_eq!(clean(r"See ![lo\]go][a\]b] now", base), "See now");
         assert_eq!(
             clean("![a\nb](https://e.com/a.png)", base),
@@ -381,8 +388,10 @@ mod tests {
             "<svg><IMAGE href='https://e.com/b.png'/></svg>"
         );
         assert_eq!(clean(text, ""), "<picture></picture> and <svg></svg>");
-        let audio = r#"<audio controls><source src="talk.mp3" type="audio/mpeg"></audio>"#;
+        let audio = r#"<audio controls><source src="/srcset/talk.mp3"></audio>"#;
         assert_eq!(clean(&format!("{audio} ![x](y)"), ""), audio);
+        let no_url = r#"<image width="href">"#;
+        assert_eq!(clean(&format!("{no_url} ![x](y)"), ""), no_url);
         let generics = "Returns List<Source >, List<Source> or Vec<Image >.";
         assert_eq!(clean(generics, ""), generics);
         let code = "Write `![alt][ref]` for an image.\n```\n![x][r]\n<source src=a.png>\n```";

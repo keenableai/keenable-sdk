@@ -142,8 +142,13 @@ _HTML_IMAGE = re.compile(
     r"<(?:img\b|(?:source|image)[ \t\r\f])(?:[^<>\"']|\"[^\"\n]*\"|'[^'\n]*')*>",
     re.IGNORECASE,
 )
-# The "!" run before a "[" that the image patterns left behind.
-_IMAGE_BANG = re.compile(r"!+\[")
+# The attribute that makes a <source> or an <image> tag load an image, as a
+# name before "=", not as text inside a value.
+_SOURCE_IMAGE_ATTR = re.compile(r"[ \t\r\f\"'/]srcset[ \t\r\f]*=", re.IGNORECASE)
+_IMAGE_URL_ATTR = re.compile(r"[ \t\r\f\"'/:](?:href|src)[ \t\r\f]*=", re.IGNORECASE)
+# A "!" run and the "[" after it, if any. Matching the run whether or not a
+# "[" follows keeps a long run of "!" linear: no attempt restarts inside it.
+_IMAGE_BANG = re.compile(r"!+\[?")
 _MD_LINK = re.compile(
     r"\[([^\[\]\n]*)\]\(((?:[^()\s]|\([^()\s]*\))*)(?:\s+\"[^\"\n]*\")?\)"
 )
@@ -163,8 +168,13 @@ def _drop_image_tag(match: re.Match[str]) -> str:
     if lowered.startswith("<img"):
         return ""
     if lowered.startswith("<source"):
-        return "" if "srcset" in lowered else tag
-    return "" if "href" in lowered or "src" in lowered else tag
+        return "" if _SOURCE_IMAGE_ATTR.search(tag) else tag
+    return "" if _IMAGE_URL_ATTR.search(tag) else tag
+
+
+def _drop_image_bang(match: re.Match[str]) -> str:
+    run = match.group(0)
+    return "[" if run.endswith("[") else run
 
 
 def _resolve_link(match: re.Match[str], base_url: str) -> str:
@@ -352,7 +362,8 @@ def _clean_context_text(text: str, base_url: str) -> str:
         cleaned = _MD_REF_IMAGE.sub("", _MD_IMAGE.sub("", protected))
         # Any "![" still here opens a shortcut image (![alt]) or one the
         # patterns above do not span; without its "!" run it is no image.
-        cleaned = _IMAGE_BANG.sub("[", _HTML_IMAGE.sub(_drop_image_tag, cleaned))
+        cleaned = _HTML_IMAGE.sub(_drop_image_tag, cleaned)
+        cleaned = _IMAGE_BANG.sub(_drop_image_bang, cleaned)
         cleaned = _MD_LINK.sub(lambda m: _resolve_link(m, base_url), cleaned)
         # A table row has a cell pipe and sits under another row or over a
         # delimiter row, or has a row's shape on its own (a snippet can start

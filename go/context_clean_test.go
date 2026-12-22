@@ -47,9 +47,9 @@ func TestCleanContextText(t *testing.T) {
 		},
 		{
 			name: "shortcut image loses its bang",
-			text: "a ![logo] b\n#![no_std]\nWow!![logo] now",
+			text: "a ![logo] b\n#![no_std]\nWow!![logo] now\nWow!! ![x](y)",
 			base: cleanBase,
-			want: "a [logo] b\n#[no_std]\nWow[logo] now",
+			want: "a [logo] b\n#[no_std]\nWow[logo] now\nWow!!",
 		},
 		{
 			name: "reference image with escaped bracket removed whole",
@@ -59,9 +59,9 @@ func TestCleanContextText(t *testing.T) {
 		},
 		{
 			name: "audio source kept",
-			text: `<audio controls><source src="talk.mp3" type="audio/mpeg"></audio> ![x](y)`,
+			text: `<audio controls><source src="/srcset/talk.mp3"></audio> ![x](y)` + "\n" + `<image width="href"> ![x](y)`,
 			base: cleanBase,
-			want: `<audio controls><source src="talk.mp3" type="audio/mpeg"></audio>`,
+			want: `<audio controls><source src="/srcset/talk.mp3"></audio>` + "\n" + `<image width="href">`,
 		},
 		{
 			name: "image split over lines is not left as an image",

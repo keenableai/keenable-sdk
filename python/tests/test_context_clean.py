@@ -39,6 +39,12 @@ def test_shortcut_image_loses_its_bang() -> None:
     assert clean_context_text("a ![logo] b", BASE) == "a [logo] b"
     assert clean_context_text("#![no_std]", BASE) == "#[no_std]"
     assert clean_context_text("Wow!![logo] now", BASE) == "Wow[logo] now"
+    assert clean_context_text("Wow!! ![x](y)", BASE) == "Wow!!"
+
+
+def test_long_run_of_bangs_is_cleaned_in_linear_time() -> None:
+    text = "!" * 200_000 + " ![x](y)"
+    assert clean_context_text(text, BASE) == "!" * 200_000
 
 
 def test_reference_image_with_escaped_bracket_is_removed_whole() -> None:
@@ -65,10 +71,12 @@ def test_picture_source_and_svg_image_tags_are_removed() -> None:
 
 
 def test_audio_source_is_kept() -> None:
-    text = '<audio controls><source src="talk.mp3" type="audio/mpeg"></audio> ![x](y)'
+    text = '<audio controls><source src="/srcset/talk.mp3"></audio> ![x](y)'
     assert clean_context_text(text, BASE) == (
-        '<audio controls><source src="talk.mp3" type="audio/mpeg"></audio>'
+        '<audio controls><source src="/srcset/talk.mp3"></audio>'
     )
+    text = '<image width="href"> ![x](y)'
+    assert clean_context_text(text, BASE) == '<image width="href">'
 
 
 def test_type_parameters_named_like_image_tags_are_kept() -> None:

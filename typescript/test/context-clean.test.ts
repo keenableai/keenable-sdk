@@ -35,6 +35,12 @@ describe("cleanContextText", () => {
     expect(cleanContextText("a ![logo] b", BASE)).toBe("a [logo] b");
     expect(cleanContextText("#![no_std]", BASE)).toBe("#[no_std]");
     expect(cleanContextText("Wow!![logo] now", BASE)).toBe("Wow[logo] now");
+    expect(cleanContextText("Wow!! ![x](y)", BASE)).toBe("Wow!!");
+  });
+
+  it("cleans a long run of bangs in linear time", () => {
+    const bangs = "!".repeat(200_000);
+    expect(cleanContextText(`${bangs} ![x](y)`, BASE)).toBe(bangs);
   });
 
   it("removes a reference image with an escaped bracket whole", () => {
@@ -61,10 +67,11 @@ describe("cleanContextText", () => {
   });
 
   it("keeps an audio source", () => {
-    const text = '<audio controls><source src="talk.mp3" type="audio/mpeg"></audio> ![x](y)';
+    const text = '<audio controls><source src="/srcset/talk.mp3"></audio> ![x](y)';
     expect(cleanContextText(text, BASE)).toBe(
-      '<audio controls><source src="talk.mp3" type="audio/mpeg"></audio>',
+      '<audio controls><source src="/srcset/talk.mp3"></audio>',
     );
+    expect(cleanContextText('<image width="href"> ![x](y)', BASE)).toBe('<image width="href">');
   });
 
   it("keeps type parameters named like image tags", () => {
