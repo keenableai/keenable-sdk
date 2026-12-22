@@ -5,15 +5,9 @@ export interface SearchResult {
   title: string;
   url: string;
   /**
-   * Page text extracted for this query. This is the field to put in a prompt:
-   * it carries the actual content, unlike `description`.
+   * Page text extracted for this query. This is the field to put in a prompt.
    */
   snippet: string;
-  /**
-   * @deprecated Always empty: the API no longer sends it. Read `snippet`.
-   * Kept for compatibility; see https://docs.keenable.ai/versioning.
-   */
-  description?: string;
   /**
    * ISO-8601 timestamp of publication, when the page exposes one. A date the
    * API sends as Unix seconds is given as ISO 8601 UTC, such as

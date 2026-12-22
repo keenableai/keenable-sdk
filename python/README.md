@@ -33,9 +33,7 @@ for result in results:
     print(result.snippet)
 ```
 
-Results carry the page text in `snippet`. (`description` is deprecated: the
-API no longer sends it, so it is always `None`, and the key is missing from
-`result.raw`. Build prompts from `snippet`.) Each result also has `image` (the
+Results carry the page text in `snippet`. Each result also has `image` (the
 page's `og:image`) and `favicon`, both `None` when the page has none, and
 `images` when you pass `max_images`.
 

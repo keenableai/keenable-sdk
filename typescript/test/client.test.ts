@@ -110,8 +110,9 @@ describe("search", () => {
     expect(response.length).toBe(2);
     expect(response.results[0]?.title).toBe("How Cerebras works");
     expect(response.results[0]?.snippet).toContain("on-chip memory");
-    // The API sends description="" for most pages; it must not survive as "".
-    expect(response.results[0]?.description).toBeUndefined();
+    // An API that still sends the empty description: only raw carries it.
+    expect(response.results[0]).not.toHaveProperty("description");
+    expect(response.results[0]?.raw.description).toBe("");
     expect(response.results[0]?.publishedAt).toBe("2026-05-31T23:57:19Z");
     expect([...response].map((r) => r.title)).toEqual(["How Cerebras works", "MoE guide"]);
   });

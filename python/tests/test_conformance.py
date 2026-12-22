@@ -294,7 +294,6 @@ async def test_responses(kind: str, case: dict[str, Any], waits: list[float]) ->
                 "title": r.title,
                 "url": r.url,
                 "snippet": r.snippet,
-                "description": r.description,
                 "published_at": r.published_at,
                 "acquired_at": r.acquired_at,
                 "id": r.id,

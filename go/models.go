@@ -123,9 +123,6 @@ type SearchResult struct {
 	Title   string `json:"title"`
 	URL     string `json:"url"`
 	Snippet string `json:"snippet"`
-	// Description is deprecated: the API no longer sends it, so it is
-	// always nil. Read Snippet.
-	Description *string `json:"description,omitempty"`
 	// PublishedAt is the ISO-8601 publication time, when the page exposes one.
 	// A date the API sends as Unix seconds is given as ISO 8601 UTC, such as
 	// "2024-05-01T12:00:00Z".
@@ -435,11 +432,7 @@ func contextBlock(header, body string) string {
 }
 
 func resultBody(r SearchResult, maxSnippet int) string {
-	text := r.Snippet
-	if text == "" && r.Description != nil {
-		text = *r.Description
-	}
-	return capSnippet(collapse(cleanContextText(text, r.URL)), maxSnippet)
+	return capSnippet(collapse(cleanContextText(r.Snippet, r.URL)), maxSnippet)
 }
 
 // capSnippet cuts text to limit characters at the last space at or before
@@ -565,7 +558,6 @@ func searchResultFromJSON(data map[string]any) SearchResult {
 		Title:       asString(data["title"]),
 		URL:         asString(data["url"]),
 		Snippet:     asString(data["snippet"]),
-		Description: nonEmptyString(data["description"]),
 		PublishedAt: timestamp(data["published_at"]),
 		AcquiredAt:  timestamp(data["acquired_at"]),
 		Image:       nonEmptyString(data["image"]),

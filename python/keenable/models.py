@@ -378,11 +378,7 @@ class SearchResult:
     url: str
     snippet: str
     """Page text extracted for this query. This is the field to put in a
-    prompt: it carries the actual content, unlike ``description``."""
-
-    description: str | None = None
-    """Deprecated: the API no longer sends it. Read ``snippet``.
-    Kept for compatibility; see https://docs.keenable.ai/versioning."""
+    prompt."""
 
     published_at: str | None = None
     """ISO-8601 timestamp of publication, when the page exposes one. A date the
@@ -418,7 +414,6 @@ class SearchResult:
             title=_str_or_empty(data.get("title")),
             url=_str_or_empty(data.get("url")),
             snippet=_str_or_empty(data.get("snippet")),
-            description=_str_or_none(data.get("description")),
             published_at=_timestamp_or_none(data.get("published_at")),
             acquired_at=_timestamp_or_none(data.get("acquired_at")),
             raw=data,
@@ -431,9 +426,8 @@ class SearchResult:
 
 def _result_body(result: SearchResult, max_snippet_chars: int | None) -> str:
     """The text rendered under a search result's header, as budgeted."""
-    text = result.snippet or result.description or ""
     return _cap_snippet(
-        _collapse(_clean_context_text(text, result.url)), max_snippet_chars
+        _collapse(_clean_context_text(result.snippet, result.url)), max_snippet_chars
     )
 
 

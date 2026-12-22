@@ -482,9 +482,6 @@ async fn responses() {
                         .map(|x| {
                             serde_json::json!({
                                 "title": x.title, "url": x.url, "snippet": x.snippet,
-                                // The crate has no deprecated `description` field;
-                                // the API's value stays in `raw`.
-                                "description": x.raw.get("description").and_then(|d| crate::models::non_blank(Some(d))),
                                 "published_at": x.published_at,
                                 "acquired_at": x.acquired_at,
                                 "id": x.id,
