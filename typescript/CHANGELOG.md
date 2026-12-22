@@ -5,6 +5,8 @@ All notable changes to the `keenable` npm package. Versions follow
 
 ## Unreleased
 
+## 0.8.0
+
 - **Removed (breaking):** `description` on `SearchResult`. It was deprecated and always undefined; read `snippet`. Code that reads it no longer type-checks. `Page.description` stays.
 - **Fixed:** `toContext()` (search results and fetched pages) also drops reference-style images (`![alt][ref]`, `![alt][]`), `<source srcset>` tags (as in `<picture>`) and `<image>` tags with a URL (as in SVG). Before, only inline images and `<img>` tags were dropped; a `<source src>` in `<audio>` or `<video>` still stays. Any `![` left outside code loses its `!`, so a shortcut image (`![alt]`) becomes `[alt]`; reference definitions (`[ref]: url`) stay, since reference links use them. Fenced code blocks and inline code are unchanged.
 - **Fixed:** `KeenableAPIError.value` and `.reason` are set again for a rejected filter entry (such as `excludeDomains: ["example.com/blog"]`). The API now sends that 400 with `code: "invalid_parameter"` instead of `error: "invalid_filter"`, so both were always `undefined`; they are now read from any 400 that sends them. Code that checked `err.error === "invalid_filter"`: recognise the rejected parameter by `err.code === "invalid_parameter"` (and `err.param`), and check `err.value` and `err.reason` each for `undefined` before showing them, since either can be missing.

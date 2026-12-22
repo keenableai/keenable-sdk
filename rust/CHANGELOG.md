@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.8.0
+
 - **Fixed:** `to_context()` (search results and fetched pages) also drops reference-style images (`![alt][ref]`, `![alt][]`), `<source srcset>` tags (as in `<picture>`) and `<image>` tags with a URL (as in SVG). Before, only inline images and `<img>` tags were dropped; a `<source src>` in `<audio>` or `<video>` still stays. Any `![` left outside code loses its `!`, so a shortcut image (`![alt]`) becomes `[alt]`; reference definitions (`[ref]: url`) stay, since reference links use them. Fenced code blocks and inline code are unchanged.
 - **Fixed:** `ApiError::value` and `::reason` are set again for a rejected filter entry (such as an `exclude_domains` entry `"example.com/blog"`). The API now sends that 400 with `code: "invalid_parameter"` instead of `error: "invalid_filter"`, so both were always `None`; they are now read from any 400 that sends them. Code that matched `error` against `"invalid_filter"`: recognise the rejected parameter by `code.as_deref() == Some("invalid_parameter")` (and `param`), and check `value` and `reason` each before showing them, since either can be `None`.
 - **Added:** `LiveMonitors::deliveries_with(id, &LiveDeliveriesParams)`, with `after`, `before`, `order` (`LiveDeliveryOrder::Asc` or `Desc`) and `limit`. `Desc` lists a monitor's deliveries newest first; page on with `before`, the ID of the last delivery you got. `deliveries(id, after, limit)` is unchanged (oldest first). The API refuses `after` with `Desc` and `before` without it (400 `invalid_request`).

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.8.0
+
 - **Removed (breaking):** `Description` on `SearchResult`. It was deprecated and always nil; read `Snippet`. Code that reads or sets it no longer compiles. `Page.Description` stays.
 - **Fixed:** `ToContext` (on `SearchResponse` and `Page`) also drops reference-style images (`![alt][ref]`, `![alt][]`), `<source srcset>` tags (as in `<picture>`) and `<image>` tags with a URL (as in SVG). Before, only inline images and `<img>` tags were dropped; a `<source src>` in `<audio>` or `<video>` still stays. Any `![` left outside code loses its `!`, so a shortcut image (`![alt]`) becomes `[alt]`; reference definitions (`[ref]: url`) stay, since reference links use them. Fenced code blocks and inline code are unchanged.
 - **Fixed:** `APIError.Value` and `.Reason` are set again for a rejected filter entry (such as `ExcludeDomains: []string{"example.com/blog"}`). The API now sends that 400 with `code: "invalid_parameter"` instead of `error: "invalid_filter"`, so both were always empty; they are now read from any 400 that sends them. Code that checked `api.Title == "invalid_filter"`: recognise the rejected parameter by `api.APICode == "invalid_parameter"` (and `api.Param`), and check `api.Value` and `api.Reason` each for `""` before showing them, since either can be missing.
