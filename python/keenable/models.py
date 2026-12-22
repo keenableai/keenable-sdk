@@ -129,7 +129,26 @@ def _collapse(text: str) -> str:
 _MD_IMAGE = re.compile(
     r"!\[(?:[^\[\]\n]|\[[^\[\]\n]*\])*\]\((?:[^()\n]|\([^()\n]*\))*\)"
 )
-_HTML_IMAGE = re.compile(r"<img\b(?:[^<>\"']|\"[^\"\n]*\"|'[^'\n]*')*>", re.IGNORECASE)
+# A reference-style image, full (![alt][ref]) or collapsed (![alt][]). A
+# backslash escapes the next character, so \\] does not end the alt or label.
+_MD_REF_IMAGE = re.compile(
+    r"!\[(?:[^\[\]\\\n]|\\[^\n]|\[[^\[\]\n]*\])*\]"
+    r"\[(?:[^\[\]\\\n]|\\[^\n])*\]"
+)
+# <img>, and the tags that load an image elsewhere: <source> inside <picture>
+# and <image> inside <svg>. _drop_image_tag keeps those two unless they name
+# an image, so <source src> in <audio> and List<Source > stay.
+_HTML_IMAGE = re.compile(
+    r"<(?:img\b|(?:source|image)[ \t\r\f])(?:[^<>\"']|\"[^\"\n]*\"|'[^'\n]*')*>",
+    re.IGNORECASE,
+)
+# The attribute that makes a <source> or an <image> tag load an image, as a
+# name before "=", not as text inside a value.
+_SOURCE_IMAGE_ATTR = re.compile(r"[ \t\r\f\"'/]srcset[ \t\r\f]*=", re.IGNORECASE)
+_IMAGE_URL_ATTR = re.compile(r"[ \t\r\f\"'/:](?:href|src)[ \t\r\f]*=", re.IGNORECASE)
+# A "!" run and the "[" after it, if any. Matching the run whether or not a
+# "[" follows keeps a long run of "!" linear: no attempt restarts inside it.
+_IMAGE_BANG = re.compile(r"!+\[?")
 _MD_LINK = re.compile(
     r"\[([^\[\]\n]*)\]\(((?:[^()\s]|\([^()\s]*\))*)(?:\s+\"[^\"\n]*\")?\)"
 )
@@ -141,6 +160,21 @@ _FENCE = re.compile(r"^(?:[ \t]{0,3}>[ \t]?)*[ \t]{0,3}(`{3,}|~{3,})(.*)$")
 _PLACEHOLDER = re.compile(r"\x00(\d+)\x00")
 _WORD_CHAR = re.compile(r"[A-Za-z0-9_]")
 _CODE_IDENT = re.compile(r"^[A-Za-z0-9_]*$")
+
+
+def _drop_image_tag(match: re.Match[str]) -> str:
+    tag = match.group(0)
+    lowered = tag.lower()
+    if lowered.startswith("<img"):
+        return ""
+    if lowered.startswith("<source"):
+        return "" if _SOURCE_IMAGE_ATTR.search(tag) else tag
+    return "" if _IMAGE_URL_ATTR.search(tag) else tag
+
+
+def _drop_image_bang(match: re.Match[str]) -> str:
+    run = match.group(0)
+    return "[" if run.endswith("[") else run
 
 
 def _resolve_link(match: re.Match[str], base_url: str) -> str:
@@ -282,10 +316,12 @@ def _table_cells(line: str) -> list[str]:
 def _clean_context_text(text: str, base_url: str) -> str:
     """Strip markup a model cannot use from page text bound for a prompt.
 
-    Markdown images and ``<img>`` tags are removed. Links with an absolute URL
-    are kept as written; relative links are resolved against ``base_url`` (the
-    page the text came from), or reduced to their text when that is not
-    possible. Markdown tables are flattened: delimiter rows (``|---|:-:|``)
+    Markdown images, inline and reference-style, are removed, and so are
+    ``<img>`` tags, ``<source srcset>`` tags and ``<image>`` tags with a URL.
+    A ``![`` left after that loses its ``!``. Links with an absolute URL are kept as
+    written; relative links are resolved against ``base_url`` (the page the
+    text came from), or reduced to their text when that is not possible.
+    Markdown tables are flattened: delimiter rows (``|---|:-:|``)
     are dropped, and each row becomes its non-empty cells joined with " · "
     and ended with ";" (``\\|`` is a literal pipe), so rows stay apart once
     whitespace is collapsed; a row left with no cells is dropped. A line is
@@ -323,7 +359,11 @@ def _clean_context_text(text: str, base_url: str) -> str:
             continue
 
         protected, spans = _protect_code_spans(line)
-        cleaned = _HTML_IMAGE.sub("", _MD_IMAGE.sub("", protected))
+        cleaned = _MD_REF_IMAGE.sub("", _MD_IMAGE.sub("", protected))
+        # Any "![" still here opens a shortcut image (![alt]) or one the
+        # patterns above do not span; without its "!" run it is no image.
+        cleaned = _HTML_IMAGE.sub(_drop_image_tag, cleaned)
+        cleaned = _IMAGE_BANG.sub(_drop_image_bang, cleaned)
         cleaned = _MD_LINK.sub(lambda m: _resolve_link(m, base_url), cleaned)
         # A table row has a cell pipe and sits under another row or over a
         # delimiter row, or has a row's shape on its own (a snippet can start
