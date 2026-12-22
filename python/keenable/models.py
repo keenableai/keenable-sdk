@@ -129,7 +129,14 @@ def _collapse(text: str) -> str:
 _MD_IMAGE = re.compile(
     r"!\[(?:[^\[\]\n]|\[[^\[\]\n]*\])*\]\((?:[^()\n]|\([^()\n]*\))*\)"
 )
-_HTML_IMAGE = re.compile(r"<img\b(?:[^<>\"']|\"[^\"\n]*\"|'[^'\n]*')*>", re.IGNORECASE)
+# A reference-style image, full (![alt][ref]) or collapsed (![alt][]).
+_MD_REF_IMAGE = re.compile(r"!\[(?:[^\[\]\n]|\[[^\[\]\n]*\])*\]\[[^\[\]\n]*\]")
+# <img>, and the tags that load an image elsewhere: <source> inside <picture>
+# and <image> inside <svg>. Those two need an attribute, so List<Source> stays.
+_HTML_IMAGE = re.compile(
+    r"<(?:img\b|(?:source|image)\s)(?:[^<>\"']|\"[^\"\n]*\"|'[^'\n]*')*>",
+    re.IGNORECASE,
+)
 _MD_LINK = re.compile(
     r"\[([^\[\]\n]*)\]\(((?:[^()\s]|\([^()\s]*\))*)(?:\s+\"[^\"\n]*\")?\)"
 )
@@ -282,10 +289,12 @@ def _table_cells(line: str) -> list[str]:
 def _clean_context_text(text: str, base_url: str) -> str:
     """Strip markup a model cannot use from page text bound for a prompt.
 
-    Markdown images and ``<img>`` tags are removed. Links with an absolute URL
-    are kept as written; relative links are resolved against ``base_url`` (the
-    page the text came from), or reduced to their text when that is not
-    possible. Markdown tables are flattened: delimiter rows (``|---|:-:|``)
+    Markdown images, inline and reference-style, are removed, and so are
+    ``<img>`` tags, ``<source>`` tags and SVG ``<image>`` tags. A ``![`` left
+    after that loses its ``!``. Links with an absolute URL are kept as
+    written; relative links are resolved against ``base_url`` (the page the
+    text came from), or reduced to their text when that is not possible.
+    Markdown tables are flattened: delimiter rows (``|---|:-:|``)
     are dropped, and each row becomes its non-empty cells joined with " · "
     and ended with ";" (``\\|`` is a literal pipe), so rows stay apart once
     whitespace is collapsed; a row left with no cells is dropped. A line is
@@ -323,7 +332,10 @@ def _clean_context_text(text: str, base_url: str) -> str:
             continue
 
         protected, spans = _protect_code_spans(line)
-        cleaned = _HTML_IMAGE.sub("", _MD_IMAGE.sub("", protected))
+        cleaned = _MD_REF_IMAGE.sub("", _MD_IMAGE.sub("", protected))
+        # Any "![" still here opens a shortcut image (![alt]) or one the
+        # patterns above do not span; without the "!" it is no image.
+        cleaned = _HTML_IMAGE.sub("", cleaned).replace("![", "[")
         cleaned = _MD_LINK.sub(lambda m: _resolve_link(m, base_url), cleaned)
         # A table row has a cell pipe and sits under another row or over a
         # delimiter row, or has a row's shape on its own (a snippet can start

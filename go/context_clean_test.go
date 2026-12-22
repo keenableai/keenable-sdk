@@ -34,6 +34,56 @@ func TestCleanContextText(t *testing.T) {
 			want: "a\nb",
 		},
 		{
+			name: "reference image removed",
+			text: "see ![logo][r] and ![x][] now",
+			base: cleanBase,
+			want: "see and now",
+		},
+		{
+			name: "linked reference image leaves nothing",
+			text: "see [![badge][b]](/ci) now",
+			base: cleanBase,
+			want: "see now",
+		},
+		{
+			name: "shortcut image loses its bang",
+			text: "a ![logo] b\n#![no_std]",
+			base: cleanBase,
+			want: "a [logo] b\n#[no_std]",
+		},
+		{
+			name: "image split over lines is not left as an image",
+			text: "![a\nb](https://cdn.example.com/a.png)",
+			base: cleanBase,
+			want: "[a\nb](https://cdn.example.com/a.png)",
+		},
+		{
+			name: "reference definition kept for links",
+			text: "Read [the guide][g].\n\n[g]: https://example.com/guide",
+			base: cleanBase,
+			want: "Read [the guide][g].\n\n[g]: https://example.com/guide",
+		},
+		{
+			name: "picture source and svg image tags removed",
+			text: `<picture><source srcset="https://cdn.example.com/a.png 2x">` +
+				`<img src="a.png"></picture> and ` +
+				`<svg><IMAGE href='https://cdn.example.com/b.png'/></svg>`,
+			base: cleanBase,
+			want: "<picture></picture> and <svg></svg>",
+		},
+		{
+			name: "type parameters named like image tags kept",
+			text: "Returns List<Source> or Vec<Image>, see [api](https://example.com/api).",
+			base: cleanBase,
+			want: "Returns List<Source> or Vec<Image>, see [api](https://example.com/api).",
+		},
+		{
+			name: "reference image in code left alone",
+			text: "Write `![alt][ref]` for an image.\n```\n![x][r]\n<source src=a.png>\n```",
+			base: cleanBase,
+			want: "Write `![alt][ref]` for an image.\n```\n![x][r]\n<source src=a.png>\n```",
+		},
+		{
 			name: "linked image leaves nothing",
 			text: "see [![badge](b.svg)](/ci) now",
 			base: cleanBase,

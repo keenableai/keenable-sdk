@@ -96,7 +96,11 @@ export function collapse(text: string): string {
 // Image alt text may hold one level of [brackets] and the URL one level of
 // (parentheses), as in Wikipedia's File_(1).png; a title rides along inside.
 const MD_IMAGE = /!\[(?:[^[\]\n]|\[[^[\]\n]*\])*\]\((?:[^()\n]|\([^()\n]*\))*\)/g;
-const HTML_IMAGE = /<img\b(?:[^<>"']|"[^"\n]*"|'[^'\n]*')*>/gi;
+// A reference-style image, full (![alt][ref]) or collapsed (![alt][]).
+const MD_REF_IMAGE = /!\[(?:[^[\]\n]|\[[^[\]\n]*\])*\]\[[^[\]\n]*\]/g;
+// <img>, and the tags that load an image elsewhere: <source> inside <picture>
+// and <image> inside <svg>. Those two need an attribute, so List<Source> stays.
+const HTML_IMAGE = /<(?:img\b|(?:source|image)\s)(?:[^<>"']|"[^"\n]*"|'[^'\n]*')*>/gi;
 const MD_LINK = /\[([^[\]\n]*)\]\(((?:[^()\s]|\([^()\s]*\))*)(?:\s+"[^"\n]*")?\)/g;
 const URL_SCHEME = /^[A-Za-z][A-Za-z0-9+.-]*:/;
 const ONLY_TABLE_RULE = /^[ \t|:-]*$/;
@@ -253,8 +257,9 @@ function protectCodeSpans(line: string): { protected: string; spans: string[] } 
 /**
  * Strip markup a model cannot use from page text bound for a prompt.
  *
- * Markdown images and `<img>` tags are removed. Links with an absolute URL are
- * kept as written; relative links are resolved against `baseUrl` (the page the
+ * Markdown images, inline and reference-style, are removed, and so are `<img>`
+ * tags, `<source>` tags and SVG `<image>` tags. A `![` left after that loses
+ * its `!`. Links with an absolute URL are kept as written; relative links are resolved against `baseUrl` (the page the
  * text came from), or reduced to their text when that is not possible.
  * Markdown tables are flattened: delimiter rows (`|---|:-:|`) are dropped, and
  * each row becomes its non-empty cells joined with " · " and ended with ";"
@@ -295,7 +300,13 @@ export function cleanContextText(text: string, baseUrl: string): string {
     }
 
     const { protected: protectedLine, spans } = protectCodeSpans(line);
-    let cleaned = protectedLine.replace(MD_IMAGE, "").replace(HTML_IMAGE, "");
+    // Any "![" still there after the patterns opens a shortcut image (![alt])
+    // or one they do not span; without the "!" it is no image.
+    let cleaned = protectedLine
+      .replace(MD_IMAGE, "")
+      .replace(MD_REF_IMAGE, "")
+      .replace(HTML_IMAGE, "")
+      .replace(/!\[/g, "[");
     cleaned = cleaned.replace(
       MD_LINK,
       (match: string, linkText: string, href: string, offset: number, whole: string) =>

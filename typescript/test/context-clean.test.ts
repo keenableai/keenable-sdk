@@ -26,6 +26,45 @@ describe("cleanContextText", () => {
     expect(cleanContextText(text, BASE)).toBe("a\nb");
   });
 
+  it("removes a reference-style image", () => {
+    expect(cleanContextText("see ![logo][r] and ![x][] now", BASE)).toBe("see and now");
+    expect(cleanContextText("see [![badge][b]](/ci) now", BASE)).toBe("see now");
+  });
+
+  it("takes the bang off a shortcut image", () => {
+    expect(cleanContextText("a ![logo] b", BASE)).toBe("a [logo] b");
+    expect(cleanContextText("#![no_std]", BASE)).toBe("#[no_std]");
+  });
+
+  it("does not leave an image split over lines as an image", () => {
+    expect(cleanContextText("![a\nb](https://cdn.example.com/a.png)", BASE)).toBe(
+      "[a\nb](https://cdn.example.com/a.png)",
+    );
+  });
+
+  it("keeps a reference definition for links", () => {
+    const text = "Read [the guide][g].\n\n[g]: https://example.com/guide";
+    expect(cleanContextText(text, BASE)).toBe(text);
+  });
+
+  it("removes picture source and SVG image tags", () => {
+    const text =
+      '<picture><source srcset="https://cdn.example.com/a.png 2x">' +
+      '<img src="a.png"></picture> and ' +
+      "<svg><IMAGE href='https://cdn.example.com/b.png'/></svg>";
+    expect(cleanContextText(text, BASE)).toBe("<picture></picture> and <svg></svg>");
+  });
+
+  it("keeps type parameters named like image tags", () => {
+    const text = "Returns List<Source> or Vec<Image>, see [api](https://example.com/api).";
+    expect(cleanContextText(text, BASE)).toBe(text);
+  });
+
+  it("leaves a reference image in code alone", () => {
+    const text = "Write `![alt][ref]` for an image.\n```\n![x][r]\n<source src=a.png>\n```";
+    expect(cleanContextText(text, BASE)).toBe(text);
+  });
+
   it("leaves nothing of a linked image", () => {
     expect(cleanContextText("see [![badge](b.svg)](/ci) now", BASE)).toBe("see now");
   });

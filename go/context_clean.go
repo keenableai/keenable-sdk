@@ -16,8 +16,13 @@ import (
 // Image alt text may hold one level of [brackets] and the URL one level of
 // (parentheses), as in Wikipedia's File_(1).png; a title rides along inside.
 var (
-	mdImage       = regexp.MustCompile(`!\[(?:[^\[\]\n]|\[[^\[\]\n]*\])*\]\((?:[^()\n]|\([^()\n]*\))*\)`)
-	htmlImage     = regexp.MustCompile(`(?i)<img\b(?:[^<>"']|"[^"\n]*"|'[^'\n]*')*>`)
+	mdImage = regexp.MustCompile(`!\[(?:[^\[\]\n]|\[[^\[\]\n]*\])*\]\((?:[^()\n]|\([^()\n]*\))*\)`)
+	// A reference-style image, full (![alt][ref]) or collapsed (![alt][]).
+	mdRefImage = regexp.MustCompile(`!\[(?:[^\[\]\n]|\[[^\[\]\n]*\])*\]\[[^\[\]\n]*\]`)
+	// <img>, and the tags that load an image elsewhere: <source> inside
+	// <picture> and <image> inside <svg>. Those two need an attribute, so
+	// List<Source> stays.
+	htmlImage     = regexp.MustCompile(`(?i)<(?:img\b|(?:source|image)\s)(?:[^<>"']|"[^"\n]*"|'[^'\n]*')*>`)
 	mdLink        = regexp.MustCompile(`\[([^\[\]\n]*)\]\(((?:[^()\s]|\([^()\s]*\))*)(?:\s+"[^"\n]*")?\)`)
 	urlScheme     = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*:`)
 	spaceRun      = regexp.MustCompile(`[ \t]+`)
@@ -31,8 +36,9 @@ var (
 // cleanContextText strips markup a model cannot use from page text bound for
 // a prompt.
 //
-// Markdown images and <img> tags are removed. Links with an absolute URL are
-// kept as written; relative links are resolved against baseURL (the page the
+// Markdown images, inline and reference-style, are removed, and so are <img>
+// tags, <source> tags and SVG <image> tags. A "![" left after that loses its
+// "!". Links with an absolute URL are kept as written; relative links are resolved against baseURL (the page the
 // text came from), or reduced to their text when that is not possible.
 // Markdown tables are flattened: delimiter rows (|---|:-:|) are dropped, and
 // each row becomes its non-empty cells joined with " · " and ended with ";"
@@ -78,7 +84,10 @@ func cleanContextText(text, baseURL string) string {
 		}
 
 		protected, spans := protectCodeSpans(line)
-		cleaned := htmlImage.ReplaceAllString(mdImage.ReplaceAllString(protected, ""), "")
+		cleaned := mdRefImage.ReplaceAllString(mdImage.ReplaceAllString(protected, ""), "")
+		// Any "![" still here opens a shortcut image (![alt]) or one the
+		// patterns above do not span; without the "!" it is no image.
+		cleaned = strings.ReplaceAll(htmlImage.ReplaceAllString(cleaned, ""), "![", "[")
 		cleaned = replaceLinks(cleaned, base)
 		// A table row has a cell pipe and sits under another row or over a
 		// delimiter row, or has a row's shape on its own (a snippet can start

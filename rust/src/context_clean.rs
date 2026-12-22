@@ -14,8 +14,13 @@ fn re(pattern: &str) -> Regex {
 // (parentheses), as in Wikipedia's File_(1).png; a title rides along inside.
 static MD_IMAGE: LazyLock<Regex> =
     LazyLock::new(|| re(r"!\[(?:[^\[\]\n]|\[[^\[\]\n]*\])*\]\((?:[^()\n]|\([^()\n]*\))*\)"));
+// A reference-style image, full (![alt][ref]) or collapsed (![alt][]).
+static MD_REF_IMAGE: LazyLock<Regex> =
+    LazyLock::new(|| re(r"!\[(?:[^\[\]\n]|\[[^\[\]\n]*\])*\]\[[^\[\]\n]*\]"));
+// <img>, and the tags that load an image elsewhere: <source> inside <picture>
+// and <image> inside <svg>. Those two need an attribute, so List<Source> stays.
 static HTML_IMAGE: LazyLock<Regex> =
-    LazyLock::new(|| re(r#"(?i)<img\b(?:[^<>"']|"[^"\n]*"|'[^'\n]*')*>"#));
+    LazyLock::new(|| re(r#"(?i)<(?:img\b|(?:source|image)\s)(?:[^<>"']|"[^"\n]*"|'[^'\n]*')*>"#));
 static MD_LINK: LazyLock<Regex> =
     LazyLock::new(|| re(r#"\[([^\[\]\n]*)\]\(((?:[^()\s]|\([^()\s]*\))*)(?:\s+"[^"\n]*")?\)"#));
 static URL_SCHEME: LazyLock<Regex> = LazyLock::new(|| re(r"^[A-Za-z][A-Za-z0-9+.-]*:"));
@@ -29,8 +34,9 @@ static CODE_IDENT: LazyLock<Regex> = LazyLock::new(|| re(r"^[A-Za-z0-9_]*$"));
 
 /// Strips markup a model cannot use from page text.
 ///
-/// Markdown images and `<img>` tags are removed. Links with an absolute URL
-/// are kept as written; relative links are resolved against `base_url` (the
+/// Markdown images, inline and reference-style, are removed, and so are
+/// `<img>` tags, `<source>` tags and SVG `<image>` tags. A `![` left after
+/// that loses its `!`. Links with an absolute URL are kept as written; relative links are resolved against `base_url` (the
 /// page the text came from), or reduced to their text when that is not
 /// possible. Markdown tables are flattened: delimiter rows are dropped, and
 /// each row becomes its non-empty cells joined with " · " and ended with ";".
@@ -77,7 +83,10 @@ pub(crate) fn clean_context_text(text: &str, base_url: &str) -> String {
 
         let (protected, spans) = protect_code_spans(line);
         let no_images = MD_IMAGE.replace_all(&protected, "");
-        let no_images = HTML_IMAGE.replace_all(&no_images, "");
+        let no_images = MD_REF_IMAGE.replace_all(&no_images, "");
+        // Any "![" still here opens a shortcut image (![alt]) or one the
+        // patterns above do not span; without the "!" it is no image.
+        let no_images = HTML_IMAGE.replace_all(&no_images, "").replace("![", "[");
         let cleaned = replace_links(&no_images, base.as_ref());
         // A table row has a cell pipe and sits under another row or over a
         // delimiter row, or has a row's shape on its own (a snippet can start
@@ -319,6 +328,35 @@ mod tests {
             "before after"
         );
         assert_eq!(clean(r#"a <img src="x.png" alt="y"> b"#, ""), "a b");
+    }
+
+    #[test]
+    fn drops_reference_images() {
+        let base = "https://e.com/";
+        assert_eq!(clean("see ![logo][r] and ![x][] now", base), "see and now");
+        assert_eq!(clean("see [![badge][b]](/ci) now", base), "see now");
+        assert_eq!(clean("a ![logo] b", base), "a [logo] b");
+        assert_eq!(clean("#![no_std]", base), "#[no_std]");
+        assert_eq!(
+            clean("![a\nb](https://e.com/a.png)", base),
+            "[a\nb](https://e.com/a.png)"
+        );
+        let with_definition = "Read [the guide][g].\n\n[g]: https://e.com/guide";
+        assert_eq!(clean(with_definition, base), with_definition);
+    }
+
+    #[test]
+    fn drops_picture_source_and_svg_image_tags() {
+        let text = concat!(
+            r#"<picture><source srcset="https://e.com/a.png 2x">"#,
+            r#"<img src="a.png"></picture> and "#,
+            "<svg><IMAGE href='https://e.com/b.png'/></svg>"
+        );
+        assert_eq!(clean(text, ""), "<picture></picture> and <svg></svg>");
+        let generics = "Returns List<Source> or Vec<Image>.";
+        assert_eq!(clean(generics, ""), generics);
+        let code = "Write `![alt][ref]` for an image.\n```\n![x][r]\n<source src=a.png>\n```";
+        assert_eq!(clean(code, ""), code);
     }
 
     #[test]
