@@ -35,6 +35,18 @@ async fn a_keyed_search_sends_the_key_and_the_sdk_headers() {
 }
 
 #[tokio::test]
+async fn a_search_result_keeps_the_unmodified_object_in_raw() {
+    let result = json!({
+        "title": "T", "url": "https://e.com/", "snippet": "S",
+        "description": "D", "score": 0.9,
+    });
+    let body = json!({ "results": [&result] }).to_string();
+    let server = start(Script::Replies(vec![Reply::new(200, &body)])).await;
+    let resp = keyed(&server).search("q").await.unwrap();
+    assert_eq!(Value::Object(resp.results[0].raw.clone()), result);
+}
+
+#[tokio::test]
 async fn a_keyless_client_calls_the_public_endpoints_without_a_key() {
     let server = start(Script::Replies(vec![
         search_reply(),
