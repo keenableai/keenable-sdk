@@ -354,7 +354,7 @@ function sourceHeader(index: number, title: string, url: string, date?: string):
 /** The text rendered under a search result's header, as budgeted. */
 function resultBody(result: SearchResult, maxSnippetChars: number | null): string {
   return capSnippet(
-    collapse(cleanContextText(result.snippet || result.description || "", result.url)),
+    collapse(cleanContextText(result.snippet, result.url)),
     maxSnippetChars,
   );
 }
@@ -626,7 +626,6 @@ function toSearchResult(data: Record<string, unknown>): SearchResult {
     title: text(data.title),
     url: text(data.url),
     snippet: text(data.snippet),
-    description: nonEmpty(data.description),
     publishedAt: timestamp(data.published_at),
     acquiredAt: timestamp(data.acquired_at),
     id: nonEmpty(data.id),

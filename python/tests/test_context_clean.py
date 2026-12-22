@@ -29,6 +29,66 @@ def test_html_image_and_image_only_lines_are_dropped() -> None:
     assert clean_context_text(text, BASE) == "a\nb"
 
 
+def test_reference_image_is_removed() -> None:
+    text = "see ![logo][r] and ![x][] now"
+    assert clean_context_text(text, BASE) == "see and now"
+    assert clean_context_text("see [![badge][b]](/ci) now", BASE) == "see now"
+
+
+def test_shortcut_image_loses_its_bang() -> None:
+    assert clean_context_text("a ![logo] b", BASE) == "a [logo] b"
+    assert clean_context_text("#![no_std]", BASE) == "#[no_std]"
+    assert clean_context_text("Wow!![logo] now", BASE) == "Wow[logo] now"
+    assert clean_context_text("Wow!! ![x](y)", BASE) == "Wow!!"
+
+
+def test_long_run_of_bangs_is_cleaned_in_linear_time() -> None:
+    text = "!" * 200_000 + " ![x](y)"
+    assert clean_context_text(text, BASE) == "!" * 200_000
+
+
+def test_reference_image_with_escaped_bracket_is_removed_whole() -> None:
+    assert clean_context_text(r"See ![lo\]go][a\]b] now", BASE) == "See now"
+
+
+def test_image_split_over_lines_is_not_left_as_an_image() -> None:
+    text = "![a\nb](https://cdn.example.com/a.png)"
+    assert clean_context_text(text, BASE) == "[a\nb](https://cdn.example.com/a.png)"
+
+
+def test_reference_definition_is_kept_for_links() -> None:
+    text = "Read [the guide][g].\n\n[g]: https://example.com/guide"
+    assert clean_context_text(text, BASE) == text
+
+
+def test_picture_source_and_svg_image_tags_are_removed() -> None:
+    text = (
+        '<picture><source srcset="https://cdn.example.com/a.png 2x">'
+        '<img src="a.png"></picture> and '
+        "<svg><IMAGE href='https://cdn.example.com/b.png'/></svg>"
+    )
+    assert clean_context_text(text, BASE) == "<picture></picture> and <svg></svg>"
+
+
+def test_audio_source_is_kept() -> None:
+    text = '<audio controls><source src="/srcset/talk.mp3"></audio> ![x](y)'
+    assert clean_context_text(text, BASE) == (
+        '<audio controls><source src="/srcset/talk.mp3"></audio>'
+    )
+    text = '<image width="href"> ![x](y)'
+    assert clean_context_text(text, BASE) == '<image width="href">'
+
+
+def test_type_parameters_named_like_image_tags_are_kept() -> None:
+    text = "Returns List<Source >, List<Source> or Vec<Image >, see [api](https://example.com/api)."
+    assert clean_context_text(text, BASE) == text
+
+
+def test_reference_image_in_code_is_left_alone() -> None:
+    text = "Write `![alt][ref]` for an image.\n```\n![x][r]\n<source src=a.png>\n```"
+    assert clean_context_text(text, BASE) == text
+
+
 def test_linked_image_leaves_nothing() -> None:
     assert clean_context_text("see [![badge](b.svg)](/ci) now", BASE) == "see now"
 

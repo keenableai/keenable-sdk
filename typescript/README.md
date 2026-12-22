@@ -51,9 +51,7 @@ main().catch((err) => {
 });
 ```
 
-Results carry the page text in `snippet`. (`description` is deprecated: the
-API no longer sends it, so it is always `undefined`. Build prompts from
-`snippet`.)
+Results carry the page text in `snippet`.
 
 Filters are optional and combine freely:
 
