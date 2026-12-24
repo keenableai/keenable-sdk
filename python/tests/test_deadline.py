@@ -146,6 +146,7 @@ def server() -> Iterator[str]:
     finally:
         httpd.shutdown()
         httpd.server_close()
+        _Handler.threads.clear()
 
 
 def test_sync_attempt_ends_at_the_deadline_mid_body(server: str) -> None:
