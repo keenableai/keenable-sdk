@@ -1034,19 +1034,26 @@ async def test_deadline(
         "timeout": case["timeout"],
         "max_retries": 0,
     }
-    started = time.monotonic()
     error: KeenableError | None = None
     result: Any = None
-    try:
-        if kind == "sync":
-            with Keenable(**settings) as c:
+    # Only the call is timed, as in the other SDKs: making and closing the
+    # client are not part of the attempt the deadline bounds.
+    if kind == "sync":
+        with Keenable(**settings) as c:
+            started = time.monotonic()
+            try:
                 result = c.search("q")
-        else:
-            async with AsyncKeenable(**settings) as ac:
+            except KeenableError as exc:
+                error = exc
+            elapsed = time.monotonic() - started
+    else:
+        async with AsyncKeenable(**settings) as ac:
+            started = time.monotonic()
+            try:
                 result = await ac.search("q")
-    except KeenableError as exc:
-        error = exc
-    elapsed = time.monotonic() - started
+            except KeenableError as exc:
+                error = exc
+            elapsed = time.monotonic() - started
     if case["outcome"] == "timeout":
         assert isinstance(error, KeenableTimeoutError), error
         slack = FIXTURE["deadline"]["slack"]
