@@ -44,6 +44,7 @@ class _Open:
 
 class _Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
+    threads: set[threading.Thread] = set()
 
     def log_message(self, *args: object) -> None:
         pass
@@ -51,6 +52,7 @@ class _Handler(BaseHTTPRequestHandler):
     def handle(self) -> None:
         # One request per connection: a keep-alive wait for a second request
         # would hold the thread server_close() joins.
+        _Handler.threads.add(threading.current_thread())
         self.close_connection = True
         self.handle_one_request()
 
@@ -317,15 +319,16 @@ def test_sync_timeouts_close_their_connection_and_free_the_pool(server: str) -> 
     for as long as the server kept trickling, holding a pooled connection.
     """
     client = Keenable("k", base_url=server, timeout=0.3, max_retries=0)
-    threads_before = threading.active_count()
+    threads_before = set(threading.enumerate())
     for _ in range(5):
         started = time.monotonic()
         with pytest.raises(KeenableTimeoutError, match="within 0.3 s"):
             client.search("q", extra_headers={"X-Path": "trickle"})
         assert time.monotonic() - started < 0.7
         assert _wait_until_no_reply_is_open(within=0.5), "the connection stayed open"
-    assert not [t for t in threading.enumerate() if t.name == "keenable-request"]
-    assert threading.active_count() <= threads_before
+    # The server's own request threads may still be closing their sockets.
+    left = set(threading.enumerate()) - threads_before - _Handler.threads
+    assert not left, f"threads still running: {sorted(t.name for t in left)}"
     started = time.monotonic()
     assert client.search("q").results == []
     assert time.monotonic() - started < 0.5
