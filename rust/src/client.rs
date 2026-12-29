@@ -2,9 +2,10 @@
 
 use std::borrow::Cow;
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
+use regex::Regex;
 use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
 use serde_json::{Map, Value};
 
@@ -1172,17 +1173,51 @@ fn sentence(msg: &str, more: &str) -> String {
     }
 }
 
+/// An ISO 8601 time with a zone. It lets through a day its month does not
+/// have, such as February 30, which [`is_iso_time`] refuses.
+static ISO_TIME: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"^([0-9]{4})-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\.[0-9]{1,9})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
+    )
+    .expect("a valid pattern")
+});
+
+/// Whether `s` is an ISO 8601 time with a zone that exists, safe to put in a
+/// message.
+pub(crate) fn is_iso_time(s: &str) -> bool {
+    let Some(parts) = ISO_TIME.captures(s) else {
+        return false;
+    };
+    let number = |i: usize| parts[i].parse::<u32>().unwrap_or_default();
+    let (year, month, day) = (number(1), number(2), number(3));
+    let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+    let days = match month {
+        2 if leap => 29,
+        2 => 28,
+        4 | 6 | 9 | 11 => 30,
+        _ => 31,
+    };
+    day <= days
+}
+
 /// A 402's message, the same in every SDK. A pay-per-request (x402) response
 /// is one this SDK cannot pay, so it says to use a key; its offer (accepts,
 /// payTo, networks) is not passed on.
-pub(crate) fn payment_message(body: &Map<String, Value>, code: Option<&str>) -> String {
+pub(crate) fn payment_message(
+    body: &Map<String, Value>,
+    code: Option<&str>,
+    renews_at: Option<&str>,
+) -> String {
     if code.is_some_and(|c| c.starts_with("payment_"))
         || body.contains_key("accepts")
         || body.contains_key("x402Version")
     {
         "Keenable: payment required (402). This SDK does not pay per request: set KEENABLE_API_KEY to call the API with a key instead.".into()
     } else {
-        "Keenable: insufficient credits (402). The organization is out of credits; retrying fails the same way until a human with console access adds more.".into()
+        let renewal = renews_at.map_or_else(String::new, |at| {
+            format!("the free allowance renews at {at} or ")
+        });
+        format!("Keenable: insufficient credits (402). The organization is out of credits; retrying fails the same way until {renewal}a human with console access adds more.")
     }
 }
 
@@ -1253,7 +1288,12 @@ fn build_api_error(
     if status == 402 {
         // The API's text for a 402 points at billing pages and payment
         // offers, which the SDKs do not pass on; the next step is the SDK's.
-        api.msg = payment_message(obj, api.code.as_deref());
+        api.renews_at = obj
+            .get("renews_at")
+            .and_then(Value::as_str)
+            .filter(|s| is_iso_time(s))
+            .map(str::to_owned);
+        api.msg = payment_message(obj, api.code.as_deref(), api.renews_at.as_deref());
         return Error::InsufficientCredits(Box::new(api));
     }
     let label = match status {

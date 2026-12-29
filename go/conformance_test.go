@@ -83,6 +83,7 @@ type conformance struct {
 			Value             *string  `json:"value"`
 			Reason            *string  `json:"reason"`
 			DocsURL           *string  `json:"docs_url"`
+			RenewsAt          *string  `json:"renews_at"`
 			Limit             *struct {
 				Scope    *string `json:"scope"`
 				Window   *string `json:"window"`
@@ -516,6 +517,7 @@ func TestConformanceErrors(t *testing.T) {
 			check("value", api.Value, want.Value)
 			check("reason", api.Reason, want.Reason)
 			check("docs_url", api.DocsURL, want.DocsURL)
+			check("renews_at", api.RenewsAt, want.RenewsAt)
 			if !reflect.DeepEqual(api.Retryable, want.Retryable) {
 				t.Errorf("retryable %v, want %v", api.Retryable, want.Retryable)
 			}

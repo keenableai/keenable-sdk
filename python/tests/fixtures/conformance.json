@@ -3446,6 +3446,7 @@
         "value": null,
         "reason": null,
         "limit": null,
+        "renews_at": null,
         "docs_url": null,
         "message_contains": [
           "Bad thing"
@@ -3475,6 +3476,7 @@
         "value": null,
         "reason": null,
         "limit": null,
+        "renews_at": null,
         "docs_url": null,
         "message_contains": [],
         "message_excludes": [
@@ -3505,6 +3507,7 @@
         "value": null,
         "reason": null,
         "limit": null,
+        "renews_at": null,
         "docs_url": null,
         "message_contains": [
           "the detail"
@@ -3532,6 +3535,7 @@
         "value": null,
         "reason": null,
         "limit": null,
+        "renews_at": null,
         "docs_url": null,
         "message_contains": [],
         "message_excludes": [
@@ -3560,6 +3564,7 @@
         "value": null,
         "reason": null,
         "limit": null,
+        "renews_at": null,
         "docs_url": null,
         "message_contains": [],
         "message_excludes": [],
@@ -3585,6 +3590,7 @@
         "value": null,
         "reason": null,
         "limit": null,
+        "renews_at": null,
         "docs_url": null,
         "message_contains": [],
         "message_excludes": [],
@@ -3610,6 +3616,7 @@
         "value": null,
         "reason": null,
         "limit": null,
+        "renews_at": null,
         "docs_url": null,
         "message_contains": [],
         "message_excludes": [],
@@ -3635,6 +3642,7 @@
         "value": null,
         "reason": null,
         "limit": null,
+        "renews_at": null,
         "docs_url": null,
         "message_contains": [],
         "message_excludes": [],
@@ -3660,6 +3668,7 @@
         "value": null,
         "reason": null,
         "limit": null,
+        "renews_at": null,
         "docs_url": null,
         "message_contains": [],
         "message_excludes": [
@@ -3687,6 +3696,7 @@
         "value": null,
         "reason": null,
         "limit": null,
+        "renews_at": null,
         "docs_url": null,
         "message_contains": [],
         "message_excludes": [
@@ -3714,6 +3724,7 @@
         "value": null,
         "reason": null,
         "limit": null,
+        "renews_at": null,
         "docs_url": null,
         "message_contains": [],
         "message_excludes": [
@@ -3741,6 +3752,7 @@
         "value": null,
         "reason": null,
         "limit": null,
+        "renews_at": null,
         "docs_url": null,
         "message_contains": [],
         "message_excludes": [
@@ -3768,6 +3780,7 @@
         "value": null,
         "reason": null,
         "limit": null,
+        "renews_at": null,
         "docs_url": null,
         "message_contains": [],
         "message_excludes": [],
@@ -3793,6 +3806,7 @@
         "value": null,
         "reason": null,
         "limit": null,
+        "renews_at": null,
         "docs_url": "https://docs.keenable.ai/errors#400",
         "message_contains": [],
         "message_excludes": [],
@@ -3818,6 +3832,7 @@
         "value": null,
         "reason": null,
         "limit": null,
+        "renews_at": null,
         "docs_url": "https://docs.keenable.ai/errors#400",
         "message_contains": [],
         "message_excludes": [],
@@ -3843,6 +3858,7 @@
         "value": null,
         "reason": null,
         "limit": null,
+        "renews_at": null,
         "docs_url": null,
         "message_contains": [],
         "message_excludes": [
@@ -3870,6 +3886,7 @@
         "value": null,
         "reason": null,
         "limit": null,
+        "renews_at": null,
         "docs_url": null,
         "message_contains": [
           "<html>Bad Gateway</html>"
@@ -3897,6 +3914,7 @@
         "value": null,
         "reason": null,
         "limit": null,
+        "renews_at": null,
         "docs_url": null,
         "message_contains": [],
         "message_excludes": [],
@@ -3922,6 +3940,7 @@
         "value": null,
         "reason": null,
         "limit": null,
+        "renews_at": null,
         "docs_url": null,
         "message_contains": [],
         "message_excludes": [],
@@ -3947,6 +3966,7 @@
         "value": null,
         "reason": null,
         "limit": null,
+        "renews_at": null,
         "docs_url": null,
         "message_contains": [],
         "message_excludes": [],
@@ -3972,6 +3992,7 @@
         "value": null,
         "reason": null,
         "limit": null,
+        "renews_at": null,
         "docs_url": null,
         "message_contains": [],
         "message_excludes": [],
@@ -3997,6 +4018,7 @@
         "value": null,
         "reason": null,
         "limit": null,
+        "renews_at": null,
         "docs_url": null,
         "message_contains": [],
         "message_excludes": [],
@@ -4022,6 +4044,7 @@
         "value": null,
         "reason": null,
         "limit": null,
+        "renews_at": null,
         "docs_url": "https://docs.keenable.ai/errors#c",
         "message_contains": [
           "bom"
@@ -4049,6 +4072,7 @@
         "value": null,
         "reason": null,
         "limit": null,
+        "renews_at": null,
         "docs_url": "https://docs.keenable.ai/errors#c",
         "message_contains": [],
         "message_excludes": [],
@@ -4074,6 +4098,7 @@
         "value": null,
         "reason": null,
         "limit": null,
+        "renews_at": null,
         "docs_url": "https://docs.keenable.ai/errors#target-blocked",
         "message_contains": [],
         "message_excludes": [],
@@ -4099,6 +4124,7 @@
         "value": null,
         "reason": null,
         "limit": null,
+        "renews_at": null,
         "docs_url": null,
         "message_contains": [],
         "message_excludes": [
@@ -4126,6 +4152,7 @@
         "value": null,
         "reason": null,
         "limit": null,
+        "renews_at": null,
         "docs_url": null,
         "message_contains": [],
         "message_excludes": [],
@@ -4151,6 +4178,7 @@
         "value": null,
         "reason": null,
         "limit": null,
+        "renews_at": null,
         "docs_url": null,
         "message_contains": [],
         "message_excludes": [],
@@ -4178,6 +4206,7 @@
         "value": null,
         "reason": null,
         "limit": null,
+        "renews_at": null,
         "docs_url": null,
         "message_contains": [
           "(request_id: from-body)"
@@ -4207,6 +4236,7 @@
         "value": null,
         "reason": null,
         "limit": null,
+        "renews_at": null,
         "docs_url": null,
         "message_contains": [],
         "message_excludes": [],
@@ -4234,6 +4264,7 @@
         "value": null,
         "reason": null,
         "limit": null,
+        "renews_at": null,
         "docs_url": null,
         "message_contains": [],
         "message_excludes": [],
@@ -4261,6 +4292,7 @@
         "value": null,
         "reason": null,
         "limit": null,
+        "renews_at": null,
         "docs_url": null,
         "message_contains": [],
         "message_excludes": [],
@@ -4288,6 +4320,7 @@
         "value": null,
         "reason": null,
         "limit": null,
+        "renews_at": null,
         "docs_url": null,
         "message_contains": [],
         "message_excludes": [],
@@ -4315,6 +4348,7 @@
         "value": null,
         "reason": null,
         "limit": null,
+        "renews_at": null,
         "docs_url": null,
         "message_contains": [],
         "message_excludes": [],
@@ -4340,6 +4374,7 @@
         "value": null,
         "reason": null,
         "limit": null,
+        "renews_at": null,
         "docs_url": null,
         "message_contains": [],
         "message_excludes": [],
@@ -4365,6 +4400,7 @@
         "value": null,
         "reason": null,
         "limit": null,
+        "renews_at": null,
         "docs_url": null,
         "message_contains": [],
         "message_excludes": [],
@@ -4390,6 +4426,7 @@
         "value": null,
         "reason": null,
         "limit": null,
+        "renews_at": null,
         "docs_url": null,
         "message_contains": [],
         "message_excludes": [],
@@ -4417,6 +4454,7 @@
         "value": null,
         "reason": null,
         "limit": null,
+        "renews_at": null,
         "docs_url": null,
         "message_contains": [],
         "message_excludes": [],
@@ -4444,6 +4482,7 @@
         "value": null,
         "reason": null,
         "limit": null,
+        "renews_at": null,
         "docs_url": null,
         "message_contains": [],
         "message_excludes": [],
@@ -4471,6 +4510,7 @@
         "value": null,
         "reason": null,
         "limit": null,
+        "renews_at": null,
         "docs_url": null,
         "message_contains": [],
         "message_excludes": [],
@@ -4501,6 +4541,7 @@
           "max": 1000,
           "resets_at": "2026-11-06T12:30:00.000Z"
         },
+        "renews_at": null,
         "docs_url": null,
         "message_contains": [],
         "message_excludes": [],
@@ -4531,6 +4572,7 @@
           "max": null,
           "resets_at": null
         },
+        "renews_at": null,
         "docs_url": null,
         "message_contains": [],
         "message_excludes": [],
@@ -4561,6 +4603,7 @@
           "max": null,
           "resets_at": null
         },
+        "renews_at": null,
         "docs_url": null,
         "message_contains": [],
         "message_excludes": [],
@@ -4591,6 +4634,7 @@
           "max": null,
           "resets_at": null
         },
+        "renews_at": null,
         "docs_url": null,
         "message_contains": [],
         "message_excludes": [],
@@ -4621,6 +4665,7 @@
           "max": null,
           "resets_at": null
         },
+        "renews_at": null,
         "docs_url": null,
         "message_contains": [],
         "message_excludes": [],
@@ -4651,6 +4696,7 @@
           "max": null,
           "resets_at": null
         },
+        "renews_at": null,
         "docs_url": null,
         "message_contains": [],
         "message_excludes": [],
@@ -4676,6 +4722,7 @@
         "value": null,
         "reason": null,
         "limit": null,
+        "renews_at": null,
         "docs_url": null,
         "message_contains": [],
         "message_excludes": [],
@@ -4701,6 +4748,7 @@
         "value": null,
         "reason": null,
         "limit": null,
+        "renews_at": null,
         "docs_url": null,
         "message_contains": [],
         "message_excludes": [],
@@ -4726,6 +4774,7 @@
         "value": null,
         "reason": null,
         "limit": null,
+        "renews_at": null,
         "docs_url": null,
         "message_contains": [
           "Keenable API error (401)"
@@ -4755,6 +4804,7 @@
         "value": null,
         "reason": null,
         "limit": null,
+        "renews_at": null,
         "docs_url": "https://docs.keenable.ai/errors#target-blocked",
         "message_contains": [],
         "message_excludes": [],
@@ -4780,6 +4830,7 @@
         "value": null,
         "reason": null,
         "limit": null,
+        "renews_at": null,
         "docs_url": "https://docs.keenable.ai/errors#page-not-found",
         "message_contains": [],
         "message_excludes": [],
@@ -4805,6 +4856,7 @@
         "value": null,
         "reason": null,
         "limit": null,
+        "renews_at": null,
         "docs_url": null,
         "message_contains": [],
         "message_excludes": [],
@@ -4830,6 +4882,7 @@
         "value": null,
         "reason": null,
         "limit": null,
+        "renews_at": null,
         "docs_url": null,
         "message_contains": [],
         "message_excludes": [],
@@ -4855,6 +4908,7 @@
         "value": null,
         "reason": null,
         "limit": null,
+        "renews_at": null,
         "docs_url": null,
         "message_contains": [],
         "message_excludes": [],
@@ -4880,6 +4934,7 @@
         "value": null,
         "reason": null,
         "limit": null,
+        "renews_at": null,
         "docs_url": "https://docs.keenable.ai/errors#400-invalid-request",
         "message_contains": [
           "bad max_results",
@@ -4911,6 +4966,7 @@
         "value": null,
         "reason": null,
         "limit": null,
+        "renews_at": null,
         "docs_url": "https://docs.keenable.ai/errors#rate-limit-per-second",
         "message_contains": [],
         "message_excludes": [
@@ -4938,6 +4994,7 @@
         "value": null,
         "reason": null,
         "limit": null,
+        "renews_at": null,
         "docs_url": "https://docs.keenable.ai/errors#invalid-parameter",
         "message_contains": [],
         "message_excludes": [],
@@ -4965,6 +5022,7 @@
         "value": null,
         "reason": null,
         "limit": null,
+        "renews_at": null,
         "docs_url": "https://docs.keenable.ai/errors#invalid-parameter",
         "message_contains": [],
         "message_excludes": [],
@@ -4992,6 +5050,7 @@
         "value": null,
         "reason": null,
         "limit": null,
+        "renews_at": null,
         "docs_url": null,
         "message_contains": [],
         "message_excludes": [],
@@ -5019,6 +5078,7 @@
         "value": null,
         "reason": null,
         "limit": null,
+        "renews_at": null,
         "docs_url": null,
         "message_contains": [],
         "message_excludes": [],
@@ -5046,6 +5106,7 @@
         "value": null,
         "reason": null,
         "limit": null,
+        "renews_at": null,
         "docs_url": "https://docs.keenable.ai/errors#402",
         "message_contains": [
           "Keenable: insufficient credits (402)",
@@ -5063,6 +5124,656 @@
           "x402",
           "https://checkout.example.com/session/abc"
         ]
+      }
+    },
+    {
+      "name": "insufficient credits: renews_at is a field and in the message",
+      "status": 402,
+      "headers": {},
+      "body": "{\"code\":\"insufficient_credits\",\"type\":\"billing_error\",\"renews_at\":\"2027-01-15T00:00:00.000Z\"}",
+      "expect": {
+        "kind": "insufficient_credits",
+        "detail": null,
+        "code": "insufficient_credits",
+        "type": "billing_error",
+        "error": null,
+        "fix": null,
+        "retryable": null,
+        "retry_after_seconds": null,
+        "request_id": null,
+        "param": null,
+        "value": null,
+        "reason": null,
+        "limit": null,
+        "renews_at": "2027-01-15T00:00:00.000Z",
+        "docs_url": "https://docs.keenable.ai/errors#insufficient-credits",
+        "message_contains": [
+          "until the free allowance renews at 2027-01-15T00:00:00.000Z or a human with console access adds more."
+        ],
+        "message_excludes": [],
+        "absent": []
+      }
+    },
+    {
+      "name": "insufficient credits: renews_at without a fraction and with an offset",
+      "status": 402,
+      "headers": {},
+      "body": "{\"code\":\"insufficient_credits\",\"type\":\"billing_error\",\"renews_at\":\"2027-01-15T02:00:00+02:00\"}",
+      "expect": {
+        "kind": "insufficient_credits",
+        "detail": null,
+        "code": "insufficient_credits",
+        "type": "billing_error",
+        "error": null,
+        "fix": null,
+        "retryable": null,
+        "retry_after_seconds": null,
+        "request_id": null,
+        "param": null,
+        "value": null,
+        "reason": null,
+        "limit": null,
+        "renews_at": "2027-01-15T02:00:00+02:00",
+        "docs_url": "https://docs.keenable.ai/errors#insufficient-credits",
+        "message_contains": [
+          "renews at 2027-01-15T02:00:00+02:00 or"
+        ],
+        "message_excludes": [],
+        "absent": []
+      }
+    },
+    {
+      "name": "insufficient credits: renews_at as null is ignored",
+      "status": 402,
+      "headers": {},
+      "body": "{\"code\":\"insufficient_credits\",\"type\":\"billing_error\",\"renews_at\":null}",
+      "expect": {
+        "kind": "insufficient_credits",
+        "detail": null,
+        "code": "insufficient_credits",
+        "type": "billing_error",
+        "error": null,
+        "fix": null,
+        "retryable": null,
+        "retry_after_seconds": null,
+        "request_id": null,
+        "param": null,
+        "value": null,
+        "reason": null,
+        "limit": null,
+        "renews_at": null,
+        "docs_url": "https://docs.keenable.ai/errors#insufficient-credits",
+        "message_contains": [
+          "until a human with console access adds more."
+        ],
+        "message_excludes": [
+          "renews"
+        ],
+        "absent": []
+      }
+    },
+    {
+      "name": "insufficient credits: renews_at as a number is ignored",
+      "status": 402,
+      "headers": {},
+      "body": "{\"code\":\"insufficient_credits\",\"type\":\"billing_error\",\"renews_at\":1800000000}",
+      "expect": {
+        "kind": "insufficient_credits",
+        "detail": null,
+        "code": "insufficient_credits",
+        "type": "billing_error",
+        "error": null,
+        "fix": null,
+        "retryable": null,
+        "retry_after_seconds": null,
+        "request_id": null,
+        "param": null,
+        "value": null,
+        "reason": null,
+        "limit": null,
+        "renews_at": null,
+        "docs_url": "https://docs.keenable.ai/errors#insufficient-credits",
+        "message_contains": [
+          "until a human with console access adds more."
+        ],
+        "message_excludes": [
+          "renews"
+        ],
+        "absent": []
+      }
+    },
+    {
+      "name": "insufficient credits: renews_at as a date with no time is ignored",
+      "status": 402,
+      "headers": {},
+      "body": "{\"code\":\"insufficient_credits\",\"type\":\"billing_error\",\"renews_at\":\"2027-01-15\"}",
+      "expect": {
+        "kind": "insufficient_credits",
+        "detail": null,
+        "code": "insufficient_credits",
+        "type": "billing_error",
+        "error": null,
+        "fix": null,
+        "retryable": null,
+        "retry_after_seconds": null,
+        "request_id": null,
+        "param": null,
+        "value": null,
+        "reason": null,
+        "limit": null,
+        "renews_at": null,
+        "docs_url": "https://docs.keenable.ai/errors#insufficient-credits",
+        "message_contains": [
+          "until a human with console access adds more."
+        ],
+        "message_excludes": [
+          "renews"
+        ],
+        "absent": []
+      }
+    },
+    {
+      "name": "insufficient credits: renews_at as a time with no zone is ignored",
+      "status": 402,
+      "headers": {},
+      "body": "{\"code\":\"insufficient_credits\",\"type\":\"billing_error\",\"renews_at\":\"2027-01-15T00:00:00\"}",
+      "expect": {
+        "kind": "insufficient_credits",
+        "detail": null,
+        "code": "insufficient_credits",
+        "type": "billing_error",
+        "error": null,
+        "fix": null,
+        "retryable": null,
+        "retry_after_seconds": null,
+        "request_id": null,
+        "param": null,
+        "value": null,
+        "reason": null,
+        "limit": null,
+        "renews_at": null,
+        "docs_url": "https://docs.keenable.ai/errors#insufficient-credits",
+        "message_contains": [
+          "until a human with console access adds more."
+        ],
+        "message_excludes": [
+          "renews"
+        ],
+        "absent": []
+      }
+    },
+    {
+      "name": "insufficient credits: renews_at as text after the time is ignored",
+      "status": 402,
+      "headers": {},
+      "body": "{\"code\":\"insufficient_credits\",\"type\":\"billing_error\",\"renews_at\":\"2027-01-15T00:00:00.000Z https://pay.example.com\"}",
+      "expect": {
+        "kind": "insufficient_credits",
+        "detail": null,
+        "code": "insufficient_credits",
+        "type": "billing_error",
+        "error": null,
+        "fix": null,
+        "retryable": null,
+        "retry_after_seconds": null,
+        "request_id": null,
+        "param": null,
+        "value": null,
+        "reason": null,
+        "limit": null,
+        "renews_at": null,
+        "docs_url": "https://docs.keenable.ai/errors#insufficient-credits",
+        "message_contains": [
+          "until a human with console access adds more."
+        ],
+        "message_excludes": [
+          "renews"
+        ],
+        "absent": []
+      }
+    },
+    {
+      "name": "insufficient credits: renews_at as a trailing newline is ignored",
+      "status": 402,
+      "headers": {},
+      "body": "{\"code\":\"insufficient_credits\",\"type\":\"billing_error\",\"renews_at\":\"2027-01-15T00:00:00.000Z\\n\"}",
+      "expect": {
+        "kind": "insufficient_credits",
+        "detail": null,
+        "code": "insufficient_credits",
+        "type": "billing_error",
+        "error": null,
+        "fix": null,
+        "retryable": null,
+        "retry_after_seconds": null,
+        "request_id": null,
+        "param": null,
+        "value": null,
+        "reason": null,
+        "limit": null,
+        "renews_at": null,
+        "docs_url": "https://docs.keenable.ai/errors#insufficient-credits",
+        "message_contains": [
+          "until a human with console access adds more."
+        ],
+        "message_excludes": [
+          "renews"
+        ],
+        "absent": []
+      }
+    },
+    {
+      "name": "insufficient credits: renews_at as non-ASCII digits is ignored",
+      "status": 402,
+      "headers": {},
+      "body": "{\"code\":\"insufficient_credits\",\"type\":\"billing_error\",\"renews_at\":\"２０２７-01-15T00:00:00Z\"}",
+      "expect": {
+        "kind": "insufficient_credits",
+        "detail": null,
+        "code": "insufficient_credits",
+        "type": "billing_error",
+        "error": null,
+        "fix": null,
+        "retryable": null,
+        "retry_after_seconds": null,
+        "request_id": null,
+        "param": null,
+        "value": null,
+        "reason": null,
+        "limit": null,
+        "renews_at": null,
+        "docs_url": "https://docs.keenable.ai/errors#insufficient-credits",
+        "message_contains": [
+          "until a human with console access adds more."
+        ],
+        "message_excludes": [
+          "renews"
+        ],
+        "absent": []
+      }
+    },
+    {
+      "name": "insufficient credits: renews_at as a day February does not have is ignored",
+      "status": 402,
+      "headers": {},
+      "body": "{\"code\":\"insufficient_credits\",\"type\":\"billing_error\",\"renews_at\":\"2027-02-29T00:00:00Z\"}",
+      "expect": {
+        "kind": "insufficient_credits",
+        "detail": null,
+        "code": "insufficient_credits",
+        "type": "billing_error",
+        "error": null,
+        "fix": null,
+        "retryable": null,
+        "retry_after_seconds": null,
+        "request_id": null,
+        "param": null,
+        "value": null,
+        "reason": null,
+        "limit": null,
+        "renews_at": null,
+        "docs_url": "https://docs.keenable.ai/errors#insufficient-credits",
+        "message_contains": [
+          "until a human with console access adds more."
+        ],
+        "message_excludes": [
+          "renews"
+        ],
+        "absent": []
+      }
+    },
+    {
+      "name": "insufficient credits: renews_at as a day April does not have is ignored",
+      "status": 402,
+      "headers": {},
+      "body": "{\"code\":\"insufficient_credits\",\"type\":\"billing_error\",\"renews_at\":\"2027-04-31T00:00:00Z\"}",
+      "expect": {
+        "kind": "insufficient_credits",
+        "detail": null,
+        "code": "insufficient_credits",
+        "type": "billing_error",
+        "error": null,
+        "fix": null,
+        "retryable": null,
+        "retry_after_seconds": null,
+        "request_id": null,
+        "param": null,
+        "value": null,
+        "reason": null,
+        "limit": null,
+        "renews_at": null,
+        "docs_url": "https://docs.keenable.ai/errors#insufficient-credits",
+        "message_contains": [
+          "until a human with console access adds more."
+        ],
+        "message_excludes": [
+          "renews"
+        ],
+        "absent": []
+      }
+    },
+    {
+      "name": "insufficient credits: renews_at as February 29 of a century year that is not a leap year is ignored",
+      "status": 402,
+      "headers": {},
+      "body": "{\"code\":\"insufficient_credits\",\"type\":\"billing_error\",\"renews_at\":\"2100-02-29T00:00:00Z\"}",
+      "expect": {
+        "kind": "insufficient_credits",
+        "detail": null,
+        "code": "insufficient_credits",
+        "type": "billing_error",
+        "error": null,
+        "fix": null,
+        "retryable": null,
+        "retry_after_seconds": null,
+        "request_id": null,
+        "param": null,
+        "value": null,
+        "reason": null,
+        "limit": null,
+        "renews_at": null,
+        "docs_url": "https://docs.keenable.ai/errors#insufficient-credits",
+        "message_contains": [
+          "until a human with console access adds more."
+        ],
+        "message_excludes": [
+          "renews"
+        ],
+        "absent": []
+      }
+    },
+    {
+      "name": "insufficient credits: renews_at as a month past 12 is ignored",
+      "status": 402,
+      "headers": {},
+      "body": "{\"code\":\"insufficient_credits\",\"type\":\"billing_error\",\"renews_at\":\"2027-13-01T00:00:00Z\"}",
+      "expect": {
+        "kind": "insufficient_credits",
+        "detail": null,
+        "code": "insufficient_credits",
+        "type": "billing_error",
+        "error": null,
+        "fix": null,
+        "retryable": null,
+        "retry_after_seconds": null,
+        "request_id": null,
+        "param": null,
+        "value": null,
+        "reason": null,
+        "limit": null,
+        "renews_at": null,
+        "docs_url": "https://docs.keenable.ai/errors#insufficient-credits",
+        "message_contains": [
+          "until a human with console access adds more."
+        ],
+        "message_excludes": [
+          "renews"
+        ],
+        "absent": []
+      }
+    },
+    {
+      "name": "insufficient credits: renews_at as day 0 is ignored",
+      "status": 402,
+      "headers": {},
+      "body": "{\"code\":\"insufficient_credits\",\"type\":\"billing_error\",\"renews_at\":\"2027-01-00T00:00:00Z\"}",
+      "expect": {
+        "kind": "insufficient_credits",
+        "detail": null,
+        "code": "insufficient_credits",
+        "type": "billing_error",
+        "error": null,
+        "fix": null,
+        "retryable": null,
+        "retry_after_seconds": null,
+        "request_id": null,
+        "param": null,
+        "value": null,
+        "reason": null,
+        "limit": null,
+        "renews_at": null,
+        "docs_url": "https://docs.keenable.ai/errors#insufficient-credits",
+        "message_contains": [
+          "until a human with console access adds more."
+        ],
+        "message_excludes": [
+          "renews"
+        ],
+        "absent": []
+      }
+    },
+    {
+      "name": "insufficient credits: renews_at as hour 24 is ignored",
+      "status": 402,
+      "headers": {},
+      "body": "{\"code\":\"insufficient_credits\",\"type\":\"billing_error\",\"renews_at\":\"2027-01-15T24:00:00Z\"}",
+      "expect": {
+        "kind": "insufficient_credits",
+        "detail": null,
+        "code": "insufficient_credits",
+        "type": "billing_error",
+        "error": null,
+        "fix": null,
+        "retryable": null,
+        "retry_after_seconds": null,
+        "request_id": null,
+        "param": null,
+        "value": null,
+        "reason": null,
+        "limit": null,
+        "renews_at": null,
+        "docs_url": "https://docs.keenable.ai/errors#insufficient-credits",
+        "message_contains": [
+          "until a human with console access adds more."
+        ],
+        "message_excludes": [
+          "renews"
+        ],
+        "absent": []
+      }
+    },
+    {
+      "name": "insufficient credits: renews_at as minute 60 is ignored",
+      "status": 402,
+      "headers": {},
+      "body": "{\"code\":\"insufficient_credits\",\"type\":\"billing_error\",\"renews_at\":\"2027-01-15T00:60:00Z\"}",
+      "expect": {
+        "kind": "insufficient_credits",
+        "detail": null,
+        "code": "insufficient_credits",
+        "type": "billing_error",
+        "error": null,
+        "fix": null,
+        "retryable": null,
+        "retry_after_seconds": null,
+        "request_id": null,
+        "param": null,
+        "value": null,
+        "reason": null,
+        "limit": null,
+        "renews_at": null,
+        "docs_url": "https://docs.keenable.ai/errors#insufficient-credits",
+        "message_contains": [
+          "until a human with console access adds more."
+        ],
+        "message_excludes": [
+          "renews"
+        ],
+        "absent": []
+      }
+    },
+    {
+      "name": "insufficient credits: renews_at as second 60 is ignored",
+      "status": 402,
+      "headers": {},
+      "body": "{\"code\":\"insufficient_credits\",\"type\":\"billing_error\",\"renews_at\":\"2027-01-15T00:00:60Z\"}",
+      "expect": {
+        "kind": "insufficient_credits",
+        "detail": null,
+        "code": "insufficient_credits",
+        "type": "billing_error",
+        "error": null,
+        "fix": null,
+        "retryable": null,
+        "retry_after_seconds": null,
+        "request_id": null,
+        "param": null,
+        "value": null,
+        "reason": null,
+        "limit": null,
+        "renews_at": null,
+        "docs_url": "https://docs.keenable.ai/errors#insufficient-credits",
+        "message_contains": [
+          "until a human with console access adds more."
+        ],
+        "message_excludes": [
+          "renews"
+        ],
+        "absent": []
+      }
+    },
+    {
+      "name": "insufficient credits: renews_at as an offset out of range is ignored",
+      "status": 402,
+      "headers": {},
+      "body": "{\"code\":\"insufficient_credits\",\"type\":\"billing_error\",\"renews_at\":\"2027-01-15T00:00:00+99:99\"}",
+      "expect": {
+        "kind": "insufficient_credits",
+        "detail": null,
+        "code": "insufficient_credits",
+        "type": "billing_error",
+        "error": null,
+        "fix": null,
+        "retryable": null,
+        "retry_after_seconds": null,
+        "request_id": null,
+        "param": null,
+        "value": null,
+        "reason": null,
+        "limit": null,
+        "renews_at": null,
+        "docs_url": "https://docs.keenable.ai/errors#insufficient-credits",
+        "message_contains": [
+          "until a human with console access adds more."
+        ],
+        "message_excludes": [
+          "renews"
+        ],
+        "absent": []
+      }
+    },
+    {
+      "name": "insufficient credits: renews_at on a leap day, 2028-02-29T23:59:59Z",
+      "status": 402,
+      "headers": {},
+      "body": "{\"code\":\"insufficient_credits\",\"type\":\"billing_error\",\"renews_at\":\"2028-02-29T23:59:59Z\"}",
+      "expect": {
+        "kind": "insufficient_credits",
+        "detail": null,
+        "code": "insufficient_credits",
+        "type": "billing_error",
+        "error": null,
+        "fix": null,
+        "retryable": null,
+        "retry_after_seconds": null,
+        "request_id": null,
+        "param": null,
+        "value": null,
+        "reason": null,
+        "limit": null,
+        "renews_at": "2028-02-29T23:59:59Z",
+        "docs_url": "https://docs.keenable.ai/errors#insufficient-credits",
+        "message_contains": [
+          "renews at 2028-02-29T23:59:59Z or"
+        ],
+        "message_excludes": [],
+        "absent": []
+      }
+    },
+    {
+      "name": "insufficient credits: renews_at on a leap day, 2000-02-29T00:00:00-23:59",
+      "status": 402,
+      "headers": {},
+      "body": "{\"code\":\"insufficient_credits\",\"type\":\"billing_error\",\"renews_at\":\"2000-02-29T00:00:00-23:59\"}",
+      "expect": {
+        "kind": "insufficient_credits",
+        "detail": null,
+        "code": "insufficient_credits",
+        "type": "billing_error",
+        "error": null,
+        "fix": null,
+        "retryable": null,
+        "retry_after_seconds": null,
+        "request_id": null,
+        "param": null,
+        "value": null,
+        "reason": null,
+        "limit": null,
+        "renews_at": "2000-02-29T00:00:00-23:59",
+        "docs_url": "https://docs.keenable.ai/errors#insufficient-credits",
+        "message_contains": [
+          "renews at 2000-02-29T00:00:00-23:59 or"
+        ],
+        "message_excludes": [],
+        "absent": []
+      }
+    },
+    {
+      "name": "payment_required keeps its own message when renews_at is sent",
+      "status": 402,
+      "headers": {},
+      "body": "{\"code\":\"payment_required\",\"type\":\"billing_error\",\"renews_at\":\"2027-01-15T00:00:00.000Z\"}",
+      "expect": {
+        "kind": "insufficient_credits",
+        "detail": null,
+        "code": "payment_required",
+        "type": "billing_error",
+        "error": null,
+        "fix": null,
+        "retryable": null,
+        "retry_after_seconds": null,
+        "request_id": null,
+        "param": null,
+        "value": null,
+        "reason": null,
+        "limit": null,
+        "renews_at": "2027-01-15T00:00:00.000Z",
+        "docs_url": "https://docs.keenable.ai/errors#payment-required",
+        "message_contains": [
+          "Keenable: payment required (402)"
+        ],
+        "message_excludes": [
+          "renews"
+        ],
+        "absent": []
+      }
+    },
+    {
+      "name": "renews_at is read only from a 402",
+      "status": 429,
+      "headers": {},
+      "body": "{\"code\":\"rate_limit_per_second\",\"type\":\"rate_limit_error\",\"renews_at\":\"2027-01-15T00:00:00.000Z\"}",
+      "expect": {
+        "kind": "rate_limit",
+        "detail": null,
+        "code": "rate_limit_per_second",
+        "type": "rate_limit_error",
+        "error": null,
+        "fix": null,
+        "retryable": null,
+        "retry_after_seconds": null,
+        "request_id": null,
+        "param": null,
+        "value": null,
+        "reason": null,
+        "limit": null,
+        "renews_at": null,
+        "docs_url": "https://docs.keenable.ai/errors#rate-limit-per-second",
+        "message_contains": [],
+        "message_excludes": [
+          "renews"
+        ],
+        "absent": []
       }
     },
     {
@@ -5084,6 +5795,7 @@
         "value": null,
         "reason": null,
         "limit": null,
+        "renews_at": null,
         "docs_url": null,
         "message_contains": [
           "Keenable: payment required (402)",
@@ -5123,6 +5835,7 @@
         "value": null,
         "reason": null,
         "limit": null,
+        "renews_at": null,
         "docs_url": "https://docs.keenable.ai/errors#payment-required",
         "message_contains": [
           "Keenable: payment required (402)",
@@ -5160,6 +5873,7 @@
         "value": null,
         "reason": null,
         "limit": null,
+        "renews_at": null,
         "docs_url": null,
         "message_contains": [
           "Keenable: insufficient credits (402)"
@@ -5187,6 +5901,7 @@
         "value": null,
         "reason": null,
         "limit": null,
+        "renews_at": null,
         "docs_url": null,
         "message_contains": [],
         "message_excludes": [
@@ -5214,6 +5929,7 @@
         "value": null,
         "reason": null,
         "limit": null,
+        "renews_at": null,
         "docs_url": null,
         "message_contains": [
           "[[[["
@@ -5241,6 +5957,7 @@
         "value": null,
         "reason": null,
         "limit": null,
+        "renews_at": null,
         "docs_url": null,
         "message_contains": [],
         "message_excludes": [],
@@ -5266,6 +5983,7 @@
         "value": "spam.com/blog",
         "reason": "paths are not supported; give only the host, such as example.com",
         "limit": null,
+        "renews_at": null,
         "docs_url": "https://docs.keenable.ai/errors#invalid-parameter",
         "message_contains": [
           "Correct the \"exclude_domains\" entry \"spam.com/blog\" (paths are not supported; give only the host, such as example.com) and retry."
@@ -5293,6 +6011,7 @@
         "value": null,
         "reason": "at most 1000 hosts",
         "limit": null,
+        "renews_at": null,
         "docs_url": null,
         "message_contains": [],
         "message_excludes": [],
@@ -5318,6 +6037,7 @@
         "value": null,
         "reason": null,
         "limit": null,
+        "renews_at": null,
         "docs_url": null,
         "message_contains": [],
         "message_excludes": [],
@@ -5343,6 +6063,7 @@
         "value": "spam.com/blog",
         "reason": "paths are not supported; give only the host, such as example.com",
         "limit": null,
+        "renews_at": null,
         "docs_url": "https://docs.keenable.ai/errors#invalid-parameter",
         "message_contains": [],
         "message_excludes": [],
@@ -5368,6 +6089,7 @@
         "value": "x",
         "reason": "y",
         "limit": null,
+        "renews_at": null,
         "docs_url": null,
         "message_contains": [],
         "message_excludes": [],
@@ -5393,6 +6115,7 @@
         "value": null,
         "reason": null,
         "limit": null,
+        "renews_at": null,
         "docs_url": null,
         "message_contains": [],
         "message_excludes": [],
@@ -10891,6 +11614,22 @@
       }
     },
     {
+      "name": "insufficient credits with renews_at says when to try again",
+      "status": 402,
+      "headers": {},
+      "json": "{\"error\":\"Insufficient credits\",\"code\":\"insufficient_credits\",\"message\":\"No credits left. Top up at https://app.keenable.ai/console/billing.\",\"fix\":\"Ask a human to buy credits at https://app.keenable.ai/console/billing.\",\"retryable\":false,\"renews_at\":\"2027-01-15T00:00:00.000Z\",\"request_id\":\"req_10\"}",
+      "tool": "keenable_search",
+      "arguments": "{\"query\":\"q\"}",
+      "expect": {
+        "error": "insufficient_credits",
+        "message": "Keenable: insufficient credits (402). The organization is out of credits; retrying fails the same way until the free allowance renews at 2027-01-15T00:00:00.000Z or a human with console access adds more.",
+        "status": 402,
+        "retryable": false,
+        "renews_at": "2027-01-15T00:00:00.000Z",
+        "request_id": "req_10"
+      }
+    },
+    {
       "name": "a payment-required 402 gets the SDK's own message and no fix",
       "status": 402,
       "headers": {},
@@ -11017,6 +11756,20 @@
       "status": 200,
       "headers": {},
       "json": "{\"results\":[{\"url\":\"https://e.com/x\",\"error\":{\"status\":402,\"error\":\"Payment required\",\"code\":\"insufficient_credits\",\"message\":\"Top up at https://app.keenable.ai/console/billing.\",\"fix\":\"Buy credits at https://app.keenable.ai/console/billing.\",\"retryable\":false}}]}",
+      "tool": "keenable_fetch",
+      "arguments": "{\"urls\":[\"https://e.com/x\"]}",
+      "expect": {
+        "error": "insufficient_credits",
+        "message": "Keenable: insufficient credits (402). The organization is out of credits; retrying fails the same way until a human with console access adds more.",
+        "status": 402,
+        "retryable": false
+      }
+    },
+    {
+      "name": "a failed page's 402 with renews_at leaves it out",
+      "status": 200,
+      "headers": {},
+      "json": "{\"results\":[{\"url\":\"https://e.com/x\",\"error\":{\"status\":402,\"error\":\"Payment required\",\"code\":\"insufficient_credits\",\"message\":\"Top up at https://app.keenable.ai/console/billing.\",\"fix\":\"Buy credits at https://app.keenable.ai/console/billing.\",\"retryable\":false,\"renews_at\":\"2027-01-15T00:00:00.000Z\"}}]}",
       "tool": "keenable_fetch",
       "arguments": "{\"urls\":[\"https://e.com/x\"]}",
       "expect": {

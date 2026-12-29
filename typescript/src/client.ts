@@ -1587,13 +1587,17 @@ function wireFields(source: object, keys: readonly string[]): Record<string, unk
  * carries an x402 payment offer, none of which this SDK exposes; so the
  * message is the SDK's own, the same in the Python and Go SDKs.
  */
-export function paymentMessage(code: string | undefined, body: Record<string, unknown> | undefined): string {
+export function paymentMessage(
+  code: string | undefined,
+  body: Record<string, unknown> | undefined,
+  renewsAt?: string,
+): string {
   const payment =
     code?.startsWith("payment_") === true ||
     (body !== undefined && ("accepts" in body || "x402Version" in body));
   return payment
     ? "Keenable: payment required (402). This SDK does not pay per request: set KEENABLE_API_KEY to call the API with a key instead."
-    : "Keenable: insufficient credits (402). The organization is out of credits; retrying fails the same way until a human with console access adds more.";
+    : `Keenable: insufficient credits (402). The organization is out of credits; retrying fails the same way until ${renewsAt ? `the free allowance renews at ${renewsAt} or ` : ""}a human with console access adds more.`;
 }
 
 function toApiError(status: number, text: string, headers?: Headers): KeenableAPIError {
@@ -1615,11 +1619,13 @@ function toApiError(status: number, text: string, headers?: Headers): KeenableAP
   }
 
   const details = errorDetails(status, record, headers);
+  // Read here, not in errorDetails: a failed page's error has no renewal time.
+  if (status === 402) details.renewsAt = isoTime(record?.renews_at);
   // A 401/403 about the page being fetched is not an authentication failure.
   const auth = (status === 401 || status === 403) && details.type !== "target_error";
   let message: string;
   if (status === 402) {
-    message = paymentMessage(details.code, record);
+    message = paymentMessage(details.code, record, details.renewsAt);
   } else {
     const label =
       (status === 401 || status === 403) && !auth
@@ -1732,6 +1738,18 @@ export function retryAfterHeader(
   const when = httpDate(text);
   if (when === undefined) return undefined;
   return Math.min(Math.max(0, Math.ceil((when - now) / 1000)), MAX_RETRY_AFTER);
+}
+
+const ISO_TIME =
+  /^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\.[0-9]{1,9})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$/;
+
+/** The string when it is an ISO 8601 time with a zone that exists, safe to put in a message. */
+export function isoTime(value: unknown): string | undefined {
+  if (typeof value !== "string" || !ISO_TIME.test(value)) return undefined;
+  // The pattern lets through a day its month does not have, such as February
+  // 30, which Date moves to the next month.
+  const day = value.slice(0, 10);
+  return new Date(`${day}T00:00:00Z`).toISOString().slice(0, 10) === day ? value : undefined;
 }
 
 function rateLimitInfo(value: unknown): RateLimitInfo | undefined {

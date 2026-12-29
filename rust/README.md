@@ -360,7 +360,7 @@ let content = match client.run_tool_call(&call.name, &call.arguments).await {
 `tool_error_result` renders the error as a JSON object such as
 `{"error":"rate_limit_per_second","message":"Too many requests per second.","status":429,"retryable":true,"retry_after_seconds":2}`:
 a stable `error` code, the API's own `message`, and, when set, `status`,
-`retryable`, `retry_after_seconds`, `fix` and `request_id`. `retryable` says
+`retryable`, `retry_after_seconds`, `renews_at`, `fix` and `request_id`. `retryable` says
 whether sending the request again can succeed, after waiting
 `retry_after_seconds` when it is set, however long: never for a `payment_*`
 code or a target error other than `target_timeout`, whatever the API marked.
@@ -605,7 +605,7 @@ Every call returns `keenable::Error`:
 |---|---|
 | `Error::RateLimit` | HTTP 429: your rate limit, or, with `code` `target_rate_limited`, the fetched site's own limit (never retried) |
 | `Error::Auth` | HTTP 401 or 403, key rejected |
-| `Error::InsufficientCredits` | HTTP 402, out of credits |
+| `Error::InsufficientCredits` | HTTP 402, out of credits; retrying will not help until `renews_at` or a top-up |
 | `Error::Api` | Any other non-2xx response |
 | `Error::Connection` | API could not be reached, or the deadline elapsed (`is_timeout()`) |
 | `Error::InvalidRequest` | Bad arguments, no request sent. `code()` is `invalid_request` and `param()` names the argument at fault as the API spells it (`query`, `url`, `base_url`, ...), or is `None` |
@@ -615,7 +615,9 @@ Every call returns `keenable::Error`:
 `fix` (what to do next), `retryable`, `retry_after`, `request_id`,
 `docs_url` (the code's entry in the error reference, such as
 `https://docs.keenable.ai/errors#rate-limit-per-second`; not in the text), and
-for a 429, `limit`. `err.sdk_code()` is a stable string, and the same token ends the
+for a 429, `limit`. For a 402, `renews_at` is when your free allowance renews (ISO
+8601), if the API sent it, and the message names that time too, so an agent can
+wait instead of giving up; the SDK does not wait for the renewal itself. `err.sdk_code()` is a stable string, and the same token ends the
 error's text.
 
 ```rust
