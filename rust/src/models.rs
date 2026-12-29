@@ -671,173 +671,6 @@ fn fetch_error(e: &Map<String, Value>) -> FetchError {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
-
-    fn result(title: &str, url: &str, snippet: &str) -> SearchResult {
-        SearchResult {
-            title: title.into(),
-            url: url.into(),
-            snippet: snippet.into(),
-            published_at: None,
-            acquired_at: None,
-            id: None,
-            image: None,
-            favicon: None,
-            images: None,
-            raw: Map::new(),
-        }
-    }
-
-    fn response(results: Vec<SearchResult>) -> SearchResponse {
-        SearchResponse {
-            query: "q".into(),
-            mode: None,
-            results,
-            request_id: None,
-            id: None,
-            warnings: Vec::new(),
-            usage: None,
-            raw: Map::new(),
-        }
-    }
-
-    #[test]
-    fn numbers_each_source() {
-        let mut first = result("A", "https://a.com/", "alpha  text");
-        first.published_at = Some("2024-01-01".into());
-        let r = response(vec![first, result("B", "https://b.com/", "")]);
-        assert_eq!(
-            r.to_context(),
-            "[1] A (https://a.com/) - published 2024-01-01\nalpha text\n\n[2] B (https://b.com/)"
-        );
-        let no_dates = ContextOptions {
-            include_dates: false,
-            ..Default::default()
-        };
-        assert!(r
-            .to_context_with(&no_dates)
-            .starts_with("[1] A (https://a.com/)\n"));
-    }
-
-    #[test]
-    fn drops_whole_results_past_the_budget() {
-        let r = response(vec![
-            result("A", "https://a.com/", &"x".repeat(50)),
-            result("B", "https://b.com/", &"y".repeat(50)),
-        ]);
-        let opts = ContextOptions {
-            max_chars: 60,
-            ..Default::default()
-        };
-        assert_eq!(r.cited_with(&opts).len(), 1);
-        assert!(!r.to_context_with(&opts).contains("[2]"));
-        let none = ContextOptions {
-            max_results: Some(0),
-            ..Default::default()
-        };
-        assert_eq!(r.to_context_with(&none), "");
-    }
-
-    #[test]
-    fn caps_each_snippet_at_a_word() {
-        let r = response(vec![result("A", "https://a.com/", "one two three four")]);
-        let opts = ContextOptions {
-            max_snippet_chars: Some(9),
-            ..Default::default()
-        };
-        assert_eq!(r.to_context_with(&opts), "[1] A (https://a.com/)\none two…");
-    }
-
-    #[test]
-    fn reads_the_cost_and_balance_in_usage() {
-        let data = json!({
-            "url": "https://example.com", "title": "Example Domain", "content": "# Example Domain",
-            "usage": {
-                "sku": "fetch", "amount": 1, "credits": 1.0, "paid": true, "credits_remaining": 11998.0,
-                "cost": {"amount": 0.004, "amount_decimal": "0.004", "currency": "usd"},
-                "balance": {"amount": 47.992, "amount_decimal": "47.992", "currency": "usd"}
-            }
-        });
-        let page = page_from_json(data.as_object().unwrap().clone(), "https://example.com");
-        let usage = page.usage.expect("usage");
-        assert_eq!(
-            usage.cost,
-            Some(Money {
-                amount: 0.004,
-                amount_decimal: "0.004".into(),
-                currency: "usd".into()
-            })
-        );
-        assert_eq!(
-            usage.balance,
-            Some(Money {
-                amount: 47.992,
-                amount_decimal: "47.992".into(),
-                currency: "usd".into()
-            })
-        );
-
-        let older = json!({"url": "https://example.com", "usage": {"sku": "fetch", "amount": 1, "credits": 1.0, "paid": false}});
-        let usage = page_from_json(older.as_object().unwrap().clone(), "https://example.com")
-            .usage
-            .expect("usage");
-        assert_eq!((usage.cost, usage.balance), (None, None));
-    }
-
-    #[test]
-    fn reads_a_whole_usage_amount_in_float_form() {
-        let amount = |v: Value| {
-            usage_from_json(Some(&json!({ "amount": v })))
-                .expect("usage")
-                .amount
-        };
-        assert_eq!(amount(json!(1.0)), 1);
-        assert_eq!(amount(json!(3)), 3);
-        assert_eq!(
-            amount(json!(9_007_199_254_740_991.0)),
-            9_007_199_254_740_991
-        );
-        assert_eq!(amount(json!(1.5)), 0);
-        assert_eq!(amount(json!(-1.0)), 0);
-        assert_eq!(amount(json!(-1)), 0);
-        assert_eq!(amount(json!(1e300)), 0);
-        assert_eq!(amount(json!("1")), 0);
-    }
-
-    #[test]
-    fn cuts_a_page_at_the_budget() {
-        let page = page_from_json(
-            json!({"title": "T", "content": "abcdefghij  "})
-                .as_object()
-                .unwrap()
-                .clone(),
-            "https://e.com/",
-        );
-        let opts = ContextOptions {
-            max_chars: 30,
-            ..Default::default()
-        };
-        assert_eq!(
-            page.to_context_with(&opts),
-            "[1] T (https://e.com/)\nabcdefg"
-        );
-    }
-
-    #[test]
-    fn reads_unix_seconds_as_iso() {
-        assert_eq!(
-            timestamp(Some(&json!(1714564800.9))),
-            Some("2024-05-01T12:00:00Z".into())
-        );
-        assert_eq!(timestamp(Some(&json!(0.5))), None);
-        assert_eq!(timestamp(Some(&json!(253402300800_u64))), None);
-        assert_eq!(timestamp(Some(&json!(true))), None);
-    }
-}
-
 // ---- Billing ----------------------------------------------------------------
 
 /// An amount of money, as the API sent it.
@@ -1087,5 +920,172 @@ pub(crate) fn billing_from_json(
         account,
         request_id: non_blank(data.get("request_id")).or(header_request_id),
         raw: data,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn result(title: &str, url: &str, snippet: &str) -> SearchResult {
+        SearchResult {
+            title: title.into(),
+            url: url.into(),
+            snippet: snippet.into(),
+            published_at: None,
+            acquired_at: None,
+            id: None,
+            image: None,
+            favicon: None,
+            images: None,
+            raw: Map::new(),
+        }
+    }
+
+    fn response(results: Vec<SearchResult>) -> SearchResponse {
+        SearchResponse {
+            query: "q".into(),
+            mode: None,
+            results,
+            request_id: None,
+            id: None,
+            warnings: Vec::new(),
+            usage: None,
+            raw: Map::new(),
+        }
+    }
+
+    #[test]
+    fn numbers_each_source() {
+        let mut first = result("A", "https://a.com/", "alpha  text");
+        first.published_at = Some("2024-01-01".into());
+        let r = response(vec![first, result("B", "https://b.com/", "")]);
+        assert_eq!(
+            r.to_context(),
+            "[1] A (https://a.com/) - published 2024-01-01\nalpha text\n\n[2] B (https://b.com/)"
+        );
+        let no_dates = ContextOptions {
+            include_dates: false,
+            ..Default::default()
+        };
+        assert!(r
+            .to_context_with(&no_dates)
+            .starts_with("[1] A (https://a.com/)\n"));
+    }
+
+    #[test]
+    fn drops_whole_results_past_the_budget() {
+        let r = response(vec![
+            result("A", "https://a.com/", &"x".repeat(50)),
+            result("B", "https://b.com/", &"y".repeat(50)),
+        ]);
+        let opts = ContextOptions {
+            max_chars: 60,
+            ..Default::default()
+        };
+        assert_eq!(r.cited_with(&opts).len(), 1);
+        assert!(!r.to_context_with(&opts).contains("[2]"));
+        let none = ContextOptions {
+            max_results: Some(0),
+            ..Default::default()
+        };
+        assert_eq!(r.to_context_with(&none), "");
+    }
+
+    #[test]
+    fn caps_each_snippet_at_a_word() {
+        let r = response(vec![result("A", "https://a.com/", "one two three four")]);
+        let opts = ContextOptions {
+            max_snippet_chars: Some(9),
+            ..Default::default()
+        };
+        assert_eq!(r.to_context_with(&opts), "[1] A (https://a.com/)\none two…");
+    }
+
+    #[test]
+    fn reads_the_cost_and_balance_in_usage() {
+        let data = json!({
+            "url": "https://example.com", "title": "Example Domain", "content": "# Example Domain",
+            "usage": {
+                "sku": "fetch", "amount": 1, "credits": 1.0, "paid": true, "credits_remaining": 11998.0,
+                "cost": {"amount": 0.004, "amount_decimal": "0.004", "currency": "usd"},
+                "balance": {"amount": 47.992, "amount_decimal": "47.992", "currency": "usd"}
+            }
+        });
+        let page = page_from_json(data.as_object().unwrap().clone(), "https://example.com");
+        let usage = page.usage.expect("usage");
+        assert_eq!(
+            usage.cost,
+            Some(Money {
+                amount: 0.004,
+                amount_decimal: "0.004".into(),
+                currency: "usd".into()
+            })
+        );
+        assert_eq!(
+            usage.balance,
+            Some(Money {
+                amount: 47.992,
+                amount_decimal: "47.992".into(),
+                currency: "usd".into()
+            })
+        );
+
+        let older = json!({"url": "https://example.com", "usage": {"sku": "fetch", "amount": 1, "credits": 1.0, "paid": false}});
+        let usage = page_from_json(older.as_object().unwrap().clone(), "https://example.com")
+            .usage
+            .expect("usage");
+        assert_eq!((usage.cost, usage.balance), (None, None));
+    }
+
+    #[test]
+    fn reads_a_whole_usage_amount_in_float_form() {
+        let amount = |v: Value| {
+            usage_from_json(Some(&json!({ "amount": v })))
+                .expect("usage")
+                .amount
+        };
+        assert_eq!(amount(json!(1.0)), 1);
+        assert_eq!(amount(json!(3)), 3);
+        assert_eq!(
+            amount(json!(9_007_199_254_740_991.0)),
+            9_007_199_254_740_991
+        );
+        assert_eq!(amount(json!(1.5)), 0);
+        assert_eq!(amount(json!(-1.0)), 0);
+        assert_eq!(amount(json!(-1)), 0);
+        assert_eq!(amount(json!(1e300)), 0);
+        assert_eq!(amount(json!("1")), 0);
+    }
+
+    #[test]
+    fn cuts_a_page_at_the_budget() {
+        let page = page_from_json(
+            json!({"title": "T", "content": "abcdefghij  "})
+                .as_object()
+                .unwrap()
+                .clone(),
+            "https://e.com/",
+        );
+        let opts = ContextOptions {
+            max_chars: 30,
+            ..Default::default()
+        };
+        assert_eq!(
+            page.to_context_with(&opts),
+            "[1] T (https://e.com/)\nabcdefg"
+        );
+    }
+
+    #[test]
+    fn reads_unix_seconds_as_iso() {
+        assert_eq!(
+            timestamp(Some(&json!(1714564800.9))),
+            Some("2024-05-01T12:00:00Z".into())
+        );
+        assert_eq!(timestamp(Some(&json!(0.5))), None);
+        assert_eq!(timestamp(Some(&json!(253402300800_u64))), None);
+        assert_eq!(timestamp(Some(&json!(true))), None);
     }
 }
