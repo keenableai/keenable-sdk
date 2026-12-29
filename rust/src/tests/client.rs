@@ -514,6 +514,22 @@ fn a_timeout_renders_as_a_retryable_tool_error() {
     );
 }
 
+#[test]
+fn a_changed_renews_at_is_checked_in_the_tool_error() {
+    for (status, renews_at, kept) in [
+        (402, "2027-01-15T00:00:00Z", true),
+        (402, "https://pay.example.com", false),
+        (402, "2027-02-29T00:00:00Z", false),
+        (429, "2027-01-15T00:00:00Z", false),
+    ] {
+        let mut api = crate::ApiError::plain(status, "m".into(), None);
+        api.renews_at = Some(renews_at.into());
+        let text = crate::tool_error_result(&Error::InsufficientCredits(Box::new(api)));
+        assert_eq!(text.contains("renews_at"), kept, "{text}");
+        assert_eq!(text.contains(renews_at), kept, "{text}");
+    }
+}
+
 #[tokio::test]
 async fn every_page_failing_returns_the_api_message_as_the_body() {
     let server = start(Script::Replies(vec![Reply::new(

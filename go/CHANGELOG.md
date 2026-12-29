@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Added:** `RenewsAt` on `APIError`: on an insufficient-credits 402, the ISO 8601 time when the organization's free allowance renews, as the API's `renews_at` (such as `2027-01-15T00:00:00.000Z`), so an agent can wait instead of giving up. The error's message then says "until the free allowance renews at <time> or a human with console access adds more", and `ToolErrorResult` adds `renews_at`. It is empty on any other status, when the API sends none (no free allowance) and when the value is not a valid time with a zone. It does not change when a request is retried.
 - **Changed (breaking):** `FetchOptions.Links` is `*int`, like `Images`; it was `int`. Nil is unset, and a pointer to zero is now sent, as the other SDKs do, so the API can refuse it (it takes 1 to 1,000). To migrate, replace `Links: 50` with `links := 50` and `Links: &links`.
 - **Docs:** the README and package doc say what an API key does: it gives your organization its own rate limit with no hourly cap, lets one fetch read 20 URLs instead of 10, and is required for Monitors. They said it only lifts the hourly rate limit. The README also starts with a block for AI agents to copy into `AGENTS.md` or `CLAUDE.md`.
 

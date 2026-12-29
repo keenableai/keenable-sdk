@@ -856,6 +856,27 @@ class _ErrorFields(TypedDict):
     value: str | None
     reason: str | None
     docs_url: str | None
+    renews_at: str | None
+
+
+_ISO_TIME = re.compile(
+    r"([0-9]{4})-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])"
+    r"T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]"
+    r"(\.[0-9]{1,9})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])"
+)
+
+
+def _iso_time(value: object) -> str | None:
+    """The string when it is an ISO 8601 time with a zone that exists, safe to
+    put in a message, else None."""
+    match = _ISO_TIME.fullmatch(value) if isinstance(value, str) else None
+    if match is None:
+        return None
+    # The pattern lets through a day its month does not have, such as February 30.
+    year, month, day = (int(match.group(i)) for i in (1, 2, 3))
+    leap = year % 4 == 0 and (year % 100 != 0 or year % 400 == 0)
+    days = 28 + leap if month == 2 else 30 if month in (4, 6, 9, 11) else 31
+    return match.group() if day <= days else None
 
 
 def _error_fields(raw: JSONObject | None, response: httpx.Response) -> _ErrorFields:
@@ -895,6 +916,9 @@ def _error_fields(raw: JSONObject | None, response: httpx.Response) -> _ErrorFie
         "value": _str_field(body, "value") if response.status_code == 400 else None,
         "reason": _str_field(body, "reason") if response.status_code == 400 else None,
         "docs_url": _str_field(body, "docs_url"),
+        "renews_at": (
+            _iso_time(body.get("renews_at")) if response.status_code == 402 else None
+        ),
     }
 
 
@@ -969,10 +993,15 @@ _PAYMENT_REQUIRED = (
     "Keenable: payment required (402). This SDK does not pay per request: "
     "set KEENABLE_API_KEY to call the API with a key instead."
 )
-_INSUFFICIENT_CREDITS = (
-    "Keenable: insufficient credits (402). The organization is out of credits; "
-    "retrying fails the same way until a human with console access adds more."
-)
+
+
+def _insufficient_credits(renews_at: str | None) -> str:
+    renewal = f"the free allowance renews at {renews_at} or " if renews_at else ""
+    return (
+        "Keenable: insufficient credits (402). The organization is out of credits; "
+        f"retrying fails the same way until {renewal}a human with console access "
+        "adds more."
+    )
 
 
 def _is_payment_offer(code: str | None, body: JSONObject | None) -> bool:
@@ -1010,7 +1039,7 @@ def _to_api_error(response: httpx.Response) -> KeenableAPIError:
         message = (
             _PAYMENT_REQUIRED
             if _is_payment_offer(fields["code"], body)
-            else _INSUFFICIENT_CREDITS
+            else _insufficient_credits(fields["renews_at"])
         )
     else:
         if status in (401, 403) and not auth:

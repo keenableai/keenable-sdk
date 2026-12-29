@@ -188,6 +188,18 @@ with a caller's own `httpx` client, `http.Client` or `fetch` too.
   by the code with each `_` written as `-` (the anchor every code in the
   backend's error catalog has); otherwise it is null. No other URL from the
   body is passed on, and `docs_url` is not in the message.
+- `renews_at` (`renewsAt` in TypeScript, `RenewsAt` in Go) is read only from a
+  402: when the organization's free allowance renews, so an agent can wait
+  instead of giving up. It is the string sent when all of it is an ISO 8601
+  time with a zone
+  (`[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\.[0-9]{1,9})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])`)
+  and the month has that day (February 29 only in a leap year), else null. The
+  insufficient-credits message then says "until the free allowance renews at
+  <renews_at> or a human with console access adds more" in place of "until a
+  human with console access adds more". It does not
+  change the retry decision, and no SDK waits for the renewal by itself. When
+  a failed page of a fetch becomes a tool error result, the result has no
+  `renews_at`.
 - The SDKs do not expose the billing, checkout and top-up URLs of a
   402 (`billing_url`, `auto_top_up_url`, `details.checkoutUrl`), the
   `pay_per_request` text, or an x402 offer (`accepts`, `payTo`, networks,
@@ -508,7 +520,8 @@ order, leaving out the ones that are unset:
   target error too. Else an API error's
   `retryable`, else 408, 429 and 5xx are retryable; a connection error is
   retryable unless it is a refused redirect; the invalid-request error is not.
-- `retry_after_seconds` and `request_id`: an API error's, when set; a failed
+- `retry_after_seconds`, then `renews_at` (a 402's, checked again here, since a
+  caller can build the error), then `fix`, then `request_id`: an API error's, when set; a failed
   page's error, raised when every URL failed, takes the request id of the
   fetch response it came in. `fix`: an API error's, when set, except on a 402.
 

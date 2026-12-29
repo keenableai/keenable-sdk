@@ -603,7 +603,7 @@ All errors extend `KeenableError`:
 |---|---|
 | `KeenableRateLimitError` | HTTP 429. Set `KEENABLE_API_KEY` to lift the keyless cap |
 | `KeenableAuthError` | HTTP 401/403, the key was rejected |
-| `KeenableInsufficientCreditsError` (alias `KeenableCreditsError`) | HTTP 402, no credits left; retrying will not help |
+| `KeenableInsufficientCreditsError` (alias `KeenableCreditsError`) | HTTP 402, no credits left; retrying will not help until `renewsAt` or a top-up |
 | `KeenableAPIError` | Any other non-2xx response; carries `statusCode` |
 | `KeenableConnectionError` | The API could not be reached |
 | `KeenableTimeoutError` | A `KeenableConnectionError`: the API did not answer within `timeoutMs` |
@@ -648,13 +648,16 @@ try {
 | `param` | The parameter a 400 is about |
 | `value`, `reason` | What a 400 rejected, when it names the value (usually the entry; for a size cap the count or a truncated entry), and why |
 | `limit` | On a 429: `{ scope, window, max, resetsAt }` |
+| `renewsAt` | On a 402: when your free allowance renews (ISO 8601), if the API sent it |
 | `docsUrl` | The code's entry in the error reference, e.g. `https://docs.keenable.ai/errors#rate-limit-per-second`; not in the message |
 
 When the API sends `fix`, the error message ends with it, then with
 `(code: <code>)` and `(request_id: <id>)`, as in the Go and Python SDKs. A 402
 is a `KeenableInsufficientCreditsError` whose message is the SDK's own: the
 SDK does not expose billing or checkout links, and it cannot pay an x402
-payment offer, so set `KEENABLE_API_KEY` instead. A 403
+payment offer, so set `KEENABLE_API_KEY` instead. When the API says when your
+free allowance renews, the message names that time and `renewsAt` holds it, so an
+agent can wait instead of giving up. The SDK does not wait for the renewal itself. A 403
 with type `target_error` (e.g. code `target_blocked`, the fetched site refused
 us) is a plain `KeenableAPIError`, not a `KeenableAuthError`.
 

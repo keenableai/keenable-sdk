@@ -92,6 +92,12 @@ export interface KeenableAPIErrorDetails {
   /** The limit a 429 hit. */
   limit?: RateLimitInfo;
   /**
+   * ISO 8601 time when the organization's free allowance renews, on a 402 when
+   * the API sends it. Until then a retry returns the same 402, unless someone
+   * adds credits.
+   */
+  renewsAt?: string;
+  /**
    * What a 400 error (code `invalid_parameter`) rejected, when the API names
    * it; `param` names the parameter.
    * Usually the entry as sent, but a size cap reports the list's size
@@ -149,6 +155,7 @@ export class KeenableAPIError extends KeenableError implements KeenableAPIErrorD
   readonly requestId?: string;
   readonly param?: string;
   readonly limit?: RateLimitInfo;
+  readonly renewsAt?: string;
   readonly value?: string;
   readonly reason?: string;
   readonly docsUrl?: string;
@@ -171,6 +178,7 @@ export class KeenableAPIError extends KeenableError implements KeenableAPIErrorD
     this.requestId = details.requestId;
     this.param = details.param;
     this.limit = details.limit;
+    this.renewsAt = details.renewsAt;
     this.value = details.value;
     this.reason = details.reason;
     this.docsUrl = docsUrlFor(details.docsUrl, details.code);
@@ -194,7 +202,8 @@ export class KeenableRateLimitError extends KeenableAPIError {}
  * The organization has no credits left, or the API asked for a payment this
  * SDK cannot make (HTTP 402).
  *
- * Retrying returns the same error until a human with console access adds
+ * Retrying returns the same error until the free allowance renews, at
+ * `renewsAt` when the API sends it, or a human with console access adds
  * credits. The SDK does not expose billing, checkout or payment-offer details.
  */
 export class KeenableInsufficientCreditsError extends KeenableAPIError {}

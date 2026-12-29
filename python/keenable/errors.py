@@ -68,6 +68,9 @@ class KeenableAPIError(KeenableError):
       Taken from the body when it is such a link, else built from ``code``;
       ``None`` when there is no code.
     - ``limit``: a :class:`RateLimitInfo` on 429s.
+    - ``renews_at``: on a 402, the ISO 8601 time when the organization's free
+      allowance renews, when the API sends it. Until then a retry returns the
+      same 402, unless someone adds credits.
     - ``value`` and ``reason``: what a 400 error (code ``invalid_parameter``)
       rejected and why, when the API names it; ``param`` names the
       parameter. ``value`` is usually the entry as sent, but a size cap
@@ -97,6 +100,7 @@ class KeenableAPIError(KeenableError):
         value: str | None = None,
         reason: str | None = None,
         docs_url: str | None = None,
+        renews_at: str | None = None,
     ):
         super().__init__(message)
         self.status_code = status_code
@@ -113,6 +117,7 @@ class KeenableAPIError(KeenableError):
         self.value = value
         self.reason = reason
         self.docs_url = _docs_url(docs_url, code)
+        self.renews_at = renews_at
 
 
 _DOCS_URL = re.compile(r"https://docs\.keenable\.ai/errors#[a-z0-9-]+")
@@ -149,7 +154,8 @@ class KeenableRateLimitError(KeenableAPIError):
 class KeenableInsufficientCreditsError(KeenableAPIError):
     """The organization has no credits left (HTTP 402).
 
-    Retrying returns the same error until credits are added. Also raised for
+    Retrying returns the same error until the free allowance renews, at
+    ``renews_at`` when the API sends it, or credits are added. Also raised for
     a pay-per-request (x402) 402, which this SDK cannot pay: call the API with
     a key instead. The SDK does not expose billing links or payment offers.
     """
