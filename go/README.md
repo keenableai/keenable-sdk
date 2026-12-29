@@ -763,6 +763,12 @@ with jitter. A `Retry-After` over 60s, such as the keyless hourly cap, is not
 waited out: the error is returned at once so your code decides. Canceling
 `ctx` stops a pending retry.
 
+With an API key, `Fetch` is retried only on a 429 (rate limited). After a
+timeout, a lost connection or a 5xx, a page may already have been read and
+billed, and sending the call again would bill it again, so the error is
+returned at once. Without a key nothing is billed, and `Fetch` is retried like
+a search.
+
 ```go
 retries := 4
 client, err := keenable.New(&keenable.Options{

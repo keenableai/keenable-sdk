@@ -1713,7 +1713,10 @@ class Keenable(_BaseClient):
             is the API's ``Retry-After`` when it sent one, else exponential
             backoff from 0.5 s to 8 s with jitter. A
             ``Retry-After`` over 60 s (such as the keyless hourly cap) is not
-            waited out: the error is raised at once.
+            waited out: the error is raised at once. With a key,
+            ``fetch()`` is retried only on a 429: after any other failure a
+            page may already have been read and billed, and sending the call
+            again would bill it again.
         default_headers: Headers sent with every request.
         client_source: Name this client reports as its traffic source. Leave it
             alone unless you are building an integration on top of this SDK and
@@ -2046,7 +2049,10 @@ class Keenable(_BaseClient):
                 :meth:`search`.
             timeout: Deadline for each attempt of this call, as in
                 :meth:`search`.
-            max_retries: Retry budget for this call, as in :meth:`search`.
+            max_retries: Retry budget for this call. With a key, only a 429 is
+                retried: after a timeout, a lost connection or a 5xx a page
+                may already have been read and billed, and a retry would bill
+                it again.
             extra_headers: Headers for this call, over ``default_headers``.
         """
         payload, plan = _fetch_payload(
@@ -2067,6 +2073,8 @@ class Keenable(_BaseClient):
                 timeout=timeout,
                 max_retries=max_retries,
                 extra_headers=headers,
+                # With a key, pages may have been read and billed already.
+                safe=self.keyless,
             )
         except KeenableAPIError as error:
             if not _is_target_error(error, plan):
@@ -2432,6 +2440,8 @@ class AsyncKeenable(_BaseClient):
                 timeout=timeout,
                 max_retries=max_retries,
                 extra_headers=headers,
+                # With a key, pages may have been read and billed already.
+                safe=self.keyless,
             )
         except KeenableAPIError as error:
             if not _is_target_error(error, plan):

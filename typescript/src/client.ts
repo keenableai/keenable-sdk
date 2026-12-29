@@ -1207,7 +1207,7 @@ export class Keenable {
       );
     }
     if (refused.length === 0) {
-      const { data, requestId } = await this.request("fetch", { method: "POST", body }, callOptions);
+      const { data, requestId } = await this.fetchRequest(body, callOptions);
       const entries: unknown[] = Array.isArray(data.results) ? data.results : [];
       const results = entries.flatMap((entry, i) =>
         isRecord(entry) ? [toPage(entry, String(sendable[i] ?? ""))] : [],
@@ -1218,7 +1218,7 @@ export class Keenable {
     let data: Record<string, unknown> = {};
     let requestId: string | undefined;
     try {
-      ({ data, requestId } = await this.request("fetch", { method: "POST", body }, callOptions));
+      ({ data, requestId } = await this.fetchRequest(body, callOptions));
       const entries = data.results;
       if (!Array.isArray(entries) || entries.length !== sendable.length || !entries.every(isRecord)) {
         throw new KeenableAPIError(
@@ -1378,6 +1378,14 @@ export class Keenable {
       requestId,
       raw: data,
     };
+  }
+
+  /**
+   * The fetch call. With a key, only a 429 is retried: after any other failure
+   * a page may already have been read and billed.
+   */
+  private fetchRequest(body: string, options: RequestOptions) {
+    return this.request("fetch", { method: "POST", body }, options, undefined, undefined, this.keyless);
   }
 
   /**

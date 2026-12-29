@@ -64,7 +64,10 @@ export interface RequestOptions {
   signal?: AbortSignal | undefined;
   /** Deadline in milliseconds for each attempt, headers and body. */
   timeoutMs?: number | undefined;
-  /** How many times to retry a failed attempt. `0` turns retries off. */
+  /**
+   * How many times to retry a failed attempt. `0` turns retries off. With a
+   * key, `fetch()` is retried only on a 429.
+   */
   maxRetries?: number | undefined;
   /** Extra headers for this call, sent over the client's `defaultHeaders`. */
   headers?: Record<string, string> | undefined;
@@ -253,6 +256,10 @@ export interface KeenableOptions {
    * backoff from 0.5 s up to 8 s with jitter. A `Retry-After` longer than 60 s
    * (such as the keyless hourly cap) is not waited out: the error is thrown
    * at once so you can decide.
+   *
+   * With a key, `fetch()` is retried only on a 429: after any other failure a
+   * page may already have been read and billed, and sending the call again
+   * would bill it again.
    */
   maxRetries?: number | undefined;
   /** Headers sent with every request, e.g. for a proxy or gateway. */

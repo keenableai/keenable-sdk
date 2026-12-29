@@ -122,6 +122,25 @@ async fn a_server_error_is_retried() {
     assert_eq!(crate::test_hooks::take_waits().len(), 1);
 }
 
+/// A page may have been read and billed although no answer arrived.
+#[tokio::test]
+async fn a_keyed_fetch_with_no_answer_is_not_sent_again() {
+    let client = |key: &str| {
+        Client::with_options(Options {
+            api_key: Some(key.into()),
+            base_url: Some("http://127.0.0.1:1".into()),
+            ..Default::default()
+        })
+        .unwrap()
+    };
+    for (key, retries) in [("k", 0), ("", 2)] {
+        crate::test_hooks::start_recording();
+        let err = client(key).fetch(["https://e.com"]).await.unwrap_err();
+        assert!(matches!(err, Error::Connection(_)), "{err:?}");
+        assert_eq!(crate::test_hooks::take_waits().len(), retries, "{key:?}");
+    }
+}
+
 #[tokio::test]
 async fn an_unreachable_api_is_a_connection_error() {
     let client = Client::with_options(Options {

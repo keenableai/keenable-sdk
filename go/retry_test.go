@@ -89,7 +89,8 @@ func TestPerCallMaxRetriesZero(t *testing.T) {
 	if n.Load() != 1 {
 		t.Fatalf("attempts = %d", n.Load())
 	}
-	c, n, _ = scripted(t, nil, busy)
+	// A 429, the one failure a keyed fetch is retried on.
+	c, n, _ = scripted(t, nil, raw(429, ``))
 	fo := &keenable.FetchOptions{RequestOptions: keenable.RequestOptions{MaxRetries: intPtr(0)}}
 	if _, err := c.FetchWithOptions(context.Background(), []string{"https://example.com"}, fo); err == nil {
 		t.Fatal("want an error")

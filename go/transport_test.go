@@ -6,9 +6,13 @@ package keenable_test
 
 import (
 	"context"
+	"crypto/tls"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -127,32 +131,122 @@ func TestRetryableOverridesTheStatusAndTheRetryAfter(t *testing.T) {
 	keenable.TakeWaits()
 }
 
-func TestSearchAndFetchAreRetriedAlike(t *testing.T) {
-	var methods []string
-	h := func(w http.ResponseWriter, r *http.Request) {
-		methods = append(methods, r.Method)
-		if len(methods)%2 == 1 {
-			raw(503, ``)(w, r)
+func TestARetryCarriesTheSameBody(t *testing.T) {
+	for name, call := range map[string]func(*keenable.Client) error{
+		"search": func(c *keenable.Client) error {
+			_, err := c.Search(context.Background(), "q", nil)
+			return err
+		},
+		"fetch": func(c *keenable.Client) error {
+			_, err := c.Fetch(context.Background(), []string{"https://e.com"})
+			return err
+		},
+	} {
+		c, n, seen := scripted(t, nil, raw(429, ``), okBoth)
+		if err := call(c); err != nil || n.Load() != 2 {
+			t.Fatalf("%s: err=%v attempts=%d", name, err, n.Load())
+		}
+		first, second := (*seen)[0], (*seen)[1]
+		if len(second.Body) == 0 || string(first.Body) != string(second.Body) {
+			t.Fatalf("%s: %q then %q", name, first.Body, second.Body)
+		}
+		keenable.TakeWaits()
+	}
+}
+
+// A page may have been read and billed although no answer arrived.
+func TestAFetchWithNoAnswerIsNotSentAgain(t *testing.T) {
+	for name, h := range map[string]http.HandlerFunc{"closed connection": hangUp, "timeout": slowFor(5 * time.Second)} {
+		c, n, _ := scripted(t, &keenable.Options{Timeout: 50 * time.Millisecond}, h, okBoth)
+		_, err := c.Fetch(context.Background(), []string{"https://e.com"})
+		var conn *keenable.ConnectionError
+		if !errors.As(err, &conn) || conn.Timeout() != (name == "timeout") || n.Load() != 1 {
+			t.Fatalf("%s: err=%v attempts=%d", name, err, n.Load())
+		}
+		if w := keenable.TakeWaits(); len(w) != 0 {
+			t.Fatalf("%s: waits %v", name, w)
+		}
+	}
+}
+
+// net/http can send a request again itself when its connection fails with no
+// answer. It must not for a fetch, whose pages may have been billed.
+func TestTheTransportDoesNotResendAKeyedFetch(t *testing.T) {
+	for _, header := range []string{"X-Trace", "Idempotency-Key", "x-idempotency-key"} {
+		var length atomic.Int64
+		c, n, seen := scripted(t, &keenable.Options{MaxRetries: intPtr(0)}, okBoth, func(w http.ResponseWriter, r *http.Request) {
+			length.Store(r.ContentLength)
+			hangUp(w, r)
+		}, okBoth)
+		if _, err := c.Search(context.Background(), "opens the connection", nil); err != nil {
+			t.Fatal(err)
+		}
+		opts := &keenable.FetchOptions{RequestOptions: keenable.RequestOptions{Headers: map[string]string{header: "1"}}}
+		_, err := c.FetchWithOptions(context.Background(), []string{"https://e.com"}, opts)
+		var conn *keenable.ConnectionError
+		if !errors.As(err, &conn) || n.Load() != 2 {
+			t.Fatalf("%s: err=%v requests=%d", header, err, n.Load())
+		}
+		if body := (*seen)[1].Body; string(body) != `{"urls":["https://e.com"]}` || length.Load() != int64(len(body)) {
+			t.Fatalf("%s: Content-Length %d, body %q", header, length.Load(), body)
+		}
+	}
+}
+
+// Go before 1.27 resends a request it can rewind after this reset.
+func TestTheTransportDoesNotResendAKeyedFetchOverHTTP2(t *testing.T) {
+	var requests atomic.Int32
+	srv := httptest.NewUnstartedServer(nil)
+	srv.TLS = &tls.Config{NextProtos: []string{"h2"}}
+	srv.Config.TLSNextProto = map[string]func(*http.Server, *tls.Conn, http.Handler){
+		"h2": func(_ *http.Server, conn *tls.Conn, _ http.Handler) { resetStreams(conn, &requests) },
+	}
+	srv.StartTLS()
+	t.Cleanup(srv.Close)
+	client := srv.Client()
+	client.Transport.(*http.Transport).ForceAttemptHTTP2 = true
+	key := "k"
+	c, err := keenable.New(&keenable.Options{APIKey: &key, BaseURL: &srv.URL, HTTPClient: client, MaxRetries: intPtr(0), Timeout: 5 * time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = c.Fetch(context.Background(), []string{"https://e.com"})
+	var conn *keenable.ConnectionError
+	if !errors.As(err, &conn) || requests.Load() != 1 {
+		t.Fatalf("err=%v requests=%d", err, requests.Load())
+	}
+}
+
+// resetStreams is an HTTP/2 peer that reads each request to its end, counts it
+// and resets its stream with PROTOCOL_ERROR instead of answering.
+func resetStreams(conn net.Conn, requests *atomic.Int32) {
+	const (
+		headers, rstStream, settings = 0x1, 0x3, 0x4
+		endStream, protocolError     = 0x1, 0x1
+	)
+	write := func(kind byte, stream uint32, payload ...byte) {
+		frame := []byte{0, 0, byte(len(payload)), kind, 0}
+		frame = binary.BigEndian.AppendUint32(frame, stream)
+		_, _ = conn.Write(append(frame, payload...))
+	}
+	if _, err := io.CopyN(io.Discard, conn, int64(len("PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n"))); err != nil {
+		return
+	}
+	write(settings, 0)
+	for {
+		var head [9]byte
+		if _, err := io.ReadFull(conn, head[:]); err != nil {
 			return
 		}
-		raw(200, `{"query":"q","url":"https://e.com","content":"c","results":[]}`)(w, r)
+		length := int64(head[0])<<16 | int64(head[1])<<8 | int64(head[2])
+		if _, err := io.CopyN(io.Discard, conn, length); err != nil {
+			return
+		}
+		if kind, flags := head[3], head[4]; (kind == headers || kind == 0) && flags&endStream != 0 {
+			requests.Add(1)
+			write(rstStream, binary.BigEndian.Uint32(head[5:]), 0, 0, 0, protocolError)
+		}
 	}
-	c, _, seen := scripted(t, nil, h)
-	if _, err := c.Search(context.Background(), "q", nil); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := c.Fetch(context.Background(), []string{"https://e.com"}); err != nil {
-		t.Fatal(err)
-	}
-	got := strings.Join(methods, ",")
-	if got != "POST,POST,POST,POST" {
-		t.Fatalf("methods = %s", got)
-	}
-	// The retried POST carries the same body.
-	if string((*seen)[0].Body) != string((*seen)[1].Body) || len((*seen)[1].Body) == 0 {
-		t.Fatalf("bodies %q vs %q", (*seen)[0].Body, (*seen)[1].Body)
-	}
-	keenable.TakeWaits()
 }
 
 // --- the retry budget --------------------------------------------------------

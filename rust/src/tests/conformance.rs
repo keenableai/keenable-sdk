@@ -304,14 +304,18 @@ async fn retry() {
     for case in cases(&fixture, "retry") {
         let server = start(Script::Replies(vec![reply_for(case), ok_search()])).await;
         let client = Client::with_options(Options {
-            api_key: Some("k".into()),
+            api_key: Some(if case["keyless"] == true { "" } else { "k" }.into()),
             base_url: Some(server.base_url.clone()),
             max_retries: Some(case["max_retries"].as_u64().unwrap() as u32),
             ..Default::default()
         })
         .unwrap();
         start_recording();
-        let got = client.search("q").await;
+        let got = if case["call"] == "fetch" {
+            client.fetch(["https://example.com"]).await.map(|_| ())
+        } else {
+            client.search("q").await.map(|_| ())
+        };
         let waits = take_waits();
         let n = server.count();
         let problem = if case["retried"].as_bool().unwrap() {

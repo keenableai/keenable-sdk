@@ -680,6 +680,12 @@ keeps the API's `retryable`, so you can still try again later. The SDK waits the
 with jitter. A `Retry-After` over 60 s, such as the keyless hourly cap, is not
 waited out: the error is thrown at once so your code decides.
 
+With an API key, `fetch()` is retried only on a 429 (rate limited). After a
+timeout, a lost connection or a 5xx, a page may already have been read and
+billed, and sending the call again would bill it again, so the error is thrown
+at once. Without a key nothing is billed, and `fetch()` is retried like a
+search.
+
 `timeoutMs` (default 30000) is the deadline for each attempt. A timed-out
 request throws `KeenableTimeoutError`, a subclass of `KeenableConnectionError`.
 Aborting your `signal` also cancels a pending retry.

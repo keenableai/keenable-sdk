@@ -152,6 +152,32 @@ def test_retries_connection_errors_and_raises_timeout_error(waits: list[float]) 
     assert len(seen) == 3
 
 
+@pytest.mark.parametrize("error", [httpx.ReadTimeout, httpx.ReadError])
+async def test_a_keyed_fetch_with_no_answer_is_not_sent_again(
+    error: type[httpx.TransportError], waits: list[float]
+) -> None:
+    """A page may have been read and billed although no answer arrived."""
+    seen: list[httpx.Request] = []
+
+    def lost(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        raise error("lost", request=request)
+
+    transport = httpx.MockTransport(lost)
+    with (
+        Keenable("k", client=httpx.Client(transport=transport)) as client,
+        pytest.raises(KeenableConnectionError),
+    ):
+        client.fetch(["https://e.com"])
+    assert len(seen) == 1
+    async with AsyncKeenable(
+        "k", client=httpx.AsyncClient(transport=transport)
+    ) as aclient:
+        with pytest.raises(KeenableConnectionError):
+            await aclient.fetch(["https://e.com"])
+    assert len(seen) == 2 and waits == []
+
+
 def test_policy_by_status() -> None:
     def err(status: int, **fields: Any) -> KeenableAPIError:
         return KeenableAPIError("x", status, **fields)

@@ -189,8 +189,8 @@ describe("retry by status, when the API sends no retryable", () => {
     expect(inBackoff(waits[0], 0)).toBe(true);
   });
 
-  it("retries search and fetch alike, resending the same search body", async () => {
-    let outcome = await run([res(503), page()], { method: "fetch", arg: "https://e.com" });
+  it("retries search on a 503 and fetch on a 429, resending the same body", async () => {
+    let outcome = await run([res(429), page()], { method: "fetch", arg: "https://e.com" });
     expect(outcome.error).toBeUndefined();
     expect(outcome.requests.map((r) => r.init.method)).toEqual(["POST", "POST"]);
 

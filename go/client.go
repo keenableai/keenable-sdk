@@ -91,6 +91,10 @@ type Options struct {
 	// exponential backoff from 0.5s up to 8s with jitter. A Retry-After
 	// longer than 60s is not waited out: the error is returned at once. A
 	// canceled ctx stops the wait.
+	//
+	// With a key, Fetch is retried only on a 429: after any other failure a
+	// page may already have been read and billed, and sending the call again
+	// would bill it again.
 	MaxRetries *int
 	// Headers are sent with every request, e.g. for a proxy or gateway.
 	// X-API-Key is ignored here: it always comes from APIKey.
@@ -149,7 +153,8 @@ type RequestOptions struct {
 	//	opts := &keenable.FetchOptions{RequestOptions: keenable.RequestOptions{Timeout: &timeout}}
 	Timeout *time.Duration
 	// MaxRetries is this call's retry budget. Nil keeps the client's; a
-	// pointer to zero turns retries off.
+	// pointer to zero turns retries off. With a key, Fetch is
+	// retried only on a 429.
 	MaxRetries *int
 	// Headers are sent with this call, over Options.Headers. X-API-Key is
 	// ignored. A name that is not an HTTP token, or a value with CR, LF or
@@ -406,7 +411,7 @@ func (c *Client) Search(ctx context.Context, query string, opts *SearchOptions) 
 			return nil, err
 		}
 	}
-	data, id, err := c.do(ctx, http.MethodPost, "search", body, nil, req)
+	data, id, err := c.do(ctx, http.MethodPost, "search", body, nil, req, true)
 	if err != nil {
 		return nil, err
 	}
@@ -495,7 +500,8 @@ func (c *Client) FetchWithOptions(ctx context.Context, urls []string, opts *Fetc
 			return nil, err
 		}
 	}
-	data, id, err := c.do(ctx, http.MethodPost, "fetch", body, nil, req)
+	// Not safe with a key: pages may have been read and billed already.
+	data, id, err := c.do(ctx, http.MethodPost, "fetch", body, nil, req, c.apiKey == "")
 	if err != nil {
 		if len(refused) > 0 {
 			if page, ok := targetErrorPage(err); ok {
@@ -792,12 +798,12 @@ func isRateLimited(err error) bool {
 	return errors.As(err, &api) && api.StatusCode == 429
 }
 
-func (c *Client) do(ctx context.Context, method, endpoint string, body []byte, query url.Values, opts *RequestOptions) (map[string]any, string, error) {
+func (c *Client) do(ctx context.Context, method, endpoint string, body []byte, query url.Values, opts *RequestOptions, safe bool) (map[string]any, string, error) {
 	rawURL, err := c.endpointURL(endpoint, query)
 	if err != nil {
 		return nil, "", err
 	}
-	return c.send(ctx, method, rawURL, body, opts, nil, true)
+	return c.send(ctx, method, rawURL, body, opts, nil, safe)
 }
 
 // send makes the attempts of one call. extraHeaders go under the call's own
@@ -851,7 +857,7 @@ func (c *Client) sendStatus(ctx context.Context, method, rawURL string, body []b
 	timeout = min(timeout, maxTimeout)
 	header := c.headers(body != nil, extra)
 	for retry := 0; ; retry++ {
-		data, id, status, err := c.attempt(ctx, method, rawURL, body, header, timeout)
+		data, id, status, err := c.attempt(ctx, method, rawURL, body, header, timeout, safe)
 		if err == nil {
 			return data, id, status, nil
 		}
@@ -874,11 +880,18 @@ func (c *Client) sendStatus(ctx context.Context, method, rawURL string, body []b
 	}
 }
 
-// attempt sends one request with its own deadline and decodes the reply.
-func (c *Client) attempt(ctx context.Context, method, rawURL string, body []byte, header http.Header, timeout time.Duration) (map[string]any, string, int, error) {
+// attempt sends one request with its own deadline and decodes the reply. When
+// safe is false, the transport must not send its body a second time either.
+func (c *Client) attempt(ctx context.Context, method, rawURL string, body []byte, header http.Header, timeout time.Duration, safe bool) (map[string]any, string, int, error) {
 	var reader io.Reader
 	if body != nil {
 		reader = bytes.NewReader(body)
+		if !safe {
+			// net/http can send a request again itself when its connection or
+			// stream fails with no answer, but only if it can rewind the body.
+			// It cannot rewind one behind a NopCloser.
+			reader = io.NopCloser(reader)
+		}
 	}
 	reqCtx := ctx
 	if timeout > 0 {
@@ -891,6 +904,7 @@ func (c *Client) attempt(ctx context.Context, method, rawURL string, body []byte
 		return nil, "", 0, &InvalidRequestError{msg: "could not build the request: " + err.Error() + ". Check Options.BaseURL or KEENABLE_API_URL."}
 	}
 	req.Header = header.Clone()
+	req.ContentLength = int64(len(body))
 
 	resp, err := c.requestClient().Do(req)
 	if err != nil {

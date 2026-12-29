@@ -132,8 +132,12 @@ function retries(): Obj[] {
     if ("error_retryable" in item && (item.retried !== false || item.kind === "redirect")) {
       fail(`retry ${name}: error_retryable needs an API error that was not retried`);
     }
+    const call = (item.call as string | undefined) ?? "search";
+    if (call !== "search" && call !== "fetch") fail(`retry ${name}: call must be search or fetch`);
     return {
       name,
+      call,
+      keyless: item.keyless === true,
       status: item.status as number,
       headers: headers(item),
       body: bodyText(item, `retry ${name}`),
