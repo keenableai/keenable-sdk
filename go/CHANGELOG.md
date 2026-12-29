@@ -3,6 +3,7 @@
 ## Unreleased
 
 - **Changed (breaking):** `FetchOptions.Links` is `*int`, like `Images`; it was `int`. Nil is unset, and a pointer to zero is now sent, as the other SDKs do, so the API can refuse it (it takes 1 to 1,000). To migrate, replace `Links: 50` with `links := 50` and `Links: &links`.
+- **Docs:** the README and package doc say what an API key does: it gives your organization its own rate limit with no hourly cap, lets one fetch read 20 URLs instead of 10, and is required for Monitors. They said it only lifts the hourly rate limit. The README also starts with a block for AI agents to copy into `AGENTS.md` or `CLAUDE.md`.
 
 ## 0.8.0
 
