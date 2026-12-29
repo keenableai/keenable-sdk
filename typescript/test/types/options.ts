@@ -34,6 +34,12 @@ export async function everyOptionTakesUndefined(): Promise<void> {
   await keenable.feedback({ type: "search", id: "srh_x" }, "positive", { comment: undefined });
   await keenable.monitors.create({ ...fields, search: { query: "q", objective: undefined } });
   await keenable.monitors.update("m", fields);
+  await keenable.monitors.update("m", { search: { query: after, objective: "o" } });
+  await keenable.monitorsV1.update("m", {
+    search: { query: after },
+    page: { url: after },
+    webhook: { url: after },
+  });
   await keenable.monitors.list({ cursor: after, activity: undefined });
   await keenable.monitors.deliveries("m", deliveries);
   await keenable.monitors.deliveries("m", { after });

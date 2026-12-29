@@ -906,6 +906,45 @@ async fn search_body() {
 }
 
 #[tokio::test]
+async fn fetch_body() {
+    let fixture = fixture();
+    let mut failures = Vec::new();
+    for case in cases(&fixture, "fetch_body") {
+        if skipped(case).is_some() {
+            continue;
+        }
+        let mut opts = FetchOptions::default();
+        for (wire, v) in case["options"].as_object().unwrap() {
+            let n = v.as_u64().map(|n| n as u32);
+            match wire.as_str() {
+                "max_chars" => opts.max_chars = n,
+                "prompt" => opts.prompt = opt_string(v),
+                "schema" => opts.schema = Some(v.clone()),
+                "links" => opts.links = n,
+                "images" => opts.images = n,
+                "max_age_hours" => opts.max_age_hours = v.as_f64(),
+                other => failures.push(format!("{}: no Rust mapping for {other}", name(case))),
+            }
+        }
+        let server = start(ok_both()).await;
+        let got = keyed(&server)
+            .fetch_with(&["https://example.com"], &opts)
+            .await;
+        let sent = only_body(&server);
+        // The option is an f64, so it is sent as 24.0: the same JSON number,
+        // but not an equal `Value` to the case's 24.
+        let mut want = case["sent"].clone();
+        if let Some(hours) = want["retrieval"]["max_age_hours"].as_f64() {
+            want["retrieval"]["max_age_hours"] = hours.into();
+        }
+        if got.is_err() || sent != want {
+            failures.push(format!("{}: {:?} sent {sent}", name(case), got.err()));
+        }
+    }
+    report("fetch_body", failures);
+}
+
+#[tokio::test]
 async fn session_id() {
     header_option("session_id", "x-keenable-session-id").await;
 }

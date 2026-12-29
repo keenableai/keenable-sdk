@@ -190,6 +190,12 @@ type conformance struct {
 		Sent    map[string]any    `json:"sent"`
 		Skip    map[string]string `json:"skip"`
 	} `json:"search_body"`
+	FetchBody []struct {
+		Name    string            `json:"name"`
+		Options map[string]any    `json:"options"`
+		Sent    map[string]any    `json:"sent"`
+		Skip    map[string]string `json:"skip"`
+	} `json:"fetch_body"`
 	SessionID   []headerOptionCase `json:"session_id"`
 	ClientModel []headerOptionCase `json:"client_model"`
 	ToolCall    []struct {
@@ -1389,6 +1395,49 @@ func TestConformanceToolSearch(t *testing.T) {
 			}
 			if sent.Query != tc.Query {
 				t.Fatalf("sent query %q, want %q", sent.Query, tc.Query)
+			}
+		})
+	}
+}
+
+func TestConformanceFetchBody(t *testing.T) {
+	for _, tc := range loadConformance(t).FetchBody {
+		t.Run(tc.Name, func(t *testing.T) {
+			skipKnown(t, tc.Name)
+			if why, ok := tc.Skip["go"]; ok {
+				t.Skip(why)
+			}
+			opts := &keenable.FetchOptions{}
+			for wire, v := range tc.Options {
+				number, _ := v.(float64)
+				n := int(number)
+				switch wire {
+				case "max_chars":
+					opts.MaxChars = n
+				case "prompt":
+					opts.Prompt = v.(string)
+				case "schema":
+					opts.Schema = v.(map[string]any)
+				case "links":
+					opts.Links = &n
+				case "images":
+					opts.Images = &n
+				case "max_age_hours":
+					opts.MaxAgeHours = &number
+				default:
+					t.Fatalf("no Go mapping for option %q", wire)
+				}
+			}
+			c, seen := startKeyless(t, jsonHandler(http.StatusOK, fetchBody), nil)
+			if _, err := c.FetchWithOptions(context.Background(), []string{"https://example.com"}, opts); err != nil {
+				t.Fatal(err)
+			}
+			var sent map[string]any
+			if err := json.Unmarshal(one(t, seen).Body, &sent); err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(sent, tc.Sent) {
+				t.Fatalf("sent %v, want %v", sent, tc.Sent)
 			}
 		})
 	}

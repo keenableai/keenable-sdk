@@ -1,7 +1,7 @@
 import type { Money, RequestOptions } from "./types.js";
 import { KeenableAPIError } from "./errors.js";
 import { objects, toMoney } from "./internal.js";
-import { newKey, segment, type MonitorCall, type Send } from "./monitors.js";
+import { newKey, segment, type MonitorCall, type PartialFields, type Send } from "./monitors.js";
 
 export type LiveImportance = "regular" | "notable" | "major";
 
@@ -199,7 +199,7 @@ export interface LivePage<T> {
  * @inline
  */
 type Patch = Omit<LiveFields, "search"> & {
-  search?: Partial<LiveSearch> | undefined;
+  search?: PartialFields<LiveSearch> | undefined;
   status?: "active" | "paused" | undefined;
 };
 /** @inline */

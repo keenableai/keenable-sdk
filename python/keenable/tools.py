@@ -202,7 +202,7 @@ SEARCH_TOOL: Any = _search_tool
 FETCH_TOOL: Any = _fetch_tool
 """``keenable_fetch`` as an OpenAI-compatible tool: a :class:`ToolDefinition`."""
 
-TOOLS: list[Any] = [SEARCH_TOOL, FETCH_TOOL]
+TOOLS: list[Any] = _tools
 """Both tools, each a :class:`ToolDefinition`, for ``chat.completions.create``."""
 
 _anthropic_tools: list[AnthropicToolDefinition] = [
@@ -214,7 +214,7 @@ _anthropic_tools: list[AnthropicToolDefinition] = [
     for tool in _tools
 ]
 
-ANTHROPIC_TOOLS: list[Any] = [*_anthropic_tools]
+ANTHROPIC_TOOLS: list[Any] = _anthropic_tools
 """``TOOLS`` in the Anthropic Messages API shape, for ``messages.create``.
 
 Pass each ``tool_use`` block's ``name`` and ``input`` to :func:`run_tool_call`.
@@ -232,7 +232,7 @@ _gemini_tools: list[GeminiToolDefinition] = [
     for tool in _tools
 ]
 
-GEMINI_TOOLS: list[Any] = [*_gemini_tools]
+GEMINI_TOOLS: list[Any] = _gemini_tools
 """``TOOLS`` in the Gemini Interactions API shape, for ``interactions.create``.
 
 Pass each ``function_call`` step's ``name`` and ``arguments`` to

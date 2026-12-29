@@ -1,0 +1,11 @@
+{
+  "_comment": "The JSON body fetch([\"https://example.com\"], options) sends. Options are named as on the wire (max_chars, prompt, schema, links, images, max_age_hours); each SDK maps them to its own names. An option left out is not sent, and neither is an empty content or retrieval group. A zero is sent as given, so the API judges it. `sent` is the whole body, compared as JSON. `skip` names an SDK whose released types cannot express the case, with why.",
+  "cases": [
+    {"name": "no options", "options": {}, "sent": {"urls": ["https://example.com"]}},
+    {"name": "every option", "options": {"max_chars": 500, "prompt": "List the prices", "schema": {"type": "object"}, "links": 5, "images": 2, "max_age_hours": 24}, "sent": {"urls": ["https://example.com"], "content": {"max_chars": 500, "prompt": "List the prices", "schema": {"type": "object"}, "links": 5, "images": 2}, "retrieval": {"max_age_hours": 24}}},
+    {"name": "a zero links is sent", "options": {"links": 0}, "sent": {"urls": ["https://example.com"], "content": {"links": 0}}},
+    {"name": "a zero images is sent", "options": {"images": 0}, "sent": {"urls": ["https://example.com"], "content": {"images": 0}}},
+    {"name": "a zero max_age_hours is sent", "options": {"max_age_hours": 0}, "sent": {"urls": ["https://example.com"], "retrieval": {"max_age_hours": 0}}},
+    {"name": "a zero max_chars is sent", "options": {"max_chars": 0}, "sent": {"urls": ["https://example.com"], "content": {"max_chars": 0}}, "skip": {"go": "FetchOptions.MaxChars is an int whose zero means unset"}}
+  ]
+}

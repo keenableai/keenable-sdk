@@ -129,19 +129,25 @@ export interface MonitorPageCreateParams extends MonitorCreateCommonParams {
 /** `{ search: { query } }` for a search monitor, or `{ type: "page", page: { url } }` for a page monitor. */
 export type MonitorCreateParams = MonitorSearchCreateParams | MonitorPageCreateParams;
 
+/**
+ * `T` with every field optional, an explicit `undefined` included.
+ * @inline
+ */
+export type PartialFields<T> = { [K in keyof T]?: T[K] | undefined };
+
 /** Only the fields you set are sent; `null` removes the schedule, webhook or output schema. */
 export interface MonitorUpdateParams extends RequestOptions {
   name?: string | null | undefined;
   /** "active" also re-enables a disabled monitor. */
   status?: "active" | "paused" | undefined;
   /** Merged into the stored search (search monitors). */
-  search?: Partial<MonitorSearchParams> | undefined;
+  search?: PartialFields<MonitorSearchParams> | undefined;
   /** Merged into the stored page (page monitors). */
-  page?: Partial<MonitorPageTargetParams> | undefined;
+  page?: PartialFields<MonitorPageTargetParams> | undefined;
   schedule?: MonitorScheduleParams | null | undefined;
   outputSchema?: Record<string, unknown> | null | undefined;
   /** Merged into the stored webhook. */
-  webhook?: Partial<MonitorWebhookParams> | null | undefined;
+  webhook?: PartialFields<MonitorWebhookParams> | null | undefined;
   metadata?: Record<string, string> | null | undefined;
 }
 
@@ -712,7 +718,7 @@ function requestOptions(options: RequestOptions): RequestOptions {
   };
 }
 
-function searchBody(search: Partial<MonitorSearchParams>, required: boolean): Json {
+function searchBody(search: PartialFields<MonitorSearchParams>, required: boolean): Json {
   if (!isObject(search)) {
     throw new KeenableInvalidRequestError(
       'search must be an object such as { query: "new open-weights LLM releases" }', { param: "search" },
@@ -730,7 +736,7 @@ function searchBody(search: Partial<MonitorSearchParams>, required: boolean): Js
   return body;
 }
 
-function pageBody(page: Partial<MonitorPageTargetParams>, required: boolean): Json {
+function pageBody(page: PartialFields<MonitorPageTargetParams>, required: boolean): Json {
   if (!isObject(page)) {
     throw new KeenableInvalidRequestError('page must be an object such as { url: "https://example.com/pricing" }', { param: "page" });
   }
@@ -744,7 +750,7 @@ function pageBody(page: Partial<MonitorPageTargetParams>, required: boolean): Js
   return body;
 }
 
-function webhookBody(webhook: Partial<MonitorWebhookParams>): Json {
+function webhookBody(webhook: PartialFields<MonitorWebhookParams>): Json {
   const body: Json = {};
   if (webhook.url !== undefined) body.url = webhook.url;
   if (webhook.events !== undefined) body.events = webhook.events;

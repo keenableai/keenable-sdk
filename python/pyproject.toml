@@ -35,7 +35,12 @@ Issues = "https://github.com/keenableai/keenable-sdk/issues"
 [dependency-groups]
 dev = ["pytest>=8.0", "pytest-asyncio>=0.24", "pytest-cov>=7.1", "ruff>=0.9", "mypy>=1.14", "pdoc>=15.0"]
 # Provider SDKs, only for type checking tests/typing/provider_tools.py.
-providers = ["anthropic", "google-genai", "openai"]
+providers = ["anthropic", "google-genai>=1.55", "openai"]
+
+# The Interactions API needs google-genai 1.55, which needs Python 3.10. The SDK
+# itself still supports 3.9.
+[tool.uv.dependency-groups]
+providers = { requires-python = ">=3.10" }
 
 [build-system]
 requires = ["hatchling"]

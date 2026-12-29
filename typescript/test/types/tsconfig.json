@@ -1,5 +1,6 @@
 {
   // Run from typescript/ after npm run build: npm run typecheck:package
+  // "keenable" resolves through this package's own exports, as for a consumer.
   "compilerOptions": {
     "target": "ES2022",
     "module": "ESNext",
@@ -10,8 +11,7 @@
     "exactOptionalPropertyTypes": true,
     "noEmit": true,
     "skipLibCheck": false,
-    "types": [],
-    "paths": { "keenable": ["../../dist/index.d.ts"] }
+    "types": []
   },
   "include": ["*.ts"]
 }

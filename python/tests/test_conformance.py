@@ -515,6 +515,22 @@ async def test_search_body(kind: str, case: dict[str, Any], waits: list[float]) 
     assert json.loads(outcome.requests[0].content) == case["sent"]
 
 
+@pytest.mark.parametrize("kind", CLIENTS)
+@pytest.mark.parametrize("case", cases("fetch_body"))
+async def test_fetch_body(kind: str, case: dict[str, Any], waits: list[float]) -> None:
+    # The SDK's argument names are the wire names.
+    outcome = await run(
+        kind,
+        [PAGE_OK],
+        waits,
+        method="fetch",
+        arg="https://example.com",
+        call=case["options"],
+    )
+    assert outcome.error is None
+    assert json.loads(outcome.requests[0].content) == case["sent"]
+
+
 HEADER_OPTIONS = {
     "session_id": "X-Keenable-Session-Id",
     "client_model": "X-Keenable-Client-Model",
@@ -811,6 +827,7 @@ def test_the_fixture_has_every_section() -> None:
         "feedback",
         "options",
         "search_body",
+        "fetch_body",
         "session_id",
         "client_model",
         "tool_call",

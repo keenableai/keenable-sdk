@@ -688,19 +688,6 @@ func TestFetchPostsTheURLsAndOnlyTheOptionsSet(t *testing.T) {
 	}
 }
 
-func TestFetchSendsAnExplicitZeroForLinksAndImages(t *testing.T) {
-	c, seen := startKeyless(t, jsonHandler(http.StatusOK, fetchBody), nil)
-	zero := 0
-	opts := &keenable.FetchOptions{Links: &zero, Images: &zero}
-	if _, err := c.FetchWithOptions(context.Background(), []string{"https://example.com"}, opts); err != nil {
-		t.Fatal(err)
-	}
-	want := `{"content":{"images":0,"links":0},"urls":["https://example.com"]}`
-	if got := string(one(t, seen).Body); got != want {
-		t.Fatalf("sent %s, want %s", got, want)
-	}
-}
-
 func TestFetchParsesAPageAndAFailedURL(t *testing.T) {
 	failed := map[string]any{
 		"url":   "https://e.com/x",
