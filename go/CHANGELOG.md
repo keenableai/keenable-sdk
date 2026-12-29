@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Changed (breaking):** `FetchOptions.Links` is `*int`, like `Images`; it was `int`. Nil is unset, and a pointer to zero is now sent, as the other SDKs do, so the API can refuse it (it takes 1 to 1,000). To migrate, replace `Links: 50` with `links := 50` and `Links: &links`.
+
 ## 0.8.0
 
 - **Removed (breaking):** `Description` on `SearchResult`. It was deprecated and always nil; read `Snippet`. Code that reads or sets it no longer compiles. `Page.Description` stays.

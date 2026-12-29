@@ -673,8 +673,8 @@ func TestCitedMatchesRendered(t *testing.T) {
 
 func TestFetchPostsTheURLsAndOnlyTheOptionsSet(t *testing.T) {
 	c, seen := startKeyless(t, jsonHandler(http.StatusOK, fetchBody), nil)
-	live, images := 0.0, 2
-	opts := &keenable.FetchOptions{MaxChars: 500, Prompt: "List the prices", Schema: map[string]any{"type": "object"}, Links: 5, Images: &images, MaxAgeHours: &live}
+	live, links, images := 0.0, 5, 2
+	opts := &keenable.FetchOptions{MaxChars: 500, Prompt: "List the prices", Schema: map[string]any{"type": "object"}, Links: &links, Images: &images, MaxAgeHours: &live}
 	if _, err := c.FetchWithOptions(context.Background(), []string{"https://example.com"}, opts); err != nil {
 		t.Fatal(err)
 	}
@@ -685,6 +685,19 @@ func TestFetchPostsTheURLsAndOnlyTheOptionsSet(t *testing.T) {
 	want := `{"content":{"images":2,"links":5,"max_chars":500,"prompt":"List the prices","schema":{"type":"object"}},"retrieval":{"max_age_hours":0},"urls":["https://example.com"]}`
 	if string(req.Body) != want {
 		t.Fatalf("sent %s, want %s", req.Body, want)
+	}
+}
+
+func TestFetchSendsAnExplicitZeroForLinksAndImages(t *testing.T) {
+	c, seen := startKeyless(t, jsonHandler(http.StatusOK, fetchBody), nil)
+	zero := 0
+	opts := &keenable.FetchOptions{Links: &zero, Images: &zero}
+	if _, err := c.FetchWithOptions(context.Background(), []string{"https://example.com"}, opts); err != nil {
+		t.Fatal(err)
+	}
+	want := `{"content":{"images":0,"links":0},"urls":["https://example.com"]}`
+	if got := string(one(t, seen).Body); got != want {
+		t.Fatalf("sent %s, want %s", got, want)
 	}
 }
 

@@ -1396,8 +1396,9 @@ func TestConformanceToolSearch(t *testing.T) {
 
 func TestFetchOptionsDoNotBypassTheURLRefusal(t *testing.T) {
 	c, n := counted(t, nil, okBoth)
+	links := 5
 	_, err := c.FetchWithOptions(context.Background(), []string{"http://127.0.0.1/"}, &keenable.FetchOptions{
-		MaxChars: 10, Links: 5,
+		MaxChars: 10, Links: &links,
 	})
 	if !isInvalid(err) || n.Load() != 0 {
 		t.Fatalf("err=%v requests=%d", err, n.Load())
