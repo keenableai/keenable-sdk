@@ -191,6 +191,12 @@ type conformance struct {
 		Sent    map[string]any    `json:"sent"`
 		Skip    map[string]string `json:"skip"`
 	} `json:"search_body"`
+	FetchBody []struct {
+		Name    string            `json:"name"`
+		Options map[string]any    `json:"options"`
+		Sent    map[string]any    `json:"sent"`
+		Skip    map[string]string `json:"skip"`
+	} `json:"fetch_body"`
 	SessionID   []headerOptionCase `json:"session_id"`
 	ClientModel []headerOptionCase `json:"client_model"`
 	ToolCall    []struct {
@@ -1396,10 +1402,55 @@ func TestConformanceToolSearch(t *testing.T) {
 	}
 }
 
+func TestConformanceFetchBody(t *testing.T) {
+	for _, tc := range loadConformance(t).FetchBody {
+		t.Run(tc.Name, func(t *testing.T) {
+			skipKnown(t, tc.Name)
+			if why, ok := tc.Skip["go"]; ok {
+				t.Skip(why)
+			}
+			opts := &keenable.FetchOptions{}
+			for wire, v := range tc.Options {
+				number := func() float64 { return v.(float64) }
+				count := func() *int { n := int(number()); return &n }
+				switch wire {
+				case "max_chars":
+					opts.MaxChars = *count()
+				case "prompt":
+					opts.Prompt = v.(string)
+				case "schema":
+					opts.Schema = v.(map[string]any)
+				case "links":
+					opts.Links = count()
+				case "images":
+					opts.Images = count()
+				case "max_age_hours":
+					hours := number()
+					opts.MaxAgeHours = &hours
+				default:
+					t.Fatalf("no Go mapping for option %q", wire)
+				}
+			}
+			c, seen := startKeyless(t, jsonHandler(http.StatusOK, fetchBody), nil)
+			if _, err := c.FetchWithOptions(context.Background(), []string{"https://example.com"}, opts); err != nil {
+				t.Fatal(err)
+			}
+			var sent map[string]any
+			if err := json.Unmarshal(one(t, seen).Body, &sent); err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(sent, tc.Sent) {
+				t.Fatalf("sent %v, want %v", sent, tc.Sent)
+			}
+		})
+	}
+}
+
 func TestFetchOptionsDoNotBypassTheURLRefusal(t *testing.T) {
 	c, n := counted(t, nil, okBoth)
+	links := 5
 	_, err := c.FetchWithOptions(context.Background(), []string{"http://127.0.0.1/"}, &keenable.FetchOptions{
-		MaxChars: 10, Links: 5,
+		MaxChars: 10, Links: &links,
 	})
 	if !isInvalid(err) || n.Load() != 0 {
 		t.Fatalf("err=%v requests=%d", err, n.Load())

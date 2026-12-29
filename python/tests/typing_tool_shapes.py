@@ -1,9 +1,9 @@
-"""Type-only checks for the tool exports, run by CI's mypy step (not pytest).
+"""Type-only checks for the tool shapes, run by CI's mypy step (not pytest).
 
-The mirrors hold the keys each provider requires, with the same literal
-types, so a widened ``type`` or a renamed key fails mypy. The provider SDKs'
-own TypedDicts also have optional keys (``cache_control`` and others), which
-mypy will not match against these exports without a cast.
+The exports are typed ``Any`` so they fit any provider SDK's ``tools=``
+(``tests/typing/provider_tools.py`` checks that). The typed lists they are
+built from must keep the keys each provider requires, with the same literal
+types, so a widened ``type`` or a renamed key fails mypy here.
 """
 
 from __future__ import annotations
@@ -11,8 +11,15 @@ from __future__ import annotations
 from collections.abc import Iterable
 from typing import Literal, TypedDict
 
-from keenable import ANTHROPIC_TOOLS, GEMINI_TOOLS, TOOLS
-from keenable.tools import JSONValue
+from keenable import (
+    ANTHROPIC_TOOLS,
+    GEMINI_TOOLS,
+    TOOLS,
+    AnthropicToolDefinition,
+    GeminiToolDefinition,
+    ToolDefinition,
+)
+from keenable.tools import JSONValue, _anthropic_tools, _gemini_tools, _tools
 
 
 class _InputSchema(TypedDict):
@@ -54,10 +61,15 @@ def _gemini_create(tools: Iterable[_GeminiFunctionTool]) -> None: ...
 def _openai_create(tools: Iterable[_OpenAITool]) -> None: ...
 
 
-_anthropic_create(ANTHROPIC_TOOLS)
-_gemini_create(GEMINI_TOOLS)
-_openai_create(TOOLS)
+_anthropic_create(_anthropic_tools)
+_gemini_create(_gemini_tools)
+_openai_create(_tools)
 
 # Swapped formats must not type-check; an unused ignore fails mypy --strict.
-_anthropic_create(GEMINI_TOOLS)  # type: ignore[arg-type]
-_gemini_create(ANTHROPIC_TOOLS)  # type: ignore[arg-type]
+_anthropic_create(_gemini_tools)  # type: ignore[arg-type]
+_gemini_create(_anthropic_tools)  # type: ignore[arg-type]
+
+# A caller who wants an entry's keys checked annotates it with its shape.
+openai_tools: list[ToolDefinition] = TOOLS
+anthropic_tools: list[AnthropicToolDefinition] = ANTHROPIC_TOOLS
+gemini_tools: list[GeminiToolDefinition] = GEMINI_TOOLS

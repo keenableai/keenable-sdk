@@ -168,9 +168,9 @@ type FetchOptions struct {
 	Prompt string
 	// Schema is a JSON Schema; each page's answer is in Page.Structured.
 	Schema map[string]any
-	// Links is the most links per page to return. Zero means unset.
-	Links int
-	// Images is the most images per page to return. Nil means unset.
+	// Links is the most links per page to return, 1 to 1,000. Nil means unset.
+	Links *int
+	// Images is the most images per page to return, 0 to 25. Nil means unset.
 	Images *int
 	// MaxAgeHours uses a stored copy only if younger than this many hours
 	// (0 to 720); 0 reads every page live. -1 reads only the stored copy, of
@@ -215,8 +215,8 @@ func (o *FetchOptions) body(urls []string) map[string]any {
 	if o.Schema != nil {
 		content["schema"] = o.Schema
 	}
-	if o.Links != 0 {
-		content["links"] = o.Links
+	if o.Links != nil {
+		content["links"] = *o.Links
 	}
 	if o.Images != nil {
 		content["images"] = *o.Images

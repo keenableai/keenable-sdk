@@ -6,6 +6,8 @@ All notable changes to the `keenable` npm package. Versions follow
 ## Unreleased
 
 - **Added:** `renewsAt` on `KeenableAPIError` and `KeenableAPIErrorDetails`: on an insufficient-credits 402, the ISO 8601 time when the organization's free allowance renews, as the API's `renews_at` (such as `2027-01-15T00:00:00.000Z`), so an agent can wait instead of giving up. The error's message then says "until the free allowance renews at <time> or a human with console access adds more", and `toolErrorResult()` adds `renews_at`. It is undefined on any other status, when the API sends none (no free allowance) and when the value is not a valid time with a zone. It does not change when a request is retried.
+- **Fixed:** every option takes an explicit `undefined` under `exactOptionalPropertyTypes`, so `deliveries(id, { after })` type-checks when `after` is `string | undefined`. It already meant "unset" at runtime, so only the types change. A cron schedule you send has its own type, `LiveScheduleInput`; the `schedule` you read back keeps `LiveScheduleValue`.
+- **Docs:** the README's OpenAI tool loop type-checks under `noUncheckedIndexedAccess`.
 - **Docs:** the README and package doc comment say what an API key does: it gives your organization its own rate limit with no hourly cap, lets one fetch read 20 URLs instead of 10, and is required for Monitors. They said it only lifts the hourly rate limit. The README also starts with a block for AI agents to copy into `AGENTS.md` or `CLAUDE.md`.
 
 ## 0.8.0

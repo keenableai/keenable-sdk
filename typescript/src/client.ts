@@ -606,7 +606,7 @@ export class Page {
    * oversized page is cut at the budget rather than dropped. The content is
    * cleaned the same way before the cut; `content` itself is left untouched.
    */
-  toContext(options: { maxChars?: number } = {}): string {
+  toContext(options: { maxChars?: number | undefined } = {}): string {
     const maxChars = options.maxChars ?? DEFAULT_CONTEXT_MAX_CHARS;
     const header = sourceHeader(1, this.title, this.url, this.publishedAt);
     const budget = maxChars - header.length - 1;

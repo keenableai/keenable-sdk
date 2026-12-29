@@ -428,7 +428,7 @@ export interface ToolCallOptions extends RequestOptions {
    * through `fetch()`'s target check; one it refuses (a percent-encoded or backslash host,
    * a private address) throws without asking the policy. Only `true` allows.
    */
-  allowUrl?: (url: string) => boolean;
+  allowUrl?: ((url: string) => boolean) | undefined;
 }
 
 /**
