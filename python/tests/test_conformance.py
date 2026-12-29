@@ -504,6 +504,22 @@ async def test_options(kind: str, case: dict[str, Any], waits: list[float]) -> N
         assert outcome.requests == []
 
 
+def tag_bools(value: Any) -> Any:
+    """Make JSON true and false differ from 1 and 0, which Python calls equal."""
+    if isinstance(value, bool):
+        return ("bool", value)
+    if isinstance(value, dict):
+        return {key: tag_bools(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [tag_bools(item) for item in value]
+    return value
+
+
+def test_tag_bools() -> None:
+    assert tag_bools({"links": [False]}) != tag_bools({"links": [0]})
+    assert tag_bools({"links": [0.0]}) == tag_bools({"links": [0]})
+
+
 @pytest.mark.parametrize("kind", CLIENTS)
 @pytest.mark.parametrize("case", cases("search_body"))
 async def test_search_body(kind: str, case: dict[str, Any], waits: list[float]) -> None:
@@ -512,7 +528,23 @@ async def test_search_body(kind: str, case: dict[str, Any], waits: list[float]) 
         kind, [SEARCH_OK], waits, arg=case["query"], call=case["options"]
     )
     assert outcome.error is None
-    assert json.loads(outcome.requests[0].content) == case["sent"]
+    assert tag_bools(json.loads(outcome.requests[0].content)) == tag_bools(case["sent"])
+
+
+@pytest.mark.parametrize("kind", CLIENTS)
+@pytest.mark.parametrize("case", cases("fetch_body"))
+async def test_fetch_body(kind: str, case: dict[str, Any], waits: list[float]) -> None:
+    # The SDK's argument names are the wire names.
+    outcome = await run(
+        kind,
+        [PAGE_OK],
+        waits,
+        method="fetch",
+        arg="https://example.com",
+        call=case["options"],
+    )
+    assert outcome.error is None
+    assert tag_bools(json.loads(outcome.requests[0].content)) == tag_bools(case["sent"])
 
 
 HEADER_OPTIONS = {
@@ -811,6 +843,7 @@ def test_the_fixture_has_every_section() -> None:
         "feedback",
         "options",
         "search_body",
+        "fetch_body",
         "session_id",
         "client_model",
         "tool_call",

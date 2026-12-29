@@ -401,6 +401,15 @@ function searchBodies(): Obj[] {
   }));
 }
 
+function fetchBodies(): Obj[] {
+  return (load("fetch-body.json").cases as Obj[]).map((item) => ({
+    name: item.name as string,
+    options: item.options as Obj,
+    sent: item.sent as Obj,
+    skip: (item.skip as Obj | undefined) ?? {},
+  }));
+}
+
 function headerOptions(file: string, section: string): Obj[] {
   return (load(file).cases as Obj[]).map((item) => {
     const name = item.name as string;
@@ -595,6 +604,7 @@ export function buildConformance(): string {
     feedback: feedback(),
     options: options(),
     search_body: searchBodies(),
+    fetch_body: fetchBodies(),
     session_id: headerOptions("session-id.json", "session_id"),
     client_model: headerOptions("client-model.json", "client_model"),
     tool_call: toolCalls(),

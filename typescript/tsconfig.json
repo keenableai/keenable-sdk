@@ -11,5 +11,6 @@
     "types": ["node"],
     "rewriteRelativeImportExtensions": true
   },
-  "include": ["src", "test", "../scripts/error-contract", "../scripts/conformance", "../scripts/release.ts"]
+  "include": ["src", "test", "../scripts/error-contract", "../scripts/conformance", "../scripts/release.ts"],
+  "exclude": ["test/types"]
 }

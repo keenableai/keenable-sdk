@@ -44,6 +44,7 @@
     "test": "vitest run",
     "coverage": "vitest run --coverage --coverage.include=src --coverage.reporter=text",
     "typecheck": "tsc --noEmit",
+    "typecheck:package": "tsc -p test/types",
     "errors:sync": "node ../scripts/error-contract/sync.ts",
     "prepublishOnly": "npm run build",
     "docs": "typedoc"
