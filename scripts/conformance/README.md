@@ -299,7 +299,7 @@ is an API error), with these fields:
 A 401 (`invalid_api_key`) or 403 (`credentials_forbidden`, a revoked key) is
 the authentication error, as for any other call.
 
-## Arguments (`options`, `search_body`)
+## Arguments (`options`, `search_body`, `fetch_body`)
 
 - `max_retries` is an integer of 0 or more; unset means the default (client) or
   the client's (call).
@@ -316,6 +316,8 @@ the authentication error, as for any other call.
 - Header names are HTTP tokens and values hold no CR, LF or NUL; anything else is
   the invalid-request error, not a retried connection failure. `X-API-Key` is
   ignored: the key always comes from the client.
+- `fetch()` sends only the options set. A zero (`links`, `images`,
+  `max_age_hours`) is a value, sent for the API to judge, not "unset".
 - The query is a string with more than whitespace, sent as given. An empty
   string filter is unset. An unset (or empty) mode is not sent, so the API
   applies the organization's default search mode (`pro` unless Keenable set

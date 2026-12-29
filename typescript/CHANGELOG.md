@@ -7,6 +7,8 @@ All notable changes to the `keenable` npm package. Versions follow
 
 - **Added:** `search({ query, ...options })`, the query and its options in one object (new exported type `SearchRequest`). It used to throw "needs a non-empty query". `search(query, options)` is unchanged.
 - **Changed:** `fetch()` throws `KeenableInvalidRequestError` (`param: "urls"`) without sending anything when a call has more URLs than the API takes (20, 10 without a key). Before, the SDK checked this only when it also held a URL the SDK refuses; other long batches went to the API and came back as a 400 `invalid_parameter` API error, so code that catches that error for a long batch should catch this one.
+- **Fixed:** every option takes an explicit `undefined` under `exactOptionalPropertyTypes`, so `deliveries(id, { after })` type-checks when `after` is `string | undefined`. It already meant "unset" at runtime, so only the types change. A cron schedule you send has its own type, `LiveScheduleInput`; the `schedule` you read back keeps `LiveScheduleValue`.
+- **Docs:** the README's OpenAI tool loop type-checks under `noUncheckedIndexedAccess`.
 - **Docs:** the README and package doc comment say what an API key does: it gives your organization its own rate limit with no hourly cap, lets one fetch read 20 URLs instead of 10, and is required for Monitors. They said it only lifts the hourly rate limit. The README also starts with a block for AI agents to copy into `AGENTS.md` or `CLAUDE.md`.
 
 ## 0.8.0

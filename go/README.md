@@ -264,8 +264,8 @@ fields are sent only when set (the API checks their values):
 | `MaxChars` | The most characters of content per page. Zero means the API default of 50000 |
 | `Prompt` | Up to 2,000 characters; each page's `Content` is then only an LLM's answer to it |
 | `Schema` | A JSON Schema; each page's answer is in `page.Structured` |
-| `Links` | The most links per page to return, in `page.Links` |
-| `Images` | The most images per page to return, in `page.Images` |
+| `Links` | The most links per page to return, 1 to 1,000, in `page.Links` (nil is unset, as for `Images`) |
+| `Images` | The most images per page to return, 0 to 25, in `page.Images` |
 | `MaxAgeHours` | Use a stored copy only if younger than this many hours; `0` reads every page live; `-1` reads only the stored copy, never the live page (no stored copy: a 404 error entry) |
 | `SessionID` | Your own ID for grouping related requests, such as one agent run's searches and fetches. Sent as the `X-Keenable-Session-Id` header, never in the body. Printable ASCII; surrounding spaces are dropped, and empty means unset. The API keeps the first 128 characters. To send it on every call, put the header in `Options.Headers` |
 | `ClientModel` | The exact, versioned ID of the model making the call, such as `claude-opus-5-5`, `gpt-5.5`, `gemini-2.5-pro` or `anthropic/claude-sonnet-4.5`. Sent as the `X-Keenable-Client-Model` header, never in the body, for Keenable's analytics only: it does not change the results or the price. Printable ASCII; surrounding spaces are dropped, and empty means unset. Leave it out if you don't know the exact ID: the API ignores placeholders and bare family names such as `unknown` or `claude` |

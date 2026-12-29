@@ -673,8 +673,8 @@ func TestCitedMatchesRendered(t *testing.T) {
 
 func TestFetchPostsTheURLsAndOnlyTheOptionsSet(t *testing.T) {
 	c, seen := startKeyless(t, jsonHandler(http.StatusOK, fetchBody), nil)
-	live, images := 0.0, 2
-	opts := &keenable.FetchOptions{MaxChars: 500, Prompt: "List the prices", Schema: map[string]any{"type": "object"}, Links: 5, Images: &images, MaxAgeHours: &live}
+	live, links, images := 0.0, 5, 2
+	opts := &keenable.FetchOptions{MaxChars: 500, Prompt: "List the prices", Schema: map[string]any{"type": "object"}, Links: &links, Images: &images, MaxAgeHours: &live}
 	if _, err := c.FetchWithOptions(context.Background(), []string{"https://example.com"}, opts); err != nil {
 		t.Fatal(err)
 	}
