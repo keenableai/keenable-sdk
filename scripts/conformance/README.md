@@ -156,7 +156,15 @@ For any other error the API's boolean `retryable` decides when present.
 Otherwise 408, 429 and 5xx are retried. A retried error waits its Retry-After
 when it has one, unless that is over 60 seconds (then the error is raised at
 once), else exponential backoff.
-Connection errors and timeouts are retried. A 3xx is never followed, whatever
+Connection errors and timeouts are retried.
+
+`fetch()` with an API key (`call` `"fetch"`) is retried only on a 429, which
+the API sends before reading a page. After a timeout, a lost connection, a 408
+or a 5xx the pages may already have been read and billed, and the API bills a
+call sent again as a new one. Without a key (`keyless` true) nothing is billed,
+and a fetch is retried like a search.
+
+A 3xx is never followed, whatever
 the host, and becomes a connection error that is not retried: the request is
 sent once, to the configured host, and the key goes nowhere else. This holds
 with a caller's own `httpx` client, `http.Client` or `fetch` too.

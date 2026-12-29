@@ -306,7 +306,9 @@ connection errors, timeouts, 408, 429 and 5xx twice by default (`max_retries`,
 `maxRetries` in Node), unless the API marks the error `retryable: false`, and
 waits the API's `Retry-After` between attempts. It never retries a target error
 other than `target_timeout` (the API has already tried the site) or a
-`payment_*` error. What reaches your code is an
+`payment_*` error, and with an API key it retries a fetch only on a 429,
+because after any other failure the pages may already have been read and
+billed. What reaches your code is an
 error the retries could not fix, or a 429 whose wait is over 60 seconds, such
 as the keyless hourly cap. API errors carry `code`, `fix`, `retryable` and
 `retry_after_seconds` (`retryAfterSeconds` in Node) so the agent can decide

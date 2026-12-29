@@ -127,32 +127,42 @@ func TestRetryableOverridesTheStatusAndTheRetryAfter(t *testing.T) {
 	keenable.TakeWaits()
 }
 
-func TestSearchAndFetchAreRetriedAlike(t *testing.T) {
-	var methods []string
-	h := func(w http.ResponseWriter, r *http.Request) {
-		methods = append(methods, r.Method)
-		if len(methods)%2 == 1 {
-			raw(503, ``)(w, r)
-			return
+func TestARetryCarriesTheSameBody(t *testing.T) {
+	for name, call := range map[string]func(*keenable.Client) error{
+		"search": func(c *keenable.Client) error {
+			_, err := c.Search(context.Background(), "q", nil)
+			return err
+		},
+		"fetch": func(c *keenable.Client) error {
+			_, err := c.Fetch(context.Background(), []string{"https://e.com"})
+			return err
+		},
+	} {
+		c, n, seen := scripted(t, nil, raw(429, ``), okBoth)
+		if err := call(c); err != nil || n.Load() != 2 {
+			t.Fatalf("%s: err=%v attempts=%d", name, err, n.Load())
 		}
-		raw(200, `{"query":"q","url":"https://e.com","content":"c","results":[]}`)(w, r)
+		first, second := (*seen)[0], (*seen)[1]
+		if len(second.Body) == 0 || string(first.Body) != string(second.Body) {
+			t.Fatalf("%s: %q then %q", name, first.Body, second.Body)
+		}
+		keenable.TakeWaits()
 	}
-	c, _, seen := scripted(t, nil, h)
-	if _, err := c.Search(context.Background(), "q", nil); err != nil {
-		t.Fatal(err)
+}
+
+// A page may have been read and billed although no answer arrived.
+func TestAFetchWithNoAnswerIsNotSentAgain(t *testing.T) {
+	for name, h := range map[string]http.HandlerFunc{"closed connection": hangUp, "timeout": slowFor(5 * time.Second)} {
+		c, n, _ := scripted(t, &keenable.Options{Timeout: 50 * time.Millisecond}, h, okBoth)
+		_, err := c.Fetch(context.Background(), []string{"https://e.com"})
+		var conn *keenable.ConnectionError
+		if !errors.As(err, &conn) || conn.Timeout() != (name == "timeout") || n.Load() != 1 {
+			t.Fatalf("%s: err=%v attempts=%d", name, err, n.Load())
+		}
+		if w := keenable.TakeWaits(); len(w) != 0 {
+			t.Fatalf("%s: waits %v", name, w)
+		}
 	}
-	if _, err := c.Fetch(context.Background(), []string{"https://e.com"}); err != nil {
-		t.Fatal(err)
-	}
-	got := strings.Join(methods, ",")
-	if got != "POST,POST,POST,POST" {
-		t.Fatalf("methods = %s", got)
-	}
-	// The retried POST carries the same body.
-	if string((*seen)[0].Body) != string((*seen)[1].Body) || len((*seen)[1].Body) == 0 {
-		t.Fatalf("bodies %q vs %q", (*seen)[0].Body, (*seen)[1].Body)
-	}
-	keenable.TakeWaits()
 }
 
 // --- the retry budget --------------------------------------------------------

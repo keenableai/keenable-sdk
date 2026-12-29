@@ -99,6 +99,10 @@ pub struct Options {
     /// when it sent one, else exponential backoff from 0.5 s up to 8 s with
     /// jitter. A Retry-After longer than 60 s is not waited out: the error is
     /// returned at once.
+    ///
+    /// With a key, `fetch` is retried only on a 429: after any other failure
+    /// a page may already have been read and billed, and sending the call
+    /// again would bill it again.
     pub max_retries: Option<u32>,
     /// Headers sent with every request, for example for a proxy or gateway.
     /// `X-API-Key` is ignored here: it always comes from `api_key`.
@@ -117,7 +121,8 @@ pub struct RequestOptions {
     /// zero is an invalid-request error.
     pub timeout: Option<Duration>,
     /// This call's retry budget. `None` keeps the client's; `Some(0)` turns
-    /// retries off.
+    /// retries off. With a key, `fetch` is retried only on
+    /// a 429.
     pub max_retries: Option<u32>,
     /// Headers sent with this call, over [`Options::headers`]. `X-API-Key` is
     /// ignored. A name that is not an HTTP token, or a value with CR, LF or
@@ -479,6 +484,7 @@ impl Client {
                 Some(body),
                 Vec::new(),
                 request,
+                true,
             )
             .await?;
         Ok(search_response_from_json(data, query, id))
@@ -599,6 +605,8 @@ impl Client {
                 Some(body),
                 Vec::new(),
                 &request,
+                // With a key, pages may have been read and billed already.
+                self.inner.api_key.is_empty(),
             )
             .await;
         if !any_refused {
@@ -786,6 +794,7 @@ impl Client {
                 Some(body),
                 Vec::new(),
                 &opts.request,
+                true,
             )
             .await?;
         Ok(non_blank(data.get("id")).unwrap_or_default())
@@ -856,9 +865,10 @@ impl Client {
         body: Option<Vec<u8>>,
         query: Vec<(String, String)>,
         opts: &RequestOptions,
+        safe: bool,
     ) -> Result<(Map<String, Value>, Option<String>)> {
         let url = self.endpoint_url(endpoint, &query);
-        self.send_url(method, url, body, &HashMap::new(), opts, true)
+        self.send_url(method, url, body, &HashMap::new(), opts, safe)
             .await
     }
 

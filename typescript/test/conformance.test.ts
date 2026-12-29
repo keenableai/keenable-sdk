@@ -89,6 +89,8 @@ interface Fixture {
   retry_after: { now: string; cases: { name: string; value: string; seconds: number | null }[] };
   retry: (Reply & {
     name: string;
+    call: "search" | "fetch";
+    keyless: boolean;
     max_retries: number;
     retried: boolean;
     wait: number | "backoff" | null;
@@ -215,6 +217,11 @@ const SEARCH_OK: Reply = {
   status: 200,
   headers: {},
   body: JSON.stringify({ query: "q", results: [] }),
+};
+const FETCH_OK: Reply = {
+  status: 200,
+  headers: {},
+  body: JSON.stringify({ results: [{ url: "https://example.com", content: "c" }] }),
 };
 const PAGE_OK: Reply = { status: 200, headers: {}, body: JSON.stringify({ results: [] }) };
 /** Fields the SDK reads from an error body but never exposes. */
@@ -408,9 +415,10 @@ describe("the retry decision", () => {
 
   it.each(FIXTURE.retry.map((c) => [c.name, c] as const))("%s", async (_name, c) => {
     const outcome = await call(
-      [c, SEARCH_OK],
-      { maxRetries: c.max_retries, timeoutMs: DEADLINE_MS },
-      (client) => client.search("q"),
+      [c, c.call === "fetch" ? FETCH_OK : SEARCH_OK],
+      { apiKey: c.keyless ? "" : "k", maxRetries: c.max_retries, timeoutMs: DEADLINE_MS },
+      (client) =>
+        c.call === "fetch" ? client.fetch(["https://example.com"]) : client.search("q"),
     );
     if (c.retried) {
       expect(outcome.error).toBeUndefined();

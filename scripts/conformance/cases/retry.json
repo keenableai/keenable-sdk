@@ -1,5 +1,5 @@
 {
-  "_comment": "The retry decision. A search with max_retries (default 1) gets this response first and a 200 search body after it. retried: whether the second attempt was made. wait: the seconds slept before it, or \"backoff\" for the first backoff step (0.375 to 0.5 s with jitter), or null when nothing was retried. kind: the error class when the call failed. error_retryable: for an API error that was not retried, the `retryable` the returned error must carry (null: none, the default). `json` is sent as its JSON text; `body` is sent as is.",
+  "_comment": "The retry decision. A search (or a fetch of one page, with `call` \"fetch\"; without an API key when `keyless` is true) with max_retries (default 1) gets this response first and a 200 body after it. retried: whether the second attempt was made. wait: the seconds slept before it, or \"backoff\" for the first backoff step (0.375 to 0.5 s with jitter), or null when nothing was retried. kind: the error class when the call failed. error_retryable: for an API error that was not retried, the `retryable` the returned error must carry (null: none, the default). `json` is sent as its JSON text; `body` is sent as is.",
   "cases": [
     {"name": "500", "status": 500, "json": {}, "retried": true, "wait": "backoff"},
     {"name": "502 with no body", "status": 502, "body": "", "retried": true, "wait": "backoff"},
@@ -59,6 +59,16 @@
     {"name": "307 without Location", "status": 307, "body": "", "retried": false, "wait": null, "kind": "redirect"},
     {"name": "308", "status": 308, "headers": {"Location": "/v1/other"}, "body": "", "retried": false, "wait": null, "kind": "redirect"},
     {"name": "300", "status": 300, "body": "", "retried": false, "wait": null, "kind": "redirect"},
-    {"name": "304", "status": 304, "body": "", "retried": false, "wait": null, "kind": "redirect"}
+    {"name": "304", "status": 304, "body": "", "retried": false, "wait": null, "kind": "redirect"},
+    {"name": "fetch: 429", "call": "fetch", "status": 429, "json": {}, "retried": true, "wait": "backoff"},
+    {"name": "fetch: 429 with Retry-After 3", "call": "fetch", "status": 429, "headers": {"Retry-After": "3"}, "json": {"retryable": true}, "retried": true, "wait": 3},
+    {"name": "fetch: 429 with Retry-After 61 is not waited out", "call": "fetch", "status": 429, "headers": {"Retry-After": "61"}, "json": {}, "retried": false, "wait": null, "kind": "rate_limit"},
+    {"name": "fetch: the site's 429 is not retried", "call": "fetch", "status": 429, "json": {"type": "target_error", "code": "target_rate_limited", "retryable": true}, "retried": false, "wait": null, "error_retryable": true, "kind": "rate_limit"},
+    {"name": "fetch: 408 is not retried", "call": "fetch", "status": 408, "json": {}, "retried": false, "wait": null, "kind": "api"},
+    {"name": "fetch: 500 is not retried", "call": "fetch", "status": 500, "json": {}, "retried": false, "wait": null, "kind": "api"},
+    {"name": "fetch: 502 with no body is not retried", "call": "fetch", "status": 502, "body": "", "retried": false, "wait": null, "kind": "api"},
+    {"name": "fetch: 503 is not retried though marked retryable", "call": "fetch", "status": 503, "headers": {"Retry-After": "1"}, "json": {"retryable": true}, "retried": false, "wait": null, "error_retryable": true, "kind": "api"},
+    {"name": "fetch: target_timeout is not retried", "call": "fetch", "status": 504, "json": {"type": "target_error", "code": "target_timeout", "retryable": true}, "retried": false, "wait": null, "error_retryable": true, "kind": "api"},
+    {"name": "fetch without a key: 503 is retried, since nothing is billed", "call": "fetch", "keyless": true, "status": 503, "json": {}, "retried": true, "wait": "backoff"}
   ]
 }

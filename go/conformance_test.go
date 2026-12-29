@@ -51,6 +51,8 @@ type conformance struct {
 	} `json:"retry_after"`
 	Retry []struct {
 		Name       string            `json:"name"`
+		Call       string            `json:"call"`
+		Keyless    bool              `json:"keyless"`
 		Status     int               `json:"status"`
 		Headers    map[string]string `json:"headers"`
 		Body       string            `json:"body"`
@@ -435,10 +437,18 @@ func headerList(h map[string]string) []string {
 func TestConformanceRetry(t *testing.T) {
 	for _, tc := range loadConformance(t).Retry {
 		t.Run(tc.Name, func(t *testing.T) {
-			max := tc.MaxRetries
-			c, n, _ := scripted(t, &keenable.Options{MaxRetries: &max},
+			max, key := tc.MaxRetries, "k"
+			if tc.Keyless {
+				key = ""
+			}
+			c, n, _ := scripted(t, &keenable.Options{MaxRetries: &max, APIKey: &key},
 				raw(tc.Status, tc.Body, headerList(tc.Headers)...), okBody)
-			_, err := c.Search(context.Background(), "q", nil)
+			var err error
+			if tc.Call == "fetch" {
+				_, err = c.Fetch(context.Background(), []string{"https://example.com"})
+			} else {
+				_, err = c.Search(context.Background(), "q", nil)
+			}
 			waits := keenable.TakeWaits()
 			if !tc.Retried {
 				if err == nil || n.Load() != 1 || len(waits) != 0 {

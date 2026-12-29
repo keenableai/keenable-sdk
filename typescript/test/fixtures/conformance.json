@@ -2482,6 +2482,8 @@
   "retry": [
     {
       "name": "500",
+      "call": "search",
+      "keyless": false,
       "status": 500,
       "headers": {},
       "body": "{}",
@@ -2493,6 +2495,8 @@
     },
     {
       "name": "502 with no body",
+      "call": "search",
+      "keyless": false,
       "status": 502,
       "headers": {},
       "body": "",
@@ -2504,6 +2508,8 @@
     },
     {
       "name": "503",
+      "call": "search",
+      "keyless": false,
       "status": 503,
       "headers": {},
       "body": "{\"message\":\"busy\"}",
@@ -2515,6 +2521,8 @@
     },
     {
       "name": "504",
+      "call": "search",
+      "keyless": false,
       "status": 504,
       "headers": {},
       "body": "{}",
@@ -2526,6 +2534,8 @@
     },
     {
       "name": "599",
+      "call": "search",
+      "keyless": false,
       "status": 599,
       "headers": {},
       "body": "{}",
@@ -2537,6 +2547,8 @@
     },
     {
       "name": "408",
+      "call": "search",
+      "keyless": false,
       "status": 408,
       "headers": {},
       "body": "{}",
@@ -2548,6 +2560,8 @@
     },
     {
       "name": "429 without Retry-After",
+      "call": "search",
+      "keyless": false,
       "status": 429,
       "headers": {},
       "body": "{}",
@@ -2559,6 +2573,8 @@
     },
     {
       "name": "429 with Retry-After 3",
+      "call": "search",
+      "keyless": false,
       "status": 429,
       "headers": {
         "Retry-After": "3"
@@ -2572,6 +2588,8 @@
     },
     {
       "name": "429 with Retry-After 60, the most waited out",
+      "call": "search",
+      "keyless": false,
       "status": 429,
       "headers": {
         "Retry-After": "60"
@@ -2585,6 +2603,8 @@
     },
     {
       "name": "429 with Retry-After 61 is not waited out",
+      "call": "search",
+      "keyless": false,
       "status": 429,
       "headers": {
         "Retry-After": "61"
@@ -2598,6 +2618,8 @@
     },
     {
       "name": "429 with Retry-After 0",
+      "call": "search",
+      "keyless": false,
       "status": 429,
       "headers": {
         "Retry-After": "0"
@@ -2611,6 +2633,8 @@
     },
     {
       "name": "body retry_after_seconds over the header",
+      "call": "search",
+      "keyless": false,
       "status": 429,
       "headers": {
         "Retry-After": "30"
@@ -2624,6 +2648,8 @@
     },
     {
       "name": "body retry_after_seconds as a fraction",
+      "call": "search",
+      "keyless": false,
       "status": 503,
       "headers": {},
       "body": "{\"retry_after_seconds\":0.25}",
@@ -2635,6 +2661,8 @@
     },
     {
       "name": "header over the legacy retryAfter",
+      "call": "search",
+      "keyless": false,
       "status": 429,
       "headers": {
         "Retry-After": "4"
@@ -2648,6 +2676,8 @@
     },
     {
       "name": "the legacy retryAfter",
+      "call": "search",
+      "keyless": false,
       "status": 429,
       "headers": {},
       "body": "{\"retryAfter\":3}",
@@ -2659,6 +2689,8 @@
     },
     {
       "name": "a negative body delay falls through to the header",
+      "call": "search",
+      "keyless": false,
       "status": 429,
       "headers": {
         "Retry-After": "2"
@@ -2672,6 +2704,8 @@
     },
     {
       "name": "a string body delay falls through to the header",
+      "call": "search",
+      "keyless": false,
       "status": 429,
       "headers": {
         "Retry-After": "2"
@@ -2685,6 +2719,8 @@
     },
     {
       "name": "a boolean body delay falls through to the header",
+      "call": "search",
+      "keyless": false,
       "status": 429,
       "headers": {
         "Retry-After": "2"
@@ -2698,6 +2734,8 @@
     },
     {
       "name": "an overflowing body delay falls through to the header",
+      "call": "search",
+      "keyless": false,
       "status": 429,
       "headers": {
         "Retry-After": "2"
@@ -2711,6 +2749,8 @@
     },
     {
       "name": "a numeric-zone date falls back to backoff",
+      "call": "search",
+      "keyless": false,
       "status": 503,
       "headers": {
         "Retry-After": "Thu, 01 Jan 2026 00:00:30 +0000"
@@ -2724,6 +2764,8 @@
     },
     {
       "name": "a zoneless date falls back to backoff",
+      "call": "search",
+      "keyless": false,
       "status": 503,
       "headers": {
         "Retry-After": "Thu, 01 Jan 2026 00:00:30"
@@ -2737,6 +2779,8 @@
     },
     {
       "name": "a past HTTP date is no wait",
+      "call": "search",
+      "keyless": false,
       "status": 503,
       "headers": {
         "Retry-After": "Wed, 21 Oct 2015 07:28:00 GMT"
@@ -2750,6 +2794,8 @@
     },
     {
       "name": "Retry-After 1.5 falls back to backoff",
+      "call": "search",
+      "keyless": false,
       "status": 503,
       "headers": {
         "Retry-After": "1.5"
@@ -2763,6 +2809,8 @@
     },
     {
       "name": "400",
+      "call": "search",
+      "keyless": false,
       "status": 400,
       "headers": {},
       "body": "{}",
@@ -2774,6 +2822,8 @@
     },
     {
       "name": "401",
+      "call": "search",
+      "keyless": false,
       "status": 401,
       "headers": {},
       "body": "{}",
@@ -2785,6 +2835,8 @@
     },
     {
       "name": "402",
+      "call": "search",
+      "keyless": false,
       "status": 402,
       "headers": {},
       "body": "{}",
@@ -2796,6 +2848,8 @@
     },
     {
       "name": "403",
+      "call": "search",
+      "keyless": false,
       "status": 403,
       "headers": {},
       "body": "{}",
@@ -2807,6 +2861,8 @@
     },
     {
       "name": "404",
+      "call": "search",
+      "keyless": false,
       "status": 404,
       "headers": {},
       "body": "{}",
@@ -2818,6 +2874,8 @@
     },
     {
       "name": "409",
+      "call": "search",
+      "keyless": false,
       "status": 409,
       "headers": {},
       "body": "{}",
@@ -2829,6 +2887,8 @@
     },
     {
       "name": "422",
+      "call": "search",
+      "keyless": false,
       "status": 422,
       "headers": {},
       "body": "{}",
@@ -2840,6 +2900,8 @@
     },
     {
       "name": "retryable false overrides a 500",
+      "call": "search",
+      "keyless": false,
       "status": 500,
       "headers": {},
       "body": "{\"retryable\":false}",
@@ -2851,6 +2913,8 @@
     },
     {
       "name": "retryable true overrides a 400",
+      "call": "search",
+      "keyless": false,
       "status": 400,
       "headers": {},
       "body": "{\"retryable\":true}",
@@ -2862,6 +2926,8 @@
     },
     {
       "name": "retryable true with a delay",
+      "call": "search",
+      "keyless": false,
       "status": 400,
       "headers": {},
       "body": "{\"retryable\":true,\"retry_after_seconds\":4}",
@@ -2873,6 +2939,8 @@
     },
     {
       "name": "retryable as a string is ignored",
+      "call": "search",
+      "keyless": false,
       "status": 400,
       "headers": {},
       "body": "{\"retryable\":\"true\"}",
@@ -2884,6 +2952,8 @@
     },
     {
       "name": "retryable as a number is ignored",
+      "call": "search",
+      "keyless": false,
       "status": 503,
       "headers": {},
       "body": "{\"retryable\":0}",
@@ -2895,6 +2965,8 @@
     },
     {
       "name": "retryable null is ignored",
+      "call": "search",
+      "keyless": false,
       "status": 503,
       "headers": {},
       "body": "{\"retryable\":null}",
@@ -2906,6 +2978,8 @@
     },
     {
       "name": "target_unreachable is not retried though marked retryable",
+      "call": "search",
+      "keyless": false,
       "status": 502,
       "headers": {},
       "body": "{\"type\":\"target_error\",\"code\":\"target_unreachable\",\"retryable\":true}",
@@ -2917,6 +2991,8 @@
     },
     {
       "name": "target_unreachable without a type is not retried",
+      "call": "search",
+      "keyless": false,
       "status": 502,
       "headers": {},
       "body": "{\"code\":\"target_unreachable\"}",
@@ -2928,6 +3004,8 @@
     },
     {
       "name": "a target_error with no code is not retried",
+      "call": "search",
+      "keyless": false,
       "status": 502,
       "headers": {},
       "body": "{\"type\":\"target_error\"}",
@@ -2939,6 +3017,8 @@
     },
     {
       "name": "the site's 429 is not retried, whatever its Retry-After",
+      "call": "search",
+      "keyless": false,
       "status": 429,
       "headers": {
         "Retry-After": "2"
@@ -2952,6 +3032,8 @@
     },
     {
       "name": "content_not_extracted without a type is not retried, though marked retryable",
+      "call": "search",
+      "keyless": false,
       "status": 422,
       "headers": {},
       "body": "{\"code\":\"content_not_extracted\",\"retryable\":true}",
@@ -2963,6 +3045,8 @@
     },
     {
       "name": "target_timeout is retried",
+      "call": "search",
+      "keyless": false,
       "status": 504,
       "headers": {},
       "body": "{\"type\":\"target_error\",\"code\":\"target_timeout\",\"retryable\":true}",
@@ -2974,6 +3058,8 @@
     },
     {
       "name": "target_timeout waits its Retry-After",
+      "call": "search",
+      "keyless": false,
       "status": 504,
       "headers": {
         "Retry-After": "3"
@@ -2987,6 +3073,8 @@
     },
     {
       "name": "target_timeout marked not retryable is not retried",
+      "call": "search",
+      "keyless": false,
       "status": 504,
       "headers": {},
       "body": "{\"type\":\"target_error\",\"code\":\"target_timeout\",\"retryable\":false}",
@@ -2998,6 +3086,8 @@
     },
     {
       "name": "payment_facilitator_error is not retried though marked retryable",
+      "call": "search",
+      "keyless": false,
       "status": 502,
       "headers": {
         "Retry-After": "2"
@@ -3011,6 +3101,8 @@
     },
     {
       "name": "payment_verification_unavailable is not retried",
+      "call": "search",
+      "keyless": false,
       "status": 502,
       "headers": {},
       "body": "{\"type\":\"api_error\",\"code\":\"payment_verification_unavailable\",\"retryable\":true}",
@@ -3022,6 +3114,8 @@
     },
     {
       "name": "a payment_ code is not retried on a 503",
+      "call": "search",
+      "keyless": false,
       "status": 503,
       "headers": {},
       "body": "{\"code\":\"payment_anything\"}",
@@ -3033,6 +3127,8 @@
     },
     {
       "name": "payments_unavailable is not a payment_ code and is retried",
+      "call": "search",
+      "keyless": false,
       "status": 503,
       "headers": {
         "Retry-After": "1"
@@ -3046,6 +3142,8 @@
     },
     {
       "name": "another code on a 502 is still retried",
+      "call": "search",
+      "keyless": false,
       "status": 502,
       "headers": {},
       "body": "{\"type\":\"api_error\",\"code\":\"search_upstream_error\",\"retryable\":true}",
@@ -3057,6 +3155,8 @@
     },
     {
       "name": "a non-JSON 500",
+      "call": "search",
+      "keyless": false,
       "status": 500,
       "headers": {},
       "body": "<html>oops</html>",
@@ -3068,6 +3168,8 @@
     },
     {
       "name": "a JSON array 500",
+      "call": "search",
+      "keyless": false,
       "status": 500,
       "headers": {},
       "body": "[]",
@@ -3079,6 +3181,8 @@
     },
     {
       "name": "a JSON string 400",
+      "call": "search",
+      "keyless": false,
       "status": 400,
       "headers": {},
       "body": "\"retry me\"",
@@ -3090,6 +3194,8 @@
     },
     {
       "name": "no budget",
+      "call": "search",
+      "keyless": false,
       "status": 503,
       "headers": {},
       "body": "{}",
@@ -3101,6 +3207,8 @@
     },
     {
       "name": "301 is never followed or retried",
+      "call": "search",
+      "keyless": false,
       "status": 301,
       "headers": {
         "Location": "https://elsewhere.example/"
@@ -3114,6 +3222,8 @@
     },
     {
       "name": "302 to the same host",
+      "call": "search",
+      "keyless": false,
       "status": 302,
       "headers": {
         "Location": "/v1/search"
@@ -3127,6 +3237,8 @@
     },
     {
       "name": "307 without Location",
+      "call": "search",
+      "keyless": false,
       "status": 307,
       "headers": {},
       "body": "",
@@ -3138,6 +3250,8 @@
     },
     {
       "name": "308",
+      "call": "search",
+      "keyless": false,
       "status": 308,
       "headers": {
         "Location": "/v1/other"
@@ -3151,6 +3265,8 @@
     },
     {
       "name": "300",
+      "call": "search",
+      "keyless": false,
       "status": 300,
       "headers": {},
       "body": "",
@@ -3162,6 +3278,8 @@
     },
     {
       "name": "304",
+      "call": "search",
+      "keyless": false,
       "status": 304,
       "headers": {},
       "body": "",
@@ -3169,6 +3287,142 @@
       "retried": false,
       "wait": null,
       "kind": "redirect",
+      "error_retryable": null
+    },
+    {
+      "name": "fetch: 429",
+      "call": "fetch",
+      "keyless": false,
+      "status": 429,
+      "headers": {},
+      "body": "{}",
+      "max_retries": 1,
+      "retried": true,
+      "wait": "backoff",
+      "kind": null,
+      "error_retryable": null
+    },
+    {
+      "name": "fetch: 429 with Retry-After 3",
+      "call": "fetch",
+      "keyless": false,
+      "status": 429,
+      "headers": {
+        "Retry-After": "3"
+      },
+      "body": "{\"retryable\":true}",
+      "max_retries": 1,
+      "retried": true,
+      "wait": 3,
+      "kind": null,
+      "error_retryable": null
+    },
+    {
+      "name": "fetch: 429 with Retry-After 61 is not waited out",
+      "call": "fetch",
+      "keyless": false,
+      "status": 429,
+      "headers": {
+        "Retry-After": "61"
+      },
+      "body": "{}",
+      "max_retries": 1,
+      "retried": false,
+      "wait": null,
+      "kind": "rate_limit",
+      "error_retryable": null
+    },
+    {
+      "name": "fetch: the site's 429 is not retried",
+      "call": "fetch",
+      "keyless": false,
+      "status": 429,
+      "headers": {},
+      "body": "{\"type\":\"target_error\",\"code\":\"target_rate_limited\",\"retryable\":true}",
+      "max_retries": 1,
+      "retried": false,
+      "wait": null,
+      "kind": "rate_limit",
+      "error_retryable": true
+    },
+    {
+      "name": "fetch: 408 is not retried",
+      "call": "fetch",
+      "keyless": false,
+      "status": 408,
+      "headers": {},
+      "body": "{}",
+      "max_retries": 1,
+      "retried": false,
+      "wait": null,
+      "kind": "api",
+      "error_retryable": null
+    },
+    {
+      "name": "fetch: 500 is not retried",
+      "call": "fetch",
+      "keyless": false,
+      "status": 500,
+      "headers": {},
+      "body": "{}",
+      "max_retries": 1,
+      "retried": false,
+      "wait": null,
+      "kind": "api",
+      "error_retryable": null
+    },
+    {
+      "name": "fetch: 502 with no body is not retried",
+      "call": "fetch",
+      "keyless": false,
+      "status": 502,
+      "headers": {},
+      "body": "",
+      "max_retries": 1,
+      "retried": false,
+      "wait": null,
+      "kind": "api",
+      "error_retryable": null
+    },
+    {
+      "name": "fetch: 503 is not retried though marked retryable",
+      "call": "fetch",
+      "keyless": false,
+      "status": 503,
+      "headers": {
+        "Retry-After": "1"
+      },
+      "body": "{\"retryable\":true}",
+      "max_retries": 1,
+      "retried": false,
+      "wait": null,
+      "kind": "api",
+      "error_retryable": true
+    },
+    {
+      "name": "fetch: target_timeout is not retried",
+      "call": "fetch",
+      "keyless": false,
+      "status": 504,
+      "headers": {},
+      "body": "{\"type\":\"target_error\",\"code\":\"target_timeout\",\"retryable\":true}",
+      "max_retries": 1,
+      "retried": false,
+      "wait": null,
+      "kind": "api",
+      "error_retryable": true
+    },
+    {
+      "name": "fetch without a key: 503 is retried, since nothing is billed",
+      "call": "fetch",
+      "keyless": true,
+      "status": 503,
+      "headers": {},
+      "body": "{}",
+      "max_retries": 1,
+      "retried": true,
+      "wait": "backoff",
+      "kind": null,
       "error_retryable": null
     }
   ],

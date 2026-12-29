@@ -252,10 +252,10 @@ async def test_network_failures_and_timeouts_are_retried(
     assert in_backoff(outcome.waits[0], 0)
 
 
-async def test_search_and_fetch_are_retried_alike(run: Runner) -> None:
-    # Search and fetch are POSTs but read only, so the SDKs retry them.
+async def test_a_retry_sends_the_same_request(run: Runner) -> None:
+    # With a key, a fetch is retried only on a 429.
     outcome = await run(
-        [httpx.Response(503), _page()], method="fetch", arg="https://e.com"
+        [httpx.Response(429), _page()], method="fetch", arg="https://e.com"
     )
     assert outcome.error is None and outcome.attempts == 2
     assert outcome.requests[0].method == "POST"

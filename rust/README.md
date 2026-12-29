@@ -438,6 +438,12 @@ longer than 60 s (such as the keyless hourly cap) is not waited out: the error
 is returned at once. A redirect is never followed or retried, so the API key
 goes only to the configured host.
 
+With an API key, `fetch` is retried only on a 429 (rate limited). After a
+timeout, a lost connection or a 5xx, a page may already have been read and
+billed, and sending the call again would bill it again, so the error is
+returned at once. Without a key nothing is billed, and `fetch` is retried like
+a search.
+
 ## Monitors
 
 A Live Monitor is a standing search: it watches the web for a topic and

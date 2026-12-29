@@ -51,6 +51,7 @@ KINDS: dict[str, type[KeenableError]] = {
     "api": KeenableAPIError,
 }
 SEARCH_OK = (200, {}, b'{"results": []}')
+FETCH_OK = (200, {}, b'{"results": [{"url": "https://e.com", "content": "c"}]}')
 PAGE_OK = (200, {}, b'{"results": [{"content": "c"}]}')
 
 # One reply: status, headers and the body bytes.
@@ -198,9 +199,14 @@ def test_retry_after(case: dict[str, Any]) -> None:
 async def test_retry(kind: str, case: dict[str, Any], waits: list[float]) -> None:
     outcome = await run(
         kind,
-        [reply(case), SEARCH_OK],
+        [reply(case), FETCH_OK if case["call"] == "fetch" else SEARCH_OK],
         waits,
-        options={"max_retries": case["max_retries"]},
+        method=case["call"],
+        arg=["https://example.com"] if case["call"] == "fetch" else "q",
+        options={
+            "max_retries": case["max_retries"],
+            "api_key": "" if case["keyless"] else "k",
+        },
     )
     if case["retried"]:
         assert outcome.error is None

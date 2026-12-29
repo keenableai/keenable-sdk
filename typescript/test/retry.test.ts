@@ -103,6 +103,20 @@ describe("retries", () => {
     expect(seen).toHaveLength(2);
   });
 
+  it.each([
+    ["a lost connection", new TypeError("fetch failed")],
+    ["a timeout", new DOMException("timed out", "TimeoutError")],
+  ])("does not send a fetch again after %s: its pages may have been billed", async (_name, cause) => {
+    const { client, seen } = scripted([
+      () => {
+        throw cause;
+      },
+      () => json({ results: [{ url: "https://e.com", content: "c" }] }),
+    ]);
+    await expect(client.fetch(["https://e.com"])).rejects.toBeInstanceOf(KeenableConnectionError);
+    expect(seen).toHaveLength(1);
+  });
+
   it("throws KeenableTimeoutError, a KeenableConnectionError, after the last timed-out attempt", async () => {
     const hang = (_: unknown, init?: RequestInit) =>
       new Promise<Response>((_resolve, reject) => {
