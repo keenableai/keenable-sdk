@@ -5,6 +5,8 @@ All notable changes to the `keenable` npm package. Versions follow
 
 ## Unreleased
 
+- **Fixed:** every option takes an explicit `undefined` under `exactOptionalPropertyTypes`, so `deliveries(id, { after })` type-checks when `after` is `string | undefined`. It already meant "unset" at runtime, so only the types change. A cron schedule you send has its own type, `LiveScheduleInput`; the `schedule` you read back keeps `LiveScheduleValue`.
+- **Docs:** the README's OpenAI tool loop type-checks under `noUncheckedIndexedAccess`.
 - **Fixed:** `fetch()` with an API key is no longer sent again after a timeout, a lost connection, a 408 or a 5xx, including `target_timeout`; only a 429 is retried. The API finishes and bills a fetch whose caller has gone, and bills each page again when the call is repeated, so one `fetch()` could be billed up to three times with the default two retries. These errors are now thrown after the first attempt; call `fetch()` again yourself if a second charge is acceptable. Search, and `fetch()` without a key, are retried as before.
 - **Docs:** the README and package doc comment say what an API key does: it gives your organization its own rate limit with no hourly cap, lets one fetch read 20 URLs instead of 10, and is required for Monitors. They said it only lifts the hourly rate limit. The README also starts with a block for AI agents to copy into `AGENTS.md` or `CLAUDE.md`.
 

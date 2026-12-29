@@ -61,16 +61,16 @@ export interface SearchWarning {
  */
 export interface RequestOptions {
   /** Abort the request from your own controller. Aborting also stops a pending retry. */
-  signal?: AbortSignal;
+  signal?: AbortSignal | undefined;
   /** Deadline in milliseconds for each attempt, headers and body. */
-  timeoutMs?: number;
+  timeoutMs?: number | undefined;
   /**
    * How many times to retry a failed attempt. `0` turns retries off. With a
    * key, `fetch()` is retried only on a 429.
    */
-  maxRetries?: number;
+  maxRetries?: number | undefined;
   /** Extra headers for this call, sent over the client's `defaultHeaders`. */
-  headers?: Record<string, string>;
+  headers?: Record<string, string> | undefined;
 }
 
 /**
@@ -86,32 +86,32 @@ export interface SearchOptions extends RequestOptions {
    * sends no mode, so your organization's default search mode applies:
    * `"pro"` unless Keenable set another for your organization.
    */
-  mode?: "pro" | "realtime";
+  mode?: "pro" | "realtime" | undefined;
   /** Restrict results to one domain, e.g. `"arxiv.org"`. */
-  site?: string;
+  site?: string | undefined;
   /** Never return results from these hosts and their subdomains. Any iterable; a lone string is one host. */
-  excludeDomains?: Iterable<string>;
+  excludeDomains?: Iterable<string> | undefined;
   /** Only pages published on or after this date (`YYYY-MM-DD`). */
-  publishedAfter?: string;
+  publishedAfter?: string | undefined;
   /** Only pages published on or before this date (`YYYY-MM-DD`). */
-  publishedBefore?: string;
+  publishedBefore?: string | undefined;
   /** Only pages Keenable indexed on or after this date (`YYYY-MM-DD`). */
-  acquiredAfter?: string;
+  acquiredAfter?: string | undefined;
   /** Only pages Keenable indexed on or before this date (`YYYY-MM-DD`). */
-  acquiredBefore?: string;
+  acquiredBefore?: string | undefined;
   /** Cap the characters of page text returned per result. */
-  snippetMaxLength?: number;
+  snippetMaxLength?: number | undefined;
   /** How many images to return per result, 0 to 25; each result's `images` then holds up to that many. */
-  maxImages?: number;
+  maxImages?: number | undefined;
   /** How many results to return, 1 to 50. The API default is 10. */
-  maxResults?: number;
+  maxResults?: number | undefined;
   /**
    * Search the index as it stood at this moment; pages newer than it are
    * excluded. It sets no lower bound, so it is not a recency filter: use
    * `publishedAfter` for that. Accepts an ISO 8601 datetime, `YYYY-MM-DD`, or
    * an offset back from now such as `"7d"` (as of 7 days ago).
    */
-  queryTime?: string;
+  queryTime?: string | undefined;
   /**
    * What the search is for, in two or three natural sentences: the facts a
    * useful page must contain, the task context the query leaves out, the
@@ -120,7 +120,7 @@ export interface SearchOptions extends RequestOptions {
    * retrieval reads only the query, so keep the key words there. It does not
    * change the price.
    */
-  objective?: string;
+  objective?: string | undefined;
   /**
    * `true` returns ordinary web pages in place of Keenable's cards, results
    * Keenable writes for queries such as prices, exchange rates or company facts
@@ -128,7 +128,7 @@ export interface SearchOptions extends RequestOptions {
    * `"realtime"` modes. With `mode` unset, the organization's default mode must
    * be `"pro"` or `"realtime"`; set `mode` explicitly to be sure.
    */
-  disableCards?: boolean;
+  disableCards?: boolean | undefined;
   /**
    * Filter unsafe results: `"moderate"` or `"strict"` removes results a safety
    * model judges unsafe at that level, so a search can return fewer results or
@@ -137,7 +137,7 @@ export interface SearchOptions extends RequestOptions {
    * rejects it there. With `mode` unset, the organization's default mode must
    * be `"pro"` or `"realtime"`; set `mode` explicitly to be sure.
    */
-  moderation?: "moderate" | "strict";
+  moderation?: "moderate" | "strict" | undefined;
   /**
    * Your own ID for grouping related requests, such as one agent run's
    * searches and fetches. Sent as the `X-Keenable-Session-Id` header.
@@ -145,7 +145,7 @@ export interface SearchOptions extends RequestOptions {
    * unset. The API keeps the first 128 characters. To send it on every call,
    * put the header in the client's `defaultHeaders`.
    */
-  sessionId?: string;
+  sessionId?: string | undefined;
   /**
    * The exact, versioned ID of the model making the call, such as
    * `"claude-opus-5-5"`, `"gpt-5.5"`, `"gemini-2.5-pro"` or
@@ -156,21 +156,21 @@ export interface SearchOptions extends RequestOptions {
    * ignores placeholders and bare family names such as `"unknown"` or
    * `"claude"`, and still answers.
    */
-  clientModel?: string;
+  clientModel?: string | undefined;
 }
 
 /** Optional arguments for `fetch()`. The API checks their values. */
 export interface FetchOptions extends RequestOptions {
   /** The most characters of content per page. */
-  maxChars?: number;
+  maxChars?: number | undefined;
   /** Up to 2,000 characters; each page's `content` is then only an LLM's answer to it. */
-  prompt?: string;
+  prompt?: string | undefined;
   /** A JSON Schema; each page's answer is in `Page.structured`. */
-  schema?: Record<string, unknown>;
+  schema?: Record<string, unknown> | undefined;
   /** The most links per page to return. */
-  links?: number;
+  links?: number | undefined;
   /** The most images per page to return. */
-  images?: number;
+  images?: number | undefined;
   /**
    * Use a stored copy only if younger than this many hours (0 to 720); 0 reads
    * every page live. -1 reads only the stored copy, of any age, never the live
@@ -178,7 +178,7 @@ export interface FetchOptions extends RequestOptions {
    * negative values are refused with a 400. Unset uses a stored copy of any
    * age, or reads live when there is none.
    */
-  maxAgeHours?: number;
+  maxAgeHours?: number | undefined;
   /**
    * Your own ID for grouping related requests, such as one agent run's
    * searches and fetches. Sent as the `X-Keenable-Session-Id` header.
@@ -186,7 +186,7 @@ export interface FetchOptions extends RequestOptions {
    * unset. The API keeps the first 128 characters. To send it on every call,
    * put the header in the client's `defaultHeaders`.
    */
-  sessionId?: string;
+  sessionId?: string | undefined;
   /**
    * The exact, versioned ID of the model making the call, such as
    * `"claude-opus-5-5"`, `"gpt-5.5"`, `"gemini-2.5-pro"` or
@@ -197,17 +197,17 @@ export interface FetchOptions extends RequestOptions {
    * ignores placeholders and bare family names such as `"unknown"` or
    * `"claude"`, and still answers.
    */
-  clientModel?: string;
+  clientModel?: string | undefined;
 }
 
 /** Options for rendering results into a prompt block. */
 export interface ToContextOptions {
   /** Approximate character budget for the whole block. Default 12000. */
-  maxChars?: number;
+  maxChars?: number | undefined;
   /** Keep at most this many results before the budget is applied. */
-  maxResults?: number;
+  maxResults?: number | undefined;
   /** Append the publication date to each header. Default true. */
-  includeDates?: boolean;
+  includeDates?: boolean | undefined;
   /**
    * Cap each result's text at about this many characters (plus the "…"), so
    * one whole-page snippet cannot take the whole budget. Cut at a word
@@ -215,7 +215,7 @@ export interface ToContextOptions {
    * disables the cap (in Go, 0 means the default and a negative value
    * disables it).
    */
-  maxSnippetChars?: number | null;
+  maxSnippetChars?: number | null | undefined;
 }
 
 /** Configuration for a `Keenable` client. */
@@ -224,20 +224,20 @@ export interface KeenableOptions {
    * API key. Falls back to `KEENABLE_API_KEY`. Optional: without one the
    * client uses the keyless public endpoints, which are rate limited.
    */
-  apiKey?: string;
+  apiKey?: string | undefined;
   /** API base URL. Falls back to `KEENABLE_API_URL`. */
-  baseUrl?: string;
+  baseUrl?: string | undefined;
   /**
    * Name this client reports as its traffic source. Leave it alone unless you
    * are building an integration on top of this SDK and want your own
    * attribution.
    */
-  clientSource?: string;
+  clientSource?: string | undefined;
   /**
    * Deadline in milliseconds for each attempt, headers and body. Default 30000.
    * A timed-out attempt throws `KeenableTimeoutError` once retries run out.
    */
-  timeoutMs?: number;
+  timeoutMs?: number | undefined;
   /**
    * How many times to retry a failed request. Default 2; `0` turns retries off.
    *
@@ -255,9 +255,9 @@ export interface KeenableOptions {
    * page may already have been read and billed, and sending the call again
    * would bill it again.
    */
-  maxRetries?: number;
+  maxRetries?: number | undefined;
   /** Headers sent with every request, e.g. for a proxy or gateway. */
-  defaultHeaders?: Record<string, string>;
+  defaultHeaders?: Record<string, string> | undefined;
   /**
    * Custom fetch implementation (for tests or a proxy).
    *
@@ -266,7 +266,7 @@ export interface KeenableOptions {
    * the redirect's target. The SDK can only notice afterwards, and then
    * throws a `KeenableRedirectError` telling you to rotate the key.
    */
-  fetch?: typeof globalThis.fetch;
+  fetch?: typeof globalThis.fetch | undefined;
 }
 
 /** An amount of money, as the API sent it. */
@@ -404,11 +404,11 @@ export interface FeedbackOptions extends RequestOptions {
    * Up to 100 verdicts on single results, for search, fetch and delivery
    * targets. Each id at most once. Empty is unset.
    */
-  results?: FeedbackResultLabel[] | null;
+  results?: FeedbackResultLabel[] | null | undefined;
   /**
    * Up to 2,000 characters on what went wrong or right. Never put keys or
    * other secrets in it: the API refuses them (`feedback_contains_secret`).
    * `""` is unset.
    */
-  comment?: string | null;
+  comment?: string | null | undefined;
 }

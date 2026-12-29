@@ -44,9 +44,9 @@ export interface WebhookEvent {
 
 export interface VerifyWebhookOptions {
   /** How far, in seconds, the timestamp may be from now. Default 300. */
-  toleranceSeconds?: number;
+  toleranceSeconds?: number | undefined;
   /** The current time in Unix seconds; tests pin it. Defaults to the clock. */
-  now?: number;
+  now?: number | undefined;
 }
 
 /** Request headers as a `Headers` object, a plain record (Node's `IncomingHttpHeaders`) or a `Map`. */

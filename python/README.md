@@ -320,6 +320,8 @@ keenable = Keenable()
 response = client.chat.completions.create(model=..., messages=messages, tools=TOOLS)
 
 for call in response.choices[0].message.tool_calls or []:
+    if call.type != "function":
+        continue
     try:
         content = run_tool_call(keenable, call.function.name, call.function.arguments)
     except KeenableError as exc:
@@ -360,11 +362,10 @@ For Gemini's `generate_content`, make a function declaration of each
 Each of `TOOLS`, `ANTHROPIC_TOOLS` and `GEMINI_TOOLS` has its own copy of the
 schemas, so changing one in place leaves the others as they are.
 
-They are typed as Keenable's own TypedDicts (`ToolDefinition`,
-`AnthropicToolDefinition`, `GeminiToolDefinition`). The provider SDKs' tool
-param types have extra optional keys, so a type checker wants a `cast` when you
-pass them there, for example
-`cast("list[anthropic.types.ToolParam]", ANTHROPIC_TOOLS)`.
+All three lists are typed `list[Any]`, so they pass into a provider SDK's
+`tools=` under `mypy --strict` and pyright without a `cast`. To have a type
+checker follow an entry's keys, annotate it with its shape: `ToolDefinition`,
+`AnthropicToolDefinition` or `GeminiToolDefinition`.
 
 The model may set `site`, `exclude_domains`, `published_after`, `objective`,
 `disable_cards` and `moderation` on search. The other filters stay on
@@ -464,7 +465,7 @@ import asyncio
 from keenable import AsyncKeenable
 
 
-async def main():
+async def main() -> None:
     async with AsyncKeenable() as keenable:
         results = await keenable.search("wafer scale engine")
         print(results.to_context())
@@ -494,6 +495,8 @@ with Keenable() as client:
         schedule="live",
         webhook={"url": "https://example.com/keenable"},
     )
+    if not breaches.webhook or not breaches.webhook.secret:
+        raise RuntimeError("The monitor came back without a webhook secret")
     secret = breaches.webhook.secret  # whsec_..., returned by create() only
 
     after = None  # the last delivery you handled, such as "dlv_123"
@@ -581,10 +584,10 @@ try:
     event = verify_webhook(raw_body, request.headers, secret)
 except WebhookVerificationError:
     ...  # answer 400
-if event.type == "monitor.delivered":
+if event.type == "monitor.delivered" and event.data.delivery:
     for result in event.data.delivery.results:
         print(result.title, result.url)
-elif event.type in ("monitor.paused", "monitor.deleted"):
+elif event.type in ("monitor.paused", "monitor.deleted") and event.data.monitor:
     print(event.data.monitor.status)
 ```
 

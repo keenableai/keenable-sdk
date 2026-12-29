@@ -9316,6 +9316,111 @@
       "skip": {}
     }
   ],
+  "fetch_body": [
+    {
+      "name": "no options",
+      "options": {},
+      "sent": {
+        "urls": [
+          "https://example.com"
+        ]
+      },
+      "skip": {}
+    },
+    {
+      "name": "every option",
+      "options": {
+        "max_chars": 500,
+        "prompt": "List the prices",
+        "schema": {
+          "type": "object"
+        },
+        "links": 5,
+        "images": 2,
+        "max_age_hours": 24
+      },
+      "sent": {
+        "urls": [
+          "https://example.com"
+        ],
+        "content": {
+          "max_chars": 500,
+          "prompt": "List the prices",
+          "schema": {
+            "type": "object"
+          },
+          "links": 5,
+          "images": 2
+        },
+        "retrieval": {
+          "max_age_hours": 24
+        }
+      },
+      "skip": {}
+    },
+    {
+      "name": "a zero links is sent",
+      "options": {
+        "links": 0
+      },
+      "sent": {
+        "urls": [
+          "https://example.com"
+        ],
+        "content": {
+          "links": 0
+        }
+      },
+      "skip": {}
+    },
+    {
+      "name": "a zero images is sent",
+      "options": {
+        "images": 0
+      },
+      "sent": {
+        "urls": [
+          "https://example.com"
+        ],
+        "content": {
+          "images": 0
+        }
+      },
+      "skip": {}
+    },
+    {
+      "name": "a zero max_age_hours is sent",
+      "options": {
+        "max_age_hours": 0
+      },
+      "sent": {
+        "urls": [
+          "https://example.com"
+        ],
+        "retrieval": {
+          "max_age_hours": 0
+        }
+      },
+      "skip": {}
+    },
+    {
+      "name": "a zero max_chars is sent",
+      "options": {
+        "max_chars": 0
+      },
+      "sent": {
+        "urls": [
+          "https://example.com"
+        ],
+        "content": {
+          "max_chars": 0
+        }
+      },
+      "skip": {
+        "go": "FetchOptions.MaxChars is an int whose zero means unset"
+      }
+    }
+  ],
   "session_id": [
     {
       "name": "search sends it as the header",

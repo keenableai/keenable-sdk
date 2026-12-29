@@ -30,6 +30,7 @@ import type {
   FetchError,
   FetchResponse,
   Money,
+  FetchOptions,
   SearchOptions,
   SearchResponse,
 } from "../src/index.js";
@@ -142,6 +143,12 @@ interface Fixture {
   search_body: {
     name: string;
     query: string;
+    options: Record<string, Json>;
+    sent: Json;
+    skip: Record<string, string>;
+  }[];
+  fetch_body: {
+    name: string;
     options: Record<string, Json>;
     sent: Json;
     skip: Record<string, string>;
@@ -732,6 +739,18 @@ describe("the search body", () => {
 });
 
 describe("the fetch body", () => {
+  const names: Record<string, string> = { max_chars: "maxChars", max_age_hours: "maxAgeHours" };
+  const cases = FIXTURE.fetch_body.filter((c) => !("typescript" in c.skip));
+  it.each(cases.map((c) => [c.name, c] as const))("%s", async (_name, c) => {
+    const options: Record<string, unknown> = {};
+    for (const [wire, v] of Object.entries(c.options)) options[names[wire] ?? wire] = v;
+    const outcome = await call([PAGE_OK], {}, (client) =>
+      client.fetch("https://example.com", options as FetchOptions),
+    );
+    expect(outcome.error).toBeUndefined();
+    expect(JSON.parse(String(outcome.requests[0]?.init.body))).toEqual(c.sent);
+  });
+
   it("a refused URL sends nothing, whatever the options", async () => {
     const outcome = await call([PAGE_OK], {}, (client) =>
       client.fetch("http://127.0.0.1/", { maxChars: 10, maxAgeHours: 0 }),
