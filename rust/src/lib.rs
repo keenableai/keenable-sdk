@@ -3,9 +3,9 @@
 //!
 //! Search returns ranked pages with their text already extracted, so one call
 //! gives a model something to reason over; fetch returns any URL as clean
-//! markdown. Keyless by default: every call works with no account and no key.
-//! An API key, from `KEENABLE_API_KEY` or [`Options::api_key`], raises your
-//! rate limit.
+//! markdown. Keyless by default: search and fetch work with no account and no
+//! key. An API key, from `KEENABLE_API_KEY` or [`Options::api_key`], gives your
+//! organization its own rate limit, and Monitors need one.
 //!
 //! ```no_run
 //! # async fn run() -> Result<(), keenable::Error> {

@@ -4,12 +4,43 @@ Official Python SDK for [Keenable](https://keenable.ai), a web search API built
 for AI agents: ranked results that come back with the page text already
 extracted, plus a fetch endpoint that returns any URL as clean markdown.
 
-**Keyless by default.** Every call works with no account and no key. An optional
-`KEENABLE_API_KEY` only lifts the hourly rate limit.
+**Keyless by default.** Search and fetch work with no account and no key,
+except on a few sites that need one. Set
+`KEENABLE_API_KEY` to get your organization its own rate limit with no hourly
+cap, to fetch up to 20 URLs per call instead of 10, and to use Monitors, which
+need a key. [Create a key](https://app.keenable.ai/console/api-keys).
 
-**For agents:** every docs page is listed in
-[docs.keenable.ai/llms.txt](https://docs.keenable.ai/llms.txt), and the SDK
-reference for all four languages is at [docs.keenable.ai/sdks](https://docs.keenable.ai/sdks).
+## For AI agents
+
+Coding agents: the block below is all you need to add web search and page
+reading to a project. To have your agent reach for Keenable in later
+sessions too, paste it into the project's `AGENTS.md` or `CLAUDE.md`:
+
+````text
+## Web search
+
+To search the web or read a page from Python code, use the `keenable` package. Search and fetch need no account or API key.
+
+```bash
+pip install keenable
+```
+
+```python
+from keenable import Keenable
+
+keenable = Keenable()
+print(keenable.search("your query", max_results=5).to_context())
+
+for page in keenable.fetch(["https://example.com"]).results:
+    print(page.content or page.error or page.status)
+```
+
+- Results are ranked and carry the page text. Cite the `[n] Title (url)` sources you use.
+- Without a key, limits apply per IP address, and a few sites fail with `public_domain_requires_api_key`. For production, set `KEENABLE_API_KEY` in the environment. Never ask for a key in chat: send the user to https://docs.keenable.ai/api-keys
+- Docs: https://docs.keenable.ai/sdks/python.md. Every page: https://docs.keenable.ai/llms.txt
+````
+
+## Install
 
 ```bash
 pip install keenable
@@ -60,7 +91,7 @@ results = keenable.search(
 | `query_time` | Search the index as it stood at that moment (`YYYY-MM-DD`, ISO 8601, or `"7d"`); not a recency filter |
 | `objective` | Strongly encouraged: always fill this in. Write 2-3 natural sentences, with no field labels and no line breaks, that cover: the facts, figures, dates or names a useful page would state (only ones you actually know; never guess); task context the query does not state (who, where, when, eligibility, date window); which kinds of sources count or must be excluded; what is already established from earlier steps; and what is still unknown. Do not paste the conversation. At most 1,000 characters. Not sent when empty |
 | `mode` | Search mode: `"pro"` does deeper retrieval; `"realtime"` gives the fastest response, for latency-sensitive agent loops. `None`, the default, sends no mode, so your organization's default search mode applies: `"pro"` unless Keenable set another |
-| `disable_cards` | `True` returns ordinary web pages in place of Keenable's cards (results Keenable writes for prices, exchange rates or company facts, whose URLs expire after one day). Default `False`, which is not sent; any other value raises `KeenableInvalidRequestError`. Works in `"pro"` and `"realtime"` modes; with `mode` unset, the organization's default mode must be `"pro"` or `"realtime"`, so set `mode` explicitly to be sure. In the next release after 0.1.3 |
+| `disable_cards` | `True` returns ordinary web pages in place of Keenable's cards (results Keenable writes for prices, exchange rates or company facts, whose URLs expire after one day). Default `False`, which is not sent; any other value raises `KeenableInvalidRequestError`. Works in `"pro"` and `"realtime"` modes; with `mode` unset, the organization's default mode must be `"pro"` or `"realtime"`, so set `mode` explicitly to be sure. |
 | `moderation` | Filter unsafe results: `"moderate"` or `"strict"`. `None`, the default, is no moderation and is not sent. Works in `"pro"` and `"realtime"` modes, and not when the query is a URL (the API answers 400). With `mode` unset, the organization's default mode must be `"pro"` or `"realtime"`; set `mode` explicitly to be sure. |
 | `session_id` | Your own ID for grouping related requests, such as one agent run's searches and fetches. Sent as the `X-Keenable-Session-Id` header, never in the body. Printable ASCII; surrounding spaces are dropped, and `None` or `""` is unset. The API keeps the first 128 characters. To send it on every call, put the header in `default_headers` |
 | `client_model` | The exact, versioned ID of the model making the call, such as `claude-opus-5-5`, `gpt-5.5`, `gemini-2.5-pro` or `anthropic/claude-sonnet-4.5`. Sent as the `X-Keenable-Client-Model` header, never in the body, for Keenable's analytics only: it does not change the results or the price. Printable ASCII; surrounding spaces are dropped, and `None` or `""` is unset. Leave it out if you don't know the exact ID: the API ignores placeholders and bare family names such as `unknown` or `claude` |
@@ -672,7 +703,7 @@ to another host.
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `KEENABLE_API_KEY` | unset | Lifts the hourly rate limit. Create one at [app.keenable.ai/console/api-keys](https://app.keenable.ai/console/api-keys) |
+| `KEENABLE_API_KEY` | unset | Your API key. Unset means keyless. It gives your organization its own rate limit, and Monitors need it. Create one at [app.keenable.ai/console/api-keys](https://app.keenable.ai/console/api-keys) |
 | `KEENABLE_API_URL` | `https://api.keenable.ai` | Override the API base URL |
 
 Both can also be passed to the constructor as `api_key` and `base_url`, alongside
