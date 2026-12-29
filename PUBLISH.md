@@ -17,14 +17,6 @@ It runs the **Cut SDK release** workflow (bumps that SDK's version files below a
 
 **Installable from GitHub, without any registry.** Both publish workflows also attach the built package to the GitHub Release (the Python wheel and sdist, the TypeScript `keenable-<version>.tgz`), and Go installs from its tag. The attach job is separate from the PyPI / npm job, so a registry problem (for example the npm Trusted Publisher not being registered yet) never blocks the GitHub side; re-run the failed job to finish the registry later. Install commands are in the README.
 
-**Backfilling npm.** Re-running a failed npm job only works until a newer version ships. After that:
-
-1. Add the version and its tarball's SHA-256 to the `backfill` job in `publish-typescript.yml`. First match the tarball's shasum against the `npm pack` output in the log of that tag's build run, and cite the run next to the digest. Check the changelog too: a version with a known security bug has to be deprecated right after it is published (`npm deprecate keenable@X.Y.Z "<reason>"`, by a package owner).
-2. The `npm` environment only takes deployments from `ts-v*` tags. Allow the `main` branch too (Settings -> Environments -> `npm`), keep the required reviewers, and remove the rule afterwards.
-3. Run `gh workflow run publish-typescript.yml --ref main -f backfill_version=X.Y.Z` and approve it.
-
-The version is published under the `backfill` dist-tag, so `latest` does not move, and without a provenance attestation, which would name the wrong commit.
-
 **Release notes.** The workflow writes each GitHub Release's notes in this order: the registry install command pinned to the version (`pip install keenable==X.Y.Z`, `npm install keenable@X.Y.Z`, `go get github.com/keenableai/keenable-sdk/go@vX.Y.Z`, `cargo add keenable@X.Y.Z`); one line of links to the docs, the SDK's changelog and the diff from the previous release of the same SDK (the version before the merge, else the highest older tag; left out for the first release); that version's changelog section; and, except for Go, an "Install from GitHub" block.
 
 Without the script: Actions -> **Cut SDK release** -> Run workflow, then open the PR from the release branch yourself and merge it. The workflow doesn't open the PR itself: a PR authored by `github-actions[bot]` can't be approved by the approval bridge, which also runs as that bot.

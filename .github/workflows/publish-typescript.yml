@@ -25,23 +25,11 @@ name: Publish TypeScript to npm
 # branch named like a release cannot reach the OIDC publish. Adding a required
 # reviewer to the `npm` environment (Settings -> Environments) puts a human
 # approval in front of every npm publish.
-#
-# Backfill: when a version's npm job failed and a newer version has shipped
-# since, re-running that job cannot work (npm refuses to move `latest` back).
-# Add the version and its tarball's SHA-256 to the `backfill` job below, then
-# dispatch this workflow on main with `backfill_version`. It publishes the
-# tarball attached to that version's GitHub Release, under the `backfill`
-# dist-tag, so `latest` stays where it is.
 
 on:
   release:
     types: [published]
-  workflow_dispatch:
-    inputs:
-      backfill_version:
-        description: "Only on main: an older version missing from npm and listed in the backfill job, published without touching latest"
-        required: false
-        default: ""
+  workflow_dispatch: {}
 
 jobs:
   build:
@@ -49,7 +37,7 @@ jobs:
     # Release-triggered runs are gated on the tag so a Python release does not
     # try to publish the npm package.
     if: >-
-      (github.event_name == 'workflow_dispatch' && inputs.backfill_version == '' && github.ref_type == 'tag' && startsWith(github.ref_name, 'ts-v')) ||
+      (github.event_name == 'workflow_dispatch' && github.ref_type == 'tag' && startsWith(github.ref_name, 'ts-v')) ||
       startsWith(github.event.release.tag_name, 'ts-v')
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -155,51 +143,3 @@ jobs:
       # `git ls-remote` it over ssh.
       - name: Publish
         run: npm publish ./pkg/keenable-*.tgz --access public
-
-  backfill:
-    name: Backfill an older version on npm
-    if: >-
-      github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
-      inputs.backfill_version != ''
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    environment:
-      name: npm
-      url: https://www.npmjs.com/package/keenable
-    permissions:
-      contents: read
-      id-token: write # required for Trusted Publishing (OIDC)
-    steps:
-      - uses: actions/setup-node@v7
-        with:
-          node-version: "24"
-          registry-url: https://registry.npmjs.org
-
-      - name: Download the released tarball and check its digest
-        env:
-          VERSION: ${{ inputs.backfill_version }}
-        run: |
-          set -euo pipefail
-          # Release assets can be replaced, so each version is pinned to the
-          # tarball its tagged build produced. Take the digest from an asset
-          # whose shasum matches the `npm pack` output in that build's log.
-          case "$VERSION" in
-            # 0.1.5 has the baseUrl security bug fixed in 0.2.0: deprecate it on npm once published.
-            0.1.5) sha256=7b93c17b9deb41294d6b8b29aec01af96d118c9a14079067ef65a90d29b37618 ;; # run 43455552220
-            0.2.0) sha256=481ccf39aae1ee61b05836519187e5e81fae920c6c294524f7a836d3466136d4 ;; # run 44293495929
-            *)
-              echo "::error::$VERSION is not listed for backfill; add its digest here first"
-              exit 1
-              ;;
-          esac
-          mkdir pkg
-          curl -fsSL --retry 3 -o "pkg/keenable-$VERSION.tgz" \
-            "https://github.com/$GITHUB_REPOSITORY/releases/download/ts-v$VERSION/keenable-$VERSION.tgz"
-          echo "$sha256  pkg/keenable-$VERSION.tgz" | sha256sum --check --strict
-
-      # No provenance: npm would attest that this main commit built the
-      # tarball, and the version's own tag did.
-      - name: Publish without moving latest
-        env:
-          NPM_CONFIG_PROVENANCE: "false"
-        run: npm publish ./pkg/keenable-*.tgz --access public --tag backfill
