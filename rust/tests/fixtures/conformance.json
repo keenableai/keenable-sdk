@@ -1523,7 +1523,8 @@
       "expect": {
         "error": "invalid_request",
         "status": null,
-        "results": null
+        "results": null,
+        "param": "urls"
       }
     },
     {
@@ -1548,6 +1549,81 @@
       "skip": {},
       "expect": {
         "error": "invalid_request",
+        "status": null,
+        "results": null,
+        "param": "urls"
+      }
+    },
+    {
+      "name": "21 private URLs with a key are refused for their number",
+      "urls": [
+        "http://localhost/",
+        "http://localhost/",
+        "http://localhost/",
+        "http://localhost/",
+        "http://localhost/",
+        "http://localhost/",
+        "http://localhost/",
+        "http://localhost/",
+        "http://localhost/",
+        "http://localhost/",
+        "http://localhost/",
+        "http://localhost/",
+        "http://localhost/",
+        "http://localhost/",
+        "http://localhost/",
+        "http://localhost/",
+        "http://localhost/",
+        "http://localhost/",
+        "http://localhost/",
+        "http://localhost/",
+        "http://localhost/"
+      ],
+      "key": true,
+      "sent": null,
+      "reply_status": 200,
+      "server": null,
+      "skip": {},
+      "expect": {
+        "error": "invalid_request",
+        "param": "urls",
+        "status": null,
+        "results": null
+      }
+    },
+    {
+      "name": "21 URLs with an empty one are refused for their number",
+      "urls": [
+        "https://s0.example.com/",
+        "https://s1.example.com/",
+        "https://s2.example.com/",
+        "https://s3.example.com/",
+        "https://s4.example.com/",
+        "https://s5.example.com/",
+        "https://s6.example.com/",
+        "https://s7.example.com/",
+        "https://s8.example.com/",
+        "https://s9.example.com/",
+        "https://s10.example.com/",
+        "https://s11.example.com/",
+        "https://s12.example.com/",
+        "https://s13.example.com/",
+        "https://s14.example.com/",
+        "https://s15.example.com/",
+        "https://s16.example.com/",
+        "https://s17.example.com/",
+        "https://s18.example.com/",
+        "https://s19.example.com/",
+        ""
+      ],
+      "key": true,
+      "sent": null,
+      "reply_status": 200,
+      "server": null,
+      "skip": {},
+      "expect": {
+        "error": "invalid_request",
+        "param": "urls",
         "status": null,
         "results": null
       }
@@ -2047,7 +2123,8 @@
       "expect": {
         "error": "invalid_request",
         "status": null,
-        "results": null
+        "results": null,
+        "param": "urls"
       }
     },
     {
@@ -2073,7 +2150,8 @@
       "expect": {
         "error": "invalid_request",
         "status": null,
-        "results": null
+        "results": null,
+        "param": "urls"
       }
     },
     {

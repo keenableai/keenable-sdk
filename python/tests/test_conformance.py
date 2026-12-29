@@ -774,6 +774,8 @@ async def test_fetch_batch(kind: str, case: dict[str, Any], waits: list[float]) 
             else KINDS[want["error"]]
         )
         assert isinstance(outcome.error, expected), outcome.error
+        if "param" in want:
+            assert outcome.error.param == want["param"]
         return
     assert outcome.error is None, outcome.error
     result = outcome.result

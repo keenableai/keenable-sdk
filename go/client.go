@@ -469,11 +469,11 @@ func (c *Client) FetchWithOptions(ctx context.Context, urls []string, opts *Fetc
 	if err := requireContext(ctx); err != nil {
 		return nil, err
 	}
-	refused, err := refusedFetchTargets(urls)
-	if err != nil {
+	if err := c.checkFetchCount(len(urls)); err != nil {
 		return nil, err
 	}
-	if err := c.checkFetchCount(len(urls)); err != nil {
+	refused, err := refusedFetchTargets(urls)
+	if err != nil {
 		return nil, err
 	}
 	sendURLs := urls

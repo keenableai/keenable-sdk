@@ -463,9 +463,13 @@ def _fetch_payload(
     kept in the plan, to come back as its own failed entry. A batch over the
     API's URL limit, refused URLs included, raises here."""
     listed = _as_list(urls)
+    given = listed if isinstance(listed, list) else [listed]
+    too_many = _fetch_url_limit_error(len(given), keyless)
+    if too_many is not None:
+        raise too_many
     targets: list[str] = []
     refusals: dict[int, KeenableInvalidRequestError] = {}
-    for index, target in enumerate(listed if isinstance(listed, list) else [listed]):
+    for index, target in enumerate(given):
         _check_fetch_string(target)
         if not isinstance(target, str):
             continue
@@ -476,9 +480,6 @@ def _fetch_payload(
         targets.append(target)
     if refusals and len(refusals) == len(targets):
         raise refusals[min(refusals)]
-    too_many = _fetch_url_limit_error(len(targets), keyless)
-    if too_many is not None:
-        raise too_many
     plan = _FetchPlan(targets, refusals)
     payload: _FetchPayload = {"urls": plan.sent}
     content = {

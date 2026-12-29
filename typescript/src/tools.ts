@@ -514,7 +514,6 @@ export async function runToolCall(
       // Check the whole list as fetch() would before the policy: a refused
       // entry must not hide a malformed URL, and the API only counts the URLs
       // it is sent.
-      urls.forEach((url) => urlsParam(() => checkFetchString(url)));
       const limit = client.keyless ? FETCH_KEYLESS_MAX_URLS : FETCH_MAX_URLS;
       if (urls.length > limit) {
         throw new KeenableInvalidRequestError(
@@ -522,6 +521,7 @@ export async function runToolCall(
           { param: "urls" },
         );
       }
+      urls.forEach((url) => urlsParam(() => checkFetchString(url)));
     }
     const allowed = urls.map((url) => !allowUrl || allowUrl(url) === true);
     const send = urls.filter((_, i) => allowed[i]);

@@ -111,6 +111,7 @@ type conformance struct {
 		Skip        map[string]string `json:"skip"`
 		Expect      struct {
 			Error   *string `json:"error"`
+			Param   string  `json:"param"`
 			Status  *string `json:"status"`
 			Results []struct {
 				URL    string          `json:"url"`
@@ -694,6 +695,10 @@ func TestConformanceFetchBatch(t *testing.T) {
 				if *tc.Expect.Error == "invalid_request" {
 					if !isInvalid(err) {
 						t.Fatalf("want invalid_request, got %v", err)
+					}
+					var inv *keenable.InvalidRequestError
+					if tc.Expect.Param != "" && (!errors.As(err, &inv) || inv.Param != tc.Expect.Param) {
+						t.Fatalf("want param %s, got %v", tc.Expect.Param, err)
 					}
 					return
 				}

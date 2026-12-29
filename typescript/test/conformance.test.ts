@@ -74,6 +74,7 @@ interface Fixture {
     skip?: Record<string, string>;
     expect: {
       error: string | null;
+      param?: string;
       status: string | null;
       results:
         | {
@@ -340,6 +341,7 @@ describe("fetch batches", () => {
     if (c.expect.error !== null) {
       const kind = c.expect.error === "invalid_request" ? KeenableInvalidRequestError : KINDS[c.expect.error]!;
       expect(outcome.error).toBeInstanceOf(kind);
+      if (c.expect.param) expect((outcome.error as KeenableInvalidRequestError).param).toBe(c.expect.param);
       return;
     }
     expect(outcome.error).toBeUndefined();

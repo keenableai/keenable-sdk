@@ -1165,6 +1165,13 @@ export class Keenable {
   async fetch(urls: string | string[], options: FetchOptions = {}): Promise<FetchResponse> {
     // A copy: the caller may change their array while the request is out.
     const targets: unknown[] = Array.isArray(urls) ? [...urls] : [urls];
+    const limit = this.keyless ? FETCH_KEYLESS_MAX_URLS : FETCH_MAX_URLS;
+    if (targets.length > limit) {
+      throw new KeenableInvalidRequestError(
+        `fetch() takes at most ${limit} URLs ${this.keyless ? "without" : "with"} an API key, got ${targets.length}`,
+        { param: "urls" },
+      );
+    }
     if (targets.length > 1) targets.forEach((url) => checkFetchString(url));
     const refusals = targets.map((url) => {
       try {
@@ -1177,13 +1184,6 @@ export class Keenable {
     const refused = refusals.filter((error) => error !== undefined);
     if (refused.length > 0 && (targets.length === 1 || refused.length === targets.length)) {
       throw refused[0];
-    }
-    const limit = this.keyless ? FETCH_KEYLESS_MAX_URLS : FETCH_MAX_URLS;
-    if (targets.length > limit) {
-      throw new KeenableInvalidRequestError(
-        `fetch() takes at most ${limit} URLs ${this.keyless ? "without" : "with"} an API key, got ${targets.length}`,
-        { param: "urls" },
-      );
     }
     const sendable = targets.filter((_, i) => refusals[i] === undefined) as string[];
     const callOptions = withSessionId(options);

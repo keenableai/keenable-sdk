@@ -194,7 +194,8 @@ async fn fetch_batch() {
             _ => true,
         };
         let problem = match (got, want["error"].as_str()) {
-            (Err(e), Some("invalid_request")) => (!matches!(e, Error::InvalidRequest(_))
+            (Err(e), Some("invalid_request")) => (!matches!(&e, Error::InvalidRequest(i)
+                    if want["param"].is_null() || i.param() == want["param"].as_str())
                 || !requests.is_empty())
             .then(|| format!("{e:?} requests={}", requests.len())),
             (Err(e), Some(kind)) => (!kind_matches(&e, kind) || sent != case["sent"])

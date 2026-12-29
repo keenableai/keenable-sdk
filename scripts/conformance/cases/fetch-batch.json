@@ -1,5 +1,5 @@
 {
-  "_comment": "fetch() of several URLs, retries off, with a key unless `key` is false (then POST /v1/fetch/public). `urls` is what the caller passes. A URL the refusal rules in fetch-url.json refuse (rules 2 to 7) is never sent in a batch: it comes back in its position with status invalid_url, no id, and an error built from the catalog: private_url_not_allowed (403, permission_error) for rules 5 and 6, invalid_parameter (400, invalid_request_error) for the rest, retryable false. The others are sent in order as one request whose body urls is `sent`; the server answers `server` with HTTP `reply_status`. The caller's count, refused URLs included, is checked against the API's limit before sending (20 with a key, 10 without). With a local refusal: the answer must hold exactly one object per URL sent, else it is the API error; a target_error the API raised for the whole call becomes each sent URL's entry (status no_content for the codes the API maps to it, such as target_blocked, else failed); any other error is raised. The call's status is then recomputed over every entry: a page fails when its error is an object, or when its status is a string other than ok; ok when none fails, failed when all do, else partial. A string that is empty, has a control character or a leading or trailing space (rule 1), or is not a string, raises the invalid-request error for the whole call and sends nothing, as does a batch where every URL is refused. `sent` null means no request. expect.results lists each entry's url, status, id and error; error null means none, else the keys listed (HTTP status, code, type, retryable) must match, and {} only requires one. A case names an SDK in `skip` when its types cannot express the input.",
+  "_comment": "fetch() of several URLs, retries off, with a key unless `key` is false (then POST /v1/fetch/public). `urls` is what the caller passes. A URL the refusal rules in fetch-url.json refuse (rules 2 to 7) is never sent in a batch: it comes back in its position with status invalid_url, no id, and an error built from the catalog: private_url_not_allowed (403, permission_error) for rules 5 and 6, invalid_parameter (400, invalid_request_error) for the rest, retryable false. The others are sent in order as one request whose body urls is `sent`; the server answers `server` with HTTP `reply_status`. The caller's count, refused URLs included, is checked against the API's limit first, before any URL (20 with a key, 10 without). expect.param, when given, is the invalid-request error's param. With a local refusal: the answer must hold exactly one object per URL sent, else it is the API error; a target_error the API raised for the whole call becomes each sent URL's entry (status no_content for the codes the API maps to it, such as target_blocked, else failed); any other error is raised. The call's status is then recomputed over every entry: a page fails when its error is an object, or when its status is a string other than ok; ok when none fails, failed when all do, else partial. A string that is empty, has a control character or a leading or trailing space (rule 1), or is not a string, raises the invalid-request error for the whole call and sends nothing, as does a batch where every URL is refused. `sent` null means no request. expect.results lists each entry's url, status, id and error; error null means none, else the keys listed (HTTP status, code, type, retryable) must match, and {} only requires one. A case names an SDK in `skip` when its types cannot express the input.",
   "cases": [
     {
       "name": "every URL allowed is sent as is",
@@ -709,7 +709,8 @@
       "expect": {
         "error": "invalid_request",
         "status": null,
-        "results": null
+        "results": null,
+        "param": "urls"
       }
     },
     {
@@ -733,6 +734,77 @@
       "key": false,
       "expect": {
         "error": "invalid_request",
+        "status": null,
+        "results": null,
+        "param": "urls"
+      }
+    },
+    {
+      "name": "21 private URLs with a key are refused for their number",
+      "urls": [
+        "http://localhost/",
+        "http://localhost/",
+        "http://localhost/",
+        "http://localhost/",
+        "http://localhost/",
+        "http://localhost/",
+        "http://localhost/",
+        "http://localhost/",
+        "http://localhost/",
+        "http://localhost/",
+        "http://localhost/",
+        "http://localhost/",
+        "http://localhost/",
+        "http://localhost/",
+        "http://localhost/",
+        "http://localhost/",
+        "http://localhost/",
+        "http://localhost/",
+        "http://localhost/",
+        "http://localhost/",
+        "http://localhost/"
+      ],
+      "sent": null,
+      "reply_status": 200,
+      "server": null,
+      "expect": {
+        "error": "invalid_request",
+        "param": "urls",
+        "status": null,
+        "results": null
+      }
+    },
+    {
+      "name": "21 URLs with an empty one are refused for their number",
+      "urls": [
+        "https://s0.example.com/",
+        "https://s1.example.com/",
+        "https://s2.example.com/",
+        "https://s3.example.com/",
+        "https://s4.example.com/",
+        "https://s5.example.com/",
+        "https://s6.example.com/",
+        "https://s7.example.com/",
+        "https://s8.example.com/",
+        "https://s9.example.com/",
+        "https://s10.example.com/",
+        "https://s11.example.com/",
+        "https://s12.example.com/",
+        "https://s13.example.com/",
+        "https://s14.example.com/",
+        "https://s15.example.com/",
+        "https://s16.example.com/",
+        "https://s17.example.com/",
+        "https://s18.example.com/",
+        "https://s19.example.com/",
+        ""
+      ],
+      "sent": null,
+      "reply_status": 200,
+      "server": null,
+      "expect": {
+        "error": "invalid_request",
+        "param": "urls",
         "status": null,
         "results": null
       }
@@ -1227,7 +1299,8 @@
       "expect": {
         "error": "invalid_request",
         "status": null,
-        "results": null
+        "results": null,
+        "param": "urls"
       }
     },
     {
@@ -1252,7 +1325,8 @@
       "expect": {
         "error": "invalid_request",
         "status": null,
-        "results": null
+        "results": null,
+        "param": "urls"
       }
     },
     {

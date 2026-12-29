@@ -492,7 +492,7 @@ impl Client {
     /// `invalid_url`, no id, the API's `private_url_not_allowed` or
     /// `invalid_parameter` error) and the rest are read, with the call's
     /// `status` recomputed over every entry, and a target error the API
-    /// returns for every URL sent becomes their entries. The call fails
+    /// returns for every URL sent then becomes their entries. The call fails
     /// locally, sending nothing, when the batch is over the API's limit (20
     /// URLs, 10 without a key), when every URL is refused or when a URL is
     /// empty, has a control character or has a leading or trailing space.
@@ -528,6 +528,9 @@ impl Client {
         I::Item: AsRef<str>,
     {
         let urls: Vec<String> = urls.into_iter().map(|u| u.as_ref().to_string()).collect();
+        if let Some(e) = self.fetch_count_error(urls.len()) {
+            return Err(e);
+        }
         let mut refusals: Vec<Option<FetchRefusal>> = urls
             .iter()
             .map(|url| fetch_target_refusal(url).err())
@@ -542,9 +545,6 @@ impl Client {
             return Err(first.error);
         }
         let any_refused = refusals.iter().any(Option::is_some);
-        if let Some(e) = self.fetch_count_error(urls.len()) {
-            return Err(e);
-        }
         let sent: Vec<String> = urls
             .iter()
             .zip(&refusals)

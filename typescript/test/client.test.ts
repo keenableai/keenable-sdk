@@ -137,9 +137,7 @@ describe("search", () => {
 
   it("keeps both signatures typed", () => {
     expectTypeOf<Parameters<Keenable["search"]>>().toEqualTypeOf<[query: string, options?: SearchOptions]>();
-    // @ts-expect-error the object form needs a query
-    const missing: SearchRequest = { site: "arxiv.org" };
-    expect(missing).toBeDefined();
+    expectTypeOf<{ site: string }>().not.toExtend<SearchRequest>();
   });
 
   it("parses results and keeps snippet as the text field", async () => {
