@@ -507,16 +507,46 @@ impl Client {
     /// The error for a fetch of `count` URLs, more than the API takes in one
     /// call (20 with a key, 10 without).
     pub(crate) fn fetch_count_error(&self, count: usize) -> Option<Error> {
-        let (limit, key) = if self.is_keyless() {
-            (FETCH_KEYLESS_MAX_URLS, "without")
+        (count > self.fetch_limit()).then(|| self.too_many_urls(&count.to_string()))
+    }
+
+    fn fetch_limit(&self) -> usize {
+        if self.is_keyless() {
+            FETCH_KEYLESS_MAX_URLS
         } else {
-            (FETCH_MAX_URLS, "with")
-        };
-        (count > limit).then(|| {
-            Error::invalid(format!(
-                "fetch() takes at most {limit} URLs per call {key} an API key, got {count}. Split the batch."
-            ))
-            .with_param("urls")
+            FETCH_MAX_URLS
+        }
+    }
+
+    fn too_many_urls(&self, got: &str) -> Error {
+        let limit = self.fetch_limit();
+        let key = if self.is_keyless() { "without" } else { "with" };
+        Error::invalid(format!(
+            "fetch() takes at most {limit} URLs per call {key} an API key, got {got}. Split the batch."
+        ))
+        .with_param("urls")
+    }
+
+    /// The URLs as a list, reading at most one past the limit, so an endless
+    /// iterator is refused rather than read forever.
+    fn fetch_urls<I>(&self, urls: I) -> Result<Vec<String>>
+    where
+        I: IntoIterator,
+        I::Item: AsRef<str>,
+    {
+        let limit = self.fetch_limit();
+        let urls = urls.into_iter();
+        let hint = urls.size_hint();
+        let taken: Vec<String> = urls
+            .take(limit + 1)
+            .map(|u| u.as_ref().to_string())
+            .collect();
+        if taken.len() <= limit {
+            return Ok(taken);
+        }
+        Err(match hint {
+            (low, Some(high)) if low == high && low > limit => self.too_many_urls(&low.to_string()),
+            _ => self.too_many_urls(&format!("more than {limit}")),
         })
     }
 
@@ -527,10 +557,7 @@ impl Client {
         I: IntoIterator,
         I::Item: AsRef<str>,
     {
-        let urls: Vec<String> = urls.into_iter().map(|u| u.as_ref().to_string()).collect();
-        if let Some(e) = self.fetch_count_error(urls.len()) {
-            return Err(e);
-        }
+        let urls = self.fetch_urls(urls)?;
         let mut refusals: Vec<Option<FetchRefusal>> = urls
             .iter()
             .map(|url| fetch_target_refusal(url).err())

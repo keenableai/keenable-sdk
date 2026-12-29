@@ -364,6 +364,20 @@ describe("toContext", () => {
 });
 
 describe("fetch", () => {
+  it("refuses an oversized array by its length, without copying it", async () => {
+    const { client, seen } = mockClient(() => json(FETCH_BODY));
+    const urls = new Array<string>(100_000_000);
+    urls[Symbol.iterator] = () => {
+      throw new Error("the array was read");
+    };
+    await expect(client.fetch(urls)).rejects.toMatchObject({
+      name: "KeenableInvalidRequestError",
+      message: expect.stringContaining("got 100000000"),
+      param: "urls",
+    });
+    expect(seen).toHaveLength(0);
+  });
+
   it("posts the URLs and only the options set", async () => {
     const { client, seen } = mockClient(() => json(FETCH_BODY));
     await client.fetch(["https://example.com"], {

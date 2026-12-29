@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 from collections.abc import Iterator
+from itertools import repeat
 from typing import Any
 
 import httpx
@@ -405,6 +406,22 @@ def test_fetch_posts_the_urls_and_only_the_options_set() -> None:
         "retrieval": {"max_age_hours": 0},
     }
     assert json.loads(seen[1].content) == {"urls": ["https://example.com"]}
+
+
+@pytest.mark.parametrize(
+    ("urls", "got"),
+    [
+        (repeat("https://example.com/"), "got more than 20"),
+        (["https://example.com/"] * 137, "got 137"),
+        (dict.fromkeys(f"https://e{i}.com/" for i in range(30)).keys(), "got 30"),
+    ],
+)
+async def test_fetch_stops_reading_urls_past_the_limit(urls: Any, got: str) -> None:
+    with pytest.raises(KeenableInvalidRequestError, match=got) as raised:
+        Keenable(api_key="k").fetch(urls)
+    assert raised.value.param == "urls"
+    with pytest.raises(KeenableInvalidRequestError, match=got):
+        await AsyncKeenable(api_key="k").fetch(urls)
 
 
 def test_fetch_parses_a_page_and_a_failed_url() -> None:

@@ -931,6 +931,22 @@ async fn fetch_reads_statuses_and_warnings() {
 }
 
 #[tokio::test]
+async fn fetch_stops_reading_urls_past_the_limit() {
+    let server = start(Script::Replies(vec![Reply::new(200, "{}")])).await;
+    let client = keyed(&server);
+    let endless = client.fetch(std::iter::repeat("https://e.com/")).await;
+    let listed = client.fetch(vec!["https://e.com/"; 137]).await;
+    for (got, want) in [(endless, "got more than 20."), (listed, "got 137.")] {
+        let Err(Error::InvalidRequest(e)) = got else {
+            panic!("want the invalid-request error");
+        };
+        assert_eq!(e.param(), Some("urls"));
+        assert!(e.to_string().contains(want), "{e}");
+    }
+    assert_eq!(server.count(), 0);
+}
+
+#[tokio::test]
 async fn a_batch_does_not_send_refused_urls_and_merges_them_back() {
     let server = start(Script::Replies(vec![Reply::new(
         200,

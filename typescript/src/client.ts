@@ -1163,15 +1163,16 @@ export class Keenable {
    * refused.
    */
   async fetch(urls: string | string[], options: FetchOptions = {}): Promise<FetchResponse> {
-    // A copy: the caller may change their array while the request is out.
-    const targets: unknown[] = Array.isArray(urls) ? [...urls] : [urls];
     const limit = this.keyless ? FETCH_KEYLESS_MAX_URLS : FETCH_MAX_URLS;
-    if (targets.length > limit) {
+    // Before the copy, so an oversized array is never copied.
+    if (Array.isArray(urls) && urls.length > limit) {
       throw new KeenableInvalidRequestError(
-        `fetch() takes at most ${limit} URLs ${this.keyless ? "without" : "with"} an API key, got ${targets.length}`,
+        `fetch() takes at most ${limit} URLs ${this.keyless ? "without" : "with"} an API key, got ${urls.length}`,
         { param: "urls" },
       );
     }
+    // A copy: the caller may change their array while the request is out.
+    const targets: unknown[] = Array.isArray(urls) ? [...urls] : [urls];
     if (targets.length > 1) targets.forEach((url) => checkFetchString(url));
     const refusals = targets.map((url) => {
       try {
