@@ -345,7 +345,7 @@ pub struct RateLimitInfo {
 /// HTTP 429: the rate limit was exceeded.
 ///
 /// Keyless calls share a lower hourly cap. Set `KEENABLE_API_KEY` to lift it.
-/// A key is never required to make a request.
+/// Search and fetch never require one.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub struct RateLimitError {
