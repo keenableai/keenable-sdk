@@ -184,6 +184,8 @@ jobs:
           # tarball its tagged build produced. Take the digest from an asset
           # whose shasum matches the `npm pack` output in that build's log.
           case "$VERSION" in
+            # 0.1.5 has the baseUrl security bug fixed in 0.2.0: deprecate it on npm once published.
+            0.1.5) sha256=7b93c17b9deb41294d6b8b29aec01af96d118c9a14079067ef65a90d29b37618 ;; # run 43455552220
             0.2.0) sha256=481ccf39aae1ee61b05836519187e5e81fae920c6c294524f7a836d3466136d4 ;; # run 44293495929
             *)
               echo "::error::$VERSION is not listed for backfill; add its digest here first"

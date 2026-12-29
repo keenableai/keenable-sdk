@@ -19,7 +19,7 @@ It runs the **Cut SDK release** workflow (bumps that SDK's version files below a
 
 **Backfilling npm.** Re-running a failed npm job only works until a newer version ships. After that:
 
-1. Add the version and its tarball's SHA-256 to the `backfill` job in `publish-typescript.yml`. Check the changelog first: don't backfill a version with a known security bug.
+1. Add the version and its tarball's SHA-256 to the `backfill` job in `publish-typescript.yml`. First match the tarball's shasum against the `npm pack` output in the log of that tag's build run, and cite the run next to the digest. Check the changelog too: a version with a known security bug has to be deprecated right after it is published (`npm deprecate keenable@X.Y.Z "<reason>"`, by a package owner).
 2. The `npm` environment only takes deployments from `ts-v*` tags. Allow the `main` branch too (Settings -> Environments -> `npm`), keep the required reviewers, and remove the rule afterwards.
 3. Run `gh workflow run publish-typescript.yml --ref main -f backfill_version=X.Y.Z` and approve it.
 
