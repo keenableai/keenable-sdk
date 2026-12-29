@@ -184,7 +184,8 @@ export class KeenableAuthError extends KeenableAPIError {}
  * The rate limit was exceeded (HTTP 429).
  *
  * Keyless requests share a lower hourly cap. Setting `KEENABLE_API_KEY` lifts
- * it; search and fetch never require one. Wait `retryAfterSeconds`
+ * it. Without a key, requests to some sites fail with the code
+ * `public_domain_requires_api_key`, and only a key helps. Otherwise wait `retryAfterSeconds`
  * before retrying; `limit` says which limit was hit.
  */
 export class KeenableRateLimitError extends KeenableAPIError {}

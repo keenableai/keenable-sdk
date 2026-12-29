@@ -4,7 +4,8 @@ Official Python SDK for [Keenable](https://keenable.ai), a web search API built
 for AI agents: ranked results that come back with the page text already
 extracted, plus a fetch endpoint that returns any URL as clean markdown.
 
-**Keyless by default.** Search and fetch work with no account and no key. Set
+**Keyless by default.** Search and fetch work with no account and no key,
+except on a few sites that need one. Set
 `KEENABLE_API_KEY` to get your organization its own rate limit with no hourly
 cap, to fetch up to 20 URLs per call instead of 10, and to use Monitors, which
 need a key. [Create a key](https://app.keenable.ai/console/api-keys).
@@ -31,11 +32,11 @@ keenable = Keenable()
 print(keenable.search("your query", max_results=5).to_context())
 
 for page in keenable.fetch(["https://example.com"]).results:
-    print(page.error.code if page.error else page.content)
+    print(page.content or page.error or page.status)
 ```
 
 - Results are ranked and carry the page text. Cite the `[n] Title (url)` sources you use.
-- Without a key, limits apply per IP address. For production, set `KEENABLE_API_KEY` in the environment. Never ask for a key in chat: send the user to https://docs.keenable.ai/api-keys
+- Without a key, limits apply per IP address, and a few sites fail with `public_domain_requires_api_key`. For production, set `KEENABLE_API_KEY` in the environment. Never ask for a key in chat: send the user to https://docs.keenable.ai/api-keys
 - Docs: https://docs.keenable.ai/sdks/python.md. Every page: https://docs.keenable.ai/llms.txt
 ````
 
