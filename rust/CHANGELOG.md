@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Docs:** the README and crate docs say what an API key does: it gives your organization its own rate limit with no hourly cap, lets one fetch read 20 URLs instead of 10, and is required for Monitors. They said it only lifts the hourly rate limit. The README also starts with a block for AI agents to copy into `AGENTS.md` or `CLAUDE.md`.
+
 ## 0.8.0
 
 - **Fixed:** `to_context()` (search results and fetched pages) also drops reference-style images (`![alt][ref]`, `![alt][]`), `<source srcset>` tags (as in `<picture>`) and `<image>` tags with a URL (as in SVG). Before, only inline images and `<img>` tags were dropped; a `<source src>` in `<audio>` or `<video>` still stays. Any `![` left outside code loses its `!`, so a shortcut image (`![alt]`) becomes `[alt]`; reference definitions (`[ref]: url`) stay, since reference links use them. Fenced code blocks and inline code are unchanged.

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Docs:** the README and package doc say what an API key does: it gives your organization its own rate limit with no hourly cap, lets one fetch read 20 URLs instead of 10, and is required for Monitors. They said it only lifts the hourly rate limit. The README also starts with a block for AI agents to copy into `AGENTS.md` or `CLAUDE.md`.
+
 ## 0.8.0
 
 - **Removed (breaking):** `Description` on `SearchResult`. It was deprecated and always nil; read `Snippet`. Code that reads or sets it no longer compiles. `Page.Description` stays.

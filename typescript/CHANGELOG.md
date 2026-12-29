@@ -5,6 +5,8 @@ All notable changes to the `keenable` npm package. Versions follow
 
 ## Unreleased
 
+- **Docs:** the README and package doc comment say what an API key does: it gives your organization its own rate limit with no hourly cap, lets one fetch read 20 URLs instead of 10, and is required for Monitors. They said it only lifts the hourly rate limit. The README also starts with a block for AI agents to copy into `AGENTS.md` or `CLAUDE.md`.
+
 ## 0.8.0
 
 - **Removed (breaking):** `description` on `SearchResult`. It was deprecated and always undefined; read `snippet`. Code that reads it no longer type-checks. `Page.description` stays.

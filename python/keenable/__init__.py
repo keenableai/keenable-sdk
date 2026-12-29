@@ -1,7 +1,7 @@
 """Keenable: web search and page fetch for AI agents.
 
-Keyless by default. ``Keenable()`` works with no account; an API key only lifts
-the hourly rate limit.
+Keyless by default. ``Keenable()`` searches and fetches with no account. An API
+key gives your organization its own rate limit, and Monitors need one.
 
     from keenable import Keenable
 
