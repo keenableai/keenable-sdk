@@ -1579,13 +1579,17 @@ function wireFields(source: object, keys: readonly string[]): Record<string, unk
  * carries an x402 payment offer, none of which this SDK exposes; so the
  * message is the SDK's own, the same in the Python and Go SDKs.
  */
-export function paymentMessage(code: string | undefined, body: Record<string, unknown> | undefined): string {
+export function paymentMessage(
+  code: string | undefined,
+  body: Record<string, unknown> | undefined,
+  renewsAt?: string,
+): string {
   const payment =
     code?.startsWith("payment_") === true ||
     (body !== undefined && ("accepts" in body || "x402Version" in body));
   return payment
     ? "Keenable: payment required (402). This SDK does not pay per request: set KEENABLE_API_KEY to call the API with a key instead."
-    : "Keenable: insufficient credits (402). The organization is out of credits; retrying fails the same way until a human with console access adds more.";
+    : `Keenable: insufficient credits (402). The organization is out of credits; retrying fails the same way until ${renewsAt ? `the free allowance renews at ${renewsAt} or ` : ""}a human with console access adds more.`;
 }
 
 function toApiError(status: number, text: string, headers?: Headers): KeenableAPIError {
@@ -1611,7 +1615,7 @@ function toApiError(status: number, text: string, headers?: Headers): KeenableAP
   const auth = (status === 401 || status === 403) && details.type !== "target_error";
   let message: string;
   if (status === 402) {
-    message = paymentMessage(details.code, record);
+    message = paymentMessage(details.code, record, details.renewsAt);
   } else {
     const label =
       (status === 401 || status === 403) && !auth
@@ -1726,6 +1730,13 @@ export function retryAfterHeader(
   return Math.min(Math.max(0, Math.ceil((when - now) / 1000)), MAX_RETRY_AFTER);
 }
 
+const ISO_TIME = /^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?(Z|[+-][0-9]{2}:[0-9]{2})$/;
+
+/** The string when it is an ISO 8601 time with a zone, safe to put in a message. */
+function isoTime(value: unknown): string | undefined {
+  return typeof value === "string" && ISO_TIME.test(value) ? value : undefined;
+}
+
 function rateLimitInfo(value: unknown): RateLimitInfo | undefined {
   if (!isRecord(value)) return undefined;
   const max = value.max;
@@ -1817,6 +1828,7 @@ export function errorDetails(
     requestId: nonEmpty(b.request_id) ?? nonEmpty(headers?.get("X-Request-Id")?.trim()),
     param: nonEmpty(b.param) ?? (invalidFilter ? nonEmpty(b.field) : undefined),
     limit: rateLimitInfo(b.limit),
+    renewsAt: status === 402 ? isoTime(b.renews_at) : undefined,
     value: status === 400 ? nonEmpty(b.value) : undefined,
     reason: status === 400 ? nonEmpty(b.reason) : undefined,
     docsUrl: nonEmpty(b.docs_url),

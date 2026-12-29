@@ -490,7 +490,7 @@ func pageError(e *FetchError, requestID string) *APIError {
 		api.Type = deriveType(e.Status, e.Code)
 	}
 	if e.Status == 402 {
-		api.msg = paymentMessage(nil, e.Code)
+		api.msg = paymentMessage(nil, e.Code, "")
 	}
 	return api
 }
@@ -551,6 +551,7 @@ type toolError struct {
 	Status            int      `json:"status,omitempty"`
 	Retryable         *bool    `json:"retryable,omitempty"`
 	RetryAfterSeconds *float64 `json:"retry_after_seconds,omitempty"`
+	RenewsAt          string   `json:"renews_at,omitempty"`
 	Fix               string   `json:"fix,omitempty"`
 	RequestID         string   `json:"request_id,omitempty"`
 }
@@ -566,7 +567,8 @@ type toolError struct {
 // cap on waiting is about blocking the caller, not about whether a retry
 // helps. It is false for a payment_* code or a target error other than
 // target_timeout, whatever the API sent, as the client never retries those. A 402's "message" is the SDK's own, and it has no
-// "fix": the API's text links to billing or checkout pages.
+// "fix": the API's text links to billing or checkout pages. Its "renews_at",
+// when the API sent it, is when the free allowance renews.
 //
 // "error" is an API error's APICode, else its Type; "invalid_request" for an
 // [InvalidRequestError]; "timeout" or "connection" for a [ConnectionError];
@@ -595,6 +597,7 @@ func ToolErrorResult(err error) string {
 			// which the SDK does not pass on: use its own message.
 			r.Message = cmp.Or(api.msg, api.Error())
 			r.Fix = ""
+			r.RenewsAt = api.RenewsAt
 		}
 		if api.retryAfterSet || api.RetryAfter > 0 {
 			seconds := api.RetryAfter.Seconds()

@@ -484,7 +484,7 @@ fn urls_param(e: Error) -> Error {
 fn page_error(e: FetchError, request_id: Option<String>) -> Error {
     let payment = e.status == 402;
     let msg = if payment {
-        crate::client::payment_message(&Map::new(), e.code.as_deref())
+        crate::client::payment_message(&Map::new(), e.code.as_deref(), None)
     } else {
         e.message.clone().unwrap_or_else(|| e.error.clone())
     };
@@ -856,6 +856,8 @@ struct ToolError<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     retry_after_seconds: Option<Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    renews_at: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     fix: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     request_id: Option<&'a str>,
@@ -876,7 +878,8 @@ struct ToolError<'a> {
 /// other than `target_timeout`; a failed page with no `type` gets one from
 /// its status and code, as an HTTP error does. A 402, from the API or a
 /// failed page, carries the SDK's own message and no `fix`, since the API's
-/// text links to billing or checkout pages.
+/// text links to billing or checkout pages; `renews_at` says when the free
+/// allowance renews, if the API sent it.
 ///
 /// ```no_run
 /// # async fn run(client: keenable::Client, name: &str, arguments: &str) {
@@ -924,6 +927,7 @@ pub fn tool_error_result(error: &Error) -> String {
             status: (status != 0).then_some(status),
             retryable: Some(is_retryable(error) && !never_retried(api)),
             retry_after_seconds,
+            renews_at: api.renews_at.as_deref(),
             fix: api.fix.as_deref().filter(|f| !payment && !f.is_empty()),
             request_id: api.request_id.as_deref().filter(|r| !r.is_empty()),
         }
@@ -948,6 +952,7 @@ pub fn tool_error_result(error: &Error) -> String {
             status: None,
             retryable,
             retry_after_seconds: None,
+            renews_at: None,
             fix: None,
             request_id: None,
         }

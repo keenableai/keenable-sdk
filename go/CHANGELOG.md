@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Added:** `RenewsAt` on `APIError`: on an insufficient-credits 402, the ISO 8601 time when the organization's free allowance renews, as the API's `renews_at` (such as `2027-01-15T00:00:00.000Z`), so an agent can wait instead of giving up. The error's message then says "until the free allowance renews at <time> or a human with console access adds more", and `ToolErrorResult` adds `renews_at`. It is empty on any other status, when the API sends none (no free allowance) and when the value is not a time with a zone. A 402 is still not retried.
+
 ## 0.8.0
 
 - **Removed (breaking):** `Description` on `SearchResult`. It was deprecated and always nil; read `Snippet`. Code that reads or sets it no longer compiles. `Page.Description` stays.

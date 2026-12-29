@@ -1478,7 +1478,10 @@ func toAPIError(status int, raw []byte, header http.Header, keyless bool) error 
 	if status == 402 {
 		// The API's text for a 402 points at billing pages and payment
 		// offers, which the SDKs do not pass on; the next step is the SDK's.
-		api.msg = paymentMessage(obj, api.APICode)
+		if s := stringField(obj, "renews_at"); isoTime.MatchString(s) {
+			api.RenewsAt = s
+		}
+		api.msg = paymentMessage(obj, api.APICode, api.RenewsAt)
 		return classifyStatus(api, auth, header)
 	}
 	msg := label
@@ -1517,16 +1520,23 @@ func toAPIError(status int, raw []byte, header http.Header, keyless bool) error 
 	return classifyStatus(api, auth, header)
 }
 
+// isoTime is an ISO 8601 time with a zone, safe to put in a message.
+var isoTime = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?(Z|[+-][0-9]{2}:[0-9]{2})$`)
+
 // paymentMessage is a 402's message, the same in every SDK. A pay-per-request
 // (x402) response is one this SDK cannot pay, so it says to use a key; its
 // offer (accepts, payTo, networks) is not passed on.
-func paymentMessage(body map[string]any, code string) string {
+func paymentMessage(body map[string]any, code, renewsAt string) string {
 	_, accepts := body["accepts"]
 	_, x402 := body["x402Version"]
 	if strings.HasPrefix(code, "payment_") || accepts || x402 {
 		return "Keenable: payment required (402). This SDK does not pay per request: set KEENABLE_API_KEY to call the API with a key instead."
 	}
-	return "Keenable: insufficient credits (402). The organization is out of credits; retrying fails the same way until a human with console access adds more."
+	renewal := ""
+	if renewsAt != "" {
+		renewal = "the free allowance renews at " + renewsAt + " or "
+	}
+	return "Keenable: insufficient credits (402). The organization is out of credits; retrying fails the same way until " + renewal + "a human with console access adds more."
 }
 
 // sentence appends more as a new sentence, without doubling a final period.

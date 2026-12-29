@@ -2,9 +2,10 @@
 
 use std::borrow::Cow;
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
+use regex::Regex;
 use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
 use serde_json::{Map, Value};
 
@@ -1162,17 +1163,32 @@ fn sentence(msg: &str, more: &str) -> String {
     }
 }
 
+/// An ISO 8601 time with a zone, safe to put in a message.
+static ISO_TIME: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?(Z|[+-][0-9]{2}:[0-9]{2})$",
+    )
+    .expect("a valid pattern")
+});
+
 /// A 402's message, the same in every SDK. A pay-per-request (x402) response
 /// is one this SDK cannot pay, so it says to use a key; its offer (accepts,
 /// payTo, networks) is not passed on.
-pub(crate) fn payment_message(body: &Map<String, Value>, code: Option<&str>) -> String {
+pub(crate) fn payment_message(
+    body: &Map<String, Value>,
+    code: Option<&str>,
+    renews_at: Option<&str>,
+) -> String {
     if code.is_some_and(|c| c.starts_with("payment_"))
         || body.contains_key("accepts")
         || body.contains_key("x402Version")
     {
         "Keenable: payment required (402). This SDK does not pay per request: set KEENABLE_API_KEY to call the API with a key instead.".into()
     } else {
-        "Keenable: insufficient credits (402). The organization is out of credits; retrying fails the same way until a human with console access adds more.".into()
+        let renewal = renews_at.map_or_else(String::new, |at| {
+            format!("the free allowance renews at {at} or ")
+        });
+        format!("Keenable: insufficient credits (402). The organization is out of credits; retrying fails the same way until {renewal}a human with console access adds more.")
     }
 }
 
@@ -1243,7 +1259,8 @@ fn build_api_error(
     if status == 402 {
         // The API's text for a 402 points at billing pages and payment
         // offers, which the SDKs do not pass on; the next step is the SDK's.
-        api.msg = payment_message(obj, api.code.as_deref());
+        api.renews_at = field("renews_at").filter(|s| ISO_TIME.is_match(s));
+        api.msg = payment_message(obj, api.code.as_deref(), api.renews_at.as_deref());
         return Error::InsufficientCredits(Box::new(api));
     }
     let label = match status {

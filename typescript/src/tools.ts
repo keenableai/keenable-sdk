@@ -567,7 +567,8 @@ function withoutTail(error: KeenableAPIError): string {
  * `target_timeout`; a failed page's error gets its `type` from its status and
  * code, as an HTTP error does. A 402, from the API or on a failed page, keeps
  * the SDK's own message and no `fix`, as the API's text links to billing or
- * checkout pages.
+ * checkout pages; `renews_at` says when the free allowance renews, if the API
+ * sent it.
  *
  * ```ts
  * try {
@@ -591,6 +592,7 @@ export function toolErrorResult(error: unknown): string {
     if (!(PAGE_ERRORS.has(error) && error.statusCode === 0)) result.status = error.statusCode;
     result.retryable = isRetryable(error) && !neverRetried(error);
     if (error.retryAfterSeconds !== undefined) result.retry_after_seconds = error.retryAfterSeconds;
+    if (payment && error.renewsAt) result.renews_at = error.renewsAt;
     if (error.fix && !payment) result.fix = error.fix;
     if (error.requestId) result.request_id = error.requestId;
   } else if (error instanceof KeenableInvalidRequestError) {

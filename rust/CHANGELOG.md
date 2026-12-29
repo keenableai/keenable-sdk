@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Added:** `ApiError::renews_at`: on an insufficient-credits 402, the ISO 8601 time when the organization's free allowance renews, as the API's `renews_at` (such as `2027-01-15T00:00:00.000Z`), so an agent can wait instead of giving up. The error's message then says "until the free allowance renews at <time> or a human with console access adds more", and `tool_error_result` adds `renews_at`. It is `None` on any other status, when the API sends none (no free allowance) and when the value is not a time with a zone. A 402 is still not retried.
+
 ## 0.8.0
 
 - **Fixed:** `to_context()` (search results and fetched pages) also drops reference-style images (`![alt][ref]`, `![alt][]`), `<source srcset>` tags (as in `<picture>`) and `<image>` tags with a URL (as in SVG). Before, only inline images and `<img>` tags were dropped; a `<source src>` in `<audio>` or `<video>` still stays. Any `![` left outside code loses its `!`, so a shortcut image (`![alt]`) becomes `[alt]`; reference definitions (`[ref]: url`) stay, since reference links use them. Fenced code blocks and inline code are unchanged.

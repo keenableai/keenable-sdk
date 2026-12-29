@@ -167,8 +167,12 @@ type APIError struct {
 	// the body's docs_url when that is such a link, else built from APICode;
 	// empty when there is no code. It is not in Error().
 	DocsURL string
-	msg     string
-	code    string
+	// RenewsAt is, on a 402, the ISO 8601 time when the organization's free
+	// allowance renews. Until then a retry returns the same 402, unless
+	// someone adds credits. Empty when the API did not send it.
+	RenewsAt string
+	msg      string
+	code     string
 	// retryAfterSet tells a sent zero wait apart from none.
 	retryAfterSet bool
 }
@@ -254,9 +258,10 @@ func (e *RateLimitError) Unwrap() error {
 
 // InsufficientCreditsError is a 402: the organization has no credits left, or
 // the API asked for a per-request (x402) payment, which this SDK cannot make.
-// Retrying returns the same error until a human with console access adds
-// credits; with x402, call the API with a key instead. SDKCode() stays CodeAPI,
-// as it was before this type existed.
+// Retrying returns the same error until the free allowance renews, at RenewsAt
+// when the API sends it, or a human with console access adds credits; with
+// x402, call the API with a key instead. SDKCode() stays CodeAPI, as it was
+// before this type existed.
 type InsufficientCreditsError struct {
 	*APIError
 }
