@@ -300,6 +300,7 @@ function errorFields(error: KeenableAPIError): Record<string, Json> {
     value: error.value ?? null,
     reason: error.reason ?? null,
     limit,
+    renews_at: error.renewsAt ?? null,
     docs_url: error.docsUrl ?? null,
   };
 }

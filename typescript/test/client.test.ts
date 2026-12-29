@@ -829,6 +829,17 @@ describe("runToolCall", () => {
     expect(JSON.parse(toolErrorResult("plain"))).toEqual({ error: "tool_error", message: "plain" });
   });
 
+  it.each([
+    [402, "2027-01-15T00:00:00Z", true],
+    [402, "https://pay.example.com", false],
+    [402, "2027-02-29T00:00:00Z", false],
+    [429, "2027-01-15T00:00:00Z", false],
+  ])("checks renewsAt of an error a caller built: %i %s", (status, renewsAt, kept) => {
+    const text = toolErrorResult(new KeenableAPIError("m", status, undefined, { renewsAt }));
+    expect((JSON.parse(text) as Record<string, unknown>).renews_at).toBe(kept ? renewsAt : undefined);
+    expect(text.includes(renewsAt)).toBe(kept);
+  });
+
   it("names urls for a target the fetch tool refuses", async () => {
     const { client, seen } = mockClient(routed);
     const direct = await client.fetch(["ftp://example.com"]).catch((e: unknown) => e);

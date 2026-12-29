@@ -59,6 +59,7 @@ pub enum Error {
     RateLimit(Box<RateLimitError>),
     /// HTTP 402: the organization has no credits left, or the API asked for a
     /// per-request (x402) payment, which this SDK cannot make.
+    /// [`ApiError::renews_at`] says when the free allowance renews.
     InsufficientCredits(Box<ApiError>),
     /// Any other non-2xx response, or a 2xx body that is not a JSON object.
     Api(Box<ApiError>),
@@ -267,6 +268,10 @@ pub struct ApiError {
     /// the body's `docs_url` when that is such a link, else built from
     /// [`ApiError::code`]; `None` when there is no code. It is not in the text.
     pub docs_url: Option<String>,
+    /// On a 402, the ISO 8601 time when the organization's free allowance
+    /// renews, when the API sends it. Until then a retry returns the same
+    /// 402, unless someone adds credits.
+    pub renews_at: Option<String>,
     pub(crate) msg: String,
 }
 
@@ -307,6 +312,7 @@ impl ApiError {
             reason: None,
             limit: None,
             docs_url: None,
+            renews_at: None,
             msg,
         }
     }

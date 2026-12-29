@@ -362,6 +362,7 @@ pub(super) fn exposed_text(err: &Error) -> Vec<String> {
             &api.value,
             &api.reason,
             &api.docs_url,
+            &api.renews_at,
         ]
         .into_iter()
         .flatten()
@@ -409,6 +410,7 @@ async fn errors() {
                 ("value", &api.value),
                 ("reason", &api.reason),
                 ("docs_url", &api.docs_url),
+                ("renews_at", &api.renews_at),
             ] {
                 if *got != opt_str(&want[field]) {
                     problems.push(format!("{field} = {got:?}, want {}", want[field]));
