@@ -930,12 +930,14 @@ async fn fetch_body() {
         let got = keyed(&server)
             .fetch_with(&["https://example.com"], &opts)
             .await;
-        let sent = only_body(&server);
-        // The option is an f64, so it is sent as 24.0: the same JSON number,
-        // but not an equal `Value` to the case's 24.
+        let mut sent = only_body(&server);
+        // JSON numbers compare by value: 24.0 and 24 are the same number, but
+        // not equal as `Value`s.
         let mut want = case["sent"].clone();
-        if let Some(hours) = want["retrieval"]["max_age_hours"].as_f64() {
-            want["retrieval"]["max_age_hours"] = hours.into();
+        for body in [&mut want, &mut sent] {
+            if let Some(hours) = body["retrieval"]["max_age_hours"].as_f64() {
+                body["retrieval"]["max_age_hours"] = hours.into();
+            }
         }
         if got.is_err() || sent != want {
             failures.push(format!("{}: {:?} sent {sent}", name(case), got.err()));

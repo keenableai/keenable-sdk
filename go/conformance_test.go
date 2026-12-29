@@ -1409,21 +1409,22 @@ func TestConformanceFetchBody(t *testing.T) {
 			}
 			opts := &keenable.FetchOptions{}
 			for wire, v := range tc.Options {
-				number, _ := v.(float64)
-				n := int(number)
+				number := func() float64 { return v.(float64) }
+				count := func() *int { n := int(number()); return &n }
 				switch wire {
 				case "max_chars":
-					opts.MaxChars = n
+					opts.MaxChars = *count()
 				case "prompt":
 					opts.Prompt = v.(string)
 				case "schema":
 					opts.Schema = v.(map[string]any)
 				case "links":
-					opts.Links = &n
+					opts.Links = count()
 				case "images":
-					opts.Images = &n
+					opts.Images = count()
 				case "max_age_hours":
-					opts.MaxAgeHours = &number
+					hours := number()
+					opts.MaxAgeHours = &hours
 				default:
 					t.Fatalf("no Go mapping for option %q", wire)
 				}
