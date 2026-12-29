@@ -25,11 +25,22 @@ name: Publish TypeScript to npm
 # branch named like a release cannot reach the OIDC publish. Adding a required
 # reviewer to the `npm` environment (Settings -> Environments) puts a human
 # approval in front of every npm publish.
+#
+# Backfill: when a version's npm job failed and a newer version has shipped
+# since, re-running that job cannot work (npm refuses to move `latest` back).
+# Dispatch this workflow on main with `backfill_version` instead. It publishes
+# the tarball already attached to that version's GitHub Release, under the
+# `backfill` dist-tag, so `latest` stays where it is.
 
 on:
   release:
     types: [published]
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      backfill_version:
+        description: "Only on main: an older version missing from npm (X.Y.Z), published from its GitHub Release without touching latest"
+        required: false
+        default: ""
 
 jobs:
   build:
@@ -143,3 +154,52 @@ jobs:
       # `git ls-remote` it over ssh.
       - name: Publish
         run: npm publish ./pkg/keenable-*.tgz --access public
+
+  backfill:
+    name: Backfill an older version on npm
+    if: >-
+      github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
+      inputs.backfill_version != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: npm
+      url: https://www.npmjs.com/package/keenable
+    permissions:
+      contents: read
+      id-token: write # required for Trusted Publishing (OIDC)
+    steps:
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          registry-url: https://registry.npmjs.org
+
+      - name: Download the released tarball
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.backfill_version }}
+        run: |
+          set -euo pipefail
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::backfill_version must be X.Y.Z"
+            exit 1
+          fi
+          asset="keenable-$VERSION.tgz"
+          # Only a tarball this workflow attached, not one a person uploaded.
+          uploader=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/ts-v$VERSION" \
+            --jq ".assets[] | select(.name == \"$asset\") | .uploader.login")
+          if [ "$uploader" != "github-actions[bot]" ]; then
+            echo "::error::$asset on ts-v$VERSION was uploaded by '${uploader:-nobody}', not by this workflow"
+            exit 1
+          fi
+          gh release download "ts-v$VERSION" --repo "$GITHUB_REPOSITORY" --pattern "$asset" --dir pkg
+          packed=$(tar -xzOf "pkg/$asset" package/package.json | jq -r '"\(.name)@\(.version)"')
+          if [ "$packed" != "keenable@$VERSION" ]; then
+            echo "::error::$asset contains $packed, expected keenable@$VERSION"
+            exit 1
+          fi
+          sha256sum "pkg/$asset"
+
+      # npm itself refuses a version that is already published.
+      - name: Publish without moving latest
+        run: npm publish ./pkg/keenable-*.tgz --access public --tag backfill
