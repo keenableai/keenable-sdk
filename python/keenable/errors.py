@@ -145,7 +145,8 @@ class KeenableRateLimitError(KeenableAPIError):
     """The rate limit was exceeded (HTTP 429).
 
     Keyless requests share a lower hourly cap. Setting ``KEENABLE_API_KEY``
-    lifts it; a key is never required to make a request. Wait
+    lifts it. Without a key, requests to some sites fail with the code
+    ``public_domain_requires_api_key``, and only a key helps. Otherwise wait
     ``retry_after_seconds`` before retrying; ``limit`` says which limit was hit.
     """
 

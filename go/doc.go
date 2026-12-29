@@ -1,7 +1,8 @@
 // Package keenable is the official Go SDK for the Keenable web search API.
 //
-// Keyless by default. [New] with a nil [Options] works with no account; an
-// API key only lifts the hourly rate limit.
+// Keyless by default. [New] with a nil [Options] searches and fetches with no
+// account. An API key gives your organization its own rate limit, and Monitors
+// need one.
 //
 //	client, err := keenable.New(nil)
 //	if err != nil {

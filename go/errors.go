@@ -239,7 +239,8 @@ func (e *AuthError) Unwrap() error {
 // RateLimitError means the rate limit was exceeded (HTTP 429).
 //
 // Keyless calls share a lower hourly cap. Set KEENABLE_API_KEY to lift it.
-// A key is never required to make a request.
+// Without a key, requests to some sites fail with the APICode
+// public_domain_requires_api_key, and only a key helps.
 // Reset is the API's X-RateLimit-Reset value when it sent one, so a retry
 // knows when the window opens.
 type RateLimitError struct {
