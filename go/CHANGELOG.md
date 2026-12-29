@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Changed:** `Fetch` and `FetchWithOptions` return an `*InvalidRequestError` (`Param` `urls`) without sending anything when a call has more URLs than the API takes (20, 10 without a key). Before, the SDK checked this only when it also held a URL the SDK refuses; other long batches went to the API and came back as a 400 `invalid_parameter` API error, so code that catches that error for a long batch should catch this one.
+
 ## 0.8.0
 
 - **Removed (breaking):** `Description` on `SearchResult`. It was deprecated and always nil; read `Snippet`. Code that reads or sets it no longer compiles. `Page.Description` stays.

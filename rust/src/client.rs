@@ -491,10 +491,10 @@ impl Client {
     /// sent: it comes back in its place as a failed entry (status
     /// `invalid_url`, no id, the API's `private_url_not_allowed` or
     /// `invalid_parameter` error) and the rest are read, with the call's
-    /// `status` recomputed over every entry. Such a batch must still fit the
-    /// API's limit (20 URLs, 10 without a key), and a target error the API
+    /// `status` recomputed over every entry, and a target error the API
     /// returns for every URL sent becomes their entries. The call fails
-    /// locally, sending nothing, when every URL is refused or when a URL is
+    /// locally, sending nothing, when the batch is over the API's limit (20
+    /// URLs, 10 without a key), when every URL is refused or when a URL is
     /// empty, has a control character or has a leading or trailing space.
     pub async fn fetch<I>(&self, urls: I) -> Result<FetchResponse>
     where
@@ -542,12 +542,8 @@ impl Client {
             return Err(first.error);
         }
         let any_refused = refusals.iter().any(Option::is_some);
-        if any_refused {
-            // The API sees only the URLs sent, so it can't refuse a batch
-            // that is too long once a refusal has shortened it.
-            if let Some(e) = self.fetch_count_error(urls.len()) {
-                return Err(e);
-            }
+        if let Some(e) = self.fetch_count_error(urls.len()) {
+            return Err(e);
         }
         let sent: Vec<String> = urls
             .iter()

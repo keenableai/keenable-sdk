@@ -5,6 +5,8 @@ All notable changes to the `keenable` Python package. Versions follow
 
 ## Unreleased
 
+- **Changed:** `fetch()` raises `KeenableInvalidRequestError` (`param` `"urls"`) without sending anything when a call has more URLs than the API takes (20, 10 without a key). Before, the SDK checked this only when it also held a URL the SDK refuses; other long batches went to the API and came back as a 400 `invalid_parameter` API error, so code that catches that error for a long batch should catch this one.
+
 ## 0.8.0
 
 - **Removed (breaking):** `description` on `SearchResult`. It was deprecated and always `None`; read `snippet`. Reading it now raises `AttributeError`. If you build `SearchResult` with positional arguments, pass `published_at` and the fields after it by name: each moved up one place, so an old positional call can raise no error and put the date in `acquired_at`. `Page.description` stays.

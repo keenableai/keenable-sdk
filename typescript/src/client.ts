@@ -1154,10 +1154,10 @@ export class Keenable {
    * position with `status: "invalid_url"`, no `id`, and an `error` with code
    * `private_url_not_allowed` (403) for an internal host or private address,
    * else `invalid_parameter` (400). The rest are sent in order, and the
-   * call's `status` covers every entry. When a URL was held back, a batch
-   * over the API's limit (20 URLs with a key, 10 without) throws before
-   * sending, and a `target_error` the API raises for every URL sent comes
-   * back as each sent URL's entry instead of throwing. A URL that is empty,
+   * call's `status` covers every entry. When a URL was held back, a
+   * `target_error` the API raises for every URL sent comes back as each sent
+   * URL's entry instead of throwing. A batch over the API's limit (20 URLs
+   * with a key, 10 without) throws before sending. A URL that is empty,
    * has a control character or surrounding space, or is not a string throws
    * for the whole call and sends nothing, as does a batch where every URL is
    * refused.
@@ -1178,15 +1178,12 @@ export class Keenable {
     if (refused.length > 0 && (targets.length === 1 || refused.length === targets.length)) {
       throw refused[0];
     }
-    if (refused.length > 0) {
-      // The API sees only the URLs sent, so it can no longer check the count.
-      const limit = this.keyless ? FETCH_KEYLESS_MAX_URLS : FETCH_MAX_URLS;
-      if (targets.length > limit) {
-        throw new KeenableInvalidRequestError(
-          `fetch() takes at most ${limit} URLs ${this.keyless ? "without" : "with"} an API key, got ${targets.length}`,
-          { param: "urls" },
-        );
-      }
+    const limit = this.keyless ? FETCH_KEYLESS_MAX_URLS : FETCH_MAX_URLS;
+    if (targets.length > limit) {
+      throw new KeenableInvalidRequestError(
+        `fetch() takes at most ${limit} URLs ${this.keyless ? "without" : "with"} an API key, got ${targets.length}`,
+        { param: "urls" },
+      );
     }
     const sendable = targets.filter((_, i) => refusals[i] === undefined) as string[];
     const callOptions = withSessionId(options);

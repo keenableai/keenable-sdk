@@ -460,8 +460,8 @@ def _fetch_payload(
     """The POST /v1/fetch body: only the options set. The API checks their values.
 
     A URL refused by the local rules in a batch is left out of the body and
-    kept in the plan, to come back as its own failed entry. The API sees only
-    the URLs sent, so a batch that lost one is checked against its limit here."""
+    kept in the plan, to come back as its own failed entry. A batch over the
+    API's URL limit, refused URLs included, raises here."""
     listed = _as_list(urls)
     targets: list[str] = []
     refusals: dict[int, KeenableInvalidRequestError] = {}
@@ -477,7 +477,7 @@ def _fetch_payload(
     if refusals and len(refusals) == len(targets):
         raise refusals[min(refusals)]
     too_many = _fetch_url_limit_error(len(targets), keyless)
-    if refusals and too_many is not None:
+    if too_many is not None:
         raise too_many
     plan = _FetchPlan(targets, refusals)
     payload: _FetchPayload = {"urls": plan.sent}
@@ -1975,8 +1975,8 @@ class Keenable(_BaseClient):
                 the response ``status`` covers every entry. The call raises,
                 sending nothing, when every URL is refused, when one is
                 empty, has a control character or surrounding space, or is
-                not a string, and, when a URL was held back, when the batch
-                is longer than the API allows (20 URLs, 10 without a key).
+                not a string, and when the batch is longer than the API
+                allows (20 URLs, 10 without a key).
                 With a URL held back, an error the API raises because every
                 sent page failed the same way (``type`` ``"target_error"``)
                 comes back as each sent URL's entry instead.

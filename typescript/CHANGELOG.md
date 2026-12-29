@@ -6,6 +6,7 @@ All notable changes to the `keenable` npm package. Versions follow
 ## Unreleased
 
 - **Added:** `search({ query, ...options })`, the query and its options in one object (new exported type `SearchRequest`). It used to throw "needs a non-empty query". `search(query, options)` is unchanged.
+- **Changed:** `fetch()` throws `KeenableInvalidRequestError` (`param: "urls"`) without sending anything when a call has more URLs than the API takes (20, 10 without a key). Before, the SDK checked this only when it also held a URL the SDK refuses; other long batches went to the API and came back as a 400 `invalid_parameter` API error, so code that catches that error for a long batch should catch this one.
 
 ## 0.8.0
 
