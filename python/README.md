@@ -622,7 +622,7 @@ A 402 is a `KeenableInsufficientCreditsError` whose message is the SDK's own:
 response, which this SDK cannot pay (call the API with a key instead). The SDK
 does not expose billing links or payment offers. When the API says when your
 free allowance renews, the message names that time and `renews_at` holds it, so
-an agent can wait instead of giving up. The SDK does not retry a 402 itself.
+an agent can wait instead of giving up. The SDK does not wait for the renewal itself.
 A 403 with type `target_error` (e.g. code `target_blocked`, the fetched site
 refused us) is a plain `KeenableAPIError`, not a `KeenableAuthError`.
 

@@ -621,7 +621,7 @@ is a `KeenableInsufficientCreditsError` whose message is the SDK's own: the
 SDK does not expose billing or checkout links, and it cannot pay an x402
 payment offer, so set `KEENABLE_API_KEY` instead. When the API says when your
 free allowance renews, the message names that time and `renewsAt` holds it, so an
-agent can wait instead of giving up. The SDK does not retry a 402 itself. A 403
+agent can wait instead of giving up. The SDK does not wait for the renewal itself. A 403
 with type `target_error` (e.g. code `target_blocked`, the fetched site refused
 us) is a plain `KeenableAPIError`, not a `KeenableAuthError`.
 

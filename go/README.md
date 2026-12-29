@@ -630,7 +630,7 @@ if errors.As(err, &sdk) {
 |---|---|---|
 | `RateLimitError` | `rate_limit` | HTTP 429. The message names `X-RateLimit-Reset` when the API sent it. A keyless call is told to set `KEENABLE_API_KEY`. A keyed call is told to wait for the window |
 | `AuthError` | `auth` | HTTP 401/403, the key was rejected |
-| `InsufficientCreditsError` (alias `CreditsError`) | `api_error` | HTTP 402, no credits left, or a pay-per-request (x402) payment this SDK cannot make; retrying will not help until `RenewsAt` or a top-up. The message starts "Keenable: insufficient credits (402)" or "Keenable: payment required (402)" |
+| `InsufficientCreditsError` (alias `CreditsError`) | `api_error` | HTTP 402, no credits left, or a pay-per-request (x402) payment this SDK cannot make; for no credits, retrying will not help until `RenewsAt` or a top-up; for a payment, use an API key. The message starts "Keenable: insufficient credits (402)" or "Keenable: payment required (402)" |
 | `APIError` | `api_error` | Any other non-2xx response; carries `StatusCode`, `Body`, and `RequestID` when the API sent `X-Request-Id` |
 | `ConnectionError` | `connection` | The API could not be reached, or the client deadline elapsed (`Timeout()` reports which) |
 | `InvalidRequestError` | `invalid_request` | Bad arguments; no request was sent. `Param` names the argument at fault as the API spells it (`query`, `url`, `max_retries`, ...), or is empty |
@@ -685,7 +685,7 @@ message is the SDK's own: "Keenable: payment required (402)" when the API asks
 for a per-request payment, which this SDK cannot make (use an API key), else
 "Keenable: insufficient credits (402)". When the API says when your free
 allowance renews, the message names that time and `RenewsAt` holds it, so an agent
-can wait instead of giving up. The SDK does not retry a 402 itself. A 403 with type `target_error` (e.g. code
+can wait instead of giving up. The SDK does not wait for the renewal itself. A 403 with type `target_error` (e.g. code
 `target_blocked`, the fetched site refused us) is a plain `APIError`, not an `AuthError`.
 
 ## Retries

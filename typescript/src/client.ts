@@ -1611,6 +1611,8 @@ function toApiError(status: number, text: string, headers?: Headers): KeenableAP
   }
 
   const details = errorDetails(status, record, headers);
+  // Read here, not in errorDetails: a failed page's error has no renewal time.
+  if (status === 402) details.renewsAt = isoTime(record?.renews_at);
   // A 401/403 about the page being fetched is not an authentication failure.
   const auth = (status === 401 || status === 403) && details.type !== "target_error";
   let message: string;
@@ -1828,7 +1830,6 @@ export function errorDetails(
     requestId: nonEmpty(b.request_id) ?? nonEmpty(headers?.get("X-Request-Id")?.trim()),
     param: nonEmpty(b.param) ?? (invalidFilter ? nonEmpty(b.field) : undefined),
     limit: rateLimitInfo(b.limit),
-    renewsAt: status === 402 ? isoTime(b.renews_at) : undefined,
     value: status === 400 ? nonEmpty(b.value) : undefined,
     reason: status === 400 ? nonEmpty(b.reason) : undefined,
     docsUrl: nonEmpty(b.docs_url),

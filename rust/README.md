@@ -572,7 +572,7 @@ Every call returns `keenable::Error`:
 `https://docs.keenable.ai/errors#rate-limit-per-second`; not in the text), and
 for a 429, `limit`. For a 402, `renews_at` is when your free allowance renews (ISO
 8601), if the API sent it, and the message names that time too, so an agent can
-wait instead of giving up; the SDK does not retry a 402 itself. `err.sdk_code()` is a stable string, and the same token ends the
+wait instead of giving up; the SDK does not wait for the renewal itself. `err.sdk_code()` is a stable string, and the same token ends the
 error's text.
 
 ```rust

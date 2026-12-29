@@ -1259,7 +1259,11 @@ fn build_api_error(
     if status == 402 {
         // The API's text for a 402 points at billing pages and payment
         // offers, which the SDKs do not pass on; the next step is the SDK's.
-        api.renews_at = field("renews_at").filter(|s| ISO_TIME.is_match(s));
+        api.renews_at = obj
+            .get("renews_at")
+            .and_then(Value::as_str)
+            .filter(|s| ISO_TIME.is_match(s))
+            .map(str::to_owned);
         api.msg = payment_message(obj, api.code.as_deref(), api.renews_at.as_deref());
         return Error::InsufficientCredits(Box::new(api));
     }

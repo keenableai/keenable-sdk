@@ -195,8 +195,9 @@ with a caller's own `httpx` client, `http.Client` or `fetch` too.
   (`[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?(Z|[+-][0-9]{2}:[0-9]{2})`),
   else null. The insufficient-credits message then says "until the free
   allowance renews at <renews_at> or a human with console access adds more" in
-  place of "until a human with console access adds more". The error stays
-  `retryable: false` and is not retried.
+  place of "until a human with console access adds more". It does not
+  change the retry decision, and no SDK waits for the renewal by itself. A
+  failed page's error in a fetch response has no `renews_at`.
 - The SDKs do not expose the billing, checkout and top-up URLs of a
   402 (`billing_url`, `auto_top_up_url`, `details.checkoutUrl`), the
   `pay_per_request` text, or an x402 offer (`accepts`, `payTo`, networks,

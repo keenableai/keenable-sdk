@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- **Added:** `ApiError::renews_at`: on an insufficient-credits 402, the ISO 8601 time when the organization's free allowance renews, as the API's `renews_at` (such as `2027-01-15T00:00:00.000Z`), so an agent can wait instead of giving up. The error's message then says "until the free allowance renews at <time> or a human with console access adds more", and `tool_error_result` adds `renews_at`. It is `None` on any other status, when the API sends none (no free allowance) and when the value is not a time with a zone. A 402 is still not retried.
+- **Added:** `ApiError::renews_at`: on an insufficient-credits 402, the ISO 8601 time when the organization's free allowance renews, as the API's `renews_at` (such as `2027-01-15T00:00:00.000Z`), so an agent can wait instead of giving up. The error's message then says "until the free allowance renews at <time> or a human with console access adds more", and `tool_error_result` adds `renews_at`. It is `None` on any other status, when the API sends none (no free allowance) and when the value is not a time with a zone. It does not change when a request is retried.
 
 ## 0.8.0
 

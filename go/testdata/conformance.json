@@ -11081,6 +11081,20 @@
       }
     },
     {
+      "name": "a failed page's 402 with renews_at leaves it out",
+      "status": 200,
+      "headers": {},
+      "json": "{\"results\":[{\"url\":\"https://e.com/x\",\"error\":{\"status\":402,\"error\":\"Payment required\",\"code\":\"insufficient_credits\",\"message\":\"Top up at https://app.keenable.ai/console/billing.\",\"fix\":\"Buy credits at https://app.keenable.ai/console/billing.\",\"retryable\":false,\"renews_at\":\"2027-01-15T00:00:00.000Z\"}}]}",
+      "tool": "keenable_fetch",
+      "arguments": "{\"urls\":[\"https://e.com/x\"]}",
+      "expect": {
+        "error": "insufficient_credits",
+        "message": "Keenable: insufficient credits (402). The organization is out of credits; retrying fails the same way until a human with console access adds more.",
+        "status": 402,
+        "retryable": false
+      }
+    },
+    {
       "name": "a failed page's payment 402 gets the payment message",
       "status": 200,
       "headers": {},
