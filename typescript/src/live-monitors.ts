@@ -38,12 +38,16 @@ export interface LiveSearch {
  */
 export type LiveSchedule =
   | { interval: string; cron?: never; timezone?: never }
-  | { cron: string; timezone?: string | undefined; interval?: never };
+  | { cron: string; timezone?: string; interval?: never };
 /**
  * `"live"` delivers each result as soon as it is found. Leave `schedule` out
  * on create for a delivery every 10 minutes; it is never null.
  */
 export type LiveScheduleValue = LiveSchedule | "live";
+/** A schedule as you send it: `timezone: undefined` means not sent. */
+export type LiveScheduleInput =
+  | LiveScheduleValue
+  | { cron: string; timezone?: string | undefined; interval?: never };
 export interface LiveWebhookInput {
   url: string;
   events?: LiveEvent[] | undefined;
@@ -57,7 +61,7 @@ export interface LiveWebhook {
 export interface LiveFields {
   name?: string | undefined;
   search?: LiveSearch | undefined;
-  schedule?: LiveScheduleValue | undefined;
+  schedule?: LiveScheduleInput | undefined;
   webhook?: LiveWebhookInput | null | undefined;
   deduplicate?: boolean | undefined;
   maxResults?: number | null | undefined;

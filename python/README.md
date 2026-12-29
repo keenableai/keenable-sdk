@@ -495,8 +495,9 @@ with Keenable() as client:
         schedule="live",
         webhook={"url": "https://example.com/keenable"},
     )
-    if breaches.webhook:
-        secret = breaches.webhook.secret  # whsec_..., returned by create() only
+    if not breaches.webhook or not breaches.webhook.secret:
+        raise RuntimeError("The monitor came back without a webhook secret")
+    secret = breaches.webhook.secret  # whsec_..., returned by create() only
 
     after = None  # the last delivery you handled, such as "dlv_123"
     page = client.monitors.deliveries(funding.id, after=after)

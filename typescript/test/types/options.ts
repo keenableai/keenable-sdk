@@ -9,6 +9,7 @@ import {
   type KeenableOptions,
   type LiveDeliveriesParams,
   type LiveFields,
+  type LiveMonitor,
   type SearchOptions,
   type ToolCallOptions,
 } from "keenable";
@@ -34,6 +35,7 @@ export async function everyOptionTakesUndefined(): Promise<void> {
   await keenable.feedback({ type: "search", id: "srh_x" }, "positive", { comment: undefined });
   await keenable.monitors.create({ ...fields, search: { query: "q", objective: undefined } });
   await keenable.monitors.update("m", fields);
+  await keenable.monitors.update("m", { schedule: { cron: "0 9 * * *", timezone: after } });
   await keenable.monitors.update("m", { search: { query: after, objective: "o" } });
   await keenable.monitorsV1.update("m", {
     search: { query: after },
@@ -45,4 +47,9 @@ export async function everyOptionTakesUndefined(): Promise<void> {
   await keenable.monitors.deliveries("m", { after });
   await keenable.monitorsV1.list({ cursor: after });
   await verifyWebhook("{}", {}, secret, { toleranceSeconds: undefined });
+}
+
+// A response never holds an explicit `undefined`: a timezone that is there is a string.
+export function responseTimezone({ schedule }: LiveMonitor): string {
+  return schedule !== "live" && "timezone" in schedule ? schedule.timezone.toUpperCase() : "UTC";
 }
