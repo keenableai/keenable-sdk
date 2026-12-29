@@ -11,12 +11,12 @@ export type LiveDeliveryOrder = "asc" | "desc";
 /** The query of `deliveries()`. */
 export interface LiveDeliveriesParams {
   /** With `order: "asc"` (the default): the id of the last delivery you got, such as `dlv_42`. */
-  after?: string;
+  after?: string | undefined;
   /** With `order: "desc"`: the id of the last delivery you got; the page lists older ones. */
-  before?: string;
+  before?: string | undefined;
   /** `"asc"` (the default) lists oldest first, `"desc"` newest first. */
-  order?: LiveDeliveryOrder;
-  limit?: number;
+  order?: LiveDeliveryOrder | undefined;
+  limit?: number | undefined;
 }
 export type LiveEvent =
   | "monitor.delivered"
@@ -28,9 +28,9 @@ export type LiveEvent =
   | "monitor.resumed";
 export interface LiveSearch {
   query: string;
-  objective?: string | null;
-  excludeDomains?: string[] | null;
-  moderation?: "moderate" | "strict" | "" | null;
+  objective?: string | null | undefined;
+  excludeDomains?: string[] | null | undefined;
+  moderation?: "moderate" | "strict" | "" | null | undefined;
 }
 /**
  * A delivery every `interval` ("6h", "90m"; from 5m), or at the times of
@@ -38,7 +38,7 @@ export interface LiveSearch {
  */
 export type LiveSchedule =
   | { interval: string; cron?: never; timezone?: never }
-  | { cron: string; timezone?: string; interval?: never };
+  | { cron: string; timezone?: string | undefined; interval?: never };
 /**
  * `"live"` delivers each result as soon as it is found. Leave `schedule` out
  * on create for a delivery every 10 minutes; it is never null.
@@ -46,8 +46,8 @@ export type LiveSchedule =
 export type LiveScheduleValue = LiveSchedule | "live";
 export interface LiveWebhookInput {
   url: string;
-  events?: LiveEvent[];
-  headers?: Record<string, string> | null;
+  events?: LiveEvent[] | undefined;
+  headers?: Record<string, string> | null | undefined;
 }
 export interface LiveWebhook {
   url: string;
@@ -55,16 +55,16 @@ export interface LiveWebhook {
   secret?: string;
 }
 export interface LiveFields {
-  name?: string;
-  search?: LiveSearch;
-  schedule?: LiveScheduleValue;
-  webhook?: LiveWebhookInput | null;
-  deduplicate?: boolean;
-  maxResults?: number | null;
+  name?: string | undefined;
+  search?: LiveSearch | undefined;
+  schedule?: LiveScheduleValue | undefined;
+  webhook?: LiveWebhookInput | null | undefined;
+  deduplicate?: boolean | undefined;
+  maxResults?: number | null | undefined;
   /** Most characters of a result's snippet, 180 to 10,000; null keeps the snippet's own length. */
-  snippetMaxLength?: number | null;
-  minImportance?: LiveImportance;
-  metadata?: Record<string, string>;
+  snippetMaxLength?: number | null | undefined;
+  minImportance?: LiveImportance | undefined;
+  metadata?: Record<string, string> | undefined;
 }
 /** One UTC day of a monitor's deliveries. */
 export interface LiveDay {
@@ -166,9 +166,9 @@ type Selector =
   | { ids: string[]; filter?: never }
   | {
       filter: {
-        status?: string;
-        name?: string;
-        metadata?: Record<string, string>;
+        status?: string | undefined;
+        name?: string | undefined;
+        metadata?: Record<string, string> | undefined;
       };
       ids?: never;
     };
@@ -199,18 +199,18 @@ export interface LivePage<T> {
  * @inline
  */
 type Patch = Omit<LiveFields, "search"> & {
-  search?: Partial<LiveSearch>;
-  status?: "active" | "paused";
+  search?: Partial<LiveSearch> | undefined;
+  status?: "active" | "paused" | undefined;
 };
 /** @inline */
 type ListOptions = RequestOptions & {
-  status?: "active" | "paused" | "deleted";
-  name?: string;
-  metadata?: Record<string, string>;
-  limit?: number;
-  cursor?: string;
+  status?: "active" | "paused" | "deleted" | undefined;
+  name?: string | undefined;
+  metadata?: Record<string, string> | undefined;
+  limit?: number | undefined;
+  cursor?: string | undefined;
   /** Add `activity` and `pageActivity` (delivery and result counts) to the page. */
-  activity?: boolean;
+  activity?: boolean | undefined;
 };
 
 function convert(value: unknown, toWire: boolean): unknown {
@@ -369,7 +369,7 @@ export class LiveMonitors {
   async create(
     params: LiveFields & {
       search: LiveSearch;
-      idempotencyKey?: string;
+      idempotencyKey?: string | undefined;
     } & RequestOptions,
   ): Promise<LiveMonitor> {
     const { signal, timeoutMs, maxRetries, headers, idempotencyKey, ...body } =
@@ -399,7 +399,7 @@ export class LiveMonitors {
   }
   async createMany(
     monitors: (LiveFields & { search: LiveSearch })[],
-    options: RequestOptions & { idempotencyKey?: string } = {},
+    options: RequestOptions & { idempotencyKey?: string | undefined } = {},
   ): Promise<{ data: LiveMonitor[] }> {
     const { idempotencyKey, ...opts } = options;
     return this.call(
@@ -448,7 +448,7 @@ export class LiveMonitors {
   }
   async get(
     id: string,
-    options: RequestOptions & { activity?: boolean } = {},
+    options: RequestOptions & { activity?: boolean | undefined } = {},
   ): Promise<LiveMonitor> {
     const { activity, ...opts } = options;
     if (!activity) return this.call("GET", path(id), opts);

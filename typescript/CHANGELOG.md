@@ -5,6 +5,9 @@ All notable changes to the `keenable` npm package. Versions follow
 
 ## Unreleased
 
+- **Fixed:** every option takes an explicit `undefined` under `exactOptionalPropertyTypes`, so `deliveries(id, { after })` type-checks when `after` is `string | undefined`. It already meant "unset" at runtime, so only the types change.
+- **Docs:** the README's OpenAI tool loop type-checks under `noUncheckedIndexedAccess`.
+
 ## 0.8.0
 
 - **Removed (breaking):** `description` on `SearchResult`. It was deprecated and always undefined; read `snippet`. Code that reads it no longer type-checks. `Page.description` stays.

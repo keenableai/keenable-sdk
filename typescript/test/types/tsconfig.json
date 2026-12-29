@@ -1,0 +1,17 @@
+{
+  // Run from typescript/ after npm run build: npm run typecheck:package
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "noEmit": true,
+    "skipLibCheck": false,
+    "types": [],
+    "paths": { "keenable": ["../../dist/index.d.ts"] }
+  },
+  "include": ["*.ts"]
+}

@@ -5,6 +5,9 @@ All notable changes to the `keenable` Python package. Versions follow
 
 ## Unreleased
 
+- **Fixed:** `TOOLS`, `ANTHROPIC_TOOLS`, `GEMINI_TOOLS`, `SEARCH_TOOL` and `FETCH_TOOL` pass into the provider SDKs' `tools=` under `mypy --strict` and pyright without a `cast`. The lists are now typed `list[Any]` and the two single tools `Any`, because a provider's tool type has extra optional keys that no TypedDict of ours can match. Existing casts and `list[ToolDefinition]` annotations still type-check. A type checker no longer catches passing one provider's list to another; to have an entry's keys checked, annotate it with `ToolDefinition`, `AnthropicToolDefinition` or `GeminiToolDefinition`. Nothing changes at runtime.
+- **Docs:** the README's OpenAI tool loop skips custom tool calls, and its monitor and webhook examples check the optional fields they read, so they pass `mypy --strict`.
+
 ## 0.8.0
 
 - **Removed (breaking):** `description` on `SearchResult`. It was deprecated and always `None`; read `snippet`. Reading it now raises `AttributeError`. If you build `SearchResult` with positional arguments, pass `published_at` and the fields after it by name: each moved up one place, so an old positional call can raise no error and put the date in `acquired_at`. `Page.description` stays.

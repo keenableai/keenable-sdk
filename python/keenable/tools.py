@@ -111,7 +111,7 @@ class GeminiToolDefinition(TypedDict):
     parameters: ToolInputSchema
 
 
-SEARCH_TOOL: ToolDefinition = {
+_search_tool: ToolDefinition = {
     "type": "function",
     "function": {
         "name": "keenable_search",
@@ -138,7 +138,7 @@ SEARCH_TOOL: ToolDefinition = {
     },
 }
 
-FETCH_TOOL: ToolDefinition = {
+_fetch_tool: ToolDefinition = {
     "type": "function",
     "function": {
         "name": "keenable_fetch",
@@ -190,39 +190,57 @@ FETCH_TOOL: ToolDefinition = {
     },
 }
 
-TOOLS: list[ToolDefinition] = [SEARCH_TOOL, FETCH_TOOL]
+_tools: list[ToolDefinition] = [_search_tool, _fetch_tool]
 
-ANTHROPIC_TOOLS: list[AnthropicToolDefinition] = [
+# The exports are typed Any so they pass straight into a provider SDK's
+# ``tools=`` argument under ``mypy --strict``. A TypedDict of ours never matches
+# a provider's own, which has extra optional keys that change between releases.
+# The private names above and below keep the shapes checked here.
+SEARCH_TOOL: Any = _search_tool
+"""``keenable_search`` as an OpenAI-compatible tool: a :class:`ToolDefinition`."""
+
+FETCH_TOOL: Any = _fetch_tool
+"""``keenable_fetch`` as an OpenAI-compatible tool: a :class:`ToolDefinition`."""
+
+TOOLS: list[Any] = [SEARCH_TOOL, FETCH_TOOL]
+"""Both tools, each a :class:`ToolDefinition`, for ``chat.completions.create``."""
+
+_anthropic_tools: list[AnthropicToolDefinition] = [
     {
         "name": tool["function"]["name"],
         "description": tool["function"]["description"],
         "input_schema": copy.deepcopy(tool["function"]["parameters"]),
     }
-    for tool in TOOLS
+    for tool in _tools
 ]
+
+ANTHROPIC_TOOLS: list[Any] = [*_anthropic_tools]
 """``TOOLS`` in the Anthropic Messages API shape, for ``messages.create``.
 
 Pass each ``tool_use`` block's ``name`` and ``input`` to :func:`run_tool_call`.
-Each schema is a copy, so changing it leaves ``TOOLS`` and ``GEMINI_TOOLS``
-alone.
+Each entry is an :class:`AnthropicToolDefinition` with its own copy of the
+schema, so changing it leaves ``TOOLS`` and ``GEMINI_TOOLS`` alone.
 """
 
-GEMINI_TOOLS: list[GeminiToolDefinition] = [
+_gemini_tools: list[GeminiToolDefinition] = [
     {
         "type": "function",
         "name": tool["function"]["name"],
         "description": tool["function"]["description"],
         "parameters": copy.deepcopy(tool["function"]["parameters"]),
     }
-    for tool in TOOLS
+    for tool in _tools
 ]
+
+GEMINI_TOOLS: list[Any] = [*_gemini_tools]
 """``TOOLS`` in the Gemini Interactions API shape, for ``interactions.create``.
 
 Pass each ``function_call`` step's ``name`` and ``arguments`` to
 :func:`run_tool_call`. For ``generate_content``, make a function declaration
 of each entry's ``name``, ``description`` and ``parameters`` as
-``parameters_json_schema``. Each schema is a copy, so changing it leaves
-``TOOLS`` and ``ANTHROPIC_TOOLS`` alone.
+``parameters_json_schema``. Each entry is a :class:`GeminiToolDefinition` with
+its own copy of the schema, so changing it leaves ``TOOLS`` and
+``ANTHROPIC_TOOLS`` alone.
 """
 
 

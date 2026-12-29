@@ -48,13 +48,13 @@ export interface MonitorSearchParams {
   /** The topic in plain words, e.g. "new open-weights LLM releases". */
   query: string;
   /** Results a run returns at most, 1 to 100 (default 10). */
-  maxResults?: number;
+  maxResults?: number | undefined;
   /** Only pages on these sites. */
-  includeDomains?: string[] | null;
+  includeDomains?: string[] | null | undefined;
   /** Never pages on these sites. */
-  excludeDomains?: string[] | null;
+  excludeDomains?: string[] | null | undefined;
   /** Return each page's text (first 6,000 characters). */
-  contentText?: boolean;
+  contentText?: boolean | undefined;
 }
 
 /** The page a page monitor watches. `url` is required on create. */
@@ -62,18 +62,18 @@ export interface MonitorPageTargetParams {
   /** A public http(s) address. A new one on update starts a new baseline. */
   url: string;
   /** What on the page matters, in plain words, e.g. "plan prices". `null` on update clears it. */
-  watchFor?: string | null;
+  watchFor?: string | null | undefined;
   /** meaningful (the default): a change is judged worth telling or not. any: every change that is not cosmetic is told. */
-  sensitivity?: MonitorPageSensitivity;
+  sensitivity?: MonitorPageSensitivity | undefined;
 }
 
 /** When runs happen. */
 export interface MonitorScheduleParams {
   type: "cron" | "interval" | "once";
   /** cron: five fields, runs at least 10 minutes apart. interval: 10m to 90d ("10m", "6h", "2w"). once: a timestamp or a delay ("2h"); empty means now. */
-  value?: string | null;
+  value?: string | null | undefined;
   /** IANA name, cron only; UTC when unset. */
-  timezone?: string | null;
+  timezone?: string | null | undefined;
 }
 
 /** Where events go. */
@@ -87,32 +87,32 @@ export interface MonitorWebhookParams {
    * A page monitor's default: monitor.created, updated, deleted, disabled,
    * run.failed and monitor.page.changed.
    */
-  events?: MonitorEvent[] | null;
+  events?: MonitorEvent[] | null | undefined;
 }
 
 /** What every create takes, whichever kind of monitor it makes. */
 export interface MonitorCreateCommonParams extends RequestOptions {
   /** Up to 200 characters. */
-  name?: string;
+  name?: string | undefined;
   /** Without one, a search monitor runs only on `trigger()` and a page monitor every hour. */
-  schedule?: MonitorScheduleParams;
+  schedule?: MonitorScheduleParams | undefined;
   /** JSON Schema of each run's `output.structured`, in the subset the API supports; the API checks it. */
-  outputSchema?: Record<string, unknown>;
-  webhook?: MonitorWebhookParams;
+  outputSchema?: Record<string, unknown> | undefined;
+  webhook?: MonitorWebhookParams | undefined;
   /** Your own tags (at most 50), echoed in every webhook. */
-  metadata?: Record<string, string>;
+  metadata?: Record<string, string> | undefined;
   /**
    * Makes a retry safe: the same key with the same body returns the monitor
    * the first call created, for 24 hours. A new key is made for each call
    * when you leave it out.
    */
-  idempotencyKey?: string;
+  idempotencyKey?: string | undefined;
 }
 
 /** A search monitor: new results about a topic. */
 export interface MonitorSearchCreateParams extends MonitorCreateCommonParams {
   /** "search", the API's default. */
-  type?: "search";
+  type?: "search" | undefined;
   /** What the monitor watches for. */
   search: MonitorSearchParams;
   page?: never;
@@ -131,35 +131,35 @@ export type MonitorCreateParams = MonitorSearchCreateParams | MonitorPageCreateP
 
 /** Only the fields you set are sent; `null` removes the schedule, webhook or output schema. */
 export interface MonitorUpdateParams extends RequestOptions {
-  name?: string | null;
+  name?: string | null | undefined;
   /** "active" also re-enables a disabled monitor. */
-  status?: "active" | "paused";
+  status?: "active" | "paused" | undefined;
   /** Merged into the stored search (search monitors). */
-  search?: Partial<MonitorSearchParams>;
+  search?: Partial<MonitorSearchParams> | undefined;
   /** Merged into the stored page (page monitors). */
-  page?: Partial<MonitorPageTargetParams>;
-  schedule?: MonitorScheduleParams | null;
-  outputSchema?: Record<string, unknown> | null;
+  page?: Partial<MonitorPageTargetParams> | undefined;
+  schedule?: MonitorScheduleParams | null | undefined;
+  outputSchema?: Record<string, unknown> | null | undefined;
   /** Merged into the stored webhook. */
-  webhook?: Partial<MonitorWebhookParams> | null;
-  metadata?: Record<string, string> | null;
+  webhook?: Partial<MonitorWebhookParams> | null | undefined;
+  metadata?: Record<string, string> | null | undefined;
 }
 
 export interface MonitorListParams extends RequestOptions {
-  status?: MonitorStatus;
+  status?: MonitorStatus | undefined;
   /** Part of a name. */
-  name?: string;
+  name?: string | undefined;
   /** Only monitors with these metadata values. */
-  metadata?: Record<string, string>;
+  metadata?: Record<string, string> | undefined;
   /** Monitors per page (the API's default is 50). */
-  limit?: number;
+  limit?: number | undefined;
   /** The previous page's `nextCursor`. */
-  cursor?: string;
+  cursor?: string | undefined;
 }
 
 export interface MonitorPageParams extends RequestOptions {
-  limit?: number;
-  cursor?: string;
+  limit?: number | undefined;
+  cursor?: string | undefined;
 }
 
 /** Paging through a page monitor's versions. */
@@ -167,22 +167,22 @@ export type MonitorVersionsParams = MonitorPageParams;
 
 export interface MonitorResultsParams extends MonitorPageParams {
   /** Keep results the monitor rated at least this important (1 to 5). */
-  minImportance?: number;
+  minImportance?: number | undefined;
 }
 
 export interface BulkFilter {
-  status?: MonitorStatus;
-  name?: string;
-  metadata?: Record<string, string>;
+  status?: MonitorStatus | undefined;
+  name?: string | undefined;
+  metadata?: Record<string, string> | undefined;
 }
 
 export interface MonitorBulkParams extends RequestOptions {
-  ids?: string[];
-  filter?: BulkFilter;
+  ids?: string[] | undefined;
+  filter?: BulkFilter | undefined;
   /** At most this many monitors (default 50, up to 500). */
-  limit?: number;
+  limit?: number | undefined;
   /** `true` (the default) only reports what would change. */
-  dryRun?: boolean;
+  dryRun?: boolean | undefined;
 }
 
 export interface MonitorSearch {

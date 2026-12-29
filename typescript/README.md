@@ -322,7 +322,7 @@ const messages: OpenAI.ChatCompletionMessageParam[] = [
 ];
 
 const completion = await openai.chat.completions.create({ model: "gpt-4.1", messages, tools: TOOLS });
-const message = completion.choices[0].message;
+const message = completion.choices[0]!.message;
 messages.push(message);
 
 for (const call of message.tool_calls ?? []) {
