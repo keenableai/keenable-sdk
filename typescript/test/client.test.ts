@@ -17,7 +17,7 @@ import {
   TOOLS,
   VERSION,
 } from "../src/index.js";
-import type { KeenableOptions, ToolCallOptions } from "../src/index.js";
+import type { KeenableOptions, SearchOptions, SearchRequest, ToolCallOptions } from "../src/index.js";
 
 // Canonical agent-facing objective description, shared with the Keenable MCP tool and the docs tool definitions.
 const CANONICAL_OBJECTIVE_DESCRIPTION =
@@ -103,6 +103,45 @@ function slowJson(body: unknown, delayMs: number, signal?: AbortSignal | null) {
 }
 
 describe("search", () => {
+  it("takes the query and its options as one object, sending the same request", async () => {
+    const { client, seen } = mockClient(() => json(SEARCH_BODY));
+    const options = { site: "arxiv.org", maxResults: 3, sessionId: "run-1", headers: { "X-Extra": "1" } };
+    await client.search("wafer scale engine", options);
+    const request: SearchRequest = { query: "wafer scale engine", ...options };
+    const results = await client.search(request);
+    expect(seen).toHaveLength(2);
+    expect(JSON.parse(String(seen[1]?.init.body))).toEqual({
+      query: "wafer scale engine",
+      site: "arxiv.org",
+      max_results: 3,
+    });
+    expect(seen[1]?.init.body).toBe(seen[0]?.init.body);
+    expect(seen[1]?.init.headers).toEqual(seen[0]?.init.headers);
+    expect(results.query).toBe("wafer scale engine");
+    expect(request).toEqual({ query: "wafer scale engine", ...options });
+  });
+
+  it("refuses an object without a usable query, and options beside the object", async () => {
+    const { client, seen } = mockClient(() => json(SEARCH_BODY));
+    for (const request of [{}, { query: " " }, { query: 5 }, { q: "x" }, null, ["x"]]) {
+      await expect(client.search(request as unknown as SearchRequest)).rejects.toMatchObject({
+        name: "KeenableInvalidRequestError",
+        message: expect.stringContaining("search() needs a non-empty query"),
+        param: "query",
+      });
+    }
+    const loose = client.search.bind(client) as (...args: unknown[]) => Promise<unknown>;
+    await expect(loose({ query: "x" }, { maxResults: 5 })).rejects.toThrow("in the same object as the query");
+    expect(seen).toHaveLength(0);
+  });
+
+  it("keeps both signatures typed", () => {
+    expectTypeOf<Parameters<Keenable["search"]>>().toEqualTypeOf<[query: string, options?: SearchOptions]>();
+    // @ts-expect-error the object form needs a query
+    const missing: SearchRequest = { site: "arxiv.org" };
+    expect(missing).toBeDefined();
+  });
+
   it("parses results and keeps snippet as the text field", async () => {
     const { client } = mockClient(() => json(SEARCH_BODY));
     const response = await client.search("wafer scale engine");

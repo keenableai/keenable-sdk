@@ -68,6 +68,7 @@ export type {
   FetchOptions,
   RequestOptions,
   SearchOptions,
+  SearchRequest,
   SearchResult,
   SearchWarning,
   ToContextOptions,

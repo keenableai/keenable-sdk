@@ -63,6 +63,12 @@ const results = await keenable.search("post-training quantization results", {
 });
 ```
 
+The query and its options can also go in one object (`SearchRequest`):
+
+```ts
+const results = await keenable.search({ query: "post-training quantization results", site: "arxiv.org" });
+```
+
 | Option | What it does |
 |---|---|
 | `site` | Restrict to one domain, e.g. `"arxiv.org"` |

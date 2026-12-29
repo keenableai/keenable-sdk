@@ -39,6 +39,7 @@ import type {
   FetchOptions,
   RequestOptions,
   SearchOptions,
+  SearchRequest,
   SearchResult,
   SearchWarning,
   Usage,
@@ -1067,10 +1068,30 @@ export class Keenable {
    *
    * Describe the ideal page in natural language ("blog post comparing React
    * and Vue performance") rather than typing keywords; the index is semantic.
+   *
+   * Pass the query and its options as one object, `search({ query, maxResults: 5 })`,
+   * or as two arguments, `search(query, { maxResults: 5 })`.
    */
-  async search(query: string, options: SearchOptions = {}): Promise<SearchResponse> {
+  async search(request: SearchRequest): Promise<SearchResponse>;
+  // Last, so Parameters<Keenable["search"]> stays [query, options?].
+  async search(query: string, options?: SearchOptions): Promise<SearchResponse>;
+  async search(
+    request: string | SearchRequest,
+    separateOptions?: SearchOptions,
+  ): Promise<SearchResponse> {
+    const asObject = isRecord(request) ? (request as SearchRequest) : undefined;
+    if (asObject && separateOptions !== undefined) {
+      throw new KeenableInvalidRequestError(
+        "search() takes its options in the same object as the query: search({ query, maxResults: 5 })",
+      );
+    }
+    const query: unknown = asObject ? asObject.query : request;
+    const options: SearchOptions = asObject ?? separateOptions ?? {};
     if (typeof query !== "string" || query.trim() === "") {
-      throw new KeenableInvalidRequestError("search() needs a non-empty query", { param: "query" });
+      throw new KeenableInvalidRequestError(
+        'search() needs a non-empty query: search("...") or search({ query: "..." })',
+        { param: "query" },
+      );
     }
     const callOptions = withSessionId(options);
 

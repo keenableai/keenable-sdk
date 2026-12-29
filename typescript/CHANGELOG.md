@@ -5,6 +5,8 @@ All notable changes to the `keenable` npm package. Versions follow
 
 ## Unreleased
 
+- **Added:** `search({ query, ...options })`, the query and its options in one object (new exported type `SearchRequest`). It used to throw "needs a non-empty query". `search(query, options)` is unchanged.
+
 ## 0.8.0
 
 - **Removed (breaking):** `description` on `SearchResult`. It was deprecated and always undefined; read `snippet`. Code that reads it no longer type-checks. `Page.description` stays.
