@@ -15,7 +15,15 @@ It runs the **Cut SDK release** workflow (bumps that SDK's version files below a
 
 **You approve once.** The registry jobs wait on the protected `pypi`, `npm` and `crates-io` environments, one publish run each. The script waits until every one of them waits (at most 3 minutes after the first), then notifies you once (macOS notification) and asks `Approve publishing X.Y.Z (...)? [Y/n]` in the terminal: Enter approves all of them through your `gh` login, as the required reviewer you are. `--yes` never answers this question. Without a terminal, or if your login can't approve one of them, it opens the run pages instead: **Review deployments → Approve** on each. `RELEASE_NO_OPEN=1` only prints the links. Go publishes from its tag and needs no approval.
 
-**Installable from GitHub, without any registry.** Both publish workflows also attach the built package to the GitHub Release (the Python wheel and sdist, the TypeScript `keenable-<version>.tgz`), and Go installs from its tag. The attach job is separate from the PyPI / npm job, so a registry problem (for example the npm Trusted Publisher not being registered yet) never blocks the GitHub side; re-run the failed job to finish the registry later. For npm that only works until a newer version ships; after that, run `gh workflow run publish-typescript.yml --ref main -f backfill_version=X.Y.Z` and approve the `npm` environment. It publishes the released tarball under the `backfill` dist-tag, so `latest` does not move. Install commands are in the README.
+**Installable from GitHub, without any registry.** Both publish workflows also attach the built package to the GitHub Release (the Python wheel and sdist, the TypeScript `keenable-<version>.tgz`), and Go installs from its tag. The attach job is separate from the PyPI / npm job, so a registry problem (for example the npm Trusted Publisher not being registered yet) never blocks the GitHub side; re-run the failed job to finish the registry later. Install commands are in the README.
+
+**Backfilling npm.** Re-running a failed npm job only works until a newer version ships. After that:
+
+1. Add the version and its tarball's SHA-256 to the `backfill` job in `publish-typescript.yml`. Check the changelog first: don't backfill a version with a known security bug.
+2. The `npm` environment only takes deployments from `ts-v*` tags. Allow the `main` branch too (Settings -> Environments -> `npm`), keep the required reviewers, and remove the rule afterwards.
+3. Run `gh workflow run publish-typescript.yml --ref main -f backfill_version=X.Y.Z` and approve it.
+
+The version is published under the `backfill` dist-tag, so `latest` does not move, and without a provenance attestation, which would name the wrong commit.
 
 **Release notes.** The workflow writes each GitHub Release's notes in this order: the registry install command pinned to the version (`pip install keenable==X.Y.Z`, `npm install keenable@X.Y.Z`, `go get github.com/keenableai/keenable-sdk/go@vX.Y.Z`, `cargo add keenable@X.Y.Z`); one line of links to the docs, the SDK's changelog and the diff from the previous release of the same SDK (the version before the merge, else the highest older tag; left out for the first release); that version's changelog section; and, except for Go, an "Install from GitHub" block.
 

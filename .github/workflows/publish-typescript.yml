@@ -28,9 +28,10 @@ name: Publish TypeScript to npm
 #
 # Backfill: when a version's npm job failed and a newer version has shipped
 # since, re-running that job cannot work (npm refuses to move `latest` back).
-# Dispatch this workflow on main with `backfill_version` instead. It publishes
-# the tarball already attached to that version's GitHub Release, under the
-# `backfill` dist-tag, so `latest` stays where it is.
+# Add the version and its tarball's SHA-256 to the `backfill` job below, then
+# dispatch this workflow on main with `backfill_version`. It publishes the
+# tarball attached to that version's GitHub Release, under the `backfill`
+# dist-tag, so `latest` stays where it is.
 
 on:
   release:
@@ -38,7 +39,7 @@ on:
   workflow_dispatch:
     inputs:
       backfill_version:
-        description: "Only on main: an older version missing from npm (X.Y.Z), published from its GitHub Release without touching latest"
+        description: "Only on main: an older version missing from npm and listed in the backfill job, published without touching latest"
         required: false
         default: ""
 
@@ -48,7 +49,7 @@ jobs:
     # Release-triggered runs are gated on the tag so a Python release does not
     # try to publish the npm package.
     if: >-
-      (github.event_name == 'workflow_dispatch' && github.ref_type == 'tag' && startsWith(github.ref_name, 'ts-v')) ||
+      (github.event_name == 'workflow_dispatch' && inputs.backfill_version == '' && github.ref_type == 'tag' && startsWith(github.ref_name, 'ts-v')) ||
       startsWith(github.event.release.tag_name, 'ts-v')
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -174,32 +175,29 @@ jobs:
           node-version: "24"
           registry-url: https://registry.npmjs.org
 
-      - name: Download the released tarball
+      - name: Download the released tarball and check its digest
         env:
-          GH_TOKEN: ${{ github.token }}
           VERSION: ${{ inputs.backfill_version }}
         run: |
           set -euo pipefail
-          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "::error::backfill_version must be X.Y.Z"
-            exit 1
-          fi
-          asset="keenable-$VERSION.tgz"
-          # Only a tarball this workflow attached, not one a person uploaded.
-          uploader=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/ts-v$VERSION" \
-            --jq ".assets[] | select(.name == \"$asset\") | .uploader.login")
-          if [ "$uploader" != "github-actions[bot]" ]; then
-            echo "::error::$asset on ts-v$VERSION was uploaded by '${uploader:-nobody}', not by this workflow"
-            exit 1
-          fi
-          gh release download "ts-v$VERSION" --repo "$GITHUB_REPOSITORY" --pattern "$asset" --dir pkg
-          packed=$(tar -xzOf "pkg/$asset" package/package.json | jq -r '"\(.name)@\(.version)"')
-          if [ "$packed" != "keenable@$VERSION" ]; then
-            echo "::error::$asset contains $packed, expected keenable@$VERSION"
-            exit 1
-          fi
-          sha256sum "pkg/$asset"
+          # Release assets can be replaced, so each version is pinned to the
+          # tarball its tagged build produced. Take the digest from an asset
+          # whose shasum matches the `npm pack` output in that build's log.
+          case "$VERSION" in
+            0.2.0) sha256=481ccf39aae1ee61b05836519187e5e81fae920c6c294524f7a836d3466136d4 ;; # run 44293495929
+            *)
+              echo "::error::$VERSION is not listed for backfill; add its digest here first"
+              exit 1
+              ;;
+          esac
+          mkdir pkg
+          curl -fsSL --retry 3 -o "pkg/keenable-$VERSION.tgz" \
+            "https://github.com/$GITHUB_REPOSITORY/releases/download/ts-v$VERSION/keenable-$VERSION.tgz"
+          echo "$sha256  pkg/keenable-$VERSION.tgz" | sha256sum --check --strict
 
-      # npm itself refuses a version that is already published.
+      # No provenance: npm would attest that this main commit built the
+      # tarball, and the version's own tag did.
       - name: Publish without moving latest
+        env:
+          NPM_CONFIG_PROVENANCE: "false"
         run: npm publish ./pkg/keenable-*.tgz --access public --tag backfill
