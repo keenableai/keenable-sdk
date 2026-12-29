@@ -98,6 +98,12 @@ const results = await keenable.search("post-training quantization results", {
 });
 ```
 
+The query and its options can also go in one object (`SearchRequest`):
+
+```ts
+const results = await keenable.search({ query: "post-training quantization results", site: "arxiv.org" });
+```
+
 | Option | What it does |
 |---|---|
 | `site` | Restrict to one domain, e.g. `"arxiv.org"` |
@@ -235,10 +241,10 @@ refuses locally (an internal host or private address, no `http(s)://` scheme)
 is not sent: it comes back in its position with `status: "invalid_url"`, no
 `id`, and `error` (code `private_url_not_allowed`, 403, for an internal host or
 private address, else `invalid_parameter`, 400), and `response.status` covers
-every entry. With a URL held back, a batch over the API's limit (20 URLs with a
-key, 10 without) throws before sending, and a `target_error` the API raises for
+every entry. With a URL held back, a `target_error` the API raises for
 every URL sent (such as a 403 `target_blocked`) comes back as each sent URL's
-entry instead of throwing. An empty string, a control
+entry instead of throwing. A batch over the API's limit (20 URLs with a key, 10
+without), an empty string, a control
 character or surrounding space, or a non-string among the URLs throws
 `KeenableInvalidRequestError` and sends nothing, as does a batch where every URL
 is refused. `FetchOptions`, next to the

@@ -17,10 +17,11 @@ import threading
 import time
 import unicodedata
 import warnings
-from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence, Sized
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from itertools import islice
 from os import environ
 from typing import TYPE_CHECKING, Literal, NoReturn, TypedDict, Union
 from urllib.parse import unquote, urlsplit
@@ -434,17 +435,38 @@ def _check_fetch_string(target: object) -> None:
 
 
 def _fetch_url_limit_error(
-    count: int, keyless: bool
+    count: int, keyless: bool, exact: bool = True
 ) -> KeenableInvalidRequestError | None:
-    """The error for a fetch() batch longer than the API takes, or None."""
+    """The error for a fetch() batch longer than the API takes, or None.
+
+    ``exact`` is False when counting stopped just past the limit."""
     limit = _FETCH_KEYLESS_MAX_URLS if keyless else _FETCH_MAX_URLS
     if count <= limit:
         return None
     return KeenableInvalidRequestError(
         f"fetch() takes at most {limit} URLs per call"
-        f"{' without an API key' if keyless else ''}, got {count}",
+        f"{' without an API key' if keyless else ''}, "
+        f"got {count if exact else f'more than {limit}'}",
         param="urls",
     )
+
+
+def _fetch_targets(urls: object, keyless: bool) -> list[object]:
+    """fetch()'s ``urls`` as a list, raising when it is over the API's limit.
+
+    Reads at most one entry past the limit, so an endless iterable is refused
+    rather than read forever."""
+    if isinstance(urls, (str, bytes, bytearray, memoryview, Mapping)) or not isinstance(
+        urls, Iterable
+    ):
+        return [urls]
+    limit = _FETCH_KEYLESS_MAX_URLS if keyless else _FETCH_MAX_URLS
+    given = list(islice(urls, limit + 1))
+    count = max(len(given), len(urls)) if isinstance(urls, Sized) else len(given)
+    too_many = _fetch_url_limit_error(count, keyless, exact=isinstance(urls, Sized))
+    if too_many is not None:
+        raise too_many
+    return given
 
 
 def _fetch_payload(
@@ -460,12 +482,12 @@ def _fetch_payload(
     """The POST /v1/fetch body: only the options set. The API checks their values.
 
     A URL refused by the local rules in a batch is left out of the body and
-    kept in the plan, to come back as its own failed entry. The API sees only
-    the URLs sent, so a batch that lost one is checked against its limit here."""
-    listed = _as_list(urls)
+    kept in the plan, to come back as its own failed entry. A batch over the
+    API's URL limit, refused URLs included, raises here."""
+    given = _fetch_targets(urls, keyless)
     targets: list[str] = []
     refusals: dict[int, KeenableInvalidRequestError] = {}
-    for index, target in enumerate(listed if isinstance(listed, list) else [listed]):
+    for index, target in enumerate(given):
         _check_fetch_string(target)
         if not isinstance(target, str):
             continue
@@ -476,9 +498,6 @@ def _fetch_payload(
         targets.append(target)
     if refusals and len(refusals) == len(targets):
         raise refusals[min(refusals)]
-    too_many = _fetch_url_limit_error(len(targets), keyless)
-    if refusals and too_many is not None:
-        raise too_many
     plan = _FetchPlan(targets, refusals)
     payload: _FetchPayload = {"urls": plan.sent}
     content = {
@@ -2004,8 +2023,8 @@ class Keenable(_BaseClient):
                 the response ``status`` covers every entry. The call raises,
                 sending nothing, when every URL is refused, when one is
                 empty, has a control character or surrounding space, or is
-                not a string, and, when a URL was held back, when the batch
-                is longer than the API allows (20 URLs, 10 without a key).
+                not a string, and when the batch is longer than the API
+                allows (20 URLs, 10 without a key).
                 With a URL held back, an error the API raises because every
                 sent page failed the same way (``type`` ``"target_error"``)
                 comes back as each sent URL's entry instead.

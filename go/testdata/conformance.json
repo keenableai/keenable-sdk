@@ -1491,6 +1491,606 @@
       }
     },
     {
+      "name": "21 allowed URLs with a key are refused before sending",
+      "urls": [
+        "https://s0.example.com/",
+        "https://s1.example.com/",
+        "https://s2.example.com/",
+        "https://s3.example.com/",
+        "https://s4.example.com/",
+        "https://s5.example.com/",
+        "https://s6.example.com/",
+        "https://s7.example.com/",
+        "https://s8.example.com/",
+        "https://s9.example.com/",
+        "https://s10.example.com/",
+        "https://s11.example.com/",
+        "https://s12.example.com/",
+        "https://s13.example.com/",
+        "https://s14.example.com/",
+        "https://s15.example.com/",
+        "https://s16.example.com/",
+        "https://s17.example.com/",
+        "https://s18.example.com/",
+        "https://s19.example.com/",
+        "https://s20.example.com/"
+      ],
+      "key": true,
+      "sent": null,
+      "reply_status": 200,
+      "server": null,
+      "skip": {},
+      "expect": {
+        "error": "invalid_request",
+        "status": null,
+        "results": null,
+        "param": "urls"
+      }
+    },
+    {
+      "name": "11 allowed URLs without a key are refused before sending",
+      "urls": [
+        "https://s0.example.com/",
+        "https://s1.example.com/",
+        "https://s2.example.com/",
+        "https://s3.example.com/",
+        "https://s4.example.com/",
+        "https://s5.example.com/",
+        "https://s6.example.com/",
+        "https://s7.example.com/",
+        "https://s8.example.com/",
+        "https://s9.example.com/",
+        "https://s10.example.com/"
+      ],
+      "key": false,
+      "sent": null,
+      "reply_status": 200,
+      "server": null,
+      "skip": {},
+      "expect": {
+        "error": "invalid_request",
+        "status": null,
+        "results": null,
+        "param": "urls"
+      }
+    },
+    {
+      "name": "21 private URLs with a key are refused for their number",
+      "urls": [
+        "http://localhost/",
+        "http://localhost/",
+        "http://localhost/",
+        "http://localhost/",
+        "http://localhost/",
+        "http://localhost/",
+        "http://localhost/",
+        "http://localhost/",
+        "http://localhost/",
+        "http://localhost/",
+        "http://localhost/",
+        "http://localhost/",
+        "http://localhost/",
+        "http://localhost/",
+        "http://localhost/",
+        "http://localhost/",
+        "http://localhost/",
+        "http://localhost/",
+        "http://localhost/",
+        "http://localhost/",
+        "http://localhost/"
+      ],
+      "key": true,
+      "sent": null,
+      "reply_status": 200,
+      "server": null,
+      "skip": {},
+      "expect": {
+        "error": "invalid_request",
+        "param": "urls",
+        "status": null,
+        "results": null
+      }
+    },
+    {
+      "name": "21 URLs with an empty one are refused for their number",
+      "urls": [
+        "https://s0.example.com/",
+        "https://s1.example.com/",
+        "https://s2.example.com/",
+        "https://s3.example.com/",
+        "https://s4.example.com/",
+        "https://s5.example.com/",
+        "https://s6.example.com/",
+        "https://s7.example.com/",
+        "https://s8.example.com/",
+        "https://s9.example.com/",
+        "https://s10.example.com/",
+        "https://s11.example.com/",
+        "https://s12.example.com/",
+        "https://s13.example.com/",
+        "https://s14.example.com/",
+        "https://s15.example.com/",
+        "https://s16.example.com/",
+        "https://s17.example.com/",
+        "https://s18.example.com/",
+        "https://s19.example.com/",
+        ""
+      ],
+      "key": true,
+      "sent": null,
+      "reply_status": 200,
+      "server": null,
+      "skip": {},
+      "expect": {
+        "error": "invalid_request",
+        "param": "urls",
+        "status": null,
+        "results": null
+      }
+    },
+    {
+      "name": "20 allowed URLs with a key are sent",
+      "urls": [
+        "https://s0.example.com/",
+        "https://s1.example.com/",
+        "https://s2.example.com/",
+        "https://s3.example.com/",
+        "https://s4.example.com/",
+        "https://s5.example.com/",
+        "https://s6.example.com/",
+        "https://s7.example.com/",
+        "https://s8.example.com/",
+        "https://s9.example.com/",
+        "https://s10.example.com/",
+        "https://s11.example.com/",
+        "https://s12.example.com/",
+        "https://s13.example.com/",
+        "https://s14.example.com/",
+        "https://s15.example.com/",
+        "https://s16.example.com/",
+        "https://s17.example.com/",
+        "https://s18.example.com/",
+        "https://s19.example.com/"
+      ],
+      "key": true,
+      "sent": [
+        "https://s0.example.com/",
+        "https://s1.example.com/",
+        "https://s2.example.com/",
+        "https://s3.example.com/",
+        "https://s4.example.com/",
+        "https://s5.example.com/",
+        "https://s6.example.com/",
+        "https://s7.example.com/",
+        "https://s8.example.com/",
+        "https://s9.example.com/",
+        "https://s10.example.com/",
+        "https://s11.example.com/",
+        "https://s12.example.com/",
+        "https://s13.example.com/",
+        "https://s14.example.com/",
+        "https://s15.example.com/",
+        "https://s16.example.com/",
+        "https://s17.example.com/",
+        "https://s18.example.com/",
+        "https://s19.example.com/"
+      ],
+      "reply_status": 200,
+      "server": {
+        "status": "ok",
+        "results": [
+          {
+            "url": "https://s0.example.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok"
+          },
+          {
+            "url": "https://s1.example.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok"
+          },
+          {
+            "url": "https://s2.example.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok"
+          },
+          {
+            "url": "https://s3.example.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok"
+          },
+          {
+            "url": "https://s4.example.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok"
+          },
+          {
+            "url": "https://s5.example.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok"
+          },
+          {
+            "url": "https://s6.example.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok"
+          },
+          {
+            "url": "https://s7.example.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok"
+          },
+          {
+            "url": "https://s8.example.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok"
+          },
+          {
+            "url": "https://s9.example.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok"
+          },
+          {
+            "url": "https://s10.example.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok"
+          },
+          {
+            "url": "https://s11.example.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok"
+          },
+          {
+            "url": "https://s12.example.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok"
+          },
+          {
+            "url": "https://s13.example.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok"
+          },
+          {
+            "url": "https://s14.example.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok"
+          },
+          {
+            "url": "https://s15.example.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok"
+          },
+          {
+            "url": "https://s16.example.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok"
+          },
+          {
+            "url": "https://s17.example.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok"
+          },
+          {
+            "url": "https://s18.example.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok"
+          },
+          {
+            "url": "https://s19.example.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok"
+          }
+        ]
+      },
+      "skip": {},
+      "expect": {
+        "error": null,
+        "status": "ok",
+        "results": [
+          {
+            "url": "https://s0.example.com/",
+            "status": "ok",
+            "id": null,
+            "error": null
+          },
+          {
+            "url": "https://s1.example.com/",
+            "status": "ok",
+            "id": null,
+            "error": null
+          },
+          {
+            "url": "https://s2.example.com/",
+            "status": "ok",
+            "id": null,
+            "error": null
+          },
+          {
+            "url": "https://s3.example.com/",
+            "status": "ok",
+            "id": null,
+            "error": null
+          },
+          {
+            "url": "https://s4.example.com/",
+            "status": "ok",
+            "id": null,
+            "error": null
+          },
+          {
+            "url": "https://s5.example.com/",
+            "status": "ok",
+            "id": null,
+            "error": null
+          },
+          {
+            "url": "https://s6.example.com/",
+            "status": "ok",
+            "id": null,
+            "error": null
+          },
+          {
+            "url": "https://s7.example.com/",
+            "status": "ok",
+            "id": null,
+            "error": null
+          },
+          {
+            "url": "https://s8.example.com/",
+            "status": "ok",
+            "id": null,
+            "error": null
+          },
+          {
+            "url": "https://s9.example.com/",
+            "status": "ok",
+            "id": null,
+            "error": null
+          },
+          {
+            "url": "https://s10.example.com/",
+            "status": "ok",
+            "id": null,
+            "error": null
+          },
+          {
+            "url": "https://s11.example.com/",
+            "status": "ok",
+            "id": null,
+            "error": null
+          },
+          {
+            "url": "https://s12.example.com/",
+            "status": "ok",
+            "id": null,
+            "error": null
+          },
+          {
+            "url": "https://s13.example.com/",
+            "status": "ok",
+            "id": null,
+            "error": null
+          },
+          {
+            "url": "https://s14.example.com/",
+            "status": "ok",
+            "id": null,
+            "error": null
+          },
+          {
+            "url": "https://s15.example.com/",
+            "status": "ok",
+            "id": null,
+            "error": null
+          },
+          {
+            "url": "https://s16.example.com/",
+            "status": "ok",
+            "id": null,
+            "error": null
+          },
+          {
+            "url": "https://s17.example.com/",
+            "status": "ok",
+            "id": null,
+            "error": null
+          },
+          {
+            "url": "https://s18.example.com/",
+            "status": "ok",
+            "id": null,
+            "error": null
+          },
+          {
+            "url": "https://s19.example.com/",
+            "status": "ok",
+            "id": null,
+            "error": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "10 allowed URLs without a key are sent",
+      "urls": [
+        "https://s0.example.com/",
+        "https://s1.example.com/",
+        "https://s2.example.com/",
+        "https://s3.example.com/",
+        "https://s4.example.com/",
+        "https://s5.example.com/",
+        "https://s6.example.com/",
+        "https://s7.example.com/",
+        "https://s8.example.com/",
+        "https://s9.example.com/"
+      ],
+      "key": false,
+      "sent": [
+        "https://s0.example.com/",
+        "https://s1.example.com/",
+        "https://s2.example.com/",
+        "https://s3.example.com/",
+        "https://s4.example.com/",
+        "https://s5.example.com/",
+        "https://s6.example.com/",
+        "https://s7.example.com/",
+        "https://s8.example.com/",
+        "https://s9.example.com/"
+      ],
+      "reply_status": 200,
+      "server": {
+        "status": "ok",
+        "results": [
+          {
+            "url": "https://s0.example.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok"
+          },
+          {
+            "url": "https://s1.example.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok"
+          },
+          {
+            "url": "https://s2.example.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok"
+          },
+          {
+            "url": "https://s3.example.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok"
+          },
+          {
+            "url": "https://s4.example.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok"
+          },
+          {
+            "url": "https://s5.example.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok"
+          },
+          {
+            "url": "https://s6.example.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok"
+          },
+          {
+            "url": "https://s7.example.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok"
+          },
+          {
+            "url": "https://s8.example.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok"
+          },
+          {
+            "url": "https://s9.example.com/",
+            "title": "T",
+            "content": "c",
+            "status": "ok"
+          }
+        ]
+      },
+      "skip": {},
+      "expect": {
+        "error": null,
+        "status": "ok",
+        "results": [
+          {
+            "url": "https://s0.example.com/",
+            "status": "ok",
+            "id": null,
+            "error": null
+          },
+          {
+            "url": "https://s1.example.com/",
+            "status": "ok",
+            "id": null,
+            "error": null
+          },
+          {
+            "url": "https://s2.example.com/",
+            "status": "ok",
+            "id": null,
+            "error": null
+          },
+          {
+            "url": "https://s3.example.com/",
+            "status": "ok",
+            "id": null,
+            "error": null
+          },
+          {
+            "url": "https://s4.example.com/",
+            "status": "ok",
+            "id": null,
+            "error": null
+          },
+          {
+            "url": "https://s5.example.com/",
+            "status": "ok",
+            "id": null,
+            "error": null
+          },
+          {
+            "url": "https://s6.example.com/",
+            "status": "ok",
+            "id": null,
+            "error": null
+          },
+          {
+            "url": "https://s7.example.com/",
+            "status": "ok",
+            "id": null,
+            "error": null
+          },
+          {
+            "url": "https://s8.example.com/",
+            "status": "ok",
+            "id": null,
+            "error": null
+          },
+          {
+            "url": "https://s9.example.com/",
+            "status": "ok",
+            "id": null,
+            "error": null
+          }
+        ]
+      }
+    },
+    {
       "name": "21 URLs with a key are refused even when a refusal would leave 20",
       "urls": [
         "https://s0.example.com/",
@@ -1523,7 +2123,8 @@
       "expect": {
         "error": "invalid_request",
         "status": null,
-        "results": null
+        "results": null,
+        "param": "urls"
       }
     },
     {
@@ -1549,7 +2150,8 @@
       "expect": {
         "error": "invalid_request",
         "status": null,
-        "results": null
+        "results": null,
+        "param": "urls"
       }
     },
     {

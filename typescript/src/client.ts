@@ -39,6 +39,7 @@ import type {
   FetchOptions,
   RequestOptions,
   SearchOptions,
+  SearchRequest,
   SearchResult,
   SearchWarning,
   Usage,
@@ -1067,10 +1068,30 @@ export class Keenable {
    *
    * Describe the ideal page in natural language ("blog post comparing React
    * and Vue performance") rather than typing keywords; the index is semantic.
+   *
+   * Pass the query and its options as one object, `search({ query, maxResults: 5 })`,
+   * or as two arguments, `search(query, { maxResults: 5 })`.
    */
-  async search(query: string, options: SearchOptions = {}): Promise<SearchResponse> {
+  async search(request: SearchRequest): Promise<SearchResponse>;
+  // Last, so Parameters<Keenable["search"]> stays [query, options?].
+  async search(query: string, options?: SearchOptions): Promise<SearchResponse>;
+  async search(
+    request: string | SearchRequest,
+    separateOptions?: SearchOptions,
+  ): Promise<SearchResponse> {
+    const asObject = isRecord(request) ? (request as SearchRequest) : undefined;
+    if (asObject && separateOptions !== undefined) {
+      throw new KeenableInvalidRequestError(
+        "search() takes its options in the same object as the query: search({ query, maxResults: 5 })",
+      );
+    }
+    const query: unknown = asObject ? asObject.query : request;
+    const options: SearchOptions = asObject ?? separateOptions ?? {};
     if (typeof query !== "string" || query.trim() === "") {
-      throw new KeenableInvalidRequestError("search() needs a non-empty query", { param: "query" });
+      throw new KeenableInvalidRequestError(
+        'search() needs a non-empty query: search("...") or search({ query: "..." })',
+        { param: "query" },
+      );
     }
     const callOptions = withSessionId(options);
 
@@ -1133,15 +1154,23 @@ export class Keenable {
    * position with `status: "invalid_url"`, no `id`, and an `error` with code
    * `private_url_not_allowed` (403) for an internal host or private address,
    * else `invalid_parameter` (400). The rest are sent in order, and the
-   * call's `status` covers every entry. When a URL was held back, a batch
-   * over the API's limit (20 URLs with a key, 10 without) throws before
-   * sending, and a `target_error` the API raises for every URL sent comes
-   * back as each sent URL's entry instead of throwing. A URL that is empty,
+   * call's `status` covers every entry. When a URL was held back, a
+   * `target_error` the API raises for every URL sent comes back as each sent
+   * URL's entry instead of throwing. A batch over the API's limit (20 URLs
+   * with a key, 10 without) throws before sending. A URL that is empty,
    * has a control character or surrounding space, or is not a string throws
    * for the whole call and sends nothing, as does a batch where every URL is
    * refused.
    */
   async fetch(urls: string | string[], options: FetchOptions = {}): Promise<FetchResponse> {
+    const limit = this.keyless ? FETCH_KEYLESS_MAX_URLS : FETCH_MAX_URLS;
+    // Before the copy, so an oversized array is never copied.
+    if (Array.isArray(urls) && urls.length > limit) {
+      throw new KeenableInvalidRequestError(
+        `fetch() takes at most ${limit} URLs ${this.keyless ? "without" : "with"} an API key, got ${urls.length}`,
+        { param: "urls" },
+      );
+    }
     // A copy: the caller may change their array while the request is out.
     const targets: unknown[] = Array.isArray(urls) ? [...urls] : [urls];
     if (targets.length > 1) targets.forEach((url) => checkFetchString(url));
@@ -1156,16 +1185,6 @@ export class Keenable {
     const refused = refusals.filter((error) => error !== undefined);
     if (refused.length > 0 && (targets.length === 1 || refused.length === targets.length)) {
       throw refused[0];
-    }
-    if (refused.length > 0) {
-      // The API sees only the URLs sent, so it can no longer check the count.
-      const limit = this.keyless ? FETCH_KEYLESS_MAX_URLS : FETCH_MAX_URLS;
-      if (targets.length > limit) {
-        throw new KeenableInvalidRequestError(
-          `fetch() takes at most ${limit} URLs ${this.keyless ? "without" : "with"} an API key, got ${targets.length}`,
-          { param: "urls" },
-        );
-      }
     }
     const sendable = targets.filter((_, i) => refusals[i] === undefined) as string[];
     const callOptions = withSessionId(options);

@@ -536,11 +536,11 @@ def _plan(
         if allow_url is not None:
             # Checked as fetch() would check the whole list, before the policy
             # can hide a malformed URL or the list's length from it.
-            for url in urls:
-                _check_fetch_string(url)
             too_many = _fetch_url_limit_error(len(urls), keyless)
             if too_many is not None:
                 raise too_many
+            for url in urls:
+                _check_fetch_string(url)
         # Only exactly True allows a URL, so a policy that returns None refuses.
         allowed = [allow_url is None or allow_url(url) is True for url in urls]
         send = [url for url, ok in zip(urls, allowed) if ok]

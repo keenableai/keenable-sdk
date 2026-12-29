@@ -83,11 +83,11 @@ URLs:
   backend catalog, `retryable` false: `private_url_not_allowed` (403,
   `permission_error`) for rules 5 and 6, `invalid_parameter` (400,
   `invalid_request_error`) for the others. The message is the SDK's own.
-- The rest are sent in order as one request. The API sees only those, so when
-  a URL was held back the SDK checks the caller's count against the API's
-  limit itself first: 20 URLs with a key, 10 without. A batch that is too long
-  raises the invalid-request error and sends nothing, as the API would have
-  refused it.
+- Before any rule above, the SDK checks the caller's count, refused URLs
+  included, against the API's limit: 20 URLs with a key, 10 without. A batch that is too
+  long raises the invalid-request error with `param` `urls` and sends nothing.
+  An SDK that takes any iterable reads at most one URL past the limit.
+- The rest are sent in order as one request.
 - The answer must hold exactly one object per URL sent; anything else is the
   API error, since its entries can't be matched to the URLs. Entries are never
   compacted or matched by URL: a redirected page keeps its final URL.

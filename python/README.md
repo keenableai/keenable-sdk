@@ -210,7 +210,7 @@ whole call with that target error (such as a 403 `target_blocked`), each sent
 URL gets that error as its entry instead of the call raising; any other error
 still raises. The call raises `KeenableInvalidRequestError` and sends nothing
 when every URL is refused, when one is empty, has a control character or
-surrounding space, or is not a string, or, when a URL was held back, when the
+surrounding space, or is not a string, or when the
 batch is longer than the API allows (20 URLs, 10 without a key). Optional
 arguments, sent only when set (the API checks their values):
 

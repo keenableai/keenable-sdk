@@ -156,6 +156,12 @@ export interface SearchOptions extends RequestOptions {
   clientModel?: string | undefined;
 }
 
+/** `search()`'s one-object form: the query and any of the options. */
+export interface SearchRequest extends SearchOptions {
+  /** What to search for, in natural language. */
+  query: string;
+}
+
 /** Optional arguments for `fetch()`. The API checks their values. */
 export interface FetchOptions extends RequestOptions {
   /** The most characters of content per page. */

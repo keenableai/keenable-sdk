@@ -430,20 +430,18 @@ func requestID(data map[string]any, header string) string {
 // failed Page with Status "invalid_url", no ID, and an Error with Code
 // "private_url_not_allowed" (403) for an internal host or private address,
 // else "invalid_parameter" (400). The rest are sent in order, and the
-// response's Status covers every entry. When a URL was held back, the
-// caller's count is checked against the API's limit (20 URLs with a key, 10
-// without) before anything is sent, and a target error the API returns for
-// the whole call (such as a 403 target_blocked) comes back as each sent
-// URL's entry instead of an error. A single URL, or a batch where every URL
-// is refused, returns the [InvalidRequestError]; so does any URL that is
-// empty, has a control character or has a leading or trailing space, and
-// nothing is sent.
+// response's Status covers every entry. When a URL was held back, a target
+// error the API returns for the whole call (such as a 403 target_blocked)
+// comes back as each sent URL's entry instead of an error. A refused single
+// URL, or a batch where every URL is refused, returns the
+// [InvalidRequestError]; so does a batch over the API's limit (20 URLs with
+// a key, 10 without) and any URL that is empty, has a control character or
+// has a leading or trailing space, and nothing is sent.
 func (c *Client) Fetch(ctx context.Context, urls []string) (*FetchResponse, error) {
 	return c.FetchWithOptions(ctx, urls, nil)
 }
 
-// The API's batch limits, checked here only when a refused URL is held
-// back: the API then sees fewer URLs than the caller passed.
+// The API's limits on URLs per fetch call, checked before sending.
 const (
 	fetchMaxURLs        = 20
 	fetchKeylessMaxURLs = 10
@@ -471,15 +469,15 @@ func (c *Client) FetchWithOptions(ctx context.Context, urls []string, opts *Fetc
 	if err := requireContext(ctx); err != nil {
 		return nil, err
 	}
+	if err := c.checkFetchCount(len(urls)); err != nil {
+		return nil, err
+	}
 	refused, err := refusedFetchTargets(urls)
 	if err != nil {
 		return nil, err
 	}
 	sendURLs := urls
 	if len(refused) > 0 {
-		if err := c.checkFetchCount(len(urls)); err != nil {
-			return nil, err
-		}
 		sendURLs = make([]string, 0, len(urls)-len(refused))
 		for i, u := range urls {
 			if refused[i] == nil {

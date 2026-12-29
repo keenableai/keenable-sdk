@@ -249,6 +249,9 @@ func RunToolCallWith(ctx context.Context, client *Client, name string, arguments
 		if opts.AllowURL != nil {
 			// The whole list first, as Fetch checks it: a refused entry must
 			// not hide a malformed URL, and the API counts only what is sent.
+			if err := client.checkFetchCount(len(urls)); err != nil {
+				return "", err
+			}
 			for _, u := range urls {
 				if malformedFetchURL(u) {
 					err := rejectPrivateFetchTarget(u)
@@ -258,9 +261,6 @@ func RunToolCallWith(ctx context.Context, client *Client, name string, arguments
 					}
 					return "", err
 				}
-			}
-			if err := client.checkFetchCount(len(urls)); err != nil {
-				return "", err
 			}
 		}
 		for i, u := range urls {

@@ -783,6 +783,9 @@ impl Client {
                     // Checked as fetch() would check the whole list, before
                     // the policy: a refused entry must not hide a mistake in
                     // the call, and the API only counts the URLs it is sent.
+                    if let Some(e) = self.fetch_count_error(urls.len()) {
+                        return Err(e);
+                    }
                     if let Some(bad) = urls.iter().find(|u| is_malformed_fetch_string(u)) {
                         return Err(fetch_target_refusal(bad)
                             .err()
@@ -795,9 +798,6 @@ impl Client {
                                 |r| r.error,
                             )
                             .with_param("urls"));
-                    }
-                    if let Some(e) = self.fetch_count_error(urls.len()) {
-                        return Err(e);
                     }
                 }
                 let allowed: Vec<bool> = urls
