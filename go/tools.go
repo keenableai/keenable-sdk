@@ -597,7 +597,8 @@ func ToolErrorResult(err error) string {
 			// which the SDK does not pass on: use its own message.
 			r.Message = cmp.Or(api.msg, api.Error())
 			r.Fix = ""
-			r.RenewsAt = api.RenewsAt
+			// A caller can build an APIError, so check the time here too.
+			r.RenewsAt = isoTime(api.RenewsAt)
 		}
 		if api.retryAfterSet || api.RetryAfter > 0 {
 			seconds := api.RetryAfter.Seconds()

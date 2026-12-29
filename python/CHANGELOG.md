@@ -5,7 +5,7 @@ All notable changes to the `keenable` Python package. Versions follow
 
 ## Unreleased
 
-- **Added:** `renews_at` on `KeenableAPIError`: on an insufficient-credits 402, the ISO 8601 time when the organization's free allowance renews, as the API's `renews_at` (such as `2027-01-15T00:00:00.000Z`), so an agent can wait instead of giving up. The error's message then says "until the free allowance renews at <time> or a human with console access adds more", and `tool_error_result()` adds `renews_at`. It is `None` on any other status, when the API sends none (no free allowance) and when the value is not a time with a zone. It does not change when a request is retried.
+- **Added:** `renews_at` on `KeenableAPIError`: on an insufficient-credits 402, the ISO 8601 time when the organization's free allowance renews, as the API's `renews_at` (such as `2027-01-15T00:00:00.000Z`), so an agent can wait instead of giving up. The error's message then says "until the free allowance renews at <time> or a human with console access adds more", and `tool_error_result()` adds `renews_at`. It is `None` on any other status, when the API sends none (no free allowance) and when the value is not a valid time with a zone. It does not change when a request is retried.
 - **Docs:** the README and package docstring say what an API key does: it gives your organization its own rate limit with no hourly cap, lets one fetch read 20 URLs instead of 10, and is required for Monitors. They said it only lifts the hourly rate limit. The README also starts with a block for AI agents to copy into `AGENTS.md` or `CLAUDE.md`.
 
 ## 0.8.0

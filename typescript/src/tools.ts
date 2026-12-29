@@ -16,6 +16,7 @@ import {
   FETCH_KEYLESS_MAX_URLS,
   FETCH_MAX_URLS,
   errorDetails,
+  isoTime,
   type FetchError,
   type FetchResponse,
   isRetryable,
@@ -592,7 +593,9 @@ export function toolErrorResult(error: unknown): string {
     if (!(PAGE_ERRORS.has(error) && error.statusCode === 0)) result.status = error.statusCode;
     result.retryable = isRetryable(error) && !neverRetried(error);
     if (error.retryAfterSeconds !== undefined) result.retry_after_seconds = error.retryAfterSeconds;
-    if (payment && error.renewsAt) result.renews_at = error.renewsAt;
+    // A caller can build an error, so check the time here too.
+    const renewsAt = payment ? isoTime(error.renewsAt) : undefined;
+    if (renewsAt) result.renews_at = renewsAt;
     if (error.fix && !payment) result.fix = error.fix;
     if (error.requestId) result.request_id = error.requestId;
   } else if (error instanceof KeenableInvalidRequestError) {

@@ -1023,6 +1023,30 @@ func TestToolErrorResultOtherErrors(t *testing.T) {
 	}
 }
 
+func TestToolErrorResultChecksRenewsAtOfABuiltError(t *testing.T) {
+	const at = "2027-01-15T00:00:00Z"
+	for _, tc := range []struct {
+		status         int
+		renewsAt, want string
+	}{
+		{402, at, at},
+		{402, "https://pay.example.com", ""},
+		{402, "2027-02-29T00:00:00Z", ""},
+		{429, at, ""},
+	} {
+		var got struct {
+			RenewsAt string `json:"renews_at"`
+		}
+		text := keenable.ToolErrorResult(&keenable.APIError{StatusCode: tc.status, RenewsAt: tc.renewsAt})
+		if err := json.Unmarshal([]byte(text), &got); err != nil {
+			t.Fatal(err)
+		}
+		if got.RenewsAt != tc.want || strings.Contains(text, "pay.example.com") {
+			t.Errorf("%d %q: got %s", tc.status, tc.renewsAt, text)
+		}
+	}
+}
+
 func TestToolCallAllowURLRefusesOneOfTwo(t *testing.T) {
 	c, seen := startKeyless(t, jsonHandler(http.StatusOK, map[string]any{"results": []any{pageBody}}), nil)
 	var asked []string

@@ -7,7 +7,7 @@ use std::sync::Arc;
 use serde::Serialize;
 use serde_json::{json, Map, Value};
 
-use crate::client::{Client, FetchOptions, RequestOptions};
+use crate::client::{is_iso_time, Client, FetchOptions, RequestOptions};
 use crate::error::{codes, ApiError, Error, Result};
 use crate::guard::{fetch_target_refusal, is_malformed_fetch_string};
 use crate::json;
@@ -927,7 +927,11 @@ pub fn tool_error_result(error: &Error) -> String {
             status: (status != 0).then_some(status),
             retryable: Some(is_retryable(error) && !never_retried(api)),
             retry_after_seconds,
-            renews_at: api.renews_at.as_deref(),
+            // A caller can change the field, so check the time here too.
+            renews_at: api
+                .renews_at
+                .as_deref()
+                .filter(|at| payment && is_iso_time(at)),
             fix: api.fix.as_deref().filter(|f| !payment && !f.is_empty()),
             request_id: api.request_id.as_deref().filter(|r| !r.is_empty()),
         }

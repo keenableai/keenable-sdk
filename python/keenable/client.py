@@ -860,15 +860,23 @@ class _ErrorFields(TypedDict):
 
 
 _ISO_TIME = re.compile(
-    r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}"
-    r"(\.[0-9]{1,9})?(Z|[+-][0-9]{2}:[0-9]{2})"
+    r"([0-9]{4})-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])"
+    r"T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]"
+    r"(\.[0-9]{1,9})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])"
 )
 
 
 def _iso_time(value: object) -> str | None:
-    """The string when it is an ISO 8601 time with a zone, safe to put in a
-    message, else None."""
-    return value if isinstance(value, str) and _ISO_TIME.fullmatch(value) else None
+    """The string when it is an ISO 8601 time with a zone that exists, safe to
+    put in a message, else None."""
+    match = _ISO_TIME.fullmatch(value) if isinstance(value, str) else None
+    if match is None:
+        return None
+    # The pattern lets through a day its month does not have, such as February 30.
+    year, month, day = (int(match.group(i)) for i in (1, 2, 3))
+    leap = year % 4 == 0 and (year % 100 != 0 or year % 400 == 0)
+    days = 28 + leap if month == 2 else 30 if month in (4, 6, 9, 11) else 31
+    return match.group() if day <= days else None
 
 
 def _error_fields(raw: JSONObject | None, response: httpx.Response) -> _ErrorFields:

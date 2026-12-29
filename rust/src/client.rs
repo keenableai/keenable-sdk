@@ -1163,13 +1163,32 @@ fn sentence(msg: &str, more: &str) -> String {
     }
 }
 
-/// An ISO 8601 time with a zone, safe to put in a message.
+/// An ISO 8601 time with a zone. It lets through a day its month does not
+/// have, such as February 30, which [`is_iso_time`] refuses.
 static ISO_TIME: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
-        r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?(Z|[+-][0-9]{2}:[0-9]{2})$",
+        r"^([0-9]{4})-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\.[0-9]{1,9})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$",
     )
     .expect("a valid pattern")
 });
+
+/// Whether `s` is an ISO 8601 time with a zone that exists, safe to put in a
+/// message.
+pub(crate) fn is_iso_time(s: &str) -> bool {
+    let Some(parts) = ISO_TIME.captures(s) else {
+        return false;
+    };
+    let number = |i: usize| parts[i].parse::<u32>().unwrap_or_default();
+    let (year, month, day) = (number(1), number(2), number(3));
+    let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+    let days = match month {
+        2 if leap => 29,
+        2 => 28,
+        4 | 6 | 9 | 11 => 30,
+        _ => 31,
+    };
+    day <= days
+}
 
 /// A 402's message, the same in every SDK. A pay-per-request (x402) response
 /// is one this SDK cannot pay, so it says to use a key; its offer (accepts,
@@ -1262,7 +1281,7 @@ fn build_api_error(
         api.renews_at = obj
             .get("renews_at")
             .and_then(Value::as_str)
-            .filter(|s| ISO_TIME.is_match(s))
+            .filter(|s| is_iso_time(s))
             .map(str::to_owned);
         api.msg = payment_message(obj, api.code.as_deref(), api.renews_at.as_deref());
         return Error::InsufficientCredits(Box::new(api));

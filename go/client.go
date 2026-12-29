@@ -1478,9 +1478,7 @@ func toAPIError(status int, raw []byte, header http.Header, keyless bool) error 
 	if status == 402 {
 		// The API's text for a 402 points at billing pages and payment
 		// offers, which the SDKs do not pass on; the next step is the SDK's.
-		if s := stringField(obj, "renews_at"); isoTime.MatchString(s) {
-			api.RenewsAt = s
-		}
+		api.RenewsAt = isoTime(stringField(obj, "renews_at"))
 		api.msg = paymentMessage(obj, api.APICode, api.RenewsAt)
 		return classifyStatus(api, auth, header)
 	}
@@ -1520,8 +1518,21 @@ func toAPIError(status int, raw []byte, header http.Header, keyless bool) error 
 	return classifyStatus(api, auth, header)
 }
 
-// isoTime is an ISO 8601 time with a zone, safe to put in a message.
-var isoTime = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?(Z|[+-][0-9]{2}:[0-9]{2})$`)
+// isoTimePattern is an ISO 8601 time with a zone. It lets through a day its
+// month does not have, such as February 30, which isoTime refuses.
+var isoTimePattern = regexp.MustCompile(`^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\.[0-9]{1,9})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$`)
+
+// isoTime returns s when it is an ISO 8601 time with a zone that exists, safe
+// to put in a message, else "".
+func isoTime(s string) string {
+	if !isoTimePattern.MatchString(s) {
+		return ""
+	}
+	if _, err := time.Parse(time.DateOnly, s[:len(time.DateOnly)]); err != nil {
+		return ""
+	}
+	return s
+}
 
 // paymentMessage is a 402's message, the same in every SDK. A pay-per-request
 // (x402) response is one this SDK cannot pay, so it says to use a key; its

@@ -1732,11 +1732,16 @@ export function retryAfterHeader(
   return Math.min(Math.max(0, Math.ceil((when - now) / 1000)), MAX_RETRY_AFTER);
 }
 
-const ISO_TIME = /^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?(Z|[+-][0-9]{2}:[0-9]{2})$/;
+const ISO_TIME =
+  /^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\.[0-9]{1,9})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$/;
 
-/** The string when it is an ISO 8601 time with a zone, safe to put in a message. */
-function isoTime(value: unknown): string | undefined {
-  return typeof value === "string" && ISO_TIME.test(value) ? value : undefined;
+/** The string when it is an ISO 8601 time with a zone that exists, safe to put in a message. */
+export function isoTime(value: unknown): string | undefined {
+  if (typeof value !== "string" || !ISO_TIME.test(value)) return undefined;
+  // The pattern lets through a day its month does not have, such as February
+  // 30, which Date moves to the next month.
+  const day = value.slice(0, 10);
+  return new Date(`${day}T00:00:00Z`).toISOString().slice(0, 10) === day ? value : undefined;
 }
 
 function rateLimitInfo(value: unknown): RateLimitInfo | undefined {

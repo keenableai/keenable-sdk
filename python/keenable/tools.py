@@ -42,6 +42,7 @@ from .client import (
     _fetch_url_limit_error,
     _insufficient_credits,
     _is_retryable,
+    _iso_time,
     _never_retried,
     _reject_private_fetch_target,
 )
@@ -673,6 +674,8 @@ def tool_error_result(error: BaseException) -> str:
     result: dict[str, Any] = {}
     if isinstance(error, KeenableAPIError):
         payment = error.status_code == 402
+        # A caller can build an error, so check the time here too.
+        renews_at = _iso_time(error.renews_at) if payment else None
         result["error"] = error.code or error.type or "api_error"
         if payment:
             # The SDK's own 402 message: the API's links to billing and
@@ -683,7 +686,7 @@ def tool_error_result(error: BaseException) -> str:
                 _PAYMENT_REQUIRED
                 if str(error).startswith(_PAYMENT_REQUIRED)
                 or (error.code or "").startswith("payment_")
-                else _insufficient_credits(error.renews_at)
+                else _insufficient_credits(renews_at)
             )
         else:
             result["message"] = (error.body or "").strip() or error.error or str(error)
@@ -693,8 +696,8 @@ def tool_error_result(error: BaseException) -> str:
         result["retryable"] = _is_retryable(error) and not _never_retried(error)
         if error.retry_after_seconds is not None:
             result["retry_after_seconds"] = error.retry_after_seconds
-        if payment and error.renews_at:
-            result["renews_at"] = error.renews_at
+        if renews_at:
+            result["renews_at"] = renews_at
         if error.fix and not payment:
             result["fix"] = error.fix
         if error.request_id:

@@ -824,6 +824,23 @@ def test_tool_error_result_keeps_the_key_order_and_unicode() -> None:
     )
 
 
+@pytest.mark.parametrize(
+    ("status", "renews_at", "kept"),
+    [
+        (402, "2027-01-15T00:00:00Z", True),
+        (402, "https://pay.example.com", False),
+        (402, "2027-02-29T00:00:00Z", False),
+        (429, "2027-01-15T00:00:00Z", False),
+    ],
+)
+def test_tool_error_result_checks_renews_at_of_a_built_error(
+    status: int, renews_at: str, kept: bool
+) -> None:
+    text = tool_error_result(KeenableAPIError("m", status, renews_at=renews_at))
+    assert json.loads(text).get("renews_at") == (renews_at if kept else None)
+    assert (renews_at in text) == kept
+
+
 @pytest.mark.parametrize("arguments", [123, None, [], b"{}"])
 def test_tool_arguments_of_the_wrong_type_stay_inside_the_error_contract(
     arguments: Any,
