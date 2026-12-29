@@ -165,6 +165,23 @@ func TestAFetchWithNoAnswerIsNotSentAgain(t *testing.T) {
 	}
 }
 
+// net/http resends a request with an idempotency key itself when a reused
+// connection closes with no answer.
+func TestTheTransportDoesNotResendAKeyedFetch(t *testing.T) {
+	for _, name := range []string{"Idempotency-Key", "x-idempotency-key"} {
+		c, n, _ := scripted(t, &keenable.Options{MaxRetries: intPtr(0)}, okBoth, hangUp, okBoth)
+		if _, err := c.Search(context.Background(), "opens the connection", nil); err != nil {
+			t.Fatal(err)
+		}
+		opts := &keenable.FetchOptions{RequestOptions: keenable.RequestOptions{Headers: map[string]string{name: "1"}}}
+		_, err := c.FetchWithOptions(context.Background(), []string{"https://e.com"}, opts)
+		var conn *keenable.ConnectionError
+		if !errors.As(err, &conn) || n.Load() != 2 {
+			t.Fatalf("%s: err=%v requests=%d", name, err, n.Load())
+		}
+	}
+}
+
 // --- the retry budget --------------------------------------------------------
 
 func TestTheDefaultBudgetIsTwoRetries(t *testing.T) {

@@ -859,7 +859,7 @@ func (c *Client) sendStatus(ctx context.Context, method, rawURL string, body []b
 	timeout = min(timeout, maxTimeout)
 	header := c.headers(body != nil, extra)
 	for retry := 0; ; retry++ {
-		data, id, status, err := c.attempt(ctx, method, rawURL, body, header, timeout)
+		data, id, status, err := c.attempt(ctx, method, rawURL, body, header, timeout, safe)
 		if err == nil {
 			return data, id, status, nil
 		}
@@ -882,8 +882,9 @@ func (c *Client) sendStatus(ctx context.Context, method, rawURL string, body []b
 	}
 }
 
-// attempt sends one request with its own deadline and decodes the reply.
-func (c *Client) attempt(ctx context.Context, method, rawURL string, body []byte, header http.Header, timeout time.Duration) (map[string]any, string, int, error) {
+// attempt sends one request with its own deadline and decodes the reply. When
+// safe is false, the transport must not send it a second time either.
+func (c *Client) attempt(ctx context.Context, method, rawURL string, body []byte, header http.Header, timeout time.Duration, safe bool) (map[string]any, string, int, error) {
 	var reader io.Reader
 	if body != nil {
 		reader = bytes.NewReader(body)
@@ -899,6 +900,11 @@ func (c *Client) attempt(ctx context.Context, method, rawURL string, body []byte
 		return nil, "", 0, &InvalidRequestError{msg: "could not build the request: " + err.Error() + ". Check Options.BaseURL or KEENABLE_API_URL."}
 	}
 	req.Header = header.Clone()
+	if !safe && (len(req.Header["Idempotency-Key"]) > 0 || len(req.Header["X-Idempotency-Key"]) > 0) {
+		// With either header, net/http itself resends a request whose reused
+		// connection closes with no answer. It cannot without GetBody.
+		req.GetBody = nil
+	}
 
 	resp, err := c.requestClient().Do(req)
 	if err != nil {
