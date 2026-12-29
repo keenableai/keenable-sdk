@@ -4,6 +4,7 @@
 
 - **Changed (breaking):** `FetchOptions.Links` is `*int`, like `Images`; it was `int`. Nil is unset, and a pointer to zero is now sent, as the other SDKs do, so the API can refuse it (it takes 1 to 1,000). To migrate, replace `Links: 50` with `links := 50` and `Links: &links`.
 - **Fixed:** `Fetch` with an API key is no longer sent again after a timeout, a lost connection, a 408 or a 5xx, including `target_timeout`; only a 429 is retried. The API finishes and bills a fetch whose caller has gone, and bills each page again when the call is repeated, so one `Fetch` could be billed up to three times with the default two retries. These errors are now returned after the first attempt; call `Fetch` again yourself if a second charge is acceptable. Search, and `Fetch` without a key, are retried as before.
+- **Fixed:** `net/http` no longer sends a keyed `Fetch`, or a Monitors call that is retried only on a 429 (such as `Trigger`), a second time on its own when the connection fails with no answer. It could do so with an `Idempotency-Key` header set, or over HTTP/2. As a result, one of these calls without a body, such as `Trigger`, is sent with `Transfer-Encoding: chunked` over HTTP/1.1.
 - **Docs:** the README and package doc say what an API key does: it gives your organization its own rate limit with no hourly cap, lets one fetch read 20 URLs instead of 10, and is required for Monitors. They said it only lifts the hourly rate limit. The README also starts with a block for AI agents to copy into `AGENTS.md` or `CLAUDE.md`.
 
 ## 0.8.0

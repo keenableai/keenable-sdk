@@ -165,19 +165,44 @@ func TestAFetchWithNoAnswerIsNotSentAgain(t *testing.T) {
 	}
 }
 
-// net/http resends a request with an idempotency key itself when a reused
-// connection closes with no answer.
-func TestTheTransportDoesNotResendAKeyedFetch(t *testing.T) {
-	for _, name := range []string{"Idempotency-Key", "x-idempotency-key"} {
-		c, n, _ := scripted(t, &keenable.Options{MaxRetries: intPtr(0)}, okBoth, hangUp, okBoth)
-		if _, err := c.Search(context.Background(), "opens the connection", nil); err != nil {
-			t.Fatal(err)
-		}
-		opts := &keenable.FetchOptions{RequestOptions: keenable.RequestOptions{Headers: map[string]string{name: "1"}}}
-		_, err := c.FetchWithOptions(context.Background(), []string{"https://e.com"}, opts)
-		var conn *keenable.ConnectionError
-		if !errors.As(err, &conn) || n.Load() != 2 {
-			t.Fatalf("%s: err=%v requests=%d", name, err, n.Load())
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// net/http can send a request again itself when its connection fails with no
+// answer. It must not for a call that may act, or be billed, twice.
+func TestTheTransportDoesNotResendAnUnsafeCall(t *testing.T) {
+	calls := map[string]func(*keenable.Client, *keenable.RequestOptions) error{
+		"fetch": func(c *keenable.Client, o *keenable.RequestOptions) error {
+			_, err := c.FetchWithOptions(context.Background(), []string{"https://e.com"}, &keenable.FetchOptions{RequestOptions: *o})
+			return err
+		},
+		"trigger, which has no body": func(c *keenable.Client, o *keenable.RequestOptions) error {
+			_, err := c.Monitors.Trigger(context.Background(), "mon_1", o)
+			return err
+		},
+	}
+	for name, call := range calls {
+		for _, header := range []string{"X-Trace", "Idempotency-Key", "x-idempotency-key"} {
+			var rewindable bool
+			transport := http.DefaultTransport.(*http.Transport).Clone()
+			t.Cleanup(transport.CloseIdleConnections)
+			c, n, _ := scripted(t, &keenable.Options{
+				MaxRetries: intPtr(0),
+				HTTPClient: &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+					// Over HTTP/2, net/http rewinds these whatever the headers.
+					rewindable = r.GetBody != nil || r.Body == nil || r.Body == http.NoBody
+					return transport.RoundTrip(r)
+				})},
+			}, okBoth, hangUp, okBoth)
+			if _, err := c.Search(context.Background(), "opens the connection", nil); err != nil {
+				t.Fatal(err)
+			}
+			err := call(c, &keenable.RequestOptions{Headers: map[string]string{header: "1"}})
+			var conn *keenable.ConnectionError
+			if !errors.As(err, &conn) || n.Load() != 2 || rewindable {
+				t.Fatalf("%s, %s: err=%v requests=%d rewindable=%v", name, header, err, n.Load(), rewindable)
+			}
 		}
 	}
 }

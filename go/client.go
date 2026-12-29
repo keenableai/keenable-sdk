@@ -889,6 +889,13 @@ func (c *Client) attempt(ctx context.Context, method, rawURL string, body []byte
 	if body != nil {
 		reader = bytes.NewReader(body)
 	}
+	if !safe {
+		// net/http can send a request again itself when its connection or
+		// stream fails with no answer, unless it has a body it cannot rewind.
+		// Hiding the reader's type keeps it from rewinding this one, even
+		// when it is empty.
+		reader = struct{ io.Reader }{bytes.NewReader(body)}
+	}
 	reqCtx := ctx
 	if timeout > 0 {
 		var stop context.CancelFunc
@@ -900,11 +907,7 @@ func (c *Client) attempt(ctx context.Context, method, rawURL string, body []byte
 		return nil, "", 0, &InvalidRequestError{msg: "could not build the request: " + err.Error() + ". Check Options.BaseURL or KEENABLE_API_URL."}
 	}
 	req.Header = header.Clone()
-	if !safe && (len(req.Header["Idempotency-Key"]) > 0 || len(req.Header["X-Idempotency-Key"]) > 0) {
-		// With either header, net/http itself resends a request whose reused
-		// connection closes with no answer. It cannot without GetBody.
-		req.GetBody = nil
-	}
+	req.ContentLength = int64(len(body))
 
 	resp, err := c.requestClient().Do(req)
 	if err != nil {
