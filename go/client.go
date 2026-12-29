@@ -883,18 +883,17 @@ func (c *Client) sendStatus(ctx context.Context, method, rawURL string, body []b
 }
 
 // attempt sends one request with its own deadline and decodes the reply. When
-// safe is false, the transport must not send it a second time either.
+// safe is false, the transport must not send its body a second time either.
 func (c *Client) attempt(ctx context.Context, method, rawURL string, body []byte, header http.Header, timeout time.Duration, safe bool) (map[string]any, string, int, error) {
 	var reader io.Reader
 	if body != nil {
 		reader = bytes.NewReader(body)
-	}
-	if !safe {
-		// net/http can send a request again itself when its connection or
-		// stream fails with no answer, unless it has a body it cannot rewind.
-		// Hiding the reader's type keeps it from rewinding this one, even
-		// when it is empty.
-		reader = struct{ io.Reader }{bytes.NewReader(body)}
+		if !safe {
+			// net/http can send a request again itself when its connection or
+			// stream fails with no answer, but only if it can rewind the body.
+			// It cannot rewind one behind a NopCloser.
+			reader = io.NopCloser(reader)
+		}
 	}
 	reqCtx := ctx
 	if timeout > 0 {

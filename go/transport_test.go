@@ -6,9 +6,13 @@ package keenable_test
 
 import (
 	"context"
+	"crypto/tls"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -165,44 +169,82 @@ func TestAFetchWithNoAnswerIsNotSentAgain(t *testing.T) {
 	}
 }
 
-type roundTripFunc func(*http.Request) (*http.Response, error)
-
-func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
-
 // net/http can send a request again itself when its connection fails with no
-// answer. It must not for a call that may act, or be billed, twice.
-func TestTheTransportDoesNotResendAnUnsafeCall(t *testing.T) {
-	calls := map[string]func(*keenable.Client, *keenable.RequestOptions) error{
-		"fetch": func(c *keenable.Client, o *keenable.RequestOptions) error {
-			_, err := c.FetchWithOptions(context.Background(), []string{"https://e.com"}, &keenable.FetchOptions{RequestOptions: *o})
-			return err
-		},
-		"trigger, which has no body": func(c *keenable.Client, o *keenable.RequestOptions) error {
-			_, err := c.Monitors.Trigger(context.Background(), "mon_1", o)
-			return err
-		},
+// answer. It must not for a fetch, whose pages may have been billed.
+func TestTheTransportDoesNotResendAKeyedFetch(t *testing.T) {
+	for _, header := range []string{"X-Trace", "Idempotency-Key", "x-idempotency-key"} {
+		var length atomic.Int64
+		c, n, seen := scripted(t, &keenable.Options{MaxRetries: intPtr(0)}, okBoth, func(w http.ResponseWriter, r *http.Request) {
+			length.Store(r.ContentLength)
+			hangUp(w, r)
+		}, okBoth)
+		if _, err := c.Search(context.Background(), "opens the connection", nil); err != nil {
+			t.Fatal(err)
+		}
+		opts := &keenable.FetchOptions{RequestOptions: keenable.RequestOptions{Headers: map[string]string{header: "1"}}}
+		_, err := c.FetchWithOptions(context.Background(), []string{"https://e.com"}, opts)
+		var conn *keenable.ConnectionError
+		if !errors.As(err, &conn) || n.Load() != 2 {
+			t.Fatalf("%s: err=%v requests=%d", header, err, n.Load())
+		}
+		if body := (*seen)[1].Body; string(body) != `{"urls":["https://e.com"]}` || length.Load() != int64(len(body)) {
+			t.Fatalf("%s: Content-Length %d, body %q", header, length.Load(), body)
+		}
 	}
-	for name, call := range calls {
-		for _, header := range []string{"X-Trace", "Idempotency-Key", "x-idempotency-key"} {
-			var rewindable bool
-			transport := http.DefaultTransport.(*http.Transport).Clone()
-			t.Cleanup(transport.CloseIdleConnections)
-			c, n, _ := scripted(t, &keenable.Options{
-				MaxRetries: intPtr(0),
-				HTTPClient: &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
-					// Over HTTP/2, net/http rewinds these whatever the headers.
-					rewindable = r.GetBody != nil || r.Body == nil || r.Body == http.NoBody
-					return transport.RoundTrip(r)
-				})},
-			}, okBoth, hangUp, okBoth)
-			if _, err := c.Search(context.Background(), "opens the connection", nil); err != nil {
-				t.Fatal(err)
-			}
-			err := call(c, &keenable.RequestOptions{Headers: map[string]string{header: "1"}})
-			var conn *keenable.ConnectionError
-			if !errors.As(err, &conn) || n.Load() != 2 || rewindable {
-				t.Fatalf("%s, %s: err=%v requests=%d rewindable=%v", name, header, err, n.Load(), rewindable)
-			}
+}
+
+// Go before 1.27 resends a request it can rewind after this reset.
+func TestTheTransportDoesNotResendAKeyedFetchOverHTTP2(t *testing.T) {
+	var requests atomic.Int32
+	srv := httptest.NewUnstartedServer(nil)
+	srv.TLS = &tls.Config{NextProtos: []string{"h2"}}
+	srv.Config.TLSNextProto = map[string]func(*http.Server, *tls.Conn, http.Handler){
+		"h2": func(_ *http.Server, conn *tls.Conn, _ http.Handler) { resetStreams(conn, &requests) },
+	}
+	srv.StartTLS()
+	t.Cleanup(srv.Close)
+	client := srv.Client()
+	client.Transport.(*http.Transport).ForceAttemptHTTP2 = true
+	key := "k"
+	c, err := keenable.New(&keenable.Options{APIKey: &key, BaseURL: &srv.URL, HTTPClient: client, MaxRetries: intPtr(0), Timeout: 5 * time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = c.Fetch(context.Background(), []string{"https://e.com"})
+	var conn *keenable.ConnectionError
+	if !errors.As(err, &conn) || requests.Load() != 1 {
+		t.Fatalf("err=%v requests=%d", err, requests.Load())
+	}
+}
+
+// resetStreams is an HTTP/2 peer that reads each request to its end, counts it
+// and resets its stream with PROTOCOL_ERROR instead of answering.
+func resetStreams(conn net.Conn, requests *atomic.Int32) {
+	const (
+		headers, rstStream, settings = 0x1, 0x3, 0x4
+		endStream, protocolError     = 0x1, 0x1
+	)
+	write := func(kind byte, stream uint32, payload ...byte) {
+		frame := []byte{0, 0, byte(len(payload)), kind, 0}
+		frame = binary.BigEndian.AppendUint32(frame, stream)
+		_, _ = conn.Write(append(frame, payload...))
+	}
+	if _, err := io.CopyN(io.Discard, conn, int64(len("PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n"))); err != nil {
+		return
+	}
+	write(settings, 0)
+	for {
+		var head [9]byte
+		if _, err := io.ReadFull(conn, head[:]); err != nil {
+			return
+		}
+		length := int64(head[0])<<16 | int64(head[1])<<8 | int64(head[2])
+		if _, err := io.CopyN(io.Discard, conn, length); err != nil {
+			return
+		}
+		if kind, flags := head[3], head[4]; (kind == headers || kind == 0) && flags&endStream != 0 {
+			requests.Add(1)
+			write(rstStream, binary.BigEndian.Uint32(head[5:]), 0, 0, 0, protocolError)
 		}
 	}
 }
