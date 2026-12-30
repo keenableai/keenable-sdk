@@ -12,6 +12,7 @@ All notable changes to the `keenable` npm package. Versions follow
 - **Docs:** the README's OpenAI tool loop type-checks under `noUncheckedIndexedAccess`.
 - **Fixed:** `fetch()` with an API key is no longer sent again after a timeout, a lost connection, a 408 or a 5xx, including `target_timeout`; only a 429 is retried. The API finishes and bills a fetch whose caller has gone, and bills each page again when the call is repeated, so one `fetch()` could be billed up to three times with the default two retries. These errors are now thrown after the first attempt; call `fetch()` again yourself if a second charge is acceptable. Search, and `fetch()` without a key, are retried as before.
 - **Docs:** the README and package doc comment say what an API key does: it gives your organization its own rate limit with no hourly cap, lets one fetch read 20 URLs instead of 10, and is required for Monitors. They said it only lifts the hourly rate limit. The README also starts with a block for AI agents to copy into `AGENTS.md` or `CLAUDE.md`.
+- **Docs:** the README says to save its first example as a `.mts` file, which runs with plain `node` (22.18+ on the 22 line, or 23.6+) whatever `"type"` your `package.json` has. In a `.ts` or `.js` file, `async function main()` alone did not help: `import` still failed in a `"type": "commonjs"` project.
 
 ## 0.8.0
 
