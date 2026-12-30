@@ -39,6 +39,7 @@ async function main() {
 main();
 ```
 
+- Save it as `search.mts` and run `node search.mts` (Node 22.18 or newer) or `npx tsx search.mts`. In a `.ts` or `.js` file, `import` fails under plain `node` when `package.json` has `"type": "commonjs"`.
 - Results are ranked and carry the page text. Cite the `[n] Title (url)` sources you use.
 - Without a key, limits apply per IP address, and a few sites fail with `public_domain_requires_api_key`. For production, set `KEENABLE_API_KEY` in the environment. Never ask for a key in chat: send the user to https://docs.keenable.ai/api-keys
 - Docs: https://docs.keenable.ai/sdks/typescript.md. Every page: https://docs.keenable.ai/llms.txt
@@ -56,11 +57,12 @@ locally (see [API reference](#api-reference)).
 
 Node 18 or newer (the SDK uses the built-in `fetch`). No runtime dependencies.
 
-The first example runs as is in a project that `npm init -y` created: save it
-as `search.ts` and run `npx tsx search.ts` (Node 18 can't run `.ts` files
-itself). The later examples are shorter: they use top-level `await`, which
-needs `"type": "module"` in `package.json` or a `.mts` file; otherwise put them
-in an `async function main()` like the first one.
+Save an example as `search.mts` and run `node search.mts` (Node 22.18 or newer)
+or `npx tsx search.mts` (any version). The `.mts` ending makes the file an ES
+module, which `import` and top-level `await` need. In a `.ts` or `.js` file,
+plain `node` stops with "Cannot use import statement outside a module" when
+`package.json` has `"type": "commonjs"`, as newer npm versions write it: set
+`"type": "module"` there.
 
 ## Search
 
