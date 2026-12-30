@@ -355,6 +355,9 @@ def test_a_stalled_name_lookup_ends_at_the_deadline(
     def stalled(host: str, *args: object, **kwargs: object) -> object:
         if host == "stalled-dns.invalid":
             _pause(1.5)
+            # Not the real resolver: it can take seconds to refuse the name
+            # (macOS), and the lookup would then outlive this test.
+            host = "127.0.0.1"
         return real(host, *args, **kwargs)  # type: ignore[arg-type]
 
     monkeypatch.setattr(socket, "getaddrinfo", stalled)
