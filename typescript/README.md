@@ -64,9 +64,8 @@ module without changing your project's module type. In a `.ts` or `.js` file,
 plain `node` stops with "Cannot use import statement outside a module" when
 `package.json` has `"type": "commonjs"`, as newer npm versions write it.
 
-The later examples are shorter. To run one that doesn't create its own client,
-keep the `const keenable` line in `main()` and replace the rest of the body with
-the example. Its `import` lines go at the top of the file.
+The later examples are fragments, not whole files: most use the `keenable`
+client from the first one, and some continue the example before them.
 
 ## Search
 
