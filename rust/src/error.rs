@@ -361,7 +361,7 @@ pub struct RateLimitInfo {
 pub struct SpendLimitInfo {
     /// The limit in US dollars.
     pub amount_usd: Option<f64>,
-    /// What the limit covers: "day", "week", "month", "year" or "total". A newer API may send
+    /// What the limit covers: "day", "month", "year" or "total". A newer API may send
     /// others.
     pub period: Option<String>,
     /// An ISO 8601 time when the limit starts again. `None` when it does not.

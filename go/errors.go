@@ -197,7 +197,7 @@ type RateLimitInfo struct {
 type SpendLimitInfo struct {
 	// AmountUSD is the limit in US dollars.
 	AmountUSD float64 `json:"amount_usd,omitempty"`
-	// Period is what the limit covers: "day", "week", "month", "year" or "total". A newer API
+	// Period is what the limit covers: "day", "month", "year" or "total". A newer API
 	// may send others.
 	Period string `json:"period,omitempty"`
 	// ResetsAt is an ISO 8601 time when the limit starts again. Empty when it
