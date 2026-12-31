@@ -7,7 +7,9 @@ use std::sync::Arc;
 use serde::Serialize;
 use serde_json::{json, Map, Value};
 
-use crate::client::{is_iso_time, Client, FetchOptions, RequestOptions, KEY_SPEND_LIMIT};
+use crate::client::{
+    is_dollars, is_iso_time, Client, FetchOptions, RequestOptions, KEY_SPEND_LIMIT,
+};
 use crate::error::{codes, ApiError, Error, Result};
 use crate::guard::{fetch_target_refusal, is_malformed_fetch_string};
 use crate::json;
@@ -498,6 +500,7 @@ fn page_error(e: FetchError, request_id: Option<String>) -> Error {
     err.error = Some(e.error);
     err.fix = e.fix;
     err.retryable = e.retryable;
+    err.spend_limit = e.spend_limit;
     err.docs_url = crate::error::docs_url_for(None, err.code.as_deref());
     Error::Api(Box::new(err))
 }
@@ -959,7 +962,7 @@ pub fn tool_error_result(error: &Error) -> String {
                 .filter(|at| payment && is_iso_time(at)),
             spend_limit: api.spend_limit.as_ref().filter(|_| key_limit).map(|limit| {
                 ToolSpendLimit {
-                    amount_usd: limit.amount_usd.map(whole_number),
+                    amount_usd: limit.amount_usd.filter(is_dollars).map(whole_number),
                     period: limit.period.as_deref(),
                     resets_at: limit.resets_at.as_deref().filter(|at| is_iso_time(at)),
                 }

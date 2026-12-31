@@ -327,7 +327,7 @@
       }
     },
     {
-      "name": "a failed page's spend limit 402 gets the API's message and fix",
+      "name": "a failed page's spend limit 402 gets the API's message, fix and limit",
       "tool": "keenable_fetch",
       "args": {
         "urls": [
@@ -345,7 +345,12 @@
               "code": "api_key_spend_limit_reached",
               "message": "This request would take the API key over its spend limit of $50 a month, so it was not run. Other API keys of the organization keep working.",
               "fix": "Retrying with this key returns the same 402 until the limit resets (spend_limit.resets_at, when it does) or is raised. Ask an admin of the organization to raise the limit at https://app.keenable.ai/console/api-keys, or use another API key. Buying credits does not help.",
-              "retryable": false
+              "retryable": false,
+              "spend_limit": {
+                "amount_usd": 50,
+                "period": "month",
+                "resets_at": "2027-01-01T00:00:00.000Z"
+              }
             }
           }
         ]
@@ -355,6 +360,11 @@
         "message": "This request would take the API key over its spend limit of $50 a month, so it was not run. Other API keys of the organization keep working.",
         "status": 402,
         "retryable": false,
+        "spend_limit": {
+          "amount_usd": 50,
+          "period": "month",
+          "resets_at": "2027-01-01T00:00:00.000Z"
+        },
         "fix": "Retrying with this key returns the same 402 until the limit resets (spend_limit.resets_at, when it does) or is raised. Ask an admin of the organization to raise the limit at https://app.keenable.ai/console/api-keys, or use another API key. Buying credits does not help."
       }
     },

@@ -43,7 +43,6 @@ from .client import (
     _fetch_url_limit_error,
     _insufficient_credits,
     _is_retryable,
-    _iso_time,
     _never_retried,
     _reject_private_fetch_target,
 )
@@ -52,6 +51,8 @@ from .errors import (
     KeenableConnectionError,
     KeenableInvalidRequestError,
     KeenableTimeoutError,
+    _dollars,
+    _iso_time,
 )
 from .models import DEFAULT_CONTEXT_MAX_CHARS, FetchError, FetchResponse, Page
 
@@ -269,6 +270,7 @@ def _page_error(e: FetchError, request_id: str | None = None) -> KeenableAPIErro
         error=e.error,
         fix=e.fix,
         retryable=e.retryable,
+        spend_limit=e.spend_limit,
         request_id=request_id,
     )
 
@@ -669,6 +671,11 @@ async def arun_tool_call(
     return call.render(result)
 
 
+def _whole(amount: float | None) -> float | None:
+    """50 for 50.0, as the other SDKs write it in JSON."""
+    return int(amount) if amount is not None and amount.is_integer() else amount
+
+
 def tool_error_result(error: BaseException) -> str:
     """Render an error from :func:`run_tool_call` as the tool result to send
     back to the model.
@@ -725,7 +732,7 @@ def tool_error_result(error: BaseException) -> str:
             result["spend_limit"] = {
                 key: value
                 for key, value in (
-                    ("amount_usd", limit.amount_usd),
+                    ("amount_usd", _whole(_dollars(limit.amount_usd))),
                     ("period", limit.period),
                     ("resets_at", _iso_time(limit.resets_at)),
                 )

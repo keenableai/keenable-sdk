@@ -21,6 +21,8 @@ import {
   type FetchResponse,
   isRetryable,
   KEY_SPEND_LIMIT,
+  dollars,
+  spendLimitInfo,
   type Keenable,
   neverRetried,
   paymentMessage,
@@ -296,6 +298,7 @@ function pageError(e: FetchError, requestId: string | undefined): KeenableAPIErr
   const details = errorDetails(status, record, undefined);
   // The page came in a fetch response: its request id is the one to report.
   details.requestId ??= requestId;
+  if (status === 402) details.spendLimit = spendLimitInfo(record.spend_limit);
   const message = nonEmpty(record.message);
   const error = new KeenableAPIError(
     message ?? details.error ?? `Keenable API error (${status})`,
@@ -604,7 +607,7 @@ export function toolErrorResult(error: unknown): string {
     if (renewsAt) result.renews_at = renewsAt;
     if (keyLimit && error.spendLimit) {
       const { amountUsd, period, resetsAt } = error.spendLimit;
-      result.spend_limit = { amount_usd: amountUsd, period, resets_at: isoTime(resetsAt) };
+      result.spend_limit = { amount_usd: dollars(amountUsd), period, resets_at: isoTime(resetsAt) };
     }
     if (error.fix && apiText) result.fix = error.fix;
     if (error.requestId) result.request_id = error.requestId;

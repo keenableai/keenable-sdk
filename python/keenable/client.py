@@ -48,6 +48,8 @@ from .errors import (
     KeenableTimeoutError,
     RateLimitInfo,
     SpendLimitInfo,
+    _iso_time,
+    _spend_limit_info,
 )
 from .feedback import (
     FeedbackRating,
@@ -878,45 +880,6 @@ class _ErrorFields(TypedDict):
     docs_url: str | None
     renews_at: str | None
     spend_limit: SpendLimitInfo | None
-
-
-_ISO_TIME = re.compile(
-    r"([0-9]{4})-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])"
-    r"T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]"
-    r"(\.[0-9]{1,9})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])"
-)
-
-
-def _iso_time(value: object) -> str | None:
-    """The string when it is an ISO 8601 time with a zone that exists, safe to
-    put in a message, else None."""
-    match = _ISO_TIME.fullmatch(value) if isinstance(value, str) else None
-    if match is None:
-        return None
-    # The pattern lets through a day its month does not have, such as February 30.
-    year, month, day = (int(match.group(i)) for i in (1, 2, 3))
-    leap = year % 4 == 0 and (year % 100 != 0 or year % 400 == 0)
-    days = 28 + leap if month == 2 else 30 if month in (4, 6, 9, 11) else 31
-    return match.group() if day <= days else None
-
-
-def _spend_limit_info(value: object) -> SpendLimitInfo | None:
-    if not isinstance(value, dict):
-        return None
-    return SpendLimitInfo(
-        amount_usd=_dollars(value.get("amount_usd")),
-        period=_str_field(value, "period"),
-        resets_at=_iso_time(value.get("resets_at")),
-    )
-
-
-def _dollars(value: object) -> float | None:
-    """A number above 0 and at most 2**53 - 1, else None. ``50.0`` is 50."""
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        return None
-    if not 0 < value <= _MAX_SAFE_INTEGER:  # Also NaN and infinity.
-        return None
-    return int(value) if value == int(value) else value
 
 
 def _error_fields(raw: JSONObject | None, response: httpx.Response) -> _ErrorFields:

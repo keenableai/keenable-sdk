@@ -437,7 +437,9 @@ set `status`, `retryable`, `retry_after_seconds`, `renews_at`, `spend_limit`, `f
 `retry_after_seconds` however long (the client's own 60-second cap on waiting
 doesn't change it). It is `false` for a `payment_*` error or a target error
 other than `target_timeout`, whatever the API sent. A 402 gets the SDK's own message and no `fix`: the API's text
-links to billing or checkout pages.
+links to billing or checkout pages. A 402 for the API key's own spend limit (code
+`api_key_spend_limit_reached`) is the exception: it carries the API's message, its
+`fix` and, when sent, `spend_limit`.
 
 A model with private data in its context could send that data out in a URL it
 asks to fetch, in the path as easily as in the query string, to a host someone

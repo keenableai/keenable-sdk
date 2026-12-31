@@ -1240,13 +1240,19 @@ fn key_spend_limit_message(detail: Option<&str>, fix: Option<&str>) -> String {
     }
 }
 
-fn spend_limit_info(value: Option<&Value>) -> Option<SpendLimitInfo> {
+/// An amount a limit can have: above zero and exact as a number, so never NaN
+/// or infinity, which JSON cannot hold.
+pub(crate) fn is_dollars(n: &f64) -> bool {
+    *n > 0.0 && *n <= 9_007_199_254_740_991.0
+}
+
+pub(crate) fn spend_limit_info(value: Option<&Value>) -> Option<SpendLimitInfo> {
     let limit = value?.as_object()?;
     Some(SpendLimitInfo {
         amount_usd: limit
             .get("amount_usd")
             .and_then(Value::as_f64)
-            .filter(|n| *n > 0.0 && *n <= 9_007_199_254_740_991.0),
+            .filter(is_dollars),
         period: non_blank(limit.get("period")),
         resets_at: limit
             .get("resets_at")

@@ -3,7 +3,9 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
+use crate::client::spend_limit_info;
 use crate::context_clean::clean_context_text;
+use crate::error::SpendLimitInfo;
 use crate::retry::civil_from_days;
 
 /// The `to_context` budget: about 3k tokens, enough for a handful of results
@@ -135,6 +137,9 @@ pub struct FetchError {
     pub fix: Option<String>,
     /// Whether trying this URL again can succeed.
     pub retryable: Option<bool>,
+    /// The API key's spend limit, with the code `api_key_spend_limit_reached`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spend_limit: Option<SpendLimitInfo>,
 }
 
 /// A link on a fetched page.
@@ -668,6 +673,8 @@ fn fetch_error(e: &Map<String, Value>) -> FetchError {
         message: non_blank(e.get("message")),
         fix: non_blank(e.get("fix")),
         retryable: e.get("retryable").and_then(Value::as_bool),
+        spend_limit: spend_limit_info(e.get("spend_limit"))
+            .filter(|_| e.get("status").and_then(Value::as_u64) == Some(402)),
     }
 }
 

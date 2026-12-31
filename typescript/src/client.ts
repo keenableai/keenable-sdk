@@ -503,6 +503,8 @@ export interface FetchError {
   message?: string;
   fix?: string;
   retryable?: boolean;
+  /** The API key's spend limit, with the code `api_key_spend_limit_reached`. */
+  spend_limit?: { amount_usd?: number; period?: string; resets_at?: string };
 }
 
 /** What `fetch()` returns: `results[i]` is for `urls[i]`. */
@@ -1794,12 +1796,15 @@ function rateLimitInfo(value: unknown): RateLimitInfo | undefined {
   };
 }
 
-function spendLimitInfo(value: unknown): SpendLimitInfo | undefined {
+/** An amount a limit can have: above zero and exact as a number, so never NaN or infinity. */
+export function dollars(value: unknown): number | undefined {
+  return typeof value === "number" && value > 0 && value <= Number.MAX_SAFE_INTEGER ? value : undefined;
+}
+
+export function spendLimitInfo(value: unknown): SpendLimitInfo | undefined {
   if (!isRecord(value)) return undefined;
-  const amount = value.amount_usd;
   return {
-    amountUsd:
-      typeof amount === "number" && amount > 0 && amount <= Number.MAX_SAFE_INTEGER ? amount : undefined,
+    amountUsd: dollars(value.amount_usd),
     period: nonEmpty(value.period),
     resetsAt: isoTime(value.resets_at),
   };

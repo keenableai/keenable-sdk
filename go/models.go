@@ -207,6 +207,9 @@ type FetchError struct {
 	Message   string `json:"message,omitempty"`
 	Fix       string `json:"fix,omitempty"`
 	Retryable *bool  `json:"retryable,omitempty"`
+	// SpendLimit is the API key's spend limit, on a page that failed with the
+	// Code api_key_spend_limit_reached; else nil.
+	SpendLimit *SpendLimitInfo `json:"-"`
 }
 
 // PageLink is a link on a fetched page.
@@ -598,6 +601,9 @@ func pageFromJSON(data map[string]any, fallbackURL string) *Page {
 	decodeField(data["answer_error"], &page.AnswerError)
 	page.Usage = usageFromJSON(data["usage"])
 	decodeField(data["error"], &page.Error)
+	if e, ok := data["error"].(map[string]any); ok && page.Error != nil && page.Error.Status == 402 {
+		page.Error.SpendLimit = spendLimitInfo(e["spend_limit"])
+	}
 	return page
 }
 

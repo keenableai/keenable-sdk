@@ -819,6 +819,20 @@ describe("runToolCall", () => {
     expect(typeof result.error).toBe("string");
   });
 
+  it.each([
+    [Number.NaN, { period: "month" }],
+    [Number.POSITIVE_INFINITY, { period: "month" }],
+    [-5, { period: "month" }],
+    [50, { amount_usd: 50, period: "month" }],
+  ])("leaves out a spend limit of %s that a caller put on an error when JSON or a limit cannot hold it", (amountUsd, want) => {
+    const error = new KeenableAPIError("m", 402, undefined, {
+      code: "api_key_spend_limit_reached",
+      spendLimit: { amountUsd, period: "month" },
+    });
+    expect(JSON.parse(toolErrorResult(error))).toMatchObject({ error: "api_key_spend_limit_reached", spend_limit: want });
+    expect(JSON.parse(toolErrorResult(error)).spend_limit).toEqual(want);
+  });
+
   it("renders any error as a tool result for the model", () => {
     expect(JSON.parse(toolErrorResult(new KeenableTimeoutError("no answer within 30s")))).toEqual({
       error: "timeout",

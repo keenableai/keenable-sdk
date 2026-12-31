@@ -356,7 +356,7 @@ pub struct RateLimitInfo {
 }
 
 /// The spend limit an API key reached. A field the API left out is `None`.
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 #[non_exhaustive]
 pub struct SpendLimitInfo {
     /// The limit in US dollars.

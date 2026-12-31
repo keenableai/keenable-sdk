@@ -549,6 +549,26 @@ fn a_changed_renews_at_is_checked_in_the_tool_error() {
     }
 }
 
+#[test]
+fn a_changed_spend_limit_is_checked_in_the_tool_error() {
+    for (amount, want) in [
+        (f64::NAN, r#""spend_limit":{"period":"month"}"#),
+        (f64::INFINITY, r#""spend_limit":{"period":"month"}"#),
+        (-5.0, r#""spend_limit":{"period":"month"}"#),
+        (50.0, r#""spend_limit":{"amount_usd":50,"period":"month"}"#),
+    ] {
+        let mut api = crate::ApiError::plain(402, "m".into(), None);
+        api.code = Some("api_key_spend_limit_reached".into());
+        api.spend_limit = Some(crate::SpendLimitInfo {
+            amount_usd: Some(amount),
+            period: Some("month".into()),
+            resets_at: None,
+        });
+        let text = crate::tool_error_result(&Error::InsufficientCredits(Box::new(api)));
+        assert!(text.contains(want), "{text}");
+    }
+}
+
 #[tokio::test]
 async fn every_page_failing_returns_the_api_message_as_the_body() {
     let server = start(Script::Replies(vec![Reply::new(

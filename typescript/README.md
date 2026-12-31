@@ -442,7 +442,9 @@ model, as JSON. `retryable` is whether sending the call again can succeed,
 after waiting `retry_after_seconds` however long (the SDK's own 60-second cap
 on waiting doesn't change it): never for a `payment_*` error or a target error
 other than `target_timeout`, whatever the API says. A 402 carries the SDK's own message and no `fix`, as
-the API's text links to billing or checkout pages:
+the API's text links to billing or checkout pages. A 402 for the API key's own spend limit (code
+`api_key_spend_limit_reached`) is the exception: it carries the API's message, its
+`fix` and, when sent, `spend_limit`. For example:
 
 ```json
 {"error":"rate_limit_per_second","message":"Too many requests per second.","status":429,"retryable":true,"retry_after_seconds":2,"fix":"Wait, then retry.","request_id":"req_1"}

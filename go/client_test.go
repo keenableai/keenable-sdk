@@ -1023,6 +1023,26 @@ func TestToolErrorResultOtherErrors(t *testing.T) {
 	}
 }
 
+func TestToolErrorResultChecksTheSpendLimitOfABuiltError(t *testing.T) {
+	for _, tc := range []struct {
+		amount float64
+		want   string
+	}{
+		{math.NaN(), `"spend_limit":{"period":"month"},"fix":"wait"`},
+		{math.Inf(1), `"spend_limit":{"period":"month"},"fix":"wait"`},
+		{-5, `"spend_limit":{"period":"month"},"fix":"wait"`},
+		{50, `"spend_limit":{"amount_usd":50,"period":"month"},"fix":"wait"`},
+	} {
+		text := keenable.ToolErrorResult(&keenable.APIError{
+			StatusCode: 402, APICode: "api_key_spend_limit_reached", Fix: "wait",
+			SpendLimit: &keenable.SpendLimitInfo{AmountUSD: tc.amount, Period: "month"},
+		})
+		if !strings.Contains(text, tc.want) {
+			t.Errorf("amount %v: %q does not contain %s", tc.amount, text, tc.want)
+		}
+	}
+}
+
 func TestToolErrorResultChecksRenewsAtOfABuiltError(t *testing.T) {
 	const at = "2027-01-15T00:00:00Z"
 	for _, tc := range []struct {

@@ -1573,10 +1573,19 @@ func spendLimitInfo(value any) *SpendLimitInfo {
 		return nil
 	}
 	info := &SpendLimitInfo{Period: stringField(m, "period"), ResetsAt: isoTime(stringField(m, "resets_at"))}
-	if n, ok := m["amount_usd"].(float64); ok && n > 0 && n <= maxSafeInteger {
-		info.AmountUSD = n
+	if n, ok := m["amount_usd"].(float64); ok {
+		info.AmountUSD = dollars(n)
 	}
 	return info
+}
+
+// dollars is n when it is an amount a limit can have, else 0: above zero and
+// exact as a number, so never NaN or infinity, which JSON cannot hold.
+func dollars(n float64) float64 {
+	if n > 0 && n <= maxSafeInteger {
+		return n
+	}
+	return 0
 }
 
 // paymentMessage is any other 402's message, the same in every SDK. A pay-per-request

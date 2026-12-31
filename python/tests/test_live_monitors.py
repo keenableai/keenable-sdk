@@ -5,7 +5,6 @@ import typing
 
 import httpx
 import pytest
-
 from keenable import AsyncKeenable, Keenable, KeenableAPIError, LiveSearch
 
 MONITOR = {

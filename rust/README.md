@@ -365,7 +365,9 @@ whether sending the request again can succeed, after waiting
 `retry_after_seconds` when it is set, however long: never for a `payment_*`
 code or a target error other than `target_timeout`, whatever the API marked.
 A 402, from the API or a failed page, carries the SDK's own message and no
-`fix`, since the API's text links to billing or checkout pages.
+`fix`, since the API's text links to billing or checkout pages. A 402 for the API key's own spend limit (code
+`api_key_spend_limit_reached`) is the exception: it carries the API's message, its
+`fix` and, when sent, `spend_limit`.
 
 
 `arguments` is the JSON text the model sent, or a `serde_json::Value`.

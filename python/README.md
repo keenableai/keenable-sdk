@@ -390,7 +390,9 @@ after waiting `retry_after_seconds`, however long; it is `false` for anything
 the client itself never retries (a `payment_*` error, a target error other
 than `target_timeout`). A
 402 gets the SDK's own message and no `fix`: the API's billing and checkout
-links are not passed to the model.
+links are not passed to the model. A 402 for the API key's own spend limit (code
+`api_key_spend_limit_reached`) is the exception: it carries the API's message, its
+`fix` and, when sent, `spend_limit`.
 
 Pass `allow_url` to check each URL before it is sent. A model with private data
 in its context could put that data into a URL it asks to fetch and send it to

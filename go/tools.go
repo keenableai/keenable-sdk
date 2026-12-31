@@ -483,7 +483,7 @@ func sentPages(resp *FetchResponse, n int) []*Page {
 func pageError(e *FetchError, requestID string) *APIError {
 	api := &APIError{
 		StatusCode: e.Status, Body: e.Message, APICode: e.Code, Type: e.Type, Title: e.Error,
-		Fix: e.Fix, Retryable: e.Retryable, RequestID: requestID, DocsURL: docsURLFor("", e.Code),
+		Fix: e.Fix, Retryable: e.Retryable, SpendLimit: e.SpendLimit, RequestID: requestID, DocsURL: docsURLFor("", e.Code),
 		msg: cmp.Or(e.Message, e.Error),
 	}
 	if api.Type == "" {
@@ -603,7 +603,7 @@ func ToolErrorResult(err error) string {
 		}
 		if api.StatusCode == 402 && api.APICode == codeKeySpendLimit {
 			if l := api.SpendLimit; l != nil {
-				r.SpendLimit = &toolSpendLimit{AmountUSD: l.AmountUSD, Period: l.Period, ResetsAt: isoTime(l.ResetsAt)}
+				r.SpendLimit = &toolSpendLimit{AmountUSD: dollars(l.AmountUSD), Period: l.Period, ResetsAt: isoTime(l.ResetsAt)}
 			}
 			r.RenewsAt = isoTime(api.RenewsAt)
 		} else if api.StatusCode == 402 {
