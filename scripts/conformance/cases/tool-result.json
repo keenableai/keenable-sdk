@@ -296,6 +296,69 @@
       }
     },
     {
+      "name": "the API key's spend limit gets the API's message, fix and limit",
+      "status": 402,
+      "json": {
+        "error": "API key spend limit reached",
+        "type": "billing_error",
+        "code": "api_key_spend_limit_reached",
+        "message": "This request would take the API key over its spend limit of $50 a month, so it was not run. Other API keys of the organization keep working.",
+        "fix": "Retrying with this key returns the same 402 until the limit resets (spend_limit.resets_at, when it does) or is raised. Ask an admin of the organization to raise the limit at https://app.keenable.ai/console/api-keys, or use another API key. Buying credits does not help.",
+        "retryable": false,
+        "spend_limit": {
+          "amount_usd": 50,
+          "period": "month",
+          "resets_at": "2027-01-01T00:00:00.000Z"
+        },
+        "request_id": "req_12"
+      },
+      "expect": {
+        "error": "api_key_spend_limit_reached",
+        "message": "This request would take the API key over its spend limit of $50 a month, so it was not run. Other API keys of the organization keep working.",
+        "status": 402,
+        "retryable": false,
+        "spend_limit": {
+          "amount_usd": 50,
+          "period": "month",
+          "resets_at": "2027-01-01T00:00:00.000Z"
+        },
+        "fix": "Retrying with this key returns the same 402 until the limit resets (spend_limit.resets_at, when it does) or is raised. Ask an admin of the organization to raise the limit at https://app.keenable.ai/console/api-keys, or use another API key. Buying credits does not help.",
+        "request_id": "req_12"
+      }
+    },
+    {
+      "name": "a failed page's spend limit 402 gets the API's message and fix",
+      "tool": "keenable_fetch",
+      "args": {
+        "urls": [
+          "https://e.com/x"
+        ]
+      },
+      "status": 200,
+      "json": {
+        "results": [
+          {
+            "url": "https://e.com/x",
+            "error": {
+              "status": 402,
+              "error": "API key spend limit reached",
+              "code": "api_key_spend_limit_reached",
+              "message": "This request would take the API key over its spend limit of $50 a month, so it was not run. Other API keys of the organization keep working.",
+              "fix": "Retrying with this key returns the same 402 until the limit resets (spend_limit.resets_at, when it does) or is raised. Ask an admin of the organization to raise the limit at https://app.keenable.ai/console/api-keys, or use another API key. Buying credits does not help.",
+              "retryable": false
+            }
+          }
+        ]
+      },
+      "expect": {
+        "error": "api_key_spend_limit_reached",
+        "message": "This request would take the API key over its spend limit of $50 a month, so it was not run. Other API keys of the organization keep working.",
+        "status": 402,
+        "retryable": false,
+        "fix": "Retrying with this key returns the same 402 until the limit resets (spend_limit.resets_at, when it does) or is raised. Ask an admin of the organization to raise the limit at https://app.keenable.ai/console/api-keys, or use another API key. Buying credits does not help."
+      }
+    },
+    {
       "name": "a payment-required 402 gets the SDK's own message and no fix",
       "status": 402,
       "json": {

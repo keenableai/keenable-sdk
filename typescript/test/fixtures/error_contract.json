@@ -70,6 +70,39 @@
       }
     },
     {
+      "name": "api_key_expired",
+      "source": "keenable-backend-ts docs/error-catalog.json#api_key_expired",
+      "status": 401,
+      "headers": {
+        "X-Request-Id": "req-api_key_expired"
+      },
+      "body": {
+        "error": "Authentication failed",
+        "type": "authentication_error",
+        "code": "api_key_expired",
+        "message": "The API key passed the expiry date set on it.",
+        "fix": "Retrying with this key will not help. Create a new key at https://app.keenable.ai/console/api-keys, or ask an admin of the organization to extend this key's expiry date there.",
+        "docs_url": "https://docs.keenable.ai/errors#api-key-expired",
+        "request_id": "req-api_key_expired",
+        "retryable": false
+      },
+      "expect": {
+        "kind": "auth",
+        "code": "api_key_expired",
+        "type": "authentication_error",
+        "derived_type": "authentication_error",
+        "retryable": false,
+        "retry_after_seconds": null,
+        "request_id": "req-api_key_expired",
+        "param": null,
+        "fix": "Retrying with this key will not help. Create a new key at https://app.keenable.ai/console/api-keys, or ask an admin of the organization to extend this key's expiry date there.",
+        "limit": null,
+        "message_contains": "The API key passed the expiry date set on it.",
+        "docs_url": "https://docs.keenable.ai/errors#api-key-expired",
+        "absent": []
+      }
+    },
+    {
       "name": "api_key_required",
       "source": "keenable-backend-ts docs/error-catalog.json#api_key_required",
       "status": 401,
@@ -99,6 +132,39 @@
         "limit": null,
         "message_contains": "This endpoint takes a Keenable API key, and the request sent only a session token.",
         "docs_url": "https://docs.keenable.ai/errors#api-key-required",
+        "absent": []
+      }
+    },
+    {
+      "name": "api_key_spend_limit_reached",
+      "source": "keenable-backend-ts docs/error-catalog.json#api_key_spend_limit_reached",
+      "status": 402,
+      "headers": {
+        "X-Request-Id": "req-api_key_spend_limit_reached"
+      },
+      "body": {
+        "error": "API key spend limit reached",
+        "type": "billing_error",
+        "code": "api_key_spend_limit_reached",
+        "message": "The API key used up the spend limit an admin set on it. Other keys keep working.",
+        "fix": "Retrying with this key returns the same 402 until the limit resets (spend_limit.resets_at, when it does) or is raised. Ask an admin of the organization to raise the limit at https://app.keenable.ai/console/api-keys, or use another API key. Buying credits does not help.",
+        "docs_url": "https://docs.keenable.ai/errors#api-key-spend-limit-reached",
+        "request_id": "req-api_key_spend_limit_reached",
+        "retryable": false
+      },
+      "expect": {
+        "kind": "insufficient_credits",
+        "code": "api_key_spend_limit_reached",
+        "type": "billing_error",
+        "derived_type": "billing_error",
+        "retryable": false,
+        "retry_after_seconds": null,
+        "request_id": "req-api_key_spend_limit_reached",
+        "param": null,
+        "fix": "Retrying with this key returns the same 402 until the limit resets (spend_limit.resets_at, when it does) or is raised. Ask an admin of the organization to raise the limit at https://app.keenable.ai/console/api-keys, or use another API key. Buying credits does not help.",
+        "limit": null,
+        "message_contains": "(402)",
+        "docs_url": "https://docs.keenable.ai/errors#api-key-spend-limit-reached",
         "absent": []
       }
     },
@@ -478,7 +544,7 @@
     {
       "name": "contact_delivery_failed",
       "source": "keenable-backend-ts docs/error-catalog.json#contact_delivery_failed",
-      "status": 502,
+      "status": 503,
       "headers": {
         "X-Request-Id": "req-contact_delivery_failed",
         "Retry-After": "1"
@@ -487,7 +553,7 @@
         "error": "Contact message not delivered",
         "type": "api_error",
         "code": "contact_delivery_failed",
-        "message": "The mail provider did not accept the contact form message, so it was not sent.",
+        "message": "The contact form message could not be sent just now: the mail provider was busy or could not be reached. Nothing was sent.",
         "fix": "Submit the form again in a minute, or email the support inbox named in the fix.",
         "docs_url": "https://docs.keenable.ai/errors#contact-delivery-failed",
         "request_id": "req-contact_delivery_failed",
@@ -505,8 +571,74 @@
         "param": null,
         "fix": "Submit the form again in a minute, or email the support inbox named in the fix.",
         "limit": null,
-        "message_contains": "The mail provider did not accept the contact form message, so it was not sent.",
+        "message_contains": "The contact form message could not be sent just now: the mail provider was busy or could not be reached. Nothing was sent.",
         "docs_url": "https://docs.keenable.ai/errors#contact-delivery-failed",
+        "absent": []
+      }
+    },
+    {
+      "name": "contact_delivery_rejected",
+      "source": "keenable-backend-ts docs/error-catalog.json#contact_delivery_rejected",
+      "status": 500,
+      "headers": {
+        "X-Request-Id": "req-contact_delivery_rejected"
+      },
+      "body": {
+        "error": "Contact message rejected",
+        "type": "api_error",
+        "code": "contact_delivery_rejected",
+        "message": "The contact form message could not be sent because of a fault on the Keenable side, such as a mail service that is not set up. Nothing was sent.",
+        "fix": "Submitting again will not help: email the support inbox named in the fix instead.",
+        "docs_url": "https://docs.keenable.ai/errors#contact-delivery-rejected",
+        "request_id": "req-contact_delivery_rejected",
+        "retryable": false
+      },
+      "expect": {
+        "kind": "api",
+        "code": "contact_delivery_rejected",
+        "type": "api_error",
+        "derived_type": "api_error",
+        "retryable": false,
+        "retry_after_seconds": null,
+        "request_id": "req-contact_delivery_rejected",
+        "param": null,
+        "fix": "Submitting again will not help: email the support inbox named in the fix instead.",
+        "limit": null,
+        "message_contains": "The contact form message could not be sent because of a fault on the Keenable side, such as a mail service that is not set up. Nothing was sent.",
+        "docs_url": "https://docs.keenable.ai/errors#contact-delivery-rejected",
+        "absent": []
+      }
+    },
+    {
+      "name": "contact_delivery_unconfirmed",
+      "source": "keenable-backend-ts docs/error-catalog.json#contact_delivery_unconfirmed",
+      "status": 500,
+      "headers": {
+        "X-Request-Id": "req-contact_delivery_unconfirmed"
+      },
+      "body": {
+        "error": "Contact message delivery not confirmed",
+        "type": "api_error",
+        "code": "contact_delivery_unconfirmed",
+        "message": "The mail provider did not confirm the contact form message: the connection was lost or it answered with a server error, so the message may or may not have been sent.",
+        "fix": "Do not submit the form again, because the message may already have been sent: email the support inbox named in the fix instead.",
+        "docs_url": "https://docs.keenable.ai/errors#contact-delivery-unconfirmed",
+        "request_id": "req-contact_delivery_unconfirmed",
+        "retryable": false
+      },
+      "expect": {
+        "kind": "api",
+        "code": "contact_delivery_unconfirmed",
+        "type": "api_error",
+        "derived_type": "api_error",
+        "retryable": false,
+        "retry_after_seconds": null,
+        "request_id": "req-contact_delivery_unconfirmed",
+        "param": null,
+        "fix": "Do not submit the form again, because the message may already have been sent: email the support inbox named in the fix instead.",
+        "limit": null,
+        "message_contains": "The mail provider did not confirm the contact form message: the connection was lost or it answered with a server error, so the message may or may not have been sent.",
+        "docs_url": "https://docs.keenable.ai/errors#contact-delivery-unconfirmed",
         "absent": []
       }
     },
@@ -924,8 +1056,8 @@
         "error": "Feedback target not found",
         "type": "invalid_request_error",
         "code": "feedback_target_not_found",
-        "message": "Keenable has no record of the target named in target.id: a session with no call in the last 30 days, a search or fetch older than 7 days or never returned, a call made before feedback was on for the organization, or a monitor or delivery that does not exist or does not belong to the caller.",
-        "fix": "Check target.id: send the id exactly as Keenable returned it (srh_..., fch_..., tmc_..., a session id, mon_... or dlv_...), with the same API key as the rated call, within 7 days of a search or fetch and 30 days of a session's latest call. Retrying the same id returns the same 404.",
+        "message": "Keenable has no record of the target named in target.id: a session with no call in the last 7 days, a session the MCP server issued more than an hour ago that was never sent back, a search or fetch older than 7 days or never returned, a call made before feedback was on for the organization, or a monitor or delivery that does not exist or does not belong to the caller.",
+        "fix": "Check target.id: send the id exactly as Keenable returned it (srh_..., fch_..., tmc_..., a session id, mon_... or dlv_...), with the same API key as the rated call, within 7 days of a search or fetch or of a session's latest call, or within an hour for a session id the MCP server issued that you never sent back. Retrying the same id returns the same 404.",
         "docs_url": "https://docs.keenable.ai/errors#feedback-target-not-found",
         "request_id": "req-feedback_target_not_found",
         "retryable": false
@@ -939,9 +1071,9 @@
         "retry_after_seconds": null,
         "request_id": "req-feedback_target_not_found",
         "param": null,
-        "fix": "Check target.id: send the id exactly as Keenable returned it (srh_..., fch_..., tmc_..., a session id, mon_... or dlv_...), with the same API key as the rated call, within 7 days of a search or fetch and 30 days of a session's latest call. Retrying the same id returns the same 404.",
+        "fix": "Check target.id: send the id exactly as Keenable returned it (srh_..., fch_..., tmc_..., a session id, mon_... or dlv_...), with the same API key as the rated call, within 7 days of a search or fetch or of a session's latest call, or within an hour for a session id the MCP server issued that you never sent back. Retrying the same id returns the same 404.",
         "limit": null,
-        "message_contains": "Keenable has no record of the target named in target.id: a session with no call in the last 30 days, a search or fetch older than 7 days or never returned, a call made before feedback was on for the organization, or a monitor or delivery that does not exist or does not belong to the caller.",
+        "message_contains": "Keenable has no record of the target named in target.id: a session with no call in the last 7 days, a session the MCP server issued more than an hour ago that was never sent back, a search or fetch older than 7 days or never returned, a call made before feedback was on for the organization, or a monitor or delivery that does not exist or does not belong to the caller.",
         "docs_url": "https://docs.keenable.ai/errors#feedback-target-not-found",
         "absent": []
       }
@@ -1097,7 +1229,7 @@
         "type": "api_error",
         "code": "fetcher_unavailable",
         "message": "Keenable's fetcher failed or could not be reached; the URL is not the cause.",
-        "fix": "Our fetcher failed; the URL is not the cause and nothing was charged. Wait for Retry-After and retry the same request up to 3 times, then report the request_id.",
+        "fix": "Our fetcher failed; the URL is not the cause. Wait for Retry-After and retry the same request up to 3 times, then report the request_id.",
         "docs_url": "https://docs.keenable.ai/errors#fetcher-unavailable",
         "request_id": "req-fetcher_unavailable",
         "retryable": true,
@@ -1112,7 +1244,7 @@
         "retry_after_seconds": 1,
         "request_id": "req-fetcher_unavailable",
         "param": null,
-        "fix": "Our fetcher failed; the URL is not the cause and nothing was charged. Wait for Retry-After and retry the same request up to 3 times, then report the request_id.",
+        "fix": "Our fetcher failed; the URL is not the cause. Wait for Retry-After and retry the same request up to 3 times, then report the request_id.",
         "limit": null,
         "message_contains": "Keenable's fetcher failed or could not be reached; the URL is not the cause.",
         "docs_url": "https://docs.keenable.ai/errors#fetcher-unavailable",
@@ -1302,7 +1434,7 @@
         "error": "Authentication failed",
         "type": "authentication_error",
         "code": "invalid_api_key",
-        "message": "The API key is malformed, unknown or expired.",
+        "message": "The API key is malformed or unknown.",
         "fix": "The API key was not accepted. Copy the full key from https://app.keenable.ai/console/api-keys, or create a new one there, and retry with it in the X-API-Key header.",
         "docs_url": "https://docs.keenable.ai/errors#invalid-api-key",
         "request_id": "req-invalid_api_key",
@@ -1321,7 +1453,7 @@
         "param": null,
         "fix": "The API key was not accepted. Copy the full key from https://app.keenable.ai/console/api-keys, or create a new one there, and retry with it in the X-API-Key header.",
         "limit": null,
-        "message_contains": "The API key is malformed, unknown or expired.",
+        "message_contains": "The API key is malformed or unknown.",
         "docs_url": "https://docs.keenable.ai/errors#invalid-api-key",
         "absent": []
       }
@@ -1569,8 +1701,8 @@
         "error": "Invalid upload",
         "type": "invalid_request_error",
         "code": "invalid_upload",
-        "message": "The multipart form could not be read, or a file was sent in a field that does not take files.",
-        "fix": "Send the form fields as text and attach files under \"files\" only, then submit again.",
+        "message": "The multipart form could not be read, a file was sent in a field that does not take files, or a file has a type that is not accepted; for a file type, \"details.accepted_extensions\" lists the accepted ones.",
+        "fix": "Send the form fields as text and attach files under \"files\" only. Attach only file types in \"details.accepted_extensions\" when the response has it. Then submit again.",
         "docs_url": "https://docs.keenable.ai/errors#invalid-upload",
         "request_id": "req-invalid_upload",
         "retryable": false
@@ -1584,9 +1716,9 @@
         "retry_after_seconds": null,
         "request_id": "req-invalid_upload",
         "param": null,
-        "fix": "Send the form fields as text and attach files under \"files\" only, then submit again.",
+        "fix": "Send the form fields as text and attach files under \"files\" only. Attach only file types in \"details.accepted_extensions\" when the response has it. Then submit again.",
         "limit": null,
-        "message_contains": "The multipart form could not be read, or a file was sent in a field that does not take files.",
+        "message_contains": "The multipart form could not be read, a file was sent in a field that does not take files, or a file has a type that is not accepted; for a file type, \"details.accepted_extensions\" lists the accepted ones.",
         "docs_url": "https://docs.keenable.ai/errors#invalid-upload",
         "absent": []
       }
@@ -1769,8 +1901,8 @@
         "error": "Origin not allowed",
         "type": "permission_error",
         "code": "mcp_origin_not_allowed",
-        "message": "The MCP request came from a browser Origin that is not allowed, or carried several Origin headers.",
-        "fix": "Call the MCP server from an MCP client or a server, not from a web page on another origin, and send at most one Origin header.",
+        "message": "The MCP request carried an Origin that is not an http or https origin, several Origin headers, or a browser Origin the route does not allow: on /mcp-oauth, or on a local server.",
+        "fix": "From a web page on an http or https origin, connect to /mcp or /mcp-public: on the hosted API they accept any such origin. /mcp-oauth accepts only the browser clients it signs in. A local server (a localhost or loopback Host) accepts only the origins in MCP_ALLOWED_ORIGINS, on every route: add your client's origin there, or set MCP_LOOPBACK_ALLOW_ANY_ORIGIN=true while testing. A page loaded from a file or a sandboxed frame sends Origin: null, which no route accepts: serve the client from an http or https origin. Send at most one Origin header, holding only scheme, host and port.",
         "docs_url": "https://docs.keenable.ai/errors#mcp-origin-not-allowed",
         "request_id": "req-mcp_origin_not_allowed",
         "retryable": false
@@ -1784,9 +1916,9 @@
         "retry_after_seconds": null,
         "request_id": "req-mcp_origin_not_allowed",
         "param": null,
-        "fix": "Call the MCP server from an MCP client or a server, not from a web page on another origin, and send at most one Origin header.",
+        "fix": "From a web page on an http or https origin, connect to /mcp or /mcp-public: on the hosted API they accept any such origin. /mcp-oauth accepts only the browser clients it signs in. A local server (a localhost or loopback Host) accepts only the origins in MCP_ALLOWED_ORIGINS, on every route: add your client's origin there, or set MCP_LOOPBACK_ALLOW_ANY_ORIGIN=true while testing. A page loaded from a file or a sandboxed frame sends Origin: null, which no route accepts: serve the client from an http or https origin. Send at most one Origin header, holding only scheme, host and port.",
         "limit": null,
-        "message_contains": "The MCP request came from a browser Origin that is not allowed, or carried several Origin headers.",
+        "message_contains": "The MCP request carried an Origin that is not an http or https origin, several Origin headers, or a browser Origin the route does not allow: on /mcp-oauth, or on a local server.",
         "docs_url": "https://docs.keenable.ai/errors#mcp-origin-not-allowed",
         "absent": []
       }
@@ -3098,6 +3230,105 @@
         "limit": null,
         "message_contains": "The JSON request body is larger than the server accepts.",
         "docs_url": "https://docs.keenable.ai/errors#request-too-large",
+        "absent": []
+      }
+    },
+    {
+      "name": "reward_staff_granted",
+      "source": "keenable-backend-ts docs/error-catalog.json#reward_staff_granted",
+      "status": 403,
+      "headers": {
+        "X-Request-Id": "req-reward_staff_granted"
+      },
+      "body": {
+        "error": "Reward paid by the team",
+        "type": "permission_error",
+        "code": "reward_staff_granted",
+        "message": "This reward is paid by the Keenable team after the call, not claimed from the console.",
+        "fix": "Book the call with the Keenable team; the credits are added after it. Retrying the claim returns the same 403.",
+        "docs_url": "https://docs.keenable.ai/errors#reward-staff-granted",
+        "request_id": "req-reward_staff_granted",
+        "retryable": false
+      },
+      "expect": {
+        "kind": "auth",
+        "code": "reward_staff_granted",
+        "type": "permission_error",
+        "derived_type": "permission_error",
+        "retryable": false,
+        "retry_after_seconds": null,
+        "request_id": "req-reward_staff_granted",
+        "param": null,
+        "fix": "Book the call with the Keenable team; the credits are added after it. Retrying the claim returns the same 403.",
+        "limit": null,
+        "message_contains": "This reward is paid by the Keenable team after the call, not claimed from the console.",
+        "docs_url": "https://docs.keenable.ai/errors#reward-staff-granted",
+        "absent": []
+      }
+    },
+    {
+      "name": "reward_unknown",
+      "source": "keenable-backend-ts docs/error-catalog.json#reward_unknown",
+      "status": 404,
+      "headers": {
+        "X-Request-Id": "req-reward_unknown"
+      },
+      "body": {
+        "error": "Unknown reward",
+        "type": "invalid_request_error",
+        "code": "reward_unknown",
+        "message": "No reward with this id exists.",
+        "fix": "Claim a reward from the Rewards page in the console, which lists every reward your organization can claim. Retrying the same id returns the same 404.",
+        "docs_url": "https://docs.keenable.ai/errors#reward-unknown",
+        "request_id": "req-reward_unknown",
+        "retryable": false
+      },
+      "expect": {
+        "kind": "api",
+        "code": "reward_unknown",
+        "type": "invalid_request_error",
+        "derived_type": "invalid_request_error",
+        "retryable": false,
+        "retry_after_seconds": null,
+        "request_id": "req-reward_unknown",
+        "param": null,
+        "fix": "Claim a reward from the Rewards page in the console, which lists every reward your organization can claim. Retrying the same id returns the same 404.",
+        "limit": null,
+        "message_contains": "No reward with this id exists.",
+        "docs_url": "https://docs.keenable.ai/errors#reward-unknown",
+        "absent": []
+      }
+    },
+    {
+      "name": "rewards_not_enabled",
+      "source": "keenable-backend-ts docs/error-catalog.json#rewards_not_enabled",
+      "status": 403,
+      "headers": {
+        "X-Request-Id": "req-rewards_not_enabled"
+      },
+      "body": {
+        "error": "Rewards not enabled",
+        "type": "permission_error",
+        "code": "rewards_not_enabled",
+        "message": "Rewards are not turned on for this organization.",
+        "fix": "Rewards are not available to this organization yet, so none can be listed or claimed. Retrying returns the same 403.",
+        "docs_url": "https://docs.keenable.ai/errors#rewards-not-enabled",
+        "request_id": "req-rewards_not_enabled",
+        "retryable": false
+      },
+      "expect": {
+        "kind": "auth",
+        "code": "rewards_not_enabled",
+        "type": "permission_error",
+        "derived_type": "permission_error",
+        "retryable": false,
+        "retry_after_seconds": null,
+        "request_id": "req-rewards_not_enabled",
+        "param": null,
+        "fix": "Rewards are not available to this organization yet, so none can be listed or claimed. Retrying returns the same 403.",
+        "limit": null,
+        "message_contains": "Rewards are not turned on for this organization.",
+        "docs_url": "https://docs.keenable.ai/errors#rewards-not-enabled",
         "absent": []
       }
     },

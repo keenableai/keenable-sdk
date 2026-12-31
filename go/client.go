@@ -1491,6 +1491,11 @@ func toAPIError(status int, raw []byte, header http.Header, keyless bool) error 
 		// The API's text for a 402 points at billing pages and payment
 		// offers, which the SDKs do not pass on; the next step is the SDK's.
 		api.RenewsAt = isoTime(stringField(obj, "renews_at"))
+		api.SpendLimit = spendLimitInfo(obj["spend_limit"])
+		if api.APICode == codeKeySpendLimit {
+			api.msg = keySpendLimitMessage(detail, api.Fix)
+			return classifyStatus(api, auth, header)
+		}
 		api.msg = paymentMessage(obj, api.APICode, api.RenewsAt)
 		return classifyStatus(api, auth, header)
 	}
@@ -1546,7 +1551,35 @@ func isoTime(s string) string {
 	return s
 }
 
-// paymentMessage is a 402's message, the same in every SDK. A pay-per-request
+// codeKeySpendLimit is the APICode of a 402 for the API key's own spend limit;
+// the organization may have credits. Unlike other 402s, the API's text for it is
+// passed on: it names the limit and links to no billing or checkout page.
+const codeKeySpendLimit = "api_key_spend_limit_reached"
+
+func keySpendLimitMessage(detail, fix string) string {
+	msg := "Keenable: API key spend limit reached (402)"
+	if detail != "" {
+		msg += ": " + detail
+	}
+	if fix != "" {
+		msg = sentence(msg, fix)
+	}
+	return msg
+}
+
+func spendLimitInfo(value any) *SpendLimitInfo {
+	m, ok := value.(map[string]any)
+	if !ok {
+		return nil
+	}
+	info := &SpendLimitInfo{Period: stringField(m, "period"), ResetsAt: isoTime(stringField(m, "resets_at"))}
+	if n, ok := m["amount_usd"].(float64); ok && n > 0 && n <= maxSafeInteger {
+		info.AmountUSD = n
+	}
+	return info
+}
+
+// paymentMessage is any other 402's message, the same in every SDK. A pay-per-request
 // (x402) response is one this SDK cannot pay, so it says to use a key; its
 // offer (accepts, payTo, networks) is not passed on.
 func paymentMessage(body map[string]any, code, renewsAt string) string {

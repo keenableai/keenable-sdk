@@ -84,7 +84,12 @@ type conformance struct {
 			Reason            *string  `json:"reason"`
 			DocsURL           *string  `json:"docs_url"`
 			RenewsAt          *string  `json:"renews_at"`
-			Limit             *struct {
+			SpendLimit        *struct {
+				AmountUSD *float64 `json:"amount_usd"`
+				Period    *string  `json:"period"`
+				ResetsAt  *string  `json:"resets_at"`
+			} `json:"spend_limit"`
+			Limit *struct {
 				Scope    *string `json:"scope"`
 				Window   *string `json:"window"`
 				Max      *int    `json:"max"`
@@ -528,6 +533,19 @@ func TestConformanceErrors(t *testing.T) {
 			}
 			if api.RetryAfter != wantWait {
 				t.Errorf("retry after %v, want %v", api.RetryAfter, wantWait)
+			}
+			if want.SpendLimit == nil {
+				if api.SpendLimit != nil {
+					t.Errorf("spend limit %+v, want none", api.SpendLimit)
+				}
+			} else {
+				wantLimit := keenable.SpendLimitInfo{Period: deref(want.SpendLimit.Period), ResetsAt: deref(want.SpendLimit.ResetsAt)}
+				if want.SpendLimit.AmountUSD != nil {
+					wantLimit.AmountUSD = *want.SpendLimit.AmountUSD
+				}
+				if api.SpendLimit == nil || *api.SpendLimit != wantLimit {
+					t.Errorf("spend limit %+v, want %+v", api.SpendLimit, wantLimit)
+				}
 			}
 			if want.Limit == nil {
 				if api.RateLimit != nil {

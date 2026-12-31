@@ -171,8 +171,11 @@ type APIError struct {
 	// allowance renews. Until then a retry returns the same 402, unless
 	// someone adds credits. Empty when the API did not send it.
 	RenewsAt string
-	msg      string
-	code     string
+	// SpendLimit is, on a 402 with the APICode api_key_spend_limit_reached,
+	// the limit set on this API key. Nil when the API did not send it.
+	SpendLimit *SpendLimitInfo
+	msg        string
+	code       string
 	// retryAfterSet tells a sent zero wait apart from none.
 	retryAfterSet bool
 }
@@ -186,6 +189,19 @@ type RateLimitInfo struct {
 	// Max is the requests allowed per window.
 	Max int
 	// ResetsAt is an ISO 8601 time when the window opens again.
+	ResetsAt string
+}
+
+// SpendLimitInfo is the spend limit an API key reached. A field the API left
+// out is zero.
+type SpendLimitInfo struct {
+	// AmountUSD is the limit in US dollars.
+	AmountUSD float64
+	// Period is what the limit covers: "day", "month" or "total". A newer API
+	// may send others.
+	Period string
+	// ResetsAt is an ISO 8601 time when the limit starts again. Empty when it
+	// does not.
 	ResetsAt string
 }
 
@@ -257,12 +273,17 @@ func (e *RateLimitError) Unwrap() error {
 	return e.APIError
 }
 
-// InsufficientCreditsError is a 402: the organization has no credits left, or
-// the API asked for a per-request (x402) payment, which this SDK cannot make.
+// InsufficientCreditsError is a 402: the organization has no credits left, the
+// API key reached its own spend limit, or the API asked for a per-request
+// (x402) payment, which this SDK cannot make.
 // Retrying returns the same error until the free allowance renews, at RenewsAt
 // when the API sends it, or a human with console access adds credits; with
 // x402, call the API with a key instead. SDKCode() stays CodeAPI, as it was
 // before this type existed.
+//
+// With the APICode api_key_spend_limit_reached the organization may still have
+// credits: only this API key is stopped, until SpendLimit.ResetsAt or until an
+// admin raises its limit. The message is then the API's own.
 type InsufficientCreditsError struct {
 	*APIError
 }

@@ -33,6 +33,7 @@ import httpx
 from ._filters import tool_filter_kwargs, tool_properties
 from ._json import JSONValue
 from .client import (
+    _KEY_SPEND_LIMIT,
     _PAYMENT_REQUIRED,
     AsyncKeenable,
     Keenable,
@@ -681,7 +682,9 @@ def tool_error_result(error: BaseException) -> str:
     not about whether a retry helps). It is false for a ``payment_*`` code and
     a target error other than ``target_timeout``, which the client never
     retries. A 402 carries the SDK's own message and no ``fix``, and
-    ``renews_at``, when the free allowance renews, if the API sent it::
+    ``renews_at``, when the free allowance renews, if the API sent it. A 402
+    for the API key's own spend limit (``api_key_spend_limit_reached``) carries
+    the API's message and ``fix``, and ``spend_limit``, if the API sent it::
 
         try:
             content = run_tool_call(keenable, call.function.name,
@@ -694,8 +697,9 @@ def tool_error_result(error: BaseException) -> str:
         payment = error.status_code == 402
         # A caller can build an error, so check the time here too.
         renews_at = _iso_time(error.renews_at) if payment else None
+        key_limit = payment and error.code == _KEY_SPEND_LIMIT
         result["error"] = error.code or error.type or "api_error"
-        if payment:
+        if payment and not key_limit:
             # The SDK's own 402 message: the API's links to billing and
             # checkout pages are not passed on, here or in ``fix``. An HTTP
             # 402 keeps the one the client chose; a failed page's 402 has the
@@ -716,7 +720,18 @@ def tool_error_result(error: BaseException) -> str:
             result["retry_after_seconds"] = error.retry_after_seconds
         if renews_at:
             result["renews_at"] = renews_at
-        if error.fix and not payment:
+        if key_limit and error.spend_limit:
+            limit = error.spend_limit
+            result["spend_limit"] = {
+                key: value
+                for key, value in (
+                    ("amount_usd", limit.amount_usd),
+                    ("period", limit.period),
+                    ("resets_at", _iso_time(limit.resets_at)),
+                )
+                if value is not None
+            }
+        if error.fix and (key_limit or not payment):
             result["fix"] = error.fix
         if error.request_id:
             result["request_id"] = error.request_id

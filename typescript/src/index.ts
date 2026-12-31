@@ -35,7 +35,7 @@ export {
   KeenableTimeoutError,
   WebhookVerificationError,
 } from "./errors.js";
-export type { KeenableAPIErrorDetails, KeenableErrorType, RateLimitInfo } from "./errors.js";
+export type { KeenableAPIErrorDetails, KeenableErrorType, RateLimitInfo, SpendLimitInfo } from "./errors.js";
 export {
   ANTHROPIC_TOOLS,
   FETCH_TOOL,

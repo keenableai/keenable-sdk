@@ -489,7 +489,7 @@ func pageError(e *FetchError, requestID string) *APIError {
 	if api.Type == "" {
 		api.Type = deriveType(e.Status, e.Code)
 	}
-	if e.Status == 402 {
+	if e.Status == 402 && e.Code != codeKeySpendLimit {
 		api.msg = paymentMessage(nil, e.Code, "")
 	}
 	return api
@@ -544,16 +544,23 @@ func pagesContext(urls []string, refused []bool, pages []*Page, maxChars int, re
 	return strings.Join(blocks, "\n\n"), nil
 }
 
+type toolSpendLimit struct {
+	AmountUSD float64 `json:"amount_usd,omitempty"`
+	Period    string  `json:"period,omitempty"`
+	ResetsAt  string  `json:"resets_at,omitempty"`
+}
+
 // toolError is the JSON [ToolErrorResult] writes, in the spec's key order.
 type toolError struct {
-	Error             string   `json:"error"`
-	Message           string   `json:"message"`
-	Status            int      `json:"status,omitempty"`
-	Retryable         *bool    `json:"retryable,omitempty"`
-	RetryAfterSeconds *float64 `json:"retry_after_seconds,omitempty"`
-	RenewsAt          string   `json:"renews_at,omitempty"`
-	Fix               string   `json:"fix,omitempty"`
-	RequestID         string   `json:"request_id,omitempty"`
+	Error             string          `json:"error"`
+	Message           string          `json:"message"`
+	Status            int             `json:"status,omitempty"`
+	Retryable         *bool           `json:"retryable,omitempty"`
+	RetryAfterSeconds *float64        `json:"retry_after_seconds,omitempty"`
+	RenewsAt          string          `json:"renews_at,omitempty"`
+	SpendLimit        *toolSpendLimit `json:"spend_limit,omitempty"`
+	Fix               string          `json:"fix,omitempty"`
+	RequestID         string          `json:"request_id,omitempty"`
 }
 
 // ToolErrorResult renders an error from [RunToolCall] as the tool result to
@@ -568,7 +575,9 @@ type toolError struct {
 // helps. It is false for a payment_* code or a target error other than
 // target_timeout, whatever the API sent, as the client never retries those. A 402's "message" is the SDK's own, and it has no
 // "fix": the API's text links to billing or checkout pages. Its "renews_at",
-// when the API sent it, is when the free allowance renews.
+// when the API sent it, is when the free allowance renews. A 402 for the API
+// key's own spend limit (api_key_spend_limit_reached) has the API's message and
+// fix, and "spend_limit", when the API sent it.
 //
 // "error" is an API error's APICode, else its Type; "invalid_request" for an
 // [InvalidRequestError]; "timeout" or "connection" for a [ConnectionError];
@@ -592,7 +601,12 @@ func ToolErrorResult(err error) string {
 			Fix:       api.Fix,
 			RequestID: api.RequestID,
 		}
-		if api.StatusCode == 402 {
+		if api.StatusCode == 402 && api.APICode == codeKeySpendLimit {
+			if l := api.SpendLimit; l != nil {
+				r.SpendLimit = &toolSpendLimit{AmountUSD: l.AmountUSD, Period: l.Period, ResetsAt: isoTime(l.ResetsAt)}
+			}
+			r.RenewsAt = isoTime(api.RenewsAt)
+		} else if api.StatusCode == 402 {
 			// The API's text for a 402 links to billing or checkout pages,
 			// which the SDK does not pass on: use its own message.
 			r.Message = cmp.Or(api.msg, api.Error())

@@ -261,6 +261,9 @@ async def test_errors(kind: str, case: dict[str, Any], waits: list[float]) -> No
         "limit": dataclasses.asdict(error.limit) if error.limit else None,
         "docs_url": error.docs_url,
         "renews_at": error.renews_at,
+        "spend_limit": (
+            dataclasses.asdict(error.spend_limit) if error.spend_limit else None
+        ),
     }
     assert got == {key: want[key] for key in got}
     message = str(error)
@@ -761,6 +764,7 @@ TOOL_ERROR_KEYS = [
     "retryable",
     "retry_after_seconds",
     "renews_at",
+    "spend_limit",
     "fix",
     "request_id",
 ]

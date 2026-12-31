@@ -432,7 +432,7 @@ that failed while others were read becomes a block such as
 `ToolErrorResult(err)` turns that error, or any other, into a JSON tool
 result the model can act on: `error` (a stable code such as
 `rate_limit_per_second`, `invalid_request` or `timeout`), `message`, and when
-set `status`, `retryable`, `retry_after_seconds`, `renews_at`, `fix` and `request_id`.
+set `status`, `retryable`, `retry_after_seconds`, `renews_at`, `spend_limit`, `fix` and `request_id`.
 `retryable` says whether sending the request again can succeed, after waiting
 `retry_after_seconds` however long (the client's own 60-second cap on waiting
 doesn't change it). It is `false` for a `payment_*` error or a target error
@@ -733,6 +733,7 @@ case errors.As(err, &api):
 | `Value`, `Reason` | What a 400 rejected, when it names the value (usually the entry; for a size cap the count or a truncated entry), and why |
 | `RateLimit` | On a 429: `Scope`, `Window`, `Max`, `ResetsAt` |
 | `RenewsAt` | On a 402: when your free allowance renews (ISO 8601), if the API sent it |
+| `SpendLimit` | On a 402 with code `api_key_spend_limit_reached`: the limit set on this API key (`AmountUSD`, `Period`, `ResetsAt`) |
 | `DocsURL` | The code's entry in the error reference, e.g. `https://docs.keenable.ai/errors#rate-limit-per-second`; not in `Error()` |
 | `Body` | The API's error message (its `message`, `error` or `detail` string), or the text of a body that is not JSON |
 
@@ -746,7 +747,10 @@ message is the SDK's own: "Keenable: payment required (402)" when the API asks
 for a per-request payment, which this SDK cannot make (use an API key), else
 "Keenable: insufficient credits (402)". When the API says when your free
 allowance renews, the message names that time and `RenewsAt` holds it, so an agent
-can wait instead of giving up. The SDK does not wait for the renewal itself. A 403 with type `target_error` (e.g. code
+can wait instead of giving up. The SDK does not wait for the renewal itself. A 402 with the code `api_key_spend_limit_reached`
+is different: only this API key is stopped, and other keys keep working. Its message is the API's own, with
+the fix, and `SpendLimit` holds the limit and when it resets.
+A 403 with type `target_error` (e.g. code
 `target_blocked`, the fetched site refused us) is a plain `APIError`, not an `AuthError`.
 
 ## Retries

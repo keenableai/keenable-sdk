@@ -7,7 +7,7 @@ import {
   KeenableRateLimitError,
   KeenableTimeoutError,
 } from "./errors.js";
-import type { KeenableAPIErrorDetails, KeenableErrorType, RateLimitInfo } from "./errors.js";
+import type { KeenableAPIErrorDetails, KeenableErrorType, RateLimitInfo, SpendLimitInfo } from "./errors.js";
 import { SEARCH_FILTERS } from "./filters.js";
 import { LiveMonitors } from "./live-monitors.js";
 import { Monitors } from "./monitors.js";
@@ -1602,7 +1602,14 @@ function wireFields(source: object, keys: readonly string[]): Record<string, unk
 }
 
 /**
- * A 402's message. The API's own text links to billing and checkout pages, or
+ * The code of a 402 for the API key's own spend limit; the organization may
+ * have credits. Unlike other 402s, the API's text for it is passed on: it names
+ * the limit and links to no billing or checkout page.
+ */
+export const KEY_SPEND_LIMIT = "api_key_spend_limit_reached";
+
+/**
+ * Any other 402's message. The API's own text links to billing and checkout pages, or
  * carries an x402 payment offer, none of which this SDK exposes; so the
  * message is the SDK's own, the same in the Python and Go SDKs.
  */
@@ -1639,17 +1646,22 @@ function toApiError(status: number, text: string, headers?: Headers): KeenableAP
 
   const details = errorDetails(status, record, headers);
   // Read here, not in errorDetails: a failed page's error has no renewal time.
-  if (status === 402) details.renewsAt = isoTime(record?.renews_at);
+  if (status === 402) {
+    details.renewsAt = isoTime(record?.renews_at);
+    details.spendLimit = spendLimitInfo(record?.spend_limit);
+  }
   // A 401/403 about the page being fetched is not an authentication failure.
   const auth = (status === 401 || status === 403) && details.type !== "target_error";
   let message: string;
-  if (status === 402) {
+  if (status === 402 && details.code !== KEY_SPEND_LIMIT) {
     message = paymentMessage(details.code, record, details.renewsAt);
   } else {
     const label =
-      (status === 401 || status === 403) && !auth
-        ? `Keenable API error (${status})`
-        : (STATUS_LABELS[status] ?? `Keenable API error (${status})`);
+      status === 402
+        ? "Keenable: API key spend limit reached (402)"
+        : (status === 401 || status === 403) && !auth
+          ? `Keenable API error (${status})`
+          : (STATUS_LABELS[status] ?? `Keenable API error (${status})`);
     message = detail ? `${label}: ${detail}` : label;
     // The API's next step, appended the same way in the Go and Python SDKs.
     if (details.fix) message = sentence(message, details.fix);
@@ -1779,6 +1791,17 @@ function rateLimitInfo(value: unknown): RateLimitInfo | undefined {
     window: nonEmpty(value.window),
     max: Number.isSafeInteger(max) && (max as number) >= 0 ? (max as number) : undefined,
     resetsAt: nonEmpty(value.resets_at),
+  };
+}
+
+function spendLimitInfo(value: unknown): SpendLimitInfo | undefined {
+  if (!isRecord(value)) return undefined;
+  const amount = value.amount_usd;
+  return {
+    amountUsd:
+      typeof amount === "number" && amount > 0 && amount <= Number.MAX_SAFE_INTEGER ? amount : undefined,
+    period: nonEmpty(value.period),
+    resetsAt: isoTime(value.resets_at),
   };
 }
 

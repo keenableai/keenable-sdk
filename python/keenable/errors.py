@@ -38,6 +38,21 @@ class RateLimitInfo:
     resets_at: str | None = None
 
 
+@dataclass(frozen=True)
+class SpendLimitInfo:
+    """The spend limit an API key reached, from a 402's ``spend_limit`` object.
+
+    ``amount_usd`` is the limit in US dollars, ``period`` what it covers
+    (``"day"``, ``"month"`` or ``"total"``; a newer API may send others) and
+    ``resets_at`` the ISO 8601 time when it starts again, ``None`` when it does
+    not. A field the API left out is ``None``.
+    """
+
+    amount_usd: float | None = None
+    period: str | None = None
+    resets_at: str | None = None
+
+
 class KeenableAPIError(KeenableError):
     """The Keenable API returned a non-2xx response.
 
@@ -71,6 +86,8 @@ class KeenableAPIError(KeenableError):
     - ``renews_at``: on a 402, the ISO 8601 time when the organization's free
       allowance renews, when the API sends it. Until then a retry returns the
       same 402, unless someone adds credits.
+    - ``spend_limit``: a :class:`SpendLimitInfo` on a 402 with the code
+      ``"api_key_spend_limit_reached"``: the limit set on this API key.
     - ``value`` and ``reason``: what a 400 error (code ``invalid_parameter``)
       rejected and why, when the API names it; ``param`` names the
       parameter. ``value`` is usually the entry as sent, but a size cap
@@ -101,6 +118,7 @@ class KeenableAPIError(KeenableError):
         reason: str | None = None,
         docs_url: str | None = None,
         renews_at: str | None = None,
+        spend_limit: SpendLimitInfo | None = None,
     ):
         super().__init__(message)
         self.status_code = status_code
@@ -118,6 +136,7 @@ class KeenableAPIError(KeenableError):
         self.reason = reason
         self.docs_url = _docs_url(docs_url, code)
         self.renews_at = renews_at
+        self.spend_limit = spend_limit
 
 
 _DOCS_URL = re.compile(r"https://docs\.keenable\.ai/errors#[a-z0-9-]+")
@@ -152,12 +171,17 @@ class KeenableRateLimitError(KeenableAPIError):
 
 
 class KeenableInsufficientCreditsError(KeenableAPIError):
-    """The organization has no credits left (HTTP 402).
+    """The organization has no credits left, or the API key reached its own
+    spend limit (HTTP 402).
 
     Retrying returns the same error until the free allowance renews, at
     ``renews_at`` when the API sends it, or credits are added. Also raised for
     a pay-per-request (x402) 402, which this SDK cannot pay: call the API with
     a key instead. The SDK does not expose billing links or payment offers.
+
+    With the code ``"api_key_spend_limit_reached"`` the organization may still
+    have credits: only this API key is stopped, until ``spend_limit.resets_at``
+    or until an admin raises its limit. The message is then the API's own.
     """
 
 
