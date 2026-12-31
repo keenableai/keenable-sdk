@@ -57,7 +57,7 @@ export interface RateLimitInfo {
 export interface SpendLimitInfo {
   /** The limit in US dollars. */
   amountUsd?: number;
-  /** What the limit covers: `"day"`, `"month"`, `"year"` or `"total"`. A newer API may send others. */
+  /** What the limit covers: `"day"`, `"week"`, `"month"`, `"year"` or `"total"`. A newer API may send others. */
   period?: string;
   /** ISO 8601 time when the limit starts again; `undefined` when it does not. */
   resetsAt?: string;
