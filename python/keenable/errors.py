@@ -43,7 +43,8 @@ class SpendLimitInfo:
     """The spend limit an API key reached, from a 402's ``spend_limit`` object.
 
     ``amount_usd`` is the limit in US dollars, ``period`` what it covers
-    (``"day"``, ``"month"`` or ``"total"``; a newer API may send others) and
+    (``"day"``, ``"month"``, ``"year"`` or ``"total"``; a newer API may send
+    others) and
     ``resets_at`` the ISO 8601 time when it starts again, ``None`` when it does
     not. A field the API left out is ``None``.
     """
