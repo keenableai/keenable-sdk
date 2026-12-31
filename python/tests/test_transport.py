@@ -17,6 +17,7 @@ from typing import Any, Union
 
 import httpx
 import pytest
+
 from keenable import (
     AsyncKeenable,
     Keenable,

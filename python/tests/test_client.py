@@ -10,6 +10,7 @@ from typing import Any
 
 import httpx
 import pytest
+
 from keenable import (
     ANTHROPIC_TOOLS,
     GEMINI_TOOLS,

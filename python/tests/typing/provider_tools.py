@@ -7,6 +7,8 @@ from __future__ import annotations
 import anthropic
 import openai
 from google import genai
+from openai.types.chat import ChatCompletionMessageParam
+
 from keenable import (
     ANTHROPIC_TOOLS,
     FETCH_TOOL,
@@ -16,7 +18,6 @@ from keenable import (
     Keenable,
     run_tool_call,
 )
-from openai.types.chat import ChatCompletionMessageParam
 
 
 def openai_loop(

@@ -7,8 +7,9 @@ import sys
 import types
 import typing
 
-import keenable
 import pytest
+
+import keenable
 
 # Before 3.10 the "X | None" annotations cannot be evaluated at all.
 pytestmark = pytest.mark.skipif(
