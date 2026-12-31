@@ -567,6 +567,23 @@ fn a_malformed_spend_limit_does_not_lose_the_page_error() {
 }
 
 #[test]
+fn a_page_error_needs_a_status_and_an_error_and_skips_unknown_fields() {
+    #[derive(serde::Deserialize)]
+    #[serde(untagged)]
+    enum PageOrError {
+        Error(crate::FetchError),
+        Page { content: String },
+    }
+    match serde_json::from_str(r#"{"content":"page text"}"#).unwrap() {
+        PageOrError::Page { content } => assert_eq!(content, "page text"),
+        PageOrError::Error(e) => panic!("a page was read as {e:?}"),
+    }
+    let e: crate::FetchError =
+        serde_json::from_str(r#"{"status":404,"error":"Not found","extra":1e400}"#).unwrap();
+    assert_eq!((e.status, e.error.as_str()), (404, "Not found"));
+}
+
+#[test]
 fn a_changed_spend_limit_is_checked_in_the_tool_error() {
     for (amount, want) in [
         (f64::NAN, r#""spend_limit":{"period":"month"}"#),

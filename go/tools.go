@@ -484,14 +484,14 @@ func pageError(e *FetchError, requestID string) *APIError {
 	api := &APIError{
 		StatusCode: e.Status, Body: e.Message, APICode: e.Code, Type: e.Type, Title: e.Error,
 		Fix: e.Fix, Retryable: e.Retryable, SpendLimit: e.SpendLimit, RequestID: requestID, DocsURL: docsURLFor("", e.Code),
-		msg: cmp.Or(e.Message, e.Error),
+		msg: cmp.Or(strings.TrimSpace(e.Message), strings.TrimSpace(e.Error)),
 	}
 	if api.Type == "" {
 		api.Type = deriveType(e.Status, e.Code)
 	}
 	if e.Status == 402 && e.Code != codeKeySpendLimit {
 		api.msg = paymentMessage(nil, e.Code, "")
-	} else if e.Status == 402 && strings.TrimSpace(e.Message+e.Error) == "" {
+	} else if e.Status == 402 && api.msg == "" {
 		api.msg = keySpendLimitMessage("", "")
 	}
 	return api
@@ -546,12 +546,6 @@ func pagesContext(urls []string, refused []bool, pages []*Page, maxChars int, re
 	return strings.Join(blocks, "\n\n"), nil
 }
 
-type toolSpendLimit struct {
-	AmountUSD float64 `json:"amount_usd,omitempty"`
-	Period    string  `json:"period,omitempty"`
-	ResetsAt  string  `json:"resets_at,omitempty"`
-}
-
 // toolError is the JSON [ToolErrorResult] writes, in the spec's key order.
 type toolError struct {
 	Error             string          `json:"error"`
@@ -560,7 +554,7 @@ type toolError struct {
 	Retryable         *bool           `json:"retryable,omitempty"`
 	RetryAfterSeconds *float64        `json:"retry_after_seconds,omitempty"`
 	RenewsAt          string          `json:"renews_at,omitempty"`
-	SpendLimit        *toolSpendLimit `json:"spend_limit,omitempty"`
+	SpendLimit        *SpendLimitInfo `json:"spend_limit,omitempty"`
 	Fix               string          `json:"fix,omitempty"`
 	RequestID         string          `json:"request_id,omitempty"`
 }
@@ -597,7 +591,7 @@ func ToolErrorResult(err error) string {
 		retryable := isRetryable(err) && !neverRetried(api)
 		r = toolError{
 			Error:     cmp.Or(api.APICode, api.Type, CodeAPI),
-			Message:   cmp.Or(strings.TrimSpace(api.Body), api.Title, api.msg, api.Error()),
+			Message:   cmp.Or(strings.TrimSpace(api.Body), strings.TrimSpace(api.Title), api.msg, api.Error()),
 			Status:    api.StatusCode,
 			Retryable: &retryable,
 			Fix:       api.Fix,
@@ -605,7 +599,7 @@ func ToolErrorResult(err error) string {
 		}
 		if api.StatusCode == 402 && api.APICode == codeKeySpendLimit {
 			if l := api.SpendLimit; l != nil {
-				r.SpendLimit = &toolSpendLimit{AmountUSD: dollars(l.AmountUSD), Period: l.Period, ResetsAt: isoTime(l.ResetsAt)}
+				r.SpendLimit = &SpendLimitInfo{AmountUSD: dollars(l.AmountUSD), Period: l.Period, ResetsAt: isoTime(l.ResetsAt)}
 			}
 			r.RenewsAt = isoTime(api.RenewsAt)
 		} else if api.StatusCode == 402 {

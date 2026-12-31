@@ -262,8 +262,8 @@ def _page_error(e: FetchError, request_id: str | None = None) -> KeenableAPIErro
     request id of the fetch response it came in."""
     key_limit = e.status == 402 and e.code == _KEY_SPEND_LIMIT
     return KeenableAPIError(
-        e.message
-        or e.error
+        (e.message or "").strip()
+        or (e.error or "").strip()
         or (_KEY_SPEND_LIMIT_LABEL if key_limit else "the page could not be read"),
         e.status,
         e.message,
@@ -722,7 +722,9 @@ def tool_error_result(error: BaseException) -> str:
                 else _insufficient_credits(renews_at)
             )
         else:
-            result["message"] = (error.body or "").strip() or error.error or str(error)
+            result["message"] = (
+                (error.body or "").strip() or (error.error or "").strip() or str(error)
+            )
         # A failed page's error without a status has 0: leave it out.
         if error.status_code:
             result["status"] = error.status_code

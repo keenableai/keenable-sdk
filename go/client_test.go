@@ -1035,13 +1035,26 @@ func TestFetchErrorSpendLimitSurvivesJSON(t *testing.T) {
 		},
 		{`{"status":404,"error":"e","spend_limit":{"amount_usd":50}}`, `{"status":404,"error":"e"}`},
 		{`{"status":402,"error":"e","spend_limit":"50"}`, `{"status":402,"error":"e"}`},
+		{`{"status":404,"error":"e","spend_limit":{"amount_usd":1e400}}`, `{"status":404,"error":"e"}`},
+		{
+			`{"status":402,"error":"e","spend_limit":{"amount_usd":1e400,"period":"month"}}`,
+			`{"status":402,"error":"e","spend_limit":{"period":"month"}}`,
+		},
 	} {
 		var e keenable.FetchError
 		if err := json.Unmarshal([]byte(tc.in), &e); err != nil {
 			t.Fatal(err)
 		}
-		if out, err := json.Marshal(e); err != nil || string(out) != tc.want {
-			t.Errorf("%s became %s (%v), want %s", tc.in, out, err, tc.want)
+		out, err := json.Marshal(e)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got, want map[string]any
+		if err := errors.Join(json.Unmarshal(out, &got), json.Unmarshal([]byte(tc.want), &want)); err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("%s became %s, want %s", tc.in, out, tc.want)
 		}
 	}
 }

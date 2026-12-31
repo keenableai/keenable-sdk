@@ -218,12 +218,13 @@ func (e *FetchError) UnmarshalJSON(data []byte) error {
 	type plain FetchError
 	wire := struct {
 		*plain
-		SpendLimit any `json:"spend_limit"`
+		SpendLimit json.RawMessage `json:"spend_limit"`
 	}{plain: (*plain)(e)}
 	err := json.Unmarshal(data, &wire)
 	e.SpendLimit = nil
 	if e.Status == 402 {
-		e.SpendLimit = spendLimitInfo(wire.SpendLimit)
+		limit, _ := decodeJSON(wire.SpendLimit)
+		e.SpendLimit = spendLimitInfo(limit)
 	}
 	return err
 }

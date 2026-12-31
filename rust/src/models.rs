@@ -123,7 +123,7 @@ pub struct FetchResponse {
 /// Deserializing reads it as the client does, so a malformed field does not
 /// lose the others.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(from = "Map<String, Value>")]
+#[serde(from = "FetchErrorWire")]
 #[non_exhaustive]
 pub struct FetchError {
     /// The HTTP status this URL failed with.
@@ -662,9 +662,33 @@ pub(crate) fn page_from_json(data: Map<String, Value>, fallback_url: &str) -> Pa
     }
 }
 
-impl From<Map<String, Value>> for FetchError {
-    fn from(e: Map<String, Value>) -> Self {
-        fetch_error(&e)
+/// [`FetchError`] as JSON, with the spend limit unread, so a malformed one does
+/// not lose the rest of the error.
+#[derive(Deserialize)]
+struct FetchErrorWire {
+    status: u16,
+    error: String,
+    code: Option<String>,
+    #[serde(rename = "type")]
+    error_type: Option<String>,
+    message: Option<String>,
+    fix: Option<String>,
+    retryable: Option<bool>,
+    spend_limit: Option<Value>,
+}
+
+impl From<FetchErrorWire> for FetchError {
+    fn from(e: FetchErrorWire) -> Self {
+        FetchError {
+            spend_limit: spend_limit_info(e.spend_limit.as_ref()).filter(|_| e.status == 402),
+            status: e.status,
+            error: e.error,
+            code: e.code,
+            error_type: e.error_type,
+            message: e.message,
+            fix: e.fix,
+            retryable: e.retryable,
+        }
     }
 }
 
