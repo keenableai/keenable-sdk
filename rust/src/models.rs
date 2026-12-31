@@ -119,7 +119,11 @@ pub struct FetchResponse {
 }
 
 /// Why one URL of a fetch failed, as the API sent it.
+///
+/// Deserializing reads it as the client does, so a malformed field does not
+/// lose the others.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(from = "Map<String, Value>")]
 #[non_exhaustive]
 pub struct FetchError {
     /// The HTTP status this URL failed with.
@@ -138,7 +142,7 @@ pub struct FetchError {
     /// Whether trying this URL again can succeed.
     pub retryable: Option<bool>,
     /// The API key's spend limit, with the code `api_key_spend_limit_reached`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub spend_limit: Option<SpendLimitInfo>,
 }
 
@@ -655,6 +659,12 @@ pub(crate) fn page_from_json(data: Map<String, Value>, fallback_url: &str) -> Pa
         status: non_blank(data.get("status")),
         warnings: warnings_from_json(data.get("warnings")),
         raw: data,
+    }
+}
+
+impl From<Map<String, Value>> for FetchError {
+    fn from(e: Map<String, Value>) -> Self {
+        fetch_error(&e)
     }
 }
 

@@ -8,7 +8,8 @@ use serde::Serialize;
 use serde_json::{json, Map, Value};
 
 use crate::client::{
-    is_dollars, is_iso_time, Client, FetchOptions, RequestOptions, KEY_SPEND_LIMIT,
+    is_dollars, is_iso_time, key_spend_limit_message, Client, FetchOptions, RequestOptions,
+    KEY_SPEND_LIMIT,
 };
 use crate::error::{codes, ApiError, Error, Result};
 use crate::guard::{fetch_target_refusal, is_malformed_fetch_string};
@@ -488,7 +489,17 @@ fn page_error(e: FetchError, request_id: Option<String>) -> Error {
     let msg = if payment {
         crate::client::payment_message(&Map::new(), e.code.as_deref(), None)
     } else {
-        e.message.clone().unwrap_or_else(|| e.error.clone())
+        [e.message.as_deref(), Some(e.error.as_str())]
+            .into_iter()
+            .flatten()
+            .find(|m| !m.trim().is_empty())
+            .map_or_else(
+                || match e.code.as_deref() {
+                    Some(KEY_SPEND_LIMIT) if e.status == 402 => key_spend_limit_message(None, None),
+                    _ => String::new(),
+                },
+                str::to_owned,
+            )
     };
     let mut err = ApiError::plain(e.status, msg, request_id);
     err.body = if payment { None } else { e.message };
@@ -878,9 +889,9 @@ struct ToolError<'a> {
     request_id: Option<&'a str>,
 }
 
-/// A number as the other SDKs write it: 50, not 50.0.
+/// An amount [`is_dollars`] accepted, as the other SDKs write it: 50, not 50.0.
 fn whole_number(n: f64) -> Value {
-    if n.fract() == 0.0 && (0.0..=9_007_199_254_740_991.0).contains(&n) {
+    if n.fract() == 0.0 {
         Value::from(n as u64)
     } else {
         Value::from(n)

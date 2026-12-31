@@ -21,6 +21,7 @@ import {
   type FetchResponse,
   isRetryable,
   KEY_SPEND_LIMIT,
+  KEY_SPEND_LIMIT_LABEL,
   dollars,
   spendLimitInfo,
   type Keenable,
@@ -300,8 +301,9 @@ function pageError(e: FetchError, requestId: string | undefined): KeenableAPIErr
   details.requestId ??= requestId;
   if (status === 402) details.spendLimit = spendLimitInfo(record.spend_limit);
   const message = nonEmpty(record.message);
+  const keyLimit = status === 402 && details.code === KEY_SPEND_LIMIT;
   const error = new KeenableAPIError(
-    message ?? details.error ?? `Keenable API error (${status})`,
+    message ?? details.error ?? (keyLimit ? KEY_SPEND_LIMIT_LABEL : `Keenable API error (${status})`),
     status,
     message,
     details,

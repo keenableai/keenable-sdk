@@ -34,6 +34,7 @@ from ._filters import tool_filter_kwargs, tool_properties
 from ._json import JSONValue
 from .client import (
     _KEY_SPEND_LIMIT,
+    _KEY_SPEND_LIMIT_LABEL,
     _PAYMENT_REQUIRED,
     AsyncKeenable,
     Keenable,
@@ -259,8 +260,11 @@ class _Call(NamedTuple):
 def _page_error(e: FetchError, request_id: str | None = None) -> KeenableAPIError:
     """A failed URL's error, raised as the API error it stands for, with the
     request id of the fetch response it came in."""
+    key_limit = e.status == 402 and e.code == _KEY_SPEND_LIMIT
     return KeenableAPIError(
-        e.message or e.error or "the page could not be read",
+        e.message
+        or e.error
+        or (_KEY_SPEND_LIMIT_LABEL if key_limit else "the page could not be read"),
         e.status,
         e.message,
         code=e.code,

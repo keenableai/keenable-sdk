@@ -491,6 +491,8 @@ func pageError(e *FetchError, requestID string) *APIError {
 	}
 	if e.Status == 402 && e.Code != codeKeySpendLimit {
 		api.msg = paymentMessage(nil, e.Code, "")
+	} else if e.Status == 402 && strings.TrimSpace(e.Message+e.Error) == "" {
+		api.msg = keySpendLimitMessage("", "")
 	}
 	return api
 }

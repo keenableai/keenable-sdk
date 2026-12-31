@@ -820,6 +820,18 @@ describe("runToolCall", () => {
   });
 
   it.each([
+    [402, { amount_usd: "50", period: "month" }, { period: "month" }],
+    [402, { amount_usd: 50, resets_at: "https://pay.example.com" }, { amount_usd: 50 }],
+    [402, "50", undefined],
+    [404, { amount_usd: 50, period: "month" }, undefined],
+  ])("reads the spend limit of a page that failed with %i by type", async (status, spend_limit, want) => {
+    const { client } = mockClient(() => json({ results: [{ url: "https://e.com/x", error: { status, error: "e", spend_limit } }] }));
+    const page = (await client.fetch("https://e.com/x")).results[0];
+    expect(page?.error?.spend_limit).toEqual(want);
+    expect(page?.raw.error).toMatchObject({ spend_limit });
+  });
+
+  it.each([
     [Number.NaN, { period: "month" }],
     [Number.POSITIVE_INFINITY, { period: "month" }],
     [-5, { period: "month" }],

@@ -1023,6 +1023,29 @@ func TestToolErrorResultOtherErrors(t *testing.T) {
 	}
 }
 
+func TestFetchErrorSpendLimitSurvivesJSON(t *testing.T) {
+	for _, tc := range []struct{ in, want string }{
+		{
+			`{"status":402,"error":"e","spend_limit":{"amount_usd":50,"period":"month","resets_at":"2027-01-01T00:00:00.000Z"}}`,
+			`{"status":402,"error":"e","spend_limit":{"amount_usd":50,"period":"month","resets_at":"2027-01-01T00:00:00.000Z"}}`,
+		},
+		{
+			`{"status":402,"error":"e","spend_limit":{"amount_usd":"50","period":"month"}}`,
+			`{"status":402,"error":"e","spend_limit":{"period":"month"}}`,
+		},
+		{`{"status":404,"error":"e","spend_limit":{"amount_usd":50}}`, `{"status":404,"error":"e"}`},
+		{`{"status":402,"error":"e","spend_limit":"50"}`, `{"status":402,"error":"e"}`},
+	} {
+		var e keenable.FetchError
+		if err := json.Unmarshal([]byte(tc.in), &e); err != nil {
+			t.Fatal(err)
+		}
+		if out, err := json.Marshal(e); err != nil || string(out) != tc.want {
+			t.Errorf("%s became %s (%v), want %s", tc.in, out, err, tc.want)
+		}
+	}
+}
+
 func TestToolErrorResultChecksTheSpendLimitOfABuiltError(t *testing.T) {
 	for _, tc := range []struct {
 		amount float64

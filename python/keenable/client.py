@@ -999,6 +999,7 @@ def _reject_constant(name: str) -> NoReturn:
 # Unlike other 402s, the API's text for it is passed on: it names the limit and
 # links to no billing or checkout page.
 _KEY_SPEND_LIMIT = "api_key_spend_limit_reached"
+_KEY_SPEND_LIMIT_LABEL = "Keenable: API key spend limit reached (402)"
 
 # Any other 402's message is the SDK's own: the API's text links to billing
 # pages and payment offers, which the SDK does not expose.
@@ -1056,7 +1057,7 @@ def _to_api_error(response: httpx.Response) -> KeenableAPIError:
         )
     else:
         if status == 402:
-            label = "Keenable: API key spend limit reached (402)"
+            label = _KEY_SPEND_LIMIT_LABEL
         elif status in (401, 403) and not auth:
             label = f"Keenable API error ({status})"
         else:

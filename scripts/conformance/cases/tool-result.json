@@ -369,6 +369,33 @@
       }
     },
     {
+      "name": "a failed page's spend limit 402 without a message says which limit",
+      "tool": "keenable_fetch",
+      "args": {
+        "urls": [
+          "https://e.com/x"
+        ]
+      },
+      "status": 200,
+      "json": {
+        "results": [
+          {
+            "url": "https://e.com/x",
+            "error": {
+              "status": 402,
+              "code": "api_key_spend_limit_reached"
+            }
+          }
+        ]
+      },
+      "expect": {
+        "error": "api_key_spend_limit_reached",
+        "message": "Keenable: API key spend limit reached (402)",
+        "status": 402,
+        "retryable": false
+      }
+    },
+    {
       "name": "a payment-required 402 gets the SDK's own message and no fix",
       "status": 402,
       "json": {

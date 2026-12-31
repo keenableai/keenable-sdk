@@ -550,6 +550,23 @@ fn a_changed_renews_at_is_checked_in_the_tool_error() {
 }
 
 #[test]
+fn a_malformed_spend_limit_does_not_lose_the_page_error() {
+    let read = |v: serde_json::Value| serde_json::from_value::<crate::FetchError>(v).unwrap();
+    let e = read(
+        json!({"status": 402, "error": "Limit reached", "spend_limit": {"amount_usd": "50", "period": "month"}}),
+    );
+    assert_eq!(e.error, "Limit reached");
+    let limit = e.spend_limit.clone().unwrap();
+    assert_eq!(
+        (limit.amount_usd, limit.period.as_deref()),
+        (None, Some("month"))
+    );
+    assert_eq!(read(serde_json::to_value(&e).unwrap()), e);
+    let other = read(json!({"status": 404, "error": "e", "spend_limit": {"amount_usd": 50}}));
+    assert_eq!(other.spend_limit, None);
+}
+
+#[test]
 fn a_changed_spend_limit_is_checked_in_the_tool_error() {
     for (amount, want) in [
         (f64::NAN, r#""spend_limit":{"period":"month"}"#),

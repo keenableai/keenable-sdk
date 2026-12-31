@@ -1229,7 +1229,7 @@ pub(crate) fn is_iso_time(s: &str) -> bool {
 /// names the limit and links to no billing or checkout page.
 pub(crate) const KEY_SPEND_LIMIT: &str = "api_key_spend_limit_reached";
 
-fn key_spend_limit_message(detail: Option<&str>, fix: Option<&str>) -> String {
+pub(crate) fn key_spend_limit_message(detail: Option<&str>, fix: Option<&str>) -> String {
     let mut msg = "Keenable: API key spend limit reached (402)".to_string();
     if let Some(detail) = detail {
         msg = format!("{msg}: {detail}");
@@ -1243,7 +1243,7 @@ fn key_spend_limit_message(detail: Option<&str>, fix: Option<&str>) -> String {
 /// An amount a limit can have: above zero and exact as a number, so never NaN
 /// or infinity, which JSON cannot hold.
 pub(crate) fn is_dollars(n: &f64) -> bool {
-    *n > 0.0 && *n <= 9_007_199_254_740_991.0
+    *n > 0.0 && *n <= crate::models::MAX_SAFE_INTEGER
 }
 
 pub(crate) fn spend_limit_info(value: Option<&Value>) -> Option<SpendLimitInfo> {

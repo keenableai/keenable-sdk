@@ -674,7 +674,7 @@ function toPage(data: Record<string, unknown>, url: string): Page {
     answerError: record(data.answer_error),
     stale: bool(data.stale),
     usage: toUsage(data.usage),
-    error: record(data.error),
+    error: fetchError(data.error),
     id: nonEmpty(data.id),
     status: nonEmpty(data.status),
     warnings: Array.isArray(data.warnings)
@@ -682,6 +682,23 @@ function toPage(data: Record<string, unknown>, url: string): Page {
       : [],
     raw: data,
   });
+}
+
+/** A failed page's error, its spend limit read field by field and only on a 402. */
+function fetchError(value: unknown): FetchError | undefined {
+  if (!isRecord(value)) return undefined;
+  const { spend_limit, ...rest } = value;
+  const limit = value.status === 402 ? spendLimitInfo(spend_limit) : undefined;
+  return {
+    ...rest,
+    ...(limit && {
+      spend_limit: {
+        ...(limit.amountUsd !== undefined && { amount_usd: limit.amountUsd }),
+        ...(limit.period !== undefined && { period: limit.period }),
+        ...(limit.resetsAt !== undefined && { resets_at: limit.resetsAt }),
+      },
+    }),
+  } as FetchError;
 }
 
 /** Reads a usage object field by field, so one malformed field does not lose the others. */
@@ -1609,6 +1626,7 @@ function wireFields(source: object, keys: readonly string[]): Record<string, unk
  * the limit and links to no billing or checkout page.
  */
 export const KEY_SPEND_LIMIT = "api_key_spend_limit_reached";
+export const KEY_SPEND_LIMIT_LABEL = "Keenable: API key spend limit reached (402)";
 
 /**
  * Any other 402's message. The API's own text links to billing and checkout pages, or
@@ -1660,7 +1678,7 @@ function toApiError(status: number, text: string, headers?: Headers): KeenableAP
   } else {
     const label =
       status === 402
-        ? "Keenable: API key spend limit reached (402)"
+        ? KEY_SPEND_LIMIT_LABEL
         : (status === 401 || status === 403) && !auth
           ? `Keenable API error (${status})`
           : (STATUS_LABELS[status] ?? `Keenable API error (${status})`);
