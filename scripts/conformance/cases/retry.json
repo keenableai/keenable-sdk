@@ -27,6 +27,7 @@
     {"name": "400", "status": 400, "json": {}, "retried": false, "wait": null, "kind": "api"},
     {"name": "401", "status": 401, "json": {}, "retried": false, "wait": null, "kind": "auth"},
     {"name": "402", "status": 402, "json": {}, "retried": false, "wait": null, "kind": "insufficient_credits"},
+    {"name": "the API key's spend limit is not retried, whatever its Retry-After", "status": 402, "headers": {"Retry-After": "2"}, "json": {"code": "api_key_spend_limit_reached", "retryable": false}, "retried": false, "wait": null, "error_retryable": false, "kind": "insufficient_credits"},
     {"name": "403", "status": 403, "json": {}, "retried": false, "wait": null, "kind": "auth"},
     {"name": "404", "status": 404, "json": {}, "retried": false, "wait": null, "kind": "api"},
     {"name": "409", "status": 409, "json": {}, "retried": false, "wait": null, "kind": "api"},

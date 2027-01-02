@@ -376,6 +376,9 @@ pub(super) fn exposed_text(err: &Error) -> Vec<String> {
         if let Some(limit) = &api.limit {
             out.push(format!("{limit:?}"));
         }
+        if let Some(limit) = &api.spend_limit {
+            out.push(format!("{limit:?}"));
+        }
     }
     out
 }
@@ -436,6 +439,19 @@ async fn errors() {
                 max: l.get("max").and_then(Value::as_u64),
                 resets_at: opt_str(&l["resets_at"]),
             });
+            let want_spend = want["spend_limit"]
+                .as_object()
+                .map(|l| crate::SpendLimitInfo {
+                    amount_usd: l["amount_usd"].as_f64(),
+                    period: opt_str(&l["period"]),
+                    resets_at: opt_str(&l["resets_at"]),
+                });
+            if api.spend_limit != want_spend {
+                problems.push(format!(
+                    "spend limit {:?}, want {want_spend:?}",
+                    api.spend_limit
+                ));
+            }
             if api.limit != want_limit {
                 problems.push(format!("limit {:?}, want {want_limit:?}", api.limit));
             }

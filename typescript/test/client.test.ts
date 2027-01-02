@@ -819,6 +819,32 @@ describe("runToolCall", () => {
     expect(typeof result.error).toBe("string");
   });
 
+  it.each([
+    [402, { amount_usd: "50", period: "month" }, { period: "month" }],
+    [402, { amount_usd: 50, resets_at: "https://pay.example.com" }, { amount_usd: 50 }],
+    [402, "50", undefined],
+    [404, { amount_usd: 50, period: "month" }, undefined],
+  ])("reads the spend limit of a page that failed with %i by type", async (status, spend_limit, want) => {
+    const { client } = mockClient(() => json({ results: [{ url: "https://e.com/x", error: { status, error: "e", spend_limit } }] }));
+    const page = (await client.fetch("https://e.com/x")).results[0];
+    expect(page?.error?.spend_limit).toEqual(want);
+    expect(page?.raw.error).toMatchObject({ spend_limit });
+  });
+
+  it.each([
+    [Number.NaN, { period: "month" }],
+    [Number.POSITIVE_INFINITY, { period: "month" }],
+    [-5, { period: "month" }],
+    [50, { amount_usd: 50, period: "month" }],
+  ])("leaves out a spend limit of %s that a caller put on an error when JSON or a limit cannot hold it", (amountUsd, want) => {
+    const error = new KeenableAPIError("m", 402, undefined, {
+      code: "api_key_spend_limit_reached",
+      spendLimit: { amountUsd, period: "month" },
+    });
+    expect(JSON.parse(toolErrorResult(error))).toMatchObject({ error: "api_key_spend_limit_reached", spend_limit: want });
+    expect(JSON.parse(toolErrorResult(error)).spend_limit).toEqual(want);
+  });
+
   it("renders any error as a tool result for the model", () => {
     expect(JSON.parse(toolErrorResult(new KeenableTimeoutError("no answer within 30s")))).toEqual({
       error: "timeout",

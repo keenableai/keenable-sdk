@@ -24,6 +24,7 @@ from .errors import (
     KeenableRateLimitError,
     KeenableTimeoutError,
     RateLimitInfo,
+    SpendLimitInfo,
     WebhookVerificationError,
 )
 from .feedback import (
@@ -243,6 +244,7 @@ __all__ = [
     "NOT_GIVEN",
     "Page",
     "RateLimitInfo",
+    "SpendLimitInfo",
     "ResultList",
     "RunList",
     "SEARCH_TOOL",

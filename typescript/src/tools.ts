@@ -20,6 +20,10 @@ import {
   type FetchError,
   type FetchResponse,
   isRetryable,
+  KEY_SPEND_LIMIT,
+  KEY_SPEND_LIMIT_LABEL,
+  dollars,
+  spendLimitInfo,
   type Keenable,
   neverRetried,
   paymentMessage,
@@ -295,9 +299,11 @@ function pageError(e: FetchError, requestId: string | undefined): KeenableAPIErr
   const details = errorDetails(status, record, undefined);
   // The page came in a fetch response: its request id is the one to report.
   details.requestId ??= requestId;
+  if (status === 402) details.spendLimit = spendLimitInfo(record.spend_limit);
   const message = nonEmpty(record.message);
+  const keyLimit = status === 402 && details.code === KEY_SPEND_LIMIT;
   const error = new KeenableAPIError(
-    message ?? details.error ?? `Keenable API error (${status})`,
+    message ?? details.error ?? (keyLimit ? KEY_SPEND_LIMIT_LABEL : `Keenable API error (${status})`),
     status,
     message,
     details,
@@ -569,7 +575,9 @@ function withoutTail(error: KeenableAPIError): string {
  * code, as an HTTP error does. A 402, from the API or on a failed page, keeps
  * the SDK's own message and no `fix`, as the API's text links to billing or
  * checkout pages; `renews_at` says when the free allowance renews, if the API
- * sent it.
+ * sent it. A 402 for the API key's own spend limit
+ * (`api_key_spend_limit_reached`) has the API's message and `fix`, and
+ * `spend_limit`, if the API sent it.
  *
  * ```ts
  * try {
@@ -584,10 +592,13 @@ export function toolErrorResult(error: unknown): string {
   if (error instanceof KeenableAPIError) {
     result.error = error.code ?? error.type ?? "api_error";
     const payment = error.statusCode === 402;
-    if (payment && PAGE_ERRORS.has(error)) {
+    const keyLimit = payment && error.code === KEY_SPEND_LIMIT;
+    // The API's own text is passed on, except on a 402 that is not about the key's limit.
+    const apiText = !payment || keyLimit;
+    if (!apiText && PAGE_ERRORS.has(error)) {
       result.message = paymentMessage(error.code?.startsWith("payment_") ? error.code : undefined, undefined);
     } else {
-      result.message = payment ? withoutTail(error) : error.body?.trim() || error.error || error.message;
+      result.message = apiText ? error.body?.trim() || error.error || error.message : withoutTail(error);
     }
     // A failed page without a status has none: 0 only marks it missing.
     if (!(PAGE_ERRORS.has(error) && error.statusCode === 0)) result.status = error.statusCode;
@@ -596,7 +607,11 @@ export function toolErrorResult(error: unknown): string {
     // A caller can build an error, so check the time here too.
     const renewsAt = payment ? isoTime(error.renewsAt) : undefined;
     if (renewsAt) result.renews_at = renewsAt;
-    if (error.fix && !payment) result.fix = error.fix;
+    if (keyLimit && error.spendLimit) {
+      const { amountUsd, period, resetsAt } = error.spendLimit;
+      result.spend_limit = { amount_usd: dollars(amountUsd), period, resets_at: isoTime(resetsAt) };
+    }
+    if (error.fix && apiText) result.fix = error.fix;
     if (error.requestId) result.request_id = error.requestId;
   } else if (error instanceof KeenableInvalidRequestError) {
     result.error = "invalid_request";

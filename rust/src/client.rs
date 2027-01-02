@@ -11,6 +11,7 @@ use serde_json::{Map, Value};
 
 use crate::error::{
     docs_url_for, ApiError, ConnectionError, Error, RateLimitError, RateLimitInfo, Result,
+    SpendLimitInfo,
 };
 use crate::feedback::{feedback_body, FeedbackOptions, FeedbackTarget};
 use crate::guard::{
@@ -1223,7 +1224,45 @@ pub(crate) fn is_iso_time(s: &str) -> bool {
     day <= days
 }
 
-/// A 402's message, the same in every SDK. A pay-per-request (x402) response
+/// The code of a 402 for the API key's own spend limit; the organization may
+/// have credits. Unlike other 402s, the API's text for it is passed on: it
+/// names the limit and links to no billing or checkout page.
+pub(crate) const KEY_SPEND_LIMIT: &str = "api_key_spend_limit_reached";
+
+pub(crate) fn key_spend_limit_message(detail: Option<&str>, fix: Option<&str>) -> String {
+    let mut msg = "Keenable: API key spend limit reached (402)".to_string();
+    if let Some(detail) = detail {
+        msg = format!("{msg}: {detail}");
+    }
+    match fix {
+        Some(fix) => sentence(&msg, fix),
+        None => msg,
+    }
+}
+
+/// An amount a limit can have: above zero and exact as a number, so never NaN
+/// or infinity, which JSON cannot hold.
+pub(crate) fn is_dollars(n: &f64) -> bool {
+    *n > 0.0 && *n <= crate::models::MAX_SAFE_INTEGER
+}
+
+pub(crate) fn spend_limit_info(value: Option<&Value>) -> Option<SpendLimitInfo> {
+    let limit = value?.as_object()?;
+    Some(SpendLimitInfo {
+        amount_usd: limit
+            .get("amount_usd")
+            .and_then(Value::as_f64)
+            .filter(is_dollars),
+        period: non_blank(limit.get("period")),
+        resets_at: limit
+            .get("resets_at")
+            .and_then(Value::as_str)
+            .filter(|s| is_iso_time(s))
+            .map(str::to_owned),
+    })
+}
+
+/// Any other 402's message, the same in every SDK. A pay-per-request (x402) response
 /// is one this SDK cannot pay, so it says to use a key; its offer (accepts,
 /// payTo, networks) is not passed on.
 pub(crate) fn payment_message(
@@ -1316,7 +1355,12 @@ fn build_api_error(
             .and_then(Value::as_str)
             .filter(|s| is_iso_time(s))
             .map(str::to_owned);
-        api.msg = payment_message(obj, api.code.as_deref(), api.renews_at.as_deref());
+        api.spend_limit = spend_limit_info(obj.get("spend_limit"));
+        api.msg = if api.code.as_deref() == Some(KEY_SPEND_LIMIT) {
+            key_spend_limit_message(detail.as_deref(), api.fix.as_deref())
+        } else {
+            payment_message(obj, api.code.as_deref(), api.renews_at.as_deref())
+        };
         return Error::InsufficientCredits(Box::new(api));
     }
     let label = match status {

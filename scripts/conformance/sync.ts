@@ -164,6 +164,7 @@ const ERROR_FIELDS = [
   "reason",
   "limit",
   "renews_at",
+  "spend_limit",
   "docs_url",
 ] as const;
 const ERROR_LISTS = ["message_contains", "message_excludes", "absent"] as const;

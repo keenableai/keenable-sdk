@@ -57,9 +57,12 @@ pub enum Error {
     Auth(Box<ApiError>),
     /// HTTP 429: the rate limit was exceeded.
     RateLimit(Box<RateLimitError>),
-    /// HTTP 402: the organization has no credits left, or the API asked for a
-    /// per-request (x402) payment, which this SDK cannot make.
-    /// [`ApiError::renews_at`] says when the free allowance renews.
+    /// HTTP 402: the organization has no credits left, the API key reached its
+    /// own spend limit, or the API asked for a per-request (x402) payment,
+    /// which this SDK cannot make. [`ApiError::renews_at`] says when the free
+    /// allowance renews. With the code `api_key_spend_limit_reached` the
+    /// organization may still have credits: only this API key is stopped, and
+    /// [`ApiError::spend_limit`] says what its limit is and when it resets.
     InsufficientCredits(Box<ApiError>),
     /// Any other non-2xx response, or a 2xx body that is not a JSON object.
     Api(Box<ApiError>),
@@ -272,6 +275,9 @@ pub struct ApiError {
     /// renews, when the API sends it. Until then a retry returns the same
     /// 402, unless someone adds credits.
     pub renews_at: Option<String>,
+    /// On a 402 with the code `api_key_spend_limit_reached`, the limit set on
+    /// this API key.
+    pub spend_limit: Option<SpendLimitInfo>,
     pub(crate) msg: String,
 }
 
@@ -313,6 +319,7 @@ impl ApiError {
             limit: None,
             docs_url: None,
             renews_at: None,
+            spend_limit: None,
             msg,
         }
     }
@@ -345,6 +352,19 @@ pub struct RateLimitInfo {
     /// The requests allowed per window.
     pub max: Option<u64>,
     /// An ISO 8601 time when the window opens again.
+    pub resets_at: Option<String>,
+}
+
+/// The spend limit an API key reached. A field the API left out is `None`.
+#[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[non_exhaustive]
+pub struct SpendLimitInfo {
+    /// The limit in US dollars.
+    pub amount_usd: Option<f64>,
+    /// What the limit covers: "day", "month", "year" or "total". A newer API may send
+    /// others.
+    pub period: Option<String>,
+    /// An ISO 8601 time when the limit starts again. `None` when it does not.
     pub resets_at: Option<String>,
 }
 

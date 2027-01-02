@@ -33,6 +33,8 @@ import httpx
 from ._filters import tool_filter_kwargs, tool_properties
 from ._json import JSONValue
 from .client import (
+    _KEY_SPEND_LIMIT,
+    _KEY_SPEND_LIMIT_LABEL,
     _PAYMENT_REQUIRED,
     AsyncKeenable,
     Keenable,
@@ -42,7 +44,6 @@ from .client import (
     _fetch_url_limit_error,
     _insufficient_credits,
     _is_retryable,
-    _iso_time,
     _never_retried,
     _reject_private_fetch_target,
 )
@@ -51,6 +52,8 @@ from .errors import (
     KeenableConnectionError,
     KeenableInvalidRequestError,
     KeenableTimeoutError,
+    _dollars,
+    _iso_time,
 )
 from .models import DEFAULT_CONTEXT_MAX_CHARS, FetchError, FetchResponse, Page
 
@@ -257,8 +260,11 @@ class _Call(NamedTuple):
 def _page_error(e: FetchError, request_id: str | None = None) -> KeenableAPIError:
     """A failed URL's error, raised as the API error it stands for, with the
     request id of the fetch response it came in."""
+    key_limit = e.status == 402 and e.code == _KEY_SPEND_LIMIT
     return KeenableAPIError(
-        e.message or e.error or "the page could not be read",
+        (e.message or "").strip()
+        or (e.error or "").strip()
+        or (_KEY_SPEND_LIMIT_LABEL if key_limit else "the page could not be read"),
         e.status,
         e.message,
         code=e.code,
@@ -268,6 +274,7 @@ def _page_error(e: FetchError, request_id: str | None = None) -> KeenableAPIErro
         error=e.error,
         fix=e.fix,
         retryable=e.retryable,
+        spend_limit=e.spend_limit,
         request_id=request_id,
     )
 
@@ -668,6 +675,11 @@ async def arun_tool_call(
     return call.render(result)
 
 
+def _whole(amount: float | None) -> float | None:
+    """50 for 50.0, as the other SDKs write it in JSON."""
+    return int(amount) if amount is not None and amount.is_integer() else amount
+
+
 def tool_error_result(error: BaseException) -> str:
     """Render an error from :func:`run_tool_call` as the tool result to send
     back to the model.
@@ -681,7 +693,9 @@ def tool_error_result(error: BaseException) -> str:
     not about whether a retry helps). It is false for a ``payment_*`` code and
     a target error other than ``target_timeout``, which the client never
     retries. A 402 carries the SDK's own message and no ``fix``, and
-    ``renews_at``, when the free allowance renews, if the API sent it::
+    ``renews_at``, when the free allowance renews, if the API sent it. A 402
+    for the API key's own spend limit (``api_key_spend_limit_reached``) carries
+    the API's message and ``fix``, and ``spend_limit``, if the API sent it::
 
         try:
             content = run_tool_call(keenable, call.function.name,
@@ -694,8 +708,9 @@ def tool_error_result(error: BaseException) -> str:
         payment = error.status_code == 402
         # A caller can build an error, so check the time here too.
         renews_at = _iso_time(error.renews_at) if payment else None
+        key_limit = payment and error.code == _KEY_SPEND_LIMIT
         result["error"] = error.code or error.type or "api_error"
-        if payment:
+        if payment and not key_limit:
             # The SDK's own 402 message: the API's links to billing and
             # checkout pages are not passed on, here or in ``fix``. An HTTP
             # 402 keeps the one the client chose; a failed page's 402 has the
@@ -707,7 +722,9 @@ def tool_error_result(error: BaseException) -> str:
                 else _insufficient_credits(renews_at)
             )
         else:
-            result["message"] = (error.body or "").strip() or error.error or str(error)
+            result["message"] = (
+                (error.body or "").strip() or (error.error or "").strip() or str(error)
+            )
         # A failed page's error without a status has 0: leave it out.
         if error.status_code:
             result["status"] = error.status_code
@@ -716,7 +733,18 @@ def tool_error_result(error: BaseException) -> str:
             result["retry_after_seconds"] = error.retry_after_seconds
         if renews_at:
             result["renews_at"] = renews_at
-        if error.fix and not payment:
+        if key_limit and error.spend_limit:
+            limit = error.spend_limit
+            result["spend_limit"] = {
+                key: value
+                for key, value in (
+                    ("amount_usd", _whole(_dollars(limit.amount_usd))),
+                    ("period", limit.period),
+                    ("resets_at", _iso_time(limit.resets_at)),
+                )
+                if value is not None
+            }
+        if error.fix and (key_limit or not payment):
             result["fix"] = error.fix
         if error.request_id:
             result["request_id"] = error.request_id

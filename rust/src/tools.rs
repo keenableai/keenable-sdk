@@ -7,7 +7,10 @@ use std::sync::Arc;
 use serde::Serialize;
 use serde_json::{json, Map, Value};
 
-use crate::client::{is_iso_time, Client, FetchOptions, RequestOptions};
+use crate::client::{
+    is_dollars, is_iso_time, key_spend_limit_message, Client, FetchOptions, RequestOptions,
+    KEY_SPEND_LIMIT,
+};
 use crate::error::{codes, ApiError, Error, Result};
 use crate::guard::{fetch_target_refusal, is_malformed_fetch_string};
 use crate::json;
@@ -482,11 +485,21 @@ fn urls_param(e: Error) -> Error {
 /// none, comes from its status and code as for an HTTP error, and a 402 gets
 /// the SDK's own message, since the API's links to billing or checkout pages.
 fn page_error(e: FetchError, request_id: Option<String>) -> Error {
-    let payment = e.status == 402;
+    let payment = e.status == 402 && e.code.as_deref() != Some(KEY_SPEND_LIMIT);
     let msg = if payment {
         crate::client::payment_message(&Map::new(), e.code.as_deref(), None)
     } else {
-        e.message.clone().unwrap_or_else(|| e.error.clone())
+        [e.message.as_deref(), Some(e.error.as_str())]
+            .into_iter()
+            .flatten()
+            .find(|m| !m.trim().is_empty())
+            .map_or_else(
+                || match e.code.as_deref() {
+                    Some(KEY_SPEND_LIMIT) if e.status == 402 => key_spend_limit_message(None, None),
+                    _ => String::new(),
+                },
+                str::to_owned,
+            )
     };
     let mut err = ApiError::plain(e.status, msg, request_id);
     err.body = if payment { None } else { e.message };
@@ -498,6 +511,7 @@ fn page_error(e: FetchError, request_id: Option<String>) -> Error {
     err.error = Some(e.error);
     err.fix = e.fix;
     err.retryable = e.retryable;
+    err.spend_limit = e.spend_limit;
     err.docs_url = crate::error::docs_url_for(None, err.code.as_deref());
     Error::Api(Box::new(err))
 }
@@ -844,6 +858,16 @@ impl Client {
     }
 }
 
+#[derive(Serialize)]
+struct ToolSpendLimit<'a> {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    amount_usd: Option<Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    period: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    resets_at: Option<&'a str>,
+}
+
 /// The JSON object [`tool_error_result`] renders, keys in this order.
 #[derive(Serialize)]
 struct ToolError<'a> {
@@ -858,9 +882,20 @@ struct ToolError<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     renews_at: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    spend_limit: Option<ToolSpendLimit<'a>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     fix: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     request_id: Option<&'a str>,
+}
+
+/// An amount [`is_dollars`] accepted, as the other SDKs write it: 50, not 50.0.
+fn whole_number(n: f64) -> Value {
+    if n.fract() == 0.0 {
+        Value::from(n as u64)
+    } else {
+        Value::from(n)
+    }
 }
 
 /// Renders an error from [`Client::run_tool_call`] as the tool result to send
@@ -879,7 +914,9 @@ struct ToolError<'a> {
 /// its status and code, as an HTTP error does. A 402, from the API or a
 /// failed page, carries the SDK's own message and no `fix`, since the API's
 /// text links to billing or checkout pages; `renews_at` says when the free
-/// allowance renews, if the API sent it.
+/// allowance renews, if the API sent it. A 402 for the API key's own spend
+/// limit (`api_key_spend_limit_reached`) carries the API's message and `fix`,
+/// and `spend_limit`, if the API sent it.
 ///
 /// ```no_run
 /// # async fn run(client: keenable::Client, name: &str, arguments: &str) {
@@ -902,7 +939,9 @@ pub fn tool_error_result(error: &Error) -> String {
         // A 402's own text links to billing or checkout pages, which the SDK
         // does not pass on: its message is the SDK's, and its fix is dropped.
         let payment = status == 402;
-        let message = if payment {
+        let key_limit = payment && api.code.as_deref() == Some(KEY_SPEND_LIMIT);
+        let api_text = key_limit || !payment;
+        let message = if !api_text {
             api.message().to_string()
         } else {
             [api.body.as_deref(), api.error.as_deref()]
@@ -932,7 +971,14 @@ pub fn tool_error_result(error: &Error) -> String {
                 .renews_at
                 .as_deref()
                 .filter(|at| payment && is_iso_time(at)),
-            fix: api.fix.as_deref().filter(|f| !payment && !f.is_empty()),
+            spend_limit: api.spend_limit.as_ref().filter(|_| key_limit).map(|limit| {
+                ToolSpendLimit {
+                    amount_usd: limit.amount_usd.filter(is_dollars).map(whole_number),
+                    period: limit.period.as_deref(),
+                    resets_at: limit.resets_at.as_deref().filter(|at| is_iso_time(at)),
+                }
+            }),
+            fix: api.fix.as_deref().filter(|f| api_text && !f.is_empty()),
             request_id: api.request_id.as_deref().filter(|r| !r.is_empty()),
         }
     } else {
@@ -957,6 +1003,7 @@ pub fn tool_error_result(error: &Error) -> String {
             retryable,
             retry_after_seconds: None,
             renews_at: None,
+            spend_limit: None,
             fix: None,
             request_id: None,
         }

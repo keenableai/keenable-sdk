@@ -549,6 +549,60 @@ fn a_changed_renews_at_is_checked_in_the_tool_error() {
     }
 }
 
+#[test]
+fn a_malformed_spend_limit_does_not_lose_the_page_error() {
+    let read = |v: serde_json::Value| serde_json::from_value::<crate::FetchError>(v).unwrap();
+    let e = read(
+        json!({"status": 402, "error": "Limit reached", "spend_limit": {"amount_usd": "50", "period": "month"}}),
+    );
+    assert_eq!(e.error, "Limit reached");
+    let limit = e.spend_limit.clone().unwrap();
+    assert_eq!(
+        (limit.amount_usd, limit.period.as_deref()),
+        (None, Some("month"))
+    );
+    assert_eq!(read(serde_json::to_value(&e).unwrap()), e);
+    let other = read(json!({"status": 404, "error": "e", "spend_limit": {"amount_usd": 50}}));
+    assert_eq!(other.spend_limit, None);
+}
+
+#[test]
+fn a_page_error_needs_a_status_and_an_error_and_skips_unknown_fields() {
+    #[derive(serde::Deserialize)]
+    #[serde(untagged)]
+    enum PageOrError {
+        Error(crate::FetchError),
+        Page { content: String },
+    }
+    match serde_json::from_str(r#"{"content":"page text"}"#).unwrap() {
+        PageOrError::Page { content } => assert_eq!(content, "page text"),
+        PageOrError::Error(e) => panic!("a page was read as {e:?}"),
+    }
+    let e: crate::FetchError =
+        serde_json::from_str(r#"{"status":404,"error":"Not found","extra":1e400}"#).unwrap();
+    assert_eq!((e.status, e.error.as_str()), (404, "Not found"));
+}
+
+#[test]
+fn a_changed_spend_limit_is_checked_in_the_tool_error() {
+    for (amount, want) in [
+        (f64::NAN, r#""spend_limit":{"period":"month"}"#),
+        (f64::INFINITY, r#""spend_limit":{"period":"month"}"#),
+        (-5.0, r#""spend_limit":{"period":"month"}"#),
+        (50.0, r#""spend_limit":{"amount_usd":50,"period":"month"}"#),
+    ] {
+        let mut api = crate::ApiError::plain(402, "m".into(), None);
+        api.code = Some("api_key_spend_limit_reached".into());
+        api.spend_limit = Some(crate::SpendLimitInfo {
+            amount_usd: Some(amount),
+            period: Some("month".into()),
+            resets_at: None,
+        });
+        let text = crate::tool_error_result(&Error::InsufficientCredits(Box::new(api)));
+        assert!(text.contains(want), "{text}");
+    }
+}
+
 #[tokio::test]
 async fn every_page_failing_returns_the_api_message_as_the_body() {
     let server = start(Script::Replies(vec![Reply::new(

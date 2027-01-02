@@ -442,7 +442,9 @@ model, as JSON. `retryable` is whether sending the call again can succeed,
 after waiting `retry_after_seconds` however long (the SDK's own 60-second cap
 on waiting doesn't change it): never for a `payment_*` error or a target error
 other than `target_timeout`, whatever the API says. A 402 carries the SDK's own message and no `fix`, as
-the API's text links to billing or checkout pages:
+the API's text links to billing or checkout pages. A 402 for the API key's own spend limit (code
+`api_key_spend_limit_reached`) is the exception: it carries the API's message, its
+`fix` and, when sent, `spend_limit`. For example:
 
 ```json
 {"error":"rate_limit_per_second","message":"Too many requests per second.","status":429,"retryable":true,"retry_after_seconds":2,"fix":"Wait, then retry.","request_id":"req_1"}
@@ -614,7 +616,7 @@ All errors extend `KeenableError`:
 |---|---|
 | `KeenableRateLimitError` | HTTP 429. Set `KEENABLE_API_KEY` to lift the keyless cap |
 | `KeenableAuthError` | HTTP 401/403, the key was rejected |
-| `KeenableInsufficientCreditsError` (alias `KeenableCreditsError`) | HTTP 402, no credits left; retrying will not help until `renewsAt` or a top-up |
+| `KeenableInsufficientCreditsError` (alias `KeenableCreditsError`) | HTTP 402, no credits left; retrying will not help until `renewsAt` or a top-up. Also the API key's own spend limit (`spendLimit`) |
 | `KeenableAPIError` | Any other non-2xx response; carries `statusCode` |
 | `KeenableConnectionError` | The API could not be reached |
 | `KeenableTimeoutError` | A `KeenableConnectionError`: the API did not answer within `timeoutMs` |
@@ -660,6 +662,7 @@ try {
 | `value`, `reason` | What a 400 rejected, when it names the value (usually the entry; for a size cap the count or a truncated entry), and why |
 | `limit` | On a 429: `{ scope, window, max, resetsAt }` |
 | `renewsAt` | On a 402: when your free allowance renews (ISO 8601), if the API sent it |
+| `spendLimit` | On a 402 with code `api_key_spend_limit_reached`: `{ amountUsd, period, resetsAt }`, the limit set on this API key |
 | `docsUrl` | The code's entry in the error reference, e.g. `https://docs.keenable.ai/errors#rate-limit-per-second`; not in the message |
 
 When the API sends `fix`, the error message ends with it, then with
@@ -668,7 +671,9 @@ is a `KeenableInsufficientCreditsError` whose message is the SDK's own: the
 SDK does not expose billing or checkout links, and it cannot pay an x402
 payment offer, so set `KEENABLE_API_KEY` instead. When the API says when your
 free allowance renews, the message names that time and `renewsAt` holds it, so an
-agent can wait instead of giving up. The SDK does not wait for the renewal itself. A 403
+agent can wait instead of giving up. The SDK does not wait for the renewal itself. A 402 with the code `api_key_spend_limit_reached`
+is different: only this API key is stopped, and other keys keep working. Its message is the API's own, with
+the fix, and `spendLimit` holds the limit and when it resets. A 403
 with type `target_error` (e.g. code `target_blocked`, the fetched site refused
 us) is a plain `KeenableAPIError`, not a `KeenableAuthError`.
 

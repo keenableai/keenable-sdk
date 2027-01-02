@@ -207,6 +207,26 @@ type FetchError struct {
 	Message   string `json:"message,omitempty"`
 	Fix       string `json:"fix,omitempty"`
 	Retryable *bool  `json:"retryable,omitempty"`
+	// SpendLimit is the API key's spend limit, on a page that failed with the
+	// Code api_key_spend_limit_reached; else nil.
+	SpendLimit *SpendLimitInfo `json:"spend_limit,omitempty"`
+}
+
+// UnmarshalJSON reads the spend limit field by field, and only on a 402, so a
+// malformed one does not lose the rest of the error.
+func (e *FetchError) UnmarshalJSON(data []byte) error {
+	type plain FetchError
+	wire := struct {
+		*plain
+		SpendLimit json.RawMessage `json:"spend_limit"`
+	}{plain: (*plain)(e)}
+	err := json.Unmarshal(data, &wire)
+	e.SpendLimit = nil
+	if e.Status == 402 {
+		limit, _ := decodeJSON(wire.SpendLimit)
+		e.SpendLimit = spendLimitInfo(limit)
+	}
+	return err
 }
 
 // PageLink is a link on a fetched page.

@@ -38,6 +38,64 @@ class RateLimitInfo:
     resets_at: str | None = None
 
 
+@dataclass(frozen=True)
+class SpendLimitInfo:
+    """The spend limit an API key reached, from a 402's ``spend_limit`` object.
+
+    ``amount_usd`` is the limit in US dollars, ``period`` what it covers
+    (``"day"``, ``"month"``, ``"year"`` or ``"total"``; a newer API may send
+    others) and
+    ``resets_at`` the ISO 8601 time when it starts again, ``None`` when it does
+    not. A field the API left out is ``None``.
+    """
+
+    amount_usd: float | None = None
+    period: str | None = None
+    resets_at: str | None = None
+
+
+_MAX_SAFE_INTEGER = 2**53 - 1
+
+_ISO_TIME = re.compile(
+    r"([0-9]{4})-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])"
+    r"T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]"
+    r"(\.[0-9]{1,9})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])"
+)
+
+
+def _iso_time(value: object) -> str | None:
+    """The string when it is an ISO 8601 time with a zone that exists, safe to
+    put in a message, else None."""
+    match = _ISO_TIME.fullmatch(value) if isinstance(value, str) else None
+    if match is None:
+        return None
+    # The pattern lets through a day its month does not have, such as February 30.
+    year, month, day = (int(match.group(i)) for i in (1, 2, 3))
+    leap = year % 4 == 0 and (year % 100 != 0 or year % 400 == 0)
+    days = 28 + leap if month == 2 else 30 if month in (4, 6, 9, 11) else 31
+    return match.group() if day <= days else None
+
+
+def _spend_limit_info(value: object) -> SpendLimitInfo | None:
+    if not isinstance(value, dict):
+        return None
+    period = value.get("period")
+    return SpendLimitInfo(
+        amount_usd=_dollars(value.get("amount_usd")),
+        period=period if isinstance(period, str) and period.strip() else None,
+        resets_at=_iso_time(value.get("resets_at")),
+    )
+
+
+def _dollars(value: object) -> float | None:
+    """A number above 0 and at most 2**53 - 1, else None."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    if not 0 < value <= _MAX_SAFE_INTEGER:  # Also NaN and infinity.
+        return None
+    return float(value)
+
+
 class KeenableAPIError(KeenableError):
     """The Keenable API returned a non-2xx response.
 
@@ -71,6 +129,8 @@ class KeenableAPIError(KeenableError):
     - ``renews_at``: on a 402, the ISO 8601 time when the organization's free
       allowance renews, when the API sends it. Until then a retry returns the
       same 402, unless someone adds credits.
+    - ``spend_limit``: a :class:`SpendLimitInfo` on a 402 with the code
+      ``"api_key_spend_limit_reached"``: the limit set on this API key.
     - ``value`` and ``reason``: what a 400 error (code ``invalid_parameter``)
       rejected and why, when the API names it; ``param`` names the
       parameter. ``value`` is usually the entry as sent, but a size cap
@@ -101,6 +161,7 @@ class KeenableAPIError(KeenableError):
         reason: str | None = None,
         docs_url: str | None = None,
         renews_at: str | None = None,
+        spend_limit: SpendLimitInfo | None = None,
     ):
         super().__init__(message)
         self.status_code = status_code
@@ -118,6 +179,7 @@ class KeenableAPIError(KeenableError):
         self.reason = reason
         self.docs_url = _docs_url(docs_url, code)
         self.renews_at = renews_at
+        self.spend_limit = spend_limit
 
 
 _DOCS_URL = re.compile(r"https://docs\.keenable\.ai/errors#[a-z0-9-]+")
@@ -152,12 +214,17 @@ class KeenableRateLimitError(KeenableAPIError):
 
 
 class KeenableInsufficientCreditsError(KeenableAPIError):
-    """The organization has no credits left (HTTP 402).
+    """The organization has no credits left, or the API key reached its own
+    spend limit (HTTP 402).
 
     Retrying returns the same error until the free allowance renews, at
     ``renews_at`` when the API sends it, or credits are added. Also raised for
     a pay-per-request (x402) 402, which this SDK cannot pay: call the API with
     a key instead. The SDK does not expose billing links or payment offers.
+
+    With the code ``"api_key_spend_limit_reached"`` the organization may still
+    have credits: only this API key is stopped, until ``spend_limit.resets_at``
+    or until an admin raises its limit. The message is then the API's own.
     """
 
 

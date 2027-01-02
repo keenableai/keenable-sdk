@@ -51,6 +51,19 @@ export interface RateLimitInfo {
 }
 
 /**
+ * The spend limit an API key reached, from a 402's `spend_limit` object. A
+ * field the API left out is `undefined`.
+ */
+export interface SpendLimitInfo {
+  /** The limit in US dollars. */
+  amountUsd?: number;
+  /** What the limit covers: `"day"`, `"month"`, `"year"` or `"total"`. A newer API may send others. */
+  period?: string;
+  /** ISO 8601 time when the limit starts again; `undefined` when it does not. */
+  resetsAt?: string;
+}
+
+/**
  * The category of an API error. Branch on it for coarse handling and on `code`
  * for the exact reason. A newer API may send a type not listed here, so the
  * field also accepts any string.
@@ -97,6 +110,11 @@ export interface KeenableAPIErrorDetails {
    * adds credits.
    */
   renewsAt?: string;
+  /**
+   * The limit set on this API key, on a 402 with the code
+   * `api_key_spend_limit_reached`.
+   */
+  spendLimit?: SpendLimitInfo;
   /**
    * What a 400 error (code `invalid_parameter`) rejected, when the API names
    * it; `param` names the parameter.
@@ -156,6 +174,7 @@ export class KeenableAPIError extends KeenableError implements KeenableAPIErrorD
   readonly param?: string;
   readonly limit?: RateLimitInfo;
   readonly renewsAt?: string;
+  readonly spendLimit?: SpendLimitInfo;
   readonly value?: string;
   readonly reason?: string;
   readonly docsUrl?: string;
@@ -179,6 +198,7 @@ export class KeenableAPIError extends KeenableError implements KeenableAPIErrorD
     this.param = details.param;
     this.limit = details.limit;
     this.renewsAt = details.renewsAt;
+    this.spendLimit = details.spendLimit;
     this.value = details.value;
     this.reason = details.reason;
     this.docsUrl = docsUrlFor(details.docsUrl, details.code);
@@ -199,12 +219,16 @@ export class KeenableAuthError extends KeenableAPIError {}
 export class KeenableRateLimitError extends KeenableAPIError {}
 
 /**
- * The organization has no credits left, or the API asked for a payment this
- * SDK cannot make (HTTP 402).
+ * The organization has no credits left, the API key reached its own spend
+ * limit, or the API asked for a payment this SDK cannot make (HTTP 402).
  *
  * Retrying returns the same error until the free allowance renews, at
  * `renewsAt` when the API sends it, or a human with console access adds
  * credits. The SDK does not expose billing, checkout or payment-offer details.
+ *
+ * With the code `api_key_spend_limit_reached` the organization may still have
+ * credits: only this API key is stopped, until `spendLimit.resetsAt` or until
+ * an admin raises its limit. The message is then the API's own.
  */
 export class KeenableInsufficientCreditsError extends KeenableAPIError {}
 

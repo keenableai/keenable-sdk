@@ -296,7 +296,7 @@ alive.
 |---|---|
 | `KeenableRateLimitError` | HTTP 429: your account's rate limit, or, with `code` `target_rate_limited`, the fetched site's own limit (never retried) |
 | `KeenableAuthError` | HTTP 401/403, the key was rejected |
-| `KeenableInsufficientCreditsError` | HTTP 402, no credits left; retrying will not help until `renews_at` (`renewsAt` in Node) or a top-up |
+| `KeenableInsufficientCreditsError` | HTTP 402. With `code` `insufficient_credits`, no credits are left: wait until `renews_at` (`renewsAt` in Node), when set, or top up. With `api_key_spend_limit_reached`, only this key is stopped and a top-up does not help: use another key, have an admin raise its limit, or wait until `spend_limit.resets_at` (`spendLimit.resetsAt`), when set |
 | `KeenableAPIError` | Any other non-2xx response; carries `status_code` |
 | `KeenableConnectionError` | The API could not be reached |
 | `KeenableTimeoutError` | A `KeenableConnectionError`: the API did not answer within `timeout` (`timeoutMs` in Node) |

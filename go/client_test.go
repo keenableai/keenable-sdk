@@ -1023,6 +1023,62 @@ func TestToolErrorResultOtherErrors(t *testing.T) {
 	}
 }
 
+func TestFetchErrorSpendLimitSurvivesJSON(t *testing.T) {
+	for _, tc := range []struct{ in, want string }{
+		{
+			`{"status":402,"error":"e","spend_limit":{"amount_usd":50,"period":"month","resets_at":"2027-01-01T00:00:00.000Z"}}`,
+			`{"status":402,"error":"e","spend_limit":{"amount_usd":50,"period":"month","resets_at":"2027-01-01T00:00:00.000Z"}}`,
+		},
+		{
+			`{"status":402,"error":"e","spend_limit":{"amount_usd":"50","period":"month"}}`,
+			`{"status":402,"error":"e","spend_limit":{"period":"month"}}`,
+		},
+		{`{"status":404,"error":"e","spend_limit":{"amount_usd":50}}`, `{"status":404,"error":"e"}`},
+		{`{"status":402,"error":"e","spend_limit":"50"}`, `{"status":402,"error":"e"}`},
+		{`{"status":404,"error":"e","spend_limit":{"amount_usd":1e400}}`, `{"status":404,"error":"e"}`},
+		{
+			`{"status":402,"error":"e","spend_limit":{"amount_usd":1e400,"period":"month"}}`,
+			`{"status":402,"error":"e","spend_limit":{"period":"month"}}`,
+		},
+	} {
+		var e keenable.FetchError
+		if err := json.Unmarshal([]byte(tc.in), &e); err != nil {
+			t.Fatal(err)
+		}
+		out, err := json.Marshal(e)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got, want map[string]any
+		if err := errors.Join(json.Unmarshal(out, &got), json.Unmarshal([]byte(tc.want), &want)); err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("%s became %s, want %s", tc.in, out, tc.want)
+		}
+	}
+}
+
+func TestToolErrorResultChecksTheSpendLimitOfABuiltError(t *testing.T) {
+	for _, tc := range []struct {
+		amount float64
+		want   string
+	}{
+		{math.NaN(), `"spend_limit":{"period":"month"},"fix":"wait"`},
+		{math.Inf(1), `"spend_limit":{"period":"month"},"fix":"wait"`},
+		{-5, `"spend_limit":{"period":"month"},"fix":"wait"`},
+		{50, `"spend_limit":{"amount_usd":50,"period":"month"},"fix":"wait"`},
+	} {
+		text := keenable.ToolErrorResult(&keenable.APIError{
+			StatusCode: 402, APICode: "api_key_spend_limit_reached", Fix: "wait",
+			SpendLimit: &keenable.SpendLimitInfo{AmountUSD: tc.amount, Period: "month"},
+		})
+		if !strings.Contains(text, tc.want) {
+			t.Errorf("amount %v: %q does not contain %s", tc.amount, text, tc.want)
+		}
+	}
+}
+
 func TestToolErrorResultChecksRenewsAtOfABuiltError(t *testing.T) {
 	const at = "2027-01-15T00:00:00Z"
 	for _, tc := range []struct {

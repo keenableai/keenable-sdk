@@ -3,7 +3,9 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
+use crate::client::spend_limit_info;
 use crate::context_clean::clean_context_text;
+use crate::error::SpendLimitInfo;
 use crate::retry::civil_from_days;
 
 /// The `to_context` budget: about 3k tokens, enough for a handful of results
@@ -117,7 +119,11 @@ pub struct FetchResponse {
 }
 
 /// Why one URL of a fetch failed, as the API sent it.
+///
+/// Deserializing reads it as the client does, so a malformed field does not
+/// lose the others.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(from = "FetchErrorWire")]
 #[non_exhaustive]
 pub struct FetchError {
     /// The HTTP status this URL failed with.
@@ -135,6 +141,9 @@ pub struct FetchError {
     pub fix: Option<String>,
     /// Whether trying this URL again can succeed.
     pub retryable: Option<bool>,
+    /// The API key's spend limit, with the code `api_key_spend_limit_reached`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub spend_limit: Option<SpendLimitInfo>,
 }
 
 /// A link on a fetched page.
@@ -653,6 +662,36 @@ pub(crate) fn page_from_json(data: Map<String, Value>, fallback_url: &str) -> Pa
     }
 }
 
+/// [`FetchError`] as JSON, with the spend limit unread, so a malformed one does
+/// not lose the rest of the error.
+#[derive(Deserialize)]
+struct FetchErrorWire {
+    status: u16,
+    error: String,
+    code: Option<String>,
+    #[serde(rename = "type")]
+    error_type: Option<String>,
+    message: Option<String>,
+    fix: Option<String>,
+    retryable: Option<bool>,
+    spend_limit: Option<Value>,
+}
+
+impl From<FetchErrorWire> for FetchError {
+    fn from(e: FetchErrorWire) -> Self {
+        FetchError {
+            spend_limit: spend_limit_info(e.spend_limit.as_ref()).filter(|_| e.status == 402),
+            status: e.status,
+            error: e.error,
+            code: e.code,
+            error_type: e.error_type,
+            message: e.message,
+            fix: e.fix,
+            retryable: e.retryable,
+        }
+    }
+}
+
 /// A per-URL error from whatever fields it has, so a failed URL never reads
 /// as a successful page.
 fn fetch_error(e: &Map<String, Value>) -> FetchError {
@@ -668,6 +707,8 @@ fn fetch_error(e: &Map<String, Value>) -> FetchError {
         message: non_blank(e.get("message")),
         fix: non_blank(e.get("fix")),
         retryable: e.get("retryable").and_then(Value::as_bool),
+        spend_limit: spend_limit_info(e.get("spend_limit"))
+            .filter(|_| e.get("status").and_then(Value::as_u64) == Some(402)),
     }
 }
 

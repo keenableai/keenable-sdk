@@ -3449,6 +3449,21 @@
       "error_retryable": null
     },
     {
+      "name": "the API key's spend limit is not retried, whatever its Retry-After",
+      "call": "search",
+      "keyless": false,
+      "status": 402,
+      "headers": {
+        "Retry-After": "2"
+      },
+      "body": "{\"code\":\"api_key_spend_limit_reached\",\"retryable\":false}",
+      "max_retries": 1,
+      "retried": false,
+      "wait": null,
+      "kind": "insufficient_credits",
+      "error_retryable": false
+    },
+    {
       "name": "403",
       "call": "search",
       "keyless": false,
@@ -4049,6 +4064,7 @@
         "reason": null,
         "limit": null,
         "renews_at": null,
+        "spend_limit": null,
         "docs_url": null,
         "message_contains": [
           "Bad thing"
@@ -4079,6 +4095,7 @@
         "reason": null,
         "limit": null,
         "renews_at": null,
+        "spend_limit": null,
         "docs_url": null,
         "message_contains": [],
         "message_excludes": [
@@ -4110,6 +4127,7 @@
         "reason": null,
         "limit": null,
         "renews_at": null,
+        "spend_limit": null,
         "docs_url": null,
         "message_contains": [
           "the detail"
@@ -4138,6 +4156,7 @@
         "reason": null,
         "limit": null,
         "renews_at": null,
+        "spend_limit": null,
         "docs_url": null,
         "message_contains": [],
         "message_excludes": [
@@ -4167,6 +4186,7 @@
         "reason": null,
         "limit": null,
         "renews_at": null,
+        "spend_limit": null,
         "docs_url": null,
         "message_contains": [],
         "message_excludes": [],
@@ -4193,6 +4213,7 @@
         "reason": null,
         "limit": null,
         "renews_at": null,
+        "spend_limit": null,
         "docs_url": null,
         "message_contains": [],
         "message_excludes": [],
@@ -4219,6 +4240,7 @@
         "reason": null,
         "limit": null,
         "renews_at": null,
+        "spend_limit": null,
         "docs_url": null,
         "message_contains": [],
         "message_excludes": [],
@@ -4245,6 +4267,7 @@
         "reason": null,
         "limit": null,
         "renews_at": null,
+        "spend_limit": null,
         "docs_url": null,
         "message_contains": [],
         "message_excludes": [],
@@ -4271,6 +4294,7 @@
         "reason": null,
         "limit": null,
         "renews_at": null,
+        "spend_limit": null,
         "docs_url": null,
         "message_contains": [],
         "message_excludes": [
@@ -4299,6 +4323,7 @@
         "reason": null,
         "limit": null,
         "renews_at": null,
+        "spend_limit": null,
         "docs_url": null,
         "message_contains": [],
         "message_excludes": [
@@ -4327,6 +4352,7 @@
         "reason": null,
         "limit": null,
         "renews_at": null,
+        "spend_limit": null,
         "docs_url": null,
         "message_contains": [],
         "message_excludes": [
@@ -4355,6 +4381,7 @@
         "reason": null,
         "limit": null,
         "renews_at": null,
+        "spend_limit": null,
         "docs_url": null,
         "message_contains": [],
         "message_excludes": [
@@ -4383,6 +4410,7 @@
         "reason": null,
         "limit": null,
         "renews_at": null,
+        "spend_limit": null,
         "docs_url": null,
         "message_contains": [],
         "message_excludes": [],
@@ -4409,6 +4437,7 @@
         "reason": null,
         "limit": null,
         "renews_at": null,
+        "spend_limit": null,
         "docs_url": "https://docs.keenable.ai/errors#400",
         "message_contains": [],
         "message_excludes": [],
@@ -4435,6 +4464,7 @@
         "reason": null,
         "limit": null,
         "renews_at": null,
+        "spend_limit": null,
         "docs_url": "https://docs.keenable.ai/errors#400",
         "message_contains": [],
         "message_excludes": [],
@@ -4461,6 +4491,7 @@
         "reason": null,
         "limit": null,
         "renews_at": null,
+        "spend_limit": null,
         "docs_url": null,
         "message_contains": [],
         "message_excludes": [
@@ -4489,6 +4520,7 @@
         "reason": null,
         "limit": null,
         "renews_at": null,
+        "spend_limit": null,
         "docs_url": null,
         "message_contains": [
           "<html>Bad Gateway</html>"
@@ -4517,6 +4549,7 @@
         "reason": null,
         "limit": null,
         "renews_at": null,
+        "spend_limit": null,
         "docs_url": null,
         "message_contains": [],
         "message_excludes": [],
@@ -4543,6 +4576,7 @@
         "reason": null,
         "limit": null,
         "renews_at": null,
+        "spend_limit": null,
         "docs_url": null,
         "message_contains": [],
         "message_excludes": [],
@@ -4569,6 +4603,7 @@
         "reason": null,
         "limit": null,
         "renews_at": null,
+        "spend_limit": null,
         "docs_url": null,
         "message_contains": [],
         "message_excludes": [],
@@ -4595,6 +4630,7 @@
         "reason": null,
         "limit": null,
         "renews_at": null,
+        "spend_limit": null,
         "docs_url": null,
         "message_contains": [],
         "message_excludes": [],
@@ -4621,6 +4657,7 @@
         "reason": null,
         "limit": null,
         "renews_at": null,
+        "spend_limit": null,
         "docs_url": null,
         "message_contains": [],
         "message_excludes": [],
@@ -4647,6 +4684,7 @@
         "reason": null,
         "limit": null,
         "renews_at": null,
+        "spend_limit": null,
         "docs_url": "https://docs.keenable.ai/errors#c",
         "message_contains": [
           "bom"
@@ -4675,6 +4713,7 @@
         "reason": null,
         "limit": null,
         "renews_at": null,
+        "spend_limit": null,
         "docs_url": "https://docs.keenable.ai/errors#c",
         "message_contains": [],
         "message_excludes": [],
@@ -4701,6 +4740,7 @@
         "reason": null,
         "limit": null,
         "renews_at": null,
+        "spend_limit": null,
         "docs_url": "https://docs.keenable.ai/errors#target-blocked",
         "message_contains": [],
         "message_excludes": [],
@@ -4727,6 +4767,7 @@
         "reason": null,
         "limit": null,
         "renews_at": null,
+        "spend_limit": null,
         "docs_url": null,
         "message_contains": [],
         "message_excludes": [
@@ -4755,6 +4796,7 @@
         "reason": null,
         "limit": null,
         "renews_at": null,
+        "spend_limit": null,
         "docs_url": null,
         "message_contains": [],
         "message_excludes": [],
@@ -4781,6 +4823,7 @@
         "reason": null,
         "limit": null,
         "renews_at": null,
+        "spend_limit": null,
         "docs_url": null,
         "message_contains": [],
         "message_excludes": [],
@@ -4809,6 +4852,7 @@
         "reason": null,
         "limit": null,
         "renews_at": null,
+        "spend_limit": null,
         "docs_url": null,
         "message_contains": [
           "(request_id: from-body)"
@@ -4839,6 +4883,7 @@
         "reason": null,
         "limit": null,
         "renews_at": null,
+        "spend_limit": null,
         "docs_url": null,
         "message_contains": [],
         "message_excludes": [],
@@ -4867,6 +4912,7 @@
         "reason": null,
         "limit": null,
         "renews_at": null,
+        "spend_limit": null,
         "docs_url": null,
         "message_contains": [],
         "message_excludes": [],
@@ -4895,6 +4941,7 @@
         "reason": null,
         "limit": null,
         "renews_at": null,
+        "spend_limit": null,
         "docs_url": null,
         "message_contains": [],
         "message_excludes": [],
@@ -4923,6 +4970,7 @@
         "reason": null,
         "limit": null,
         "renews_at": null,
+        "spend_limit": null,
         "docs_url": null,
         "message_contains": [],
         "message_excludes": [],
@@ -4951,6 +4999,7 @@
         "reason": null,
         "limit": null,
         "renews_at": null,
+        "spend_limit": null,
         "docs_url": null,
         "message_contains": [],
         "message_excludes": [],
@@ -4977,6 +5026,7 @@
         "reason": null,
         "limit": null,
         "renews_at": null,
+        "spend_limit": null,
         "docs_url": null,
         "message_contains": [],
         "message_excludes": [],
@@ -5003,6 +5053,7 @@
         "reason": null,
         "limit": null,
         "renews_at": null,
+        "spend_limit": null,
         "docs_url": null,
         "message_contains": [],
         "message_excludes": [],
@@ -5029,6 +5080,7 @@
         "reason": null,
         "limit": null,
         "renews_at": null,
+        "spend_limit": null,
         "docs_url": null,
         "message_contains": [],
         "message_excludes": [],
@@ -5057,6 +5109,7 @@
         "reason": null,
         "limit": null,
         "renews_at": null,
+        "spend_limit": null,
         "docs_url": null,
         "message_contains": [],
         "message_excludes": [],
@@ -5085,6 +5138,7 @@
         "reason": null,
         "limit": null,
         "renews_at": null,
+        "spend_limit": null,
         "docs_url": null,
         "message_contains": [],
         "message_excludes": [],
@@ -5113,6 +5167,7 @@
         "reason": null,
         "limit": null,
         "renews_at": null,
+        "spend_limit": null,
         "docs_url": null,
         "message_contains": [],
         "message_excludes": [],
@@ -5144,6 +5199,7 @@
           "resets_at": "2026-11-06T12:30:00.000Z"
         },
         "renews_at": null,
+        "spend_limit": null,
         "docs_url": null,
         "message_contains": [],
         "message_excludes": [],
@@ -5175,6 +5231,7 @@
           "resets_at": null
         },
         "renews_at": null,
+        "spend_limit": null,
         "docs_url": null,
         "message_contains": [],
         "message_excludes": [],
@@ -5206,6 +5263,7 @@
           "resets_at": null
         },
         "renews_at": null,
+        "spend_limit": null,
         "docs_url": null,
         "message_contains": [],
         "message_excludes": [],
@@ -5237,6 +5295,7 @@
           "resets_at": null
         },
         "renews_at": null,
+        "spend_limit": null,
         "docs_url": null,
         "message_contains": [],
         "message_excludes": [],
@@ -5268,6 +5327,7 @@
           "resets_at": null
         },
         "renews_at": null,
+        "spend_limit": null,
         "docs_url": null,
         "message_contains": [],
         "message_excludes": [],
@@ -5299,6 +5359,7 @@
           "resets_at": null
         },
         "renews_at": null,
+        "spend_limit": null,
         "docs_url": null,
         "message_contains": [],
         "message_excludes": [],
@@ -5325,6 +5386,7 @@
         "reason": null,
         "limit": null,
         "renews_at": null,
+        "spend_limit": null,
         "docs_url": null,
         "message_contains": [],
         "message_excludes": [],
@@ -5351,6 +5413,7 @@
         "reason": null,
         "limit": null,
         "renews_at": null,
+        "spend_limit": null,
         "docs_url": null,
         "message_contains": [],
         "message_excludes": [],
@@ -5377,6 +5440,7 @@
         "reason": null,
         "limit": null,
         "renews_at": null,
+        "spend_limit": null,
         "docs_url": null,
         "message_contains": [
           "Keenable API error (401)"
@@ -5407,6 +5471,7 @@
         "reason": null,
         "limit": null,
         "renews_at": null,
+        "spend_limit": null,
         "docs_url": "https://docs.keenable.ai/errors#target-blocked",
         "message_contains": [],
         "message_excludes": [],
@@ -5433,6 +5498,7 @@
         "reason": null,
         "limit": null,
         "renews_at": null,
+        "spend_limit": null,
         "docs_url": "https://docs.keenable.ai/errors#page-not-found",
         "message_contains": [],
         "message_excludes": [],
@@ -5459,6 +5525,7 @@
         "reason": null,
         "limit": null,
         "renews_at": null,
+        "spend_limit": null,
         "docs_url": null,
         "message_contains": [],
         "message_excludes": [],
@@ -5485,6 +5552,7 @@
         "reason": null,
         "limit": null,
         "renews_at": null,
+        "spend_limit": null,
         "docs_url": null,
         "message_contains": [],
         "message_excludes": [],
@@ -5511,6 +5579,7 @@
         "reason": null,
         "limit": null,
         "renews_at": null,
+        "spend_limit": null,
         "docs_url": null,
         "message_contains": [],
         "message_excludes": [],
@@ -5537,6 +5606,7 @@
         "reason": null,
         "limit": null,
         "renews_at": null,
+        "spend_limit": null,
         "docs_url": "https://docs.keenable.ai/errors#400-invalid-request",
         "message_contains": [
           "bad max_results",
@@ -5569,6 +5639,7 @@
         "reason": null,
         "limit": null,
         "renews_at": null,
+        "spend_limit": null,
         "docs_url": "https://docs.keenable.ai/errors#rate-limit-per-second",
         "message_contains": [],
         "message_excludes": [
@@ -5597,6 +5668,7 @@
         "reason": null,
         "limit": null,
         "renews_at": null,
+        "spend_limit": null,
         "docs_url": "https://docs.keenable.ai/errors#invalid-parameter",
         "message_contains": [],
         "message_excludes": [],
@@ -5625,6 +5697,7 @@
         "reason": null,
         "limit": null,
         "renews_at": null,
+        "spend_limit": null,
         "docs_url": "https://docs.keenable.ai/errors#invalid-parameter",
         "message_contains": [],
         "message_excludes": [],
@@ -5653,6 +5726,7 @@
         "reason": null,
         "limit": null,
         "renews_at": null,
+        "spend_limit": null,
         "docs_url": null,
         "message_contains": [],
         "message_excludes": [],
@@ -5681,6 +5755,7 @@
         "reason": null,
         "limit": null,
         "renews_at": null,
+        "spend_limit": null,
         "docs_url": null,
         "message_contains": [],
         "message_excludes": [],
@@ -5709,6 +5784,7 @@
         "reason": null,
         "limit": null,
         "renews_at": null,
+        "spend_limit": null,
         "docs_url": "https://docs.keenable.ai/errors#402",
         "message_contains": [
           "Keenable: insufficient credits (402)",
@@ -5748,6 +5824,7 @@
         "reason": null,
         "limit": null,
         "renews_at": "2027-01-15T00:00:00.000Z",
+        "spend_limit": null,
         "docs_url": "https://docs.keenable.ai/errors#insufficient-credits",
         "message_contains": [
           "until the free allowance renews at 2027-01-15T00:00:00.000Z or a human with console access adds more."
@@ -5776,6 +5853,7 @@
         "reason": null,
         "limit": null,
         "renews_at": "2027-01-15T02:00:00+02:00",
+        "spend_limit": null,
         "docs_url": "https://docs.keenable.ai/errors#insufficient-credits",
         "message_contains": [
           "renews at 2027-01-15T02:00:00+02:00 or"
@@ -5804,6 +5882,7 @@
         "reason": null,
         "limit": null,
         "renews_at": null,
+        "spend_limit": null,
         "docs_url": "https://docs.keenable.ai/errors#insufficient-credits",
         "message_contains": [
           "until a human with console access adds more."
@@ -5834,6 +5913,7 @@
         "reason": null,
         "limit": null,
         "renews_at": null,
+        "spend_limit": null,
         "docs_url": "https://docs.keenable.ai/errors#insufficient-credits",
         "message_contains": [
           "until a human with console access adds more."
@@ -5864,6 +5944,7 @@
         "reason": null,
         "limit": null,
         "renews_at": null,
+        "spend_limit": null,
         "docs_url": "https://docs.keenable.ai/errors#insufficient-credits",
         "message_contains": [
           "until a human with console access adds more."
@@ -5894,6 +5975,7 @@
         "reason": null,
         "limit": null,
         "renews_at": null,
+        "spend_limit": null,
         "docs_url": "https://docs.keenable.ai/errors#insufficient-credits",
         "message_contains": [
           "until a human with console access adds more."
@@ -5924,6 +6006,7 @@
         "reason": null,
         "limit": null,
         "renews_at": null,
+        "spend_limit": null,
         "docs_url": "https://docs.keenable.ai/errors#insufficient-credits",
         "message_contains": [
           "until a human with console access adds more."
@@ -5954,6 +6037,7 @@
         "reason": null,
         "limit": null,
         "renews_at": null,
+        "spend_limit": null,
         "docs_url": "https://docs.keenable.ai/errors#insufficient-credits",
         "message_contains": [
           "until a human with console access adds more."
@@ -5984,6 +6068,7 @@
         "reason": null,
         "limit": null,
         "renews_at": null,
+        "spend_limit": null,
         "docs_url": "https://docs.keenable.ai/errors#insufficient-credits",
         "message_contains": [
           "until a human with console access adds more."
@@ -6014,6 +6099,7 @@
         "reason": null,
         "limit": null,
         "renews_at": null,
+        "spend_limit": null,
         "docs_url": "https://docs.keenable.ai/errors#insufficient-credits",
         "message_contains": [
           "until a human with console access adds more."
@@ -6044,6 +6130,7 @@
         "reason": null,
         "limit": null,
         "renews_at": null,
+        "spend_limit": null,
         "docs_url": "https://docs.keenable.ai/errors#insufficient-credits",
         "message_contains": [
           "until a human with console access adds more."
@@ -6074,6 +6161,7 @@
         "reason": null,
         "limit": null,
         "renews_at": null,
+        "spend_limit": null,
         "docs_url": "https://docs.keenable.ai/errors#insufficient-credits",
         "message_contains": [
           "until a human with console access adds more."
@@ -6104,6 +6192,7 @@
         "reason": null,
         "limit": null,
         "renews_at": null,
+        "spend_limit": null,
         "docs_url": "https://docs.keenable.ai/errors#insufficient-credits",
         "message_contains": [
           "until a human with console access adds more."
@@ -6134,6 +6223,7 @@
         "reason": null,
         "limit": null,
         "renews_at": null,
+        "spend_limit": null,
         "docs_url": "https://docs.keenable.ai/errors#insufficient-credits",
         "message_contains": [
           "until a human with console access adds more."
@@ -6164,6 +6254,7 @@
         "reason": null,
         "limit": null,
         "renews_at": null,
+        "spend_limit": null,
         "docs_url": "https://docs.keenable.ai/errors#insufficient-credits",
         "message_contains": [
           "until a human with console access adds more."
@@ -6194,6 +6285,7 @@
         "reason": null,
         "limit": null,
         "renews_at": null,
+        "spend_limit": null,
         "docs_url": "https://docs.keenable.ai/errors#insufficient-credits",
         "message_contains": [
           "until a human with console access adds more."
@@ -6224,6 +6316,7 @@
         "reason": null,
         "limit": null,
         "renews_at": null,
+        "spend_limit": null,
         "docs_url": "https://docs.keenable.ai/errors#insufficient-credits",
         "message_contains": [
           "until a human with console access adds more."
@@ -6254,6 +6347,7 @@
         "reason": null,
         "limit": null,
         "renews_at": null,
+        "spend_limit": null,
         "docs_url": "https://docs.keenable.ai/errors#insufficient-credits",
         "message_contains": [
           "until a human with console access adds more."
@@ -6284,6 +6378,7 @@
         "reason": null,
         "limit": null,
         "renews_at": "2028-02-29T23:59:59Z",
+        "spend_limit": null,
         "docs_url": "https://docs.keenable.ai/errors#insufficient-credits",
         "message_contains": [
           "renews at 2028-02-29T23:59:59Z or"
@@ -6312,6 +6407,7 @@
         "reason": null,
         "limit": null,
         "renews_at": "2000-02-29T00:00:00-23:59",
+        "spend_limit": null,
         "docs_url": "https://docs.keenable.ai/errors#insufficient-credits",
         "message_contains": [
           "renews at 2000-02-29T00:00:00-23:59 or"
@@ -6340,6 +6436,7 @@
         "reason": null,
         "limit": null,
         "renews_at": "2027-01-15T00:00:00.000Z",
+        "spend_limit": null,
         "docs_url": "https://docs.keenable.ai/errors#payment-required",
         "message_contains": [
           "Keenable: payment required (402)"
@@ -6370,11 +6467,327 @@
         "reason": null,
         "limit": null,
         "renews_at": null,
+        "spend_limit": null,
         "docs_url": "https://docs.keenable.ai/errors#rate-limit-per-second",
         "message_contains": [],
         "message_excludes": [
           "renews"
         ],
+        "absent": []
+      }
+    },
+    {
+      "name": "API key spend limit: the API's message and fix, not out of credits",
+      "status": 402,
+      "headers": {},
+      "body": "{\"error\":\"API key spend limit reached\",\"type\":\"billing_error\",\"code\":\"api_key_spend_limit_reached\",\"message\":\"This request would take the API key over its spend limit of $50 a month, so it was not run. Other API keys of the organization keep working.\",\"fix\":\"Retrying with this key returns the same 402 until the limit resets (spend_limit.resets_at, when it does) or is raised. Ask an admin of the organization to raise the limit at https://app.keenable.ai/console/api-keys, or use another API key. Buying credits does not help.\",\"retryable\":false,\"spend_limit\":{\"amount_usd\":50,\"period\":\"month\",\"resets_at\":\"2027-01-01T00:00:00.000Z\"},\"api_keys_url\":\"https://app.keenable.ai/console/api-keys\"}",
+      "expect": {
+        "kind": "insufficient_credits",
+        "detail": "This request would take the API key over its spend limit of $50 a month, so it was not run. Other API keys of the organization keep working.",
+        "code": "api_key_spend_limit_reached",
+        "type": "billing_error",
+        "error": "API key spend limit reached",
+        "fix": "Retrying with this key returns the same 402 until the limit resets (spend_limit.resets_at, when it does) or is raised. Ask an admin of the organization to raise the limit at https://app.keenable.ai/console/api-keys, or use another API key. Buying credits does not help.",
+        "retryable": false,
+        "retry_after_seconds": null,
+        "request_id": null,
+        "param": null,
+        "value": null,
+        "reason": null,
+        "limit": null,
+        "renews_at": null,
+        "spend_limit": {
+          "amount_usd": 50,
+          "period": "month",
+          "resets_at": "2027-01-01T00:00:00.000Z"
+        },
+        "docs_url": "https://docs.keenable.ai/errors#api-key-spend-limit-reached",
+        "message_contains": [
+          "Keenable: API key spend limit reached (402): This request would take the API key over its spend limit of $50 a month, so it was not run. Other API keys of the organization keep working. Retrying with this key returns the same 402 until the limit resets (spend_limit.resets_at, when it does) or is raised. Ask an admin of the organization to raise the limit at https://app.keenable.ai/console/api-keys, or use another API key. Buying credits does not help."
+        ],
+        "message_excludes": [
+          "insufficient credits",
+          "out of credits"
+        ],
+        "absent": []
+      }
+    },
+    {
+      "name": "API key spend limit: a total limit has no resets_at",
+      "status": 402,
+      "headers": {},
+      "body": "{\"error\":\"API key spend limit reached\",\"type\":\"billing_error\",\"code\":\"api_key_spend_limit_reached\",\"message\":\"This request would take the API key over its spend limit of $50 a month, so it was not run. Other API keys of the organization keep working.\",\"fix\":\"Retrying with this key returns the same 402 until the limit resets (spend_limit.resets_at, when it does) or is raised. Ask an admin of the organization to raise the limit at https://app.keenable.ai/console/api-keys, or use another API key. Buying credits does not help.\",\"retryable\":false,\"spend_limit\":{\"amount_usd\":0.5,\"period\":\"total\"}}",
+      "expect": {
+        "kind": "insufficient_credits",
+        "detail": "This request would take the API key over its spend limit of $50 a month, so it was not run. Other API keys of the organization keep working.",
+        "code": "api_key_spend_limit_reached",
+        "type": "billing_error",
+        "error": "API key spend limit reached",
+        "fix": "Retrying with this key returns the same 402 until the limit resets (spend_limit.resets_at, when it does) or is raised. Ask an admin of the organization to raise the limit at https://app.keenable.ai/console/api-keys, or use another API key. Buying credits does not help.",
+        "retryable": false,
+        "retry_after_seconds": null,
+        "request_id": null,
+        "param": null,
+        "value": null,
+        "reason": null,
+        "limit": null,
+        "renews_at": null,
+        "spend_limit": {
+          "amount_usd": 0.5,
+          "period": "total",
+          "resets_at": null
+        },
+        "docs_url": "https://docs.keenable.ai/errors#api-key-spend-limit-reached",
+        "message_contains": [
+          "Keenable: API key spend limit reached (402): This request would take the API key over its spend limit of $50 a month, so it was not run. Other API keys of the organization keep working. Retrying with this key returns the same 402 until the limit resets (spend_limit.resets_at, when it does) or is raised. Ask an admin of the organization to raise the limit at https://app.keenable.ai/console/api-keys, or use another API key. Buying credits does not help."
+        ],
+        "message_excludes": [
+          "insufficient credits",
+          "out of credits"
+        ],
+        "absent": []
+      }
+    },
+    {
+      "name": "API key spend limit: no spend_limit in the body",
+      "status": 402,
+      "headers": {},
+      "body": "{\"error\":\"API key spend limit reached\",\"type\":\"billing_error\",\"code\":\"api_key_spend_limit_reached\",\"message\":\"This request would take the API key over its spend limit of $50 a month, so it was not run. Other API keys of the organization keep working.\",\"fix\":\"Retrying with this key returns the same 402 until the limit resets (spend_limit.resets_at, when it does) or is raised. Ask an admin of the organization to raise the limit at https://app.keenable.ai/console/api-keys, or use another API key. Buying credits does not help.\",\"retryable\":false}",
+      "expect": {
+        "kind": "insufficient_credits",
+        "detail": "This request would take the API key over its spend limit of $50 a month, so it was not run. Other API keys of the organization keep working.",
+        "code": "api_key_spend_limit_reached",
+        "type": "billing_error",
+        "error": "API key spend limit reached",
+        "fix": "Retrying with this key returns the same 402 until the limit resets (spend_limit.resets_at, when it does) or is raised. Ask an admin of the organization to raise the limit at https://app.keenable.ai/console/api-keys, or use another API key. Buying credits does not help.",
+        "retryable": false,
+        "retry_after_seconds": null,
+        "request_id": null,
+        "param": null,
+        "value": null,
+        "reason": null,
+        "limit": null,
+        "renews_at": null,
+        "spend_limit": null,
+        "docs_url": "https://docs.keenable.ai/errors#api-key-spend-limit-reached",
+        "message_contains": [
+          "Keenable: API key spend limit reached (402): This request would take the API key over its spend limit of $50 a month, so it was not run. Other API keys of the organization keep working. Retrying with this key returns the same 402 until the limit resets (spend_limit.resets_at, when it does) or is raised. Ask an admin of the organization to raise the limit at https://app.keenable.ai/console/api-keys, or use another API key. Buying credits does not help."
+        ],
+        "message_excludes": [
+          "insufficient credits",
+          "out of credits"
+        ],
+        "absent": []
+      }
+    },
+    {
+      "name": "API key spend limit: no message or fix leaves the label",
+      "status": 402,
+      "headers": {},
+      "body": "{\"code\":\"api_key_spend_limit_reached\",\"type\":\"billing_error\",\"spend_limit\":{\"amount_usd\":50,\"period\":\"month\",\"resets_at\":\"2027-01-01T00:00:00.000Z\"}}",
+      "expect": {
+        "kind": "insufficient_credits",
+        "detail": null,
+        "code": "api_key_spend_limit_reached",
+        "type": "billing_error",
+        "error": null,
+        "fix": null,
+        "retryable": null,
+        "retry_after_seconds": null,
+        "request_id": null,
+        "param": null,
+        "value": null,
+        "reason": null,
+        "limit": null,
+        "renews_at": null,
+        "spend_limit": {
+          "amount_usd": 50,
+          "period": "month",
+          "resets_at": "2027-01-01T00:00:00.000Z"
+        },
+        "docs_url": "https://docs.keenable.ai/errors#api-key-spend-limit-reached",
+        "message_contains": [
+          "Keenable: API key spend limit reached (402)"
+        ],
+        "message_excludes": [
+          "credits"
+        ],
+        "absent": []
+      }
+    },
+    {
+      "name": "API key spend limit: spend_limit as a string is ignored",
+      "status": 402,
+      "headers": {},
+      "body": "{\"code\":\"api_key_spend_limit_reached\",\"type\":\"billing_error\",\"spend_limit\":\"50\"}",
+      "expect": {
+        "kind": "insufficient_credits",
+        "detail": null,
+        "code": "api_key_spend_limit_reached",
+        "type": "billing_error",
+        "error": null,
+        "fix": null,
+        "retryable": null,
+        "retry_after_seconds": null,
+        "request_id": null,
+        "param": null,
+        "value": null,
+        "reason": null,
+        "limit": null,
+        "renews_at": null,
+        "spend_limit": null,
+        "docs_url": "https://docs.keenable.ai/errors#api-key-spend-limit-reached",
+        "message_contains": [],
+        "message_excludes": [],
+        "absent": []
+      }
+    },
+    {
+      "name": "API key spend limit: fields of the wrong type or form are ignored",
+      "status": 402,
+      "headers": {},
+      "body": "{\"code\":\"api_key_spend_limit_reached\",\"type\":\"billing_error\",\"spend_limit\":{\"amount_usd\":\"50\",\"period\":3,\"resets_at\":\"2027-01-01\"}}",
+      "expect": {
+        "kind": "insufficient_credits",
+        "detail": null,
+        "code": "api_key_spend_limit_reached",
+        "type": "billing_error",
+        "error": null,
+        "fix": null,
+        "retryable": null,
+        "retry_after_seconds": null,
+        "request_id": null,
+        "param": null,
+        "value": null,
+        "reason": null,
+        "limit": null,
+        "renews_at": null,
+        "spend_limit": {
+          "amount_usd": null,
+          "period": null,
+          "resets_at": null
+        },
+        "docs_url": "https://docs.keenable.ai/errors#api-key-spend-limit-reached",
+        "message_contains": [],
+        "message_excludes": [],
+        "absent": []
+      }
+    },
+    {
+      "name": "API key spend limit: a boolean amount and a blank period are ignored",
+      "status": 402,
+      "headers": {},
+      "body": "{\"code\":\"api_key_spend_limit_reached\",\"type\":\"billing_error\",\"spend_limit\":{\"amount_usd\":true,\"period\":\" \",\"resets_at\":null}}",
+      "expect": {
+        "kind": "insufficient_credits",
+        "detail": null,
+        "code": "api_key_spend_limit_reached",
+        "type": "billing_error",
+        "error": null,
+        "fix": null,
+        "retryable": null,
+        "retry_after_seconds": null,
+        "request_id": null,
+        "param": null,
+        "value": null,
+        "reason": null,
+        "limit": null,
+        "renews_at": null,
+        "spend_limit": {
+          "amount_usd": null,
+          "period": null,
+          "resets_at": null
+        },
+        "docs_url": "https://docs.keenable.ai/errors#api-key-spend-limit-reached",
+        "message_contains": [],
+        "message_excludes": [],
+        "absent": []
+      }
+    },
+    {
+      "name": "API key spend limit: a zero amount is ignored and a new period is kept",
+      "status": 402,
+      "headers": {},
+      "body": "{\"code\":\"api_key_spend_limit_reached\",\"type\":\"billing_error\",\"spend_limit\":{\"amount_usd\":0,\"period\":\"week\",\"resets_at\":\"2027-01-04T00:00:00Z\"}}",
+      "expect": {
+        "kind": "insufficient_credits",
+        "detail": null,
+        "code": "api_key_spend_limit_reached",
+        "type": "billing_error",
+        "error": null,
+        "fix": null,
+        "retryable": null,
+        "retry_after_seconds": null,
+        "request_id": null,
+        "param": null,
+        "value": null,
+        "reason": null,
+        "limit": null,
+        "renews_at": null,
+        "spend_limit": {
+          "amount_usd": null,
+          "period": "week",
+          "resets_at": "2027-01-04T00:00:00Z"
+        },
+        "docs_url": "https://docs.keenable.ai/errors#api-key-spend-limit-reached",
+        "message_contains": [],
+        "message_excludes": [],
+        "absent": []
+      }
+    },
+    {
+      "name": "spend_limit is read only from a 402",
+      "status": 429,
+      "headers": {},
+      "body": "{\"code\":\"rate_limit_per_second\",\"type\":\"rate_limit_error\",\"spend_limit\":{\"amount_usd\":50,\"period\":\"month\",\"resets_at\":\"2027-01-01T00:00:00.000Z\"}}",
+      "expect": {
+        "kind": "rate_limit",
+        "detail": null,
+        "code": "rate_limit_per_second",
+        "type": "rate_limit_error",
+        "error": null,
+        "fix": null,
+        "retryable": null,
+        "retry_after_seconds": null,
+        "request_id": null,
+        "param": null,
+        "value": null,
+        "reason": null,
+        "limit": null,
+        "renews_at": null,
+        "spend_limit": null,
+        "docs_url": "https://docs.keenable.ai/errors#rate-limit-per-second",
+        "message_contains": [],
+        "message_excludes": [],
+        "absent": []
+      }
+    },
+    {
+      "name": "API key expired: the API's message and fix",
+      "status": 401,
+      "headers": {},
+      "body": "{\"error\":\"Authentication failed\",\"type\":\"authentication_error\",\"code\":\"api_key_expired\",\"message\":\"This API key expired on 2026-12-01.\",\"fix\":\"Create a new key at https://app.keenable.ai/console/api-keys.\",\"retryable\":false}",
+      "expect": {
+        "kind": "auth",
+        "detail": "This API key expired on 2026-12-01.",
+        "code": "api_key_expired",
+        "type": "authentication_error",
+        "error": "Authentication failed",
+        "fix": "Create a new key at https://app.keenable.ai/console/api-keys.",
+        "retryable": false,
+        "retry_after_seconds": null,
+        "request_id": null,
+        "param": null,
+        "value": null,
+        "reason": null,
+        "limit": null,
+        "renews_at": null,
+        "spend_limit": null,
+        "docs_url": "https://docs.keenable.ai/errors#api-key-expired",
+        "message_contains": [
+          "This API key expired on 2026-12-01. Create a new key at https://app.keenable.ai/console/api-keys."
+        ],
+        "message_excludes": [],
         "absent": []
       }
     },
@@ -6398,6 +6811,7 @@
         "reason": null,
         "limit": null,
         "renews_at": null,
+        "spend_limit": null,
         "docs_url": null,
         "message_contains": [
           "Keenable: payment required (402)",
@@ -6438,6 +6852,7 @@
         "reason": null,
         "limit": null,
         "renews_at": null,
+        "spend_limit": null,
         "docs_url": "https://docs.keenable.ai/errors#payment-required",
         "message_contains": [
           "Keenable: payment required (402)",
@@ -6476,6 +6891,7 @@
         "reason": null,
         "limit": null,
         "renews_at": null,
+        "spend_limit": null,
         "docs_url": null,
         "message_contains": [
           "Keenable: insufficient credits (402)"
@@ -6504,6 +6920,7 @@
         "reason": null,
         "limit": null,
         "renews_at": null,
+        "spend_limit": null,
         "docs_url": null,
         "message_contains": [],
         "message_excludes": [
@@ -6532,6 +6949,7 @@
         "reason": null,
         "limit": null,
         "renews_at": null,
+        "spend_limit": null,
         "docs_url": null,
         "message_contains": [
           "[[[["
@@ -6560,6 +6978,7 @@
         "reason": null,
         "limit": null,
         "renews_at": null,
+        "spend_limit": null,
         "docs_url": null,
         "message_contains": [],
         "message_excludes": [],
@@ -6586,6 +7005,7 @@
         "reason": "paths are not supported; give only the host, such as example.com",
         "limit": null,
         "renews_at": null,
+        "spend_limit": null,
         "docs_url": "https://docs.keenable.ai/errors#invalid-parameter",
         "message_contains": [
           "Correct the \"exclude_domains\" entry \"spam.com/blog\" (paths are not supported; give only the host, such as example.com) and retry."
@@ -6614,6 +7034,7 @@
         "reason": "at most 1000 hosts",
         "limit": null,
         "renews_at": null,
+        "spend_limit": null,
         "docs_url": null,
         "message_contains": [],
         "message_excludes": [],
@@ -6640,6 +7061,7 @@
         "reason": null,
         "limit": null,
         "renews_at": null,
+        "spend_limit": null,
         "docs_url": null,
         "message_contains": [],
         "message_excludes": [],
@@ -6666,6 +7088,7 @@
         "reason": "paths are not supported; give only the host, such as example.com",
         "limit": null,
         "renews_at": null,
+        "spend_limit": null,
         "docs_url": "https://docs.keenable.ai/errors#invalid-parameter",
         "message_contains": [],
         "message_excludes": [],
@@ -6692,6 +7115,7 @@
         "reason": "y",
         "limit": null,
         "renews_at": null,
+        "spend_limit": null,
         "docs_url": null,
         "message_contains": [],
         "message_excludes": [],
@@ -6718,6 +7142,7 @@
         "reason": null,
         "limit": null,
         "renews_at": null,
+        "spend_limit": null,
         "docs_url": null,
         "message_contains": [],
         "message_excludes": [],
@@ -9335,7 +9760,7 @@
       "headers": {
         "X-Request-Id": "req-feedback_target_not_found"
       },
-      "body": "{\"error\":\"Feedback target not found\",\"type\":\"invalid_request_error\",\"code\":\"feedback_target_not_found\",\"message\":\"Keenable has no record of the target named in target.id: a session with no call in the last 30 days, a search or fetch older than 7 days or never returned, a call made before feedback was on for the organization, or a monitor or delivery that does not exist or does not belong to the caller.\",\"fix\":\"Check target.id: send the id exactly as Keenable returned it (srh_..., fch_..., tmc_..., a session id, mon_... or dlv_...), with the same API key as the rated call, within 7 days of a search or fetch and 30 days of a session's latest call. Retrying the same id returns the same 404.\",\"docs_url\":\"https://docs.keenable.ai/errors#feedback-target-not-found\",\"request_id\":\"req-feedback_target_not_found\",\"retryable\":false}",
+      "body": "{\"error\":\"Feedback target not found\",\"type\":\"invalid_request_error\",\"code\":\"feedback_target_not_found\",\"message\":\"Keenable has no record of the target named in target.id: a session with no call in the last 7 days, a session the MCP server issued more than an hour ago that was never sent back, a search or fetch older than 7 days or never returned, a call made before feedback was on for the organization, or a monitor or delivery that does not exist or does not belong to the caller.\",\"fix\":\"Check target.id: send the id exactly as Keenable returned it (srh_..., fch_..., tmc_..., a session id, mon_... or dlv_...), with the same API key as the rated call, within 7 days of a search or fetch or of a session's latest call, or within an hour for a session id the MCP server issued that you never sent back. Retrying the same id returns the same 404.\",\"docs_url\":\"https://docs.keenable.ai/errors#feedback-target-not-found\",\"request_id\":\"req-feedback_target_not_found\",\"retryable\":false}",
       "expect": {
         "invalid": false,
         "path": "/v1/feedback",
@@ -12229,6 +12654,75 @@
         "retryable": false,
         "renews_at": "2027-01-15T00:00:00.000Z",
         "request_id": "req_10"
+      }
+    },
+    {
+      "name": "the API key's spend limit gets the API's message, fix and limit",
+      "status": 402,
+      "headers": {},
+      "json": "{\"error\":\"API key spend limit reached\",\"type\":\"billing_error\",\"code\":\"api_key_spend_limit_reached\",\"message\":\"This request would take the API key over its spend limit of $50 a month, so it was not run. Other API keys of the organization keep working.\",\"fix\":\"Retrying with this key returns the same 402 until the limit resets (spend_limit.resets_at, when it does) or is raised. Ask an admin of the organization to raise the limit at https://app.keenable.ai/console/api-keys, or use another API key. Buying credits does not help.\",\"retryable\":false,\"spend_limit\":{\"amount_usd\":50,\"period\":\"month\",\"resets_at\":\"2027-01-01T00:00:00.000Z\"},\"request_id\":\"req_12\"}",
+      "tool": "keenable_search",
+      "arguments": "{\"query\":\"q\"}",
+      "expect": {
+        "error": "api_key_spend_limit_reached",
+        "message": "This request would take the API key over its spend limit of $50 a month, so it was not run. Other API keys of the organization keep working.",
+        "status": 402,
+        "retryable": false,
+        "spend_limit": {
+          "amount_usd": 50,
+          "period": "month",
+          "resets_at": "2027-01-01T00:00:00.000Z"
+        },
+        "fix": "Retrying with this key returns the same 402 until the limit resets (spend_limit.resets_at, when it does) or is raised. Ask an admin of the organization to raise the limit at https://app.keenable.ai/console/api-keys, or use another API key. Buying credits does not help.",
+        "request_id": "req_12"
+      }
+    },
+    {
+      "name": "a failed page's spend limit 402 gets the API's message, fix and limit",
+      "status": 200,
+      "headers": {},
+      "json": "{\"results\":[{\"url\":\"https://e.com/x\",\"error\":{\"status\":402,\"error\":\"API key spend limit reached\",\"code\":\"api_key_spend_limit_reached\",\"message\":\"This request would take the API key over its spend limit of $50 a month, so it was not run. Other API keys of the organization keep working.\",\"fix\":\"Retrying with this key returns the same 402 until the limit resets (spend_limit.resets_at, when it does) or is raised. Ask an admin of the organization to raise the limit at https://app.keenable.ai/console/api-keys, or use another API key. Buying credits does not help.\",\"retryable\":false,\"spend_limit\":{\"amount_usd\":50,\"period\":\"month\",\"resets_at\":\"2027-01-01T00:00:00.000Z\"}}}]}",
+      "tool": "keenable_fetch",
+      "arguments": "{\"urls\":[\"https://e.com/x\"]}",
+      "expect": {
+        "error": "api_key_spend_limit_reached",
+        "message": "This request would take the API key over its spend limit of $50 a month, so it was not run. Other API keys of the organization keep working.",
+        "status": 402,
+        "retryable": false,
+        "spend_limit": {
+          "amount_usd": 50,
+          "period": "month",
+          "resets_at": "2027-01-01T00:00:00.000Z"
+        },
+        "fix": "Retrying with this key returns the same 402 until the limit resets (spend_limit.resets_at, when it does) or is raised. Ask an admin of the organization to raise the limit at https://app.keenable.ai/console/api-keys, or use another API key. Buying credits does not help."
+      }
+    },
+    {
+      "name": "a failed page's spend limit 402 without a message says which limit",
+      "status": 200,
+      "headers": {},
+      "json": "{\"results\":[{\"url\":\"https://e.com/x\",\"error\":{\"status\":402,\"code\":\"api_key_spend_limit_reached\"}}]}",
+      "tool": "keenable_fetch",
+      "arguments": "{\"urls\":[\"https://e.com/x\"]}",
+      "expect": {
+        "error": "api_key_spend_limit_reached",
+        "message": "Keenable: API key spend limit reached (402)",
+        "status": 402,
+        "retryable": false
+      }
+    },
+    {
+      "name": "a failed page's spend limit 402 with a blank title says which limit",
+      "status": 200,
+      "headers": {},
+      "json": "{\"results\":[{\"url\":\"https://e.com/x\",\"error\":{\"status\":402,\"code\":\"api_key_spend_limit_reached\",\"error\":\" \"}}]}",
+      "tool": "keenable_fetch",
+      "arguments": "{\"urls\":[\"https://e.com/x\"]}",
+      "expect": {
+        "error": "api_key_spend_limit_reached",
+        "message": "Keenable: API key spend limit reached (402)",
+        "status": 402,
+        "retryable": false
       }
     },
     {

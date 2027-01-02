@@ -208,6 +208,12 @@ with a caller's own `httpx` client, `http.Client` or `fetch` too.
   change the retry decision, and no SDK waits for the renewal by itself. When
   a failed page of a fetch becomes a tool error result, the result has no
   `renews_at`.
+- `spend_limit` (`spendLimit` in TypeScript, `SpendLimit` in Go) is read only
+  from a 402, when it is an object: the limit set on the API key that made the
+  call. `amount_usd` counts only when it is a number above 0 and at most
+  2^53 - 1, `period` when it is a string with more than whitespace (a period no
+  SDK knows is kept), `resets_at` under the rule of `renews_at`; it is absent
+  for a limit on the key's total spend.
 - The SDKs do not expose the billing, checkout and top-up URLs of a
   402 (`billing_url`, `auto_top_up_url`, `details.checkoutUrl`), the
   `pay_per_request` text, or an x402 offer (`accepts`, `payTo`, networks,
@@ -215,6 +221,12 @@ with a caller's own `httpx` client, `http.Client` or `fetch` too.
   A 402's message is the SDK's own sentence, not the API's text: "Keenable:
   payment required (402)" for an x402 or `payment_*` response, which this SDK
   cannot pay, else "Keenable: insufficient credits (402)".
+- The exception is the code `api_key_spend_limit_reached`: the organization may
+  still have credits, and only this API key is stopped. The class stays the
+  insufficient-credits error, so code that catches a 402 keeps working, but the
+  message is "Keenable: API key spend limit reached (402)", then the API's
+  detail and `fix`, as for any other status. That text links only to the API
+  keys page. It is not retried.
 
 ## Success bodies (`responses`)
 
@@ -513,7 +525,7 @@ order, leaving out the ones that are unset:
   the one the client chose; for a failed page with status 402, the payment
   text when its `code` starts with `payment_`, else the insufficient-credits
   text; for another API
-  error its `body` (the API's own message), else its `error` title, else the
+  error, a 402 with the code `api_key_spend_limit_reached` included, its `body` (the API's own message), else its `error` title, else the
   error's message; otherwise the error's own message
   (in Go and Rust, without the ` (<code>)` suffix their error text adds).
 - `status`: an API error's HTTP status; left out for a failed page whose error
@@ -529,9 +541,12 @@ order, leaving out the ones that are unset:
   `retryable`, else 408, 429 and 5xx are retryable; a connection error is
   retryable unless it is a refused redirect; the invalid-request error is not.
 - `retry_after_seconds`, then `renews_at` (a 402's, checked again here, since a
-  caller can build the error), then `fix`, then `request_id`: an API error's, when set; a failed
+  caller can build the error), then `spend_limit` (of an
+  `api_key_spend_limit_reached` 402, with `amount_usd`, `period` and
+  `resets_at` when set), then `fix`, then `request_id`: an API error's, when set; a failed
   page's error, raised when every URL failed, takes the request id of the
-  fetch response it came in. `fix`: an API error's, when set, except on a 402.
+  fetch response it came in. `fix`: an API error's, when set, except on a 402
+  with any other code.
 
 ## Webhook verification (`webhook`)
 

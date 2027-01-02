@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 from urllib.parse import urljoin, urlsplit
 
 from ._json import JSONObject
+from .errors import SpendLimitInfo, _spend_limit_info
 
 # Default budget for the `to_context()` renderers. Roughly 3k tokens: large
 # enough that a handful of results keep their substance, small enough to sit in
@@ -649,7 +650,11 @@ class SearchResponse:
 
 @dataclass
 class FetchError:
-    """Why one URL of a :meth:`Keenable.fetch` call failed, as the API sent it."""
+    """Why one URL of a :meth:`Keenable.fetch` call failed, as the API sent it.
+
+    ``spend_limit`` is the API key's own limit, on a 402 with the code
+    ``api_key_spend_limit_reached``.
+    """
 
     status: int
     error: str
@@ -659,12 +664,16 @@ class FetchError:
     fix: str | None = None
     retryable: bool | None = None
     raw: JSONObject = field(default_factory=dict, repr=False)
+    spend_limit: SpendLimitInfo | None = None
 
     @classmethod
     def _from_json(cls, data: JSONObject) -> FetchError:
         retryable = data.get("retryable")
+        status = _count_or_none(data.get("status")) or 0
+        limit = data.get("spend_limit") if status == 402 else None
         return cls(
-            status=_count_or_none(data.get("status")) or 0,
+            status=status,
+            spend_limit=_spend_limit_info(limit),
             error=_str_or_empty(data.get("error")),
             code=_str_or_none(data.get("code")),
             type=_str_or_none(data.get("type")),

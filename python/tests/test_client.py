@@ -23,6 +23,7 @@ from keenable import (
     KeenableRateLimitError,
     KeenableTimeoutError,
     SearchWarning,
+    SpendLimitInfo,
     arun_tool_call,
     run_tool_call,
     tool_error_result,
@@ -831,6 +832,28 @@ def test_tool_error_result_for_an_error_that_is_not_keenables() -> None:
         "error": "tool_error",
         "message": "RuntimeError",
     }
+
+
+@pytest.mark.parametrize(
+    ("amount", "rendered"),
+    [
+        (float("nan"), '{"period":"month"}'),
+        (float("inf"), '{"period":"month"}'),
+        (-5.0, '{"period":"month"}'),
+        (50.0, '{"amount_usd":50,"period":"month"}'),
+        (0.5, '{"amount_usd":0.5,"period":"month"}'),
+    ],
+)
+def test_tool_error_result_checks_the_spend_limit_of_a_built_error(
+    amount: float, rendered: str
+) -> None:
+    error = KeenableAPIError(
+        "m",
+        402,
+        code="api_key_spend_limit_reached",
+        spend_limit=SpendLimitInfo(amount_usd=amount, period="month"),
+    )
+    assert f'"spend_limit":{rendered}' in tool_error_result(error)
 
 
 def test_tool_error_result_keeps_the_key_order_and_unicode() -> None:

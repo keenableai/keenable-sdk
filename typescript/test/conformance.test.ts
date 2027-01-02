@@ -294,6 +294,13 @@ function errorFields(error: KeenableAPIError): Record<string, Json> {
         resets_at: error.limit.resetsAt ?? null,
       }
     : null;
+  const spendLimit = error.spendLimit
+    ? {
+        amount_usd: error.spendLimit.amountUsd ?? null,
+        period: error.spendLimit.period ?? null,
+        resets_at: error.spendLimit.resetsAt ?? null,
+      }
+    : null;
   return {
     detail: error.body ?? null,
     code: error.code ?? null,
@@ -308,6 +315,7 @@ function errorFields(error: KeenableAPIError): Record<string, Json> {
     reason: error.reason ?? null,
     limit,
     renews_at: error.renewsAt ?? null,
+    spend_limit: spendLimit,
     docs_url: error.docsUrl ?? null,
   };
 }

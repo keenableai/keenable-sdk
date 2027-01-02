@@ -42,7 +42,7 @@ pub use client::{
 };
 pub use error::{
     codes, types, ApiError, ConnectionError, Error, InvalidRequestError, RateLimitError,
-    RateLimitInfo, Result, WebhookVerificationError,
+    RateLimitInfo, Result, SpendLimitInfo, WebhookVerificationError,
 };
 pub use feedback::{
     feedback_ratings, feedback_types, FeedbackOptions, FeedbackResultLabel, FeedbackTarget,

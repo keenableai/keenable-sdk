@@ -47,6 +47,9 @@ from .errors import (
     KeenableRateLimitError,
     KeenableTimeoutError,
     RateLimitInfo,
+    SpendLimitInfo,
+    _iso_time,
+    _spend_limit_info,
 )
 from .feedback import (
     FeedbackRating,
@@ -876,26 +879,7 @@ class _ErrorFields(TypedDict):
     reason: str | None
     docs_url: str | None
     renews_at: str | None
-
-
-_ISO_TIME = re.compile(
-    r"([0-9]{4})-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])"
-    r"T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]"
-    r"(\.[0-9]{1,9})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])"
-)
-
-
-def _iso_time(value: object) -> str | None:
-    """The string when it is an ISO 8601 time with a zone that exists, safe to
-    put in a message, else None."""
-    match = _ISO_TIME.fullmatch(value) if isinstance(value, str) else None
-    if match is None:
-        return None
-    # The pattern lets through a day its month does not have, such as February 30.
-    year, month, day = (int(match.group(i)) for i in (1, 2, 3))
-    leap = year % 4 == 0 and (year % 100 != 0 or year % 400 == 0)
-    days = 28 + leap if month == 2 else 30 if month in (4, 6, 9, 11) else 31
-    return match.group() if day <= days else None
+    spend_limit: SpendLimitInfo | None
 
 
 def _error_fields(raw: JSONObject | None, response: httpx.Response) -> _ErrorFields:
@@ -937,6 +921,11 @@ def _error_fields(raw: JSONObject | None, response: httpx.Response) -> _ErrorFie
         "docs_url": _str_field(body, "docs_url"),
         "renews_at": (
             _iso_time(body.get("renews_at")) if response.status_code == 402 else None
+        ),
+        "spend_limit": (
+            _spend_limit_info(body.get("spend_limit"))
+            if response.status_code == 402
+            else None
         ),
     }
 
@@ -1006,8 +995,14 @@ def _reject_constant(name: str) -> NoReturn:
     raise ValueError(f"{name} is not JSON")
 
 
-# A 402's message is the SDK's own: the API's text links to billing pages and
-# payment offers, which the SDK does not expose.
+# The API key's own spend limit is reached; the organization may have credits.
+# Unlike other 402s, the API's text for it is passed on: it names the limit and
+# links to no billing or checkout page.
+_KEY_SPEND_LIMIT = "api_key_spend_limit_reached"
+_KEY_SPEND_LIMIT_LABEL = "Keenable: API key spend limit reached (402)"
+
+# Any other 402's message is the SDK's own: the API's text links to billing
+# pages and payment offers, which the SDK does not expose.
 _PAYMENT_REQUIRED = (
     "Keenable: payment required (402). This SDK does not pay per request: "
     "set KEENABLE_API_KEY to call the API with a key instead."
@@ -1054,14 +1049,16 @@ def _to_api_error(response: httpx.Response) -> KeenableAPIError:
     status = response.status_code
     # A 401/403 about the page being fetched is not an authentication failure.
     auth = status in (401, 403) and fields["type"] != "target_error"
-    if status == 402:
+    if status == 402 and fields["code"] != _KEY_SPEND_LIMIT:
         message = (
             _PAYMENT_REQUIRED
             if _is_payment_offer(fields["code"], body)
             else _insufficient_credits(fields["renews_at"])
         )
     else:
-        if status in (401, 403) and not auth:
+        if status == 402:
+            label = _KEY_SPEND_LIMIT_LABEL
+        elif status in (401, 403) and not auth:
             label = f"Keenable API error ({status})"
         else:
             label = _STATUS_LABELS.get(status, f"Keenable API error ({status})")
